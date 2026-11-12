@@ -4,15 +4,6 @@ Frontend foundation for an AI companion / chatbot application. Built from the
 [official React Router v7 framework template](https://github.com/remix-run/react-router-templates/tree/main/default)
 with React, strict TypeScript, Vite, Tailwind CSS v4, ESLint, Prettier, and pnpm.
 
-Step 3 adds a local mock chat interface to the responsive lavender application shell.
-Send multiline messages, view timestamped replies, and switch between English and
-Simplified Chinese UI. Companion selection, sidebar conversation titles, profile,
-and settings remain disabled layout demonstrations.
-
-A separate Spring Boot API will handle backend responsibilities later.
-Authentication, database access, API integration, character management, and AI
-functionality remain outside the current scope.
-
 ## Setup
 
 Use Node.js 24 and pnpm 10.13.1 (pinned in `package.json`). If you use nvm:
