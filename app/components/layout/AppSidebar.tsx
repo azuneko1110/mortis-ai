@@ -1,14 +1,13 @@
-import { MessageSquare, Plus, Settings, UserRound } from "lucide-react";
+import { useRef } from "react";
+import { useConversations } from "~/features/conversations/ConversationProvider";
+import { ConversationList } from "~/features/conversations/components/ConversationList";
+import { Plus, Settings, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-const conversationKeys = [
-  "conversationOne",
-  "conversationTwo",
-  "conversationThree",
-] as const;
-
-export function AppSidebar() {
+export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
+  const manager = useConversations();
+  const newChatButton = useRef<HTMLButtonElement>(null);
   return (
     <nav
       aria-label={t("sidebar.navigation")}
@@ -16,8 +15,12 @@ export function AppSidebar() {
     >
       <button
         type="button"
-        disabled
-        title={t("sidebar.newChatUnavailable")}
+        ref={newChatButton}
+        disabled={!manager.isReady}
+        onClick={() => {
+          if (manager.createConversation(t("conversations.defaultTitle")))
+            onNavigate?.();
+        }}
         className="primary-button flex w-full items-center justify-center gap-2 px-4 py-3 text-sm"
       >
         <Plus size={17} aria-hidden="true" />
@@ -27,32 +30,10 @@ export function AppSidebar() {
         <h2 className="px-2 text-xs font-medium text-muted">
           {t("sidebar.recent")}
         </h2>
-        <p className="mx-2 mt-3 inline-block rounded-control border border-line bg-canvas/60 px-2 py-0.5 text-[10px] tracking-wide text-muted">
-          {t("sidebar.preview")}
-        </p>
-        <ul className="mt-3 space-y-1">
-          {conversationKeys.map((key) => (
-            <li key={key}>
-              <button
-                type="button"
-                disabled
-                aria-current={key === "conversationOne" ? "true" : undefined}
-                data-selected={key === "conversationOne"}
-                className="conversation-item"
-              >
-                <MessageSquare
-                  size={16}
-                  className="shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="truncate">{t(`sidebar.${key}`)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-4 px-2 text-xs leading-5 text-muted">
-          {t("sidebar.previewHint")}
-        </p>
+        <ConversationList
+          onNavigate={onNavigate}
+          onFallbackFocus={() => newChatButton.current?.focus()}
+        />
       </div>
       <div className="mt-6 shrink-0 border-t border-line pt-4">
         <button

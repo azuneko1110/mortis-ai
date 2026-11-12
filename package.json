@@ -15,7 +15,8 @@
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix --max-warnings 0",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test": "node --test tests/conversations.test.mjs"
   },
   "dependencies": {
     "@react-router/node": "^7.18.5",

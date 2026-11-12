@@ -77,7 +77,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           if (event.key !== "Tab") return;
           const focusable = Array.from(
             event.currentTarget.querySelectorAll<HTMLElement>(
-              'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+              'button:not(:disabled), summary, a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
             ),
           ).filter((element) => element.getClientRects().length > 0);
           const first = focusable[0];
@@ -114,7 +114,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <AppSidebar />
+        <AppSidebar onNavigate={() => drawer.current?.close()} />
       </dialog>
     </div>
   );

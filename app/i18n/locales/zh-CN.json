@@ -20,16 +20,10 @@
     "navigation": "主导航",
     "newChat": "新建对话",
     "recent": "最近对话",
-    "preview": "布局预览",
-    "previewHint": "以下仅为示例标题。未来，你的对话将在这里显示。",
-    "conversationOne": "片刻放松",
-    "conversationTwo": "探索灵感",
-    "conversationThree": "换个角度看世界",
     "profile": "个人资料",
     "guest": "访客空间",
     "profileHint": "个人资料 — 即将推出",
     "footer": "在这里，做真实的自己",
-    "newChatUnavailable": "多对话管理 — 即将推出",
     "settings": "设置"
   },
   "welcome": {
@@ -65,5 +59,19 @@
     "notFound": "找不到页面",
     "notFoundDescription": "你要找的页面不在这里。",
     "home": "返回首页"
+  },
+  "conversations": {
+    "defaultTitle": "新对话",
+    "empty": "暂无对话，点击新建对话开始吧。",
+    "loading": "正在加载对话…",
+    "actions": "“{{title}}”的操作",
+    "rename": "重命名",
+    "delete": "删除",
+    "cancel": "取消",
+    "save": "保存",
+    "renameTitle": "重命名对话",
+    "titleLabel": "对话标题",
+    "deleteTitle": "删除对话？",
+    "deleteDescription": "确定删除“{{title}}”及其全部消息吗？此操作无法撤销。"
   }
 }
