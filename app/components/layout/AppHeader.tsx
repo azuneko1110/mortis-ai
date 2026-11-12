@@ -1,9 +1,4 @@
-import {
-  PanelLeftClose,
-  PanelLeftOpen,
-  Settings,
-  Sparkles,
-} from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "../common/LanguageSwitcher";
 
@@ -50,7 +45,14 @@ export function AppHeader({
         >
           <PanelLeftOpen size={19} aria-hidden="true" />
         </button>
-        <div className="flex items-center gap-2.5">
+        {sidebarOpen && (
+          <span className="hidden text-sm font-medium text-muted md:block">
+            {t("chat.messages")}
+          </span>
+        )}
+        <div
+          className={`flex items-center gap-2.5 ${sidebarOpen ? "md:hidden" : ""}`}
+        >
           <Sparkles
             size={20}
             className="hidden text-focus min-[380px]:block"
@@ -63,15 +65,6 @@ export function AppHeader({
       </div>
       <div className="flex items-center gap-1 sm:gap-3">
         <LanguageSwitcher />
-        <button
-          type="button"
-          disabled
-          className="icon-button"
-          aria-label={t("header.settings")}
-          title={t("header.settings")}
-        >
-          <Settings size={19} aria-hidden="true" />
-        </button>
       </div>
     </header>
   );

@@ -4,15 +4,6 @@ Frontend foundation for an AI companion / chatbot application. Built from the
 [official React Router v7 framework template](https://github.com/remix-run/react-router-templates/tree/main/default)
 with React, strict TypeScript, Vite, Tailwind CSS v4, ESLint, Prettier, and pnpm.
 
-Step 2 adds a responsive application shell and English / Simplified Chinese
-UI translations. The welcome screen, companion selection, recent conversation
-titles, profile, and composer are layout demonstrations. You can type a local
-draft, but sending messages and all future actions are disabled.
-
-A separate Spring Boot API will handle backend responsibilities later.
-Authentication, database access, API integration, character management, and AI
-functionality remain outside the current scope.
-
 ## Setup
 
 Use Node.js 24 and pnpm 10.13.1 (pinned in `package.json`). If you use nvm:
@@ -62,8 +53,14 @@ app/
   routes.ts            Standard React Router route configuration
   components/
     layout/            Header, sidebar, desktop shell, mobile drawer
-    chat/              Welcome screen and UI-only composer
+    chat/              Existing welcome screen
     common/            Language switcher
+  features/chat/
+    ChatPanel.tsx      Connects the welcome state, history, and composer
+    components/        Input, messages, avatars, typing status, scrolling
+    hooks/useChat.ts   Local conversation state and pending-request guard
+    services/          Cancellable mock reply service
+    types/chat.ts      Shared message and role types
   i18n/
     config.ts          Supported UI locales, instance factory, typed keys
     I18nProvider.tsx   Hydration-safe detection and preference persistence
@@ -102,15 +99,41 @@ pnpm format:check
 pnpm build
 ```
 
+## Local mock chat
+
+`useChat` keeps the current messages in React state. A valid submission immediately
+adds a user message with a UUID and ISO timestamp, then calls `getMockResponse`.
+The service waits one second and returns fixed English conversation content.
+A typing status is shown during the wait. Submissions are blocked until the reply
+finishes, while the input remains available for drafting the next message.
+An AbortController cancels the timer when the chat component unmounts; aborted
+requests cannot update state. No network requests or AI calls are made.
+
+The controlled textarea supports Enter to send, Shift+Enter for line breaks,
+Chinese IME composition, and automatic height adjustment up to 160px. Empty or
+whitespace-only input cannot be sent. Accepted submissions clear the draft.
+Messages render as plain text with preserved whitespace and long-string wrapping.
+
+History scrolls independently from the composer. New replies follow the viewport
+only when it is already near the bottom (within 80px); scrolling up preserves the
+reading position. Sending a new message always returns to the latest message.
+The existing welcome screen is shown until the first submission.
+
+Conversation state is ephemeral: refreshing or leaving the route clears it. There
+is no conversation management or persistence. The mock service is isolated from
+the UI for a future replacement with a backend client; none is implemented here.
+
 ## Visual theme
 
-The Soft Mint Minimalism theme uses Tailwind v4 `@theme` tokens in `app/app.css`:
-`canvas` (#F0FAF6), `surface` (#DDF3EA), `mint` (#A8DDC9), `primary` (#59A58C),
-and `ink` (#174B43). Complementary tokens cover muted text, raised surfaces,
-borders, keyboard focus, and contrasting button labels. Control and panel radii
-are 12px and 16px. Shadows are minimal and color transitions respect reduced
-motion. The first disabled sample conversation previews the selected style;
-no conversation selection behavior is implemented.
+The Modern Lavender theme uses Tailwind v4 `@theme` tokens in `app/app.css`:
+`canvas` (#FAF8FF), `surface` (#F2EDFC), `accent-surface` (#E9DDFB),
+`primary` (#8861B5), and `ink` (#261B43). Assistant bubbles and raised surfaces
+are white; user bubbles are soft lavender. Complementary tokens cover muted text,
+borders, keyboard focus, and contrasting white button labels. Control and panel
+radii are 12px and 16px. Shadows are minimal and color transitions respect reduced
+motion. Branding appears at the top of the sidebar, with profile and disabled
+settings navigation near the bottom. The first disabled sample conversation
+previews the selected style; no conversation selection behavior is implemented.
 
 ## UI internationalization
 
@@ -135,8 +158,10 @@ Components use typed translation keys through `useTranslation`. Add UI copy to
 both JSON files, preserving matching keys. Visible copy, accessible labels,
 placeholders, error states, the document language, and page metadata are localized.
 Language names retain their native labels. This preference applies only to UI:
-changing language preserves the local draft and does not translate user messages,
-set conversation languages, or define character personalities.
+changing language preserves the draft and all message contents. Mock replies are
+fixed conversation text, separate from UI resources. Only UI copy and timestamp
+formatting follow the interface language; it does not set conversation languages
+or define character personalities.
 
 ## Manual browser checks
 
@@ -151,9 +176,22 @@ set conversation languages, or define character personalities.
 - Inspect widths of 320, 390, 768, 1024, and 1440px for horizontal overflow.
   Use the keyboard to reach the skip link, navigation toggle, language selector,
   and message input. Future feature placeholders are disabled.
-- Type a draft and switch languages: the draft should remain unchanged and the
-  send button should remain disabled. Visit an unknown URL to check the translated
-  error boundary.
+- Send by clicking Send and pressing Enter. Use Shift+Enter for a new line and
+  confirm empty/whitespace input stays disabled. Check Chinese IME confirmation
+  does not send a message prematurely.
+- Confirm a typing status appears for about a second, only one reply is added per
+  submission, and sending remains disabled during the wait. Drafting can continue.
+- Send long multiline text and an unbroken string. Scroll up before a reply
+  arrives and confirm it does not pull you to the bottom; send again to return to
+  the latest message. The composer must stay visible at mobile and desktop sizes.
+- Switch languages with a draft and message history present: both must remain
+  unchanged. Refresh to confirm the UI preference persists while history clears.
+  Visit an unknown URL to check the translated error boundary.
+
+No test framework is installed. Browser automation was run using temporary
+Playwright tooling outside the project for submission, IME, duplicate guarding,
+mock replies, typing status, autosizing, scrolling, localization, and responsive
+checks. No new runtime or development dependencies were needed for Step 3.
 
 The existing React Router v7 template emits upstream Vite deprecation and v8
 migration notices during development/builds. These do not prevent compilation.

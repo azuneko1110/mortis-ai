@@ -1,0 +1,34 @@
+import { useTranslation } from "react-i18next";
+import type { ChatMessage as Message } from "../types/chat";
+import { ChatAvatar } from "./ChatAvatar";
+
+export function ChatMessage({ message }: { message: Message }) {
+  const { t, i18n } = useTranslation();
+  const isUser = message.role === "user";
+  const time = new Intl.DateTimeFormat(i18n.resolvedLanguage ?? "en", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(message.createdAt));
+
+  return (
+    <li
+      className={`flex min-w-0 items-start gap-2.5 ${isUser ? "justify-end" : "justify-start"}`}
+    >
+      {!isUser && <ChatAvatar />}
+      <article
+        aria-label={t(isUser ? "chat.userMessage" : "chat.assistantMessage")}
+        className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${isUser ? "text-right" : "text-left"}`}
+      >
+        <p
+          className={`rounded-panel border border-line px-4 py-3 text-left text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] ${isUser ? "bg-user-bubble" : "bg-assistant-bubble"}`}
+        >
+          {message.content}
+        </p>
+        <div className="mt-1.5 px-1 text-[11px] text-muted">
+          <span className="sr-only">{t("chat.sentAt")} </span>
+          <time dateTime={message.createdAt}>{time}</time>
+        </div>
+      </article>
+    </li>
+  );
+}

@@ -28,7 +28,9 @@
     "profile": "Your profile",
     "guest": "Guest workspace",
     "profileHint": "Profile — coming soon",
-    "footer": "A space to be yourself"
+    "footer": "A space to be yourself",
+    "newChatUnavailable": "Multiple conversations — coming soon",
+    "settings": "Settings"
   },
   "welcome": {
     "eyebrow": "YOUR SPACE, YOUR PACE",
@@ -44,8 +46,18 @@
     "label": "Your message",
     "placeholder": "What’s on your mind?",
     "send": "Send message",
-    "unavailable": "Chat is coming soon. For now, make yourself at home.",
-    "inputHint": "You can try the input. Sending messages is not available yet."
+    "inputHint": "Enter to send · Shift + Enter for a new line",
+    "waitHint": "Waiting for a demo response. You can draft your next message.",
+    "composer": "Message composer",
+    "mockStatus": "Local demo · Predefined responses, no AI or server connection.",
+    "empty": "Empty conversation",
+    "typing": "Assistant is typing…",
+    "history": "Conversation history",
+    "messages": "Messages",
+    "userMessage": "Your message",
+    "assistantMessage": "Assistant message",
+    "sentAt": "Sent at",
+    "responseError": "The demo response could not be completed. You can send another message."
   },
   "errors": {
     "title": "Something went wrong",

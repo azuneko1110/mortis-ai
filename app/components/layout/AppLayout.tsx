@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AppHeader } from "./AppHeader";
 import { AppSidebar } from "./AppSidebar";
@@ -29,33 +29,41 @@ export function AppLayout({ children }: { children: ReactNode }) {
   }, [mobileOpen]);
 
   return (
-    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-canvas">
+    <div className="flex h-dvh min-h-0 overflow-hidden bg-canvas">
       <a
         href="#main-content"
-        className="sr-only fixed left-4 top-4 z-50 rounded-control bg-mint px-4 py-2 text-ink focus:not-sr-only"
+        className="sr-only fixed left-4 top-4 z-50 rounded-control bg-accent-surface px-4 py-2 text-ink focus:not-sr-only"
       >
         {t("app.skipToContent")}
       </a>
-      <AppHeader
-        sidebarOpen={sidebarOpen}
-        mobileOpen={mobileOpen}
-        onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-        onOpenMobile={() => {
-          drawer.current?.showModal();
-          setMobileOpen(true);
-        }}
-      />
-      <div className="flex min-h-0 flex-1">
-        <aside
-          id="desktop-sidebar"
-          className={`${sidebarOpen ? "hidden md:flex" : "hidden"} w-64 shrink-0 flex-col border-r border-line bg-surface lg:w-72`}
-        >
-          <AppSidebar />
-        </aside>
+      <aside
+        id="desktop-sidebar"
+        className={`${sidebarOpen ? "hidden md:flex" : "hidden"} w-64 shrink-0 flex-col border-r border-line bg-surface lg:w-72`}
+      >
+        <div className="flex h-18 shrink-0 items-center gap-3 border-b border-line px-6">
+          <span className="flex size-9 items-center justify-center rounded-control bg-accent-surface text-focus">
+            <Sparkles size={20} aria-hidden="true" />
+          </span>
+          <span className="text-lg font-semibold tracking-tight">
+            {t("app.name")}
+          </span>
+        </div>
+        <AppSidebar />
+      </aside>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <AppHeader
+          sidebarOpen={sidebarOpen}
+          mobileOpen={mobileOpen}
+          onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+          onOpenMobile={() => {
+            drawer.current?.showModal();
+            setMobileOpen(true);
+          }}
+        />
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex min-w-0 flex-1 flex-col overflow-y-auto outline-none"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none"
         >
           {children}
         </main>
