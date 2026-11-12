@@ -33,17 +33,21 @@ required for this scaffold.
 
 ## Commands
 
-| Command             | Purpose                                                         |
-| ------------------- | --------------------------------------------------------------- |
-| `pnpm dev`          | Start the Vite development server with hot reload               |
-| `pnpm test`         | Run focused conversation state and persistence tests using Node |
-| `pnpm typecheck`    | Generate route types and run strict TypeScript checking         |
-| `pnpm lint`         | Run ESLint; warnings fail the check                             |
-| `pnpm lint:fix`     | Apply available ESLint fixes                                    |
-| `pnpm format`       | Format source and configuration files with Prettier             |
-| `pnpm format:check` | Check formatting without changing files                         |
-| `pnpm build`        | Create production client and rendering server bundles           |
-| `pnpm start`        | Serve the production build (run `pnpm build` first)             |
+| Command                | Purpose                                                             |
+| ---------------------- | ------------------------------------------------------------------- |
+| `pnpm dev`             | Start the Vite development server with hot reload                   |
+| `pnpm test`            | Run conversation, storage, and translation-checker tests using Node |
+| `pnpm i18n:check`      | Validate English/Chinese translation key and structure parity       |
+| `pnpm test:e2e`        | Build and test the production app in headless Chromium              |
+| `pnpm test:e2e:ui`     | Open the Playwright test UI                                         |
+| `pnpm test:e2e:headed` | Run browser tests with visible Chromium                             |
+| `pnpm typecheck`       | Generate route types and run strict TypeScript checking             |
+| `pnpm lint`            | Run ESLint; warnings fail the check                                 |
+| `pnpm lint:fix`        | Apply available ESLint fixes                                        |
+| `pnpm format`          | Format source and configuration files with Prettier                 |
+| `pnpm format:check`    | Check formatting without changing files                             |
+| `pnpm build`           | Create production client and rendering server bundles               |
+| `pnpm start`           | Serve the production build (run `pnpm build` first)                 |
 
 ## Project structure
 
@@ -106,8 +110,41 @@ pnpm test
 pnpm typecheck
 pnpm lint
 pnpm format:check
+pnpm i18n:check
 pnpm build
+pnpm test:e2e
 ```
+
+Install Chromium once after installing dependencies:
+
+```sh
+pnpm exec playwright install chromium
+```
+
+Playwright's `webServer` builds the app, starts it at
+`http://127.0.0.1:4173`, and stops it when the suite finishes. Keep that dedicated
+port free; tests never reuse a running development server. `pnpm test:e2e` includes
+the production build, so a separate build is optional when running the full suite.
+Linux CI installs browser system dependencies using `--with-deps`.
+
+Tests in `tests/e2e/` cover chat submission, delayed replies, conversation
+isolation and persistence, actual English/Chinese UI, and desktop/mobile keyboard
+and dialog behavior. Each test has an isolated browser context and localStorage.
+The fixture pauses Playwright's browser clock after hydration; tests explicitly
+advance the real mock response timer, without sleeps or network services.
+Screenshots and traces are retained on failure under `test-results/`, with an
+HTML report in `playwright-report/`. Open the report with
+`pnpm exec playwright show-report`. These outputs are ignored by Git and tooling.
+
+`pnpm i18n:check` compares nested translation paths and value types, including
+empty objects and array entries. It reports missing/extra keys and structural
+mismatches and exits unsuccessfully if validation fails. It does not translate
+strings. Existing typed i18next access remains unchanged.
+
+Accessibility uses native dialogs/disclosures, named controls, visible focus,
+and motion-safe styling. The message log supplies its implicit polite live region;
+typing status stays outside it to avoid nested announcements. Keyboard tests do
+not replace manual screen-reader, zoom, contrast, or cross-browser review.
 
 ## GitHub pull request checks
 
@@ -115,7 +152,9 @@ pnpm build
 is opened, reopened, or updated, on pushes to `main`, and through the Actions
 tab's **Run workflow** button. It uses Node.js from `.nvmrc`, pnpm from
 `package.json`, a dependency cache, and a frozen lockfile install. The **PR checks**
-job checks formatting, TypeScript, ESLint, tests, and the production build.
+job checks formatting, TypeScript, ESLint, Node tests, translations, and Chromium
+E2E tests against a production build. Failed browser runs upload diagnostic
+reports, screenshots, and traces for seven days.
 New commits cancel an older run for the same pull request.
 
 To require a passing result before merging, configure GitHub separately after
@@ -131,8 +170,8 @@ the workflow has run at least once:
 4. Save the rule. Apply an equivalent rule to any other protected target branches.
 
 The workflow file runs checks; the repository protection rule enforces the merge
-requirement. No repository secrets are needed. Browser smoke tests and container
-builds can be added when the project has those test suites or deployment assets.
+requirement. No repository secrets are needed. Container builds can be added when
+the project has deployment assets.
 
 ## Local mock chat
 
@@ -263,11 +302,11 @@ or define character personalities.
   both should leave the interface usable without hydration errors.
 
 `pnpm test` uses Node 24's built-in test runner and TypeScript stripping, with no
-additional dependencies. Tests cover isolated histories, reply ordering, duplicate
+additional dependencies for unit tests. Tests cover isolated histories, reply ordering, duplicate
 IDs, title validation, deletion, stale replies, versioned storage round trips,
-invalid data, and storage failures. Browser checks use temporary Playwright tooling
-outside the project for conversation workflows, nested mobile dialogs, keyboard
-focus, input/scrolling, localization, persistence, and responsive layouts.
+invalid data, storage failures, and translation-checker behavior. The checked-in
+Playwright suite covers the core browser workflows; the manual checks above remain
+useful for scrolling, broader responsive layouts, IME, and assistive technologies.
 
 The existing React Router v7 template emits upstream Vite deprecation and v8
 migration notices during development/builds. These do not prevent compilation.

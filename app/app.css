@@ -44,6 +44,10 @@ select:focus-visible {
   @apply outline-2 outline-offset-4 outline-focus;
 }
 
+textarea:focus-visible {
+  @apply outline-solid outline-2 outline-offset-2 outline-focus;
+}
+
 @layer components {
   .icon-button {
     @apply flex size-9 shrink-0 items-center justify-center rounded-control text-muted motion-safe:transition-colors enabled:hover:bg-accent-surface enabled:hover:text-ink disabled:cursor-not-allowed;

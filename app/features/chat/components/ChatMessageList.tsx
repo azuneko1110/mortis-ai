@@ -60,7 +60,6 @@ export function ChatMessageList({
         <ol
           role="log"
           aria-label={t("chat.messages")}
-          aria-live="polite"
           aria-relevant="additions"
           className="space-y-6"
         >
