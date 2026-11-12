@@ -109,6 +109,31 @@ pnpm format:check
 pnpm build
 ```
 
+## GitHub pull request checks
+
+[Build and test](.github/workflows/ci.yaml) runs automatically when a pull request
+is opened, reopened, or updated, on pushes to `main`, and through the Actions
+tab's **Run workflow** button. It uses Node.js from `.nvmrc`, pnpm from
+`package.json`, a dependency cache, and a frozen lockfile install. The **PR checks**
+job checks formatting, TypeScript, ESLint, tests, and the production build.
+New commits cancel an older run for the same pull request.
+
+To require a passing result before merging, configure GitHub separately after
+the workflow has run at least once:
+
+1. Open the repository's **Settings → Branches** and add or edit a branch
+   protection rule for `main`.
+2. Enable **Require a pull request before merging** and **Require status checks
+   to pass before merging**, then select **PR checks** from GitHub Actions.
+3. Enable **Require branches to be up to date before merging** so checks cover
+   the latest `main`, and **Do not allow bypassing the above settings** if the
+   same requirements should apply to administrators.
+4. Save the rule. Apply an equivalent rule to any other protected target branches.
+
+The workflow file runs checks; the repository protection rule enforces the merge
+requirement. No repository secrets are needed. Browser smoke tests and container
+builds can be added when the project has those test suites or deployment assets.
+
 ## Local mock chat
 
 `useChat` adapts the active conversation from the feature-level conversation
