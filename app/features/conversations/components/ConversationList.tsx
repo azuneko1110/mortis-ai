@@ -1,0 +1,249 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { useConversations } from "../ConversationProvider";
+
+interface ConversationListProps {
+  onNavigate?: () => void;
+  onFallbackFocus: () => void;
+}
+interface Operation {
+  kind: "rename" | "delete";
+  id: string;
+  title: string;
+}
+
+export function ConversationList({
+  onNavigate,
+  onFallbackFocus,
+}: ConversationListProps) {
+  const { t } = useTranslation();
+  const manager = useConversations();
+  const [operation, setOperation] = useState<Operation | null>(null);
+  const [draft, setDraft] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const menuGroup = useId();
+  const headingId = useId();
+  const descriptionId = useId();
+  const inputId = useId();
+
+  useEffect(() => {
+    if (!operation) return;
+    dialog.current?.showModal();
+    if (operation.kind === "rename") {
+      titleInput.current?.focus();
+      titleInput.current?.select();
+    } else cancel.current?.focus();
+  }, [operation]);
+
+  function openOperation(
+    kind: Operation["kind"],
+    id: string,
+    title: string,
+    details: HTMLDetailsElement,
+  ) {
+    opener.current = details.querySelector("summary");
+    details.open = false;
+    setDraft(title);
+    setOperation({ kind, id, title });
+  }
+
+  return (
+    <>
+      {manager.conversations.length === 0 && (
+        <p className="mt-4 px-2 text-sm leading-6 text-muted">
+          {t(manager.isReady ? "conversations.empty" : "conversations.loading")}
+        </p>
+      )}
+      <ul className="mt-3 space-y-1">
+        {manager.conversations.map((conversation) => (
+          <li
+            key={conversation.id}
+            className="flex min-w-0 items-center gap-1 rounded-control border border-transparent data-[selected=true]:border-line data-[selected=true]:bg-accent-surface"
+            data-selected={conversation.id === manager.activeConversationId}
+          >
+            <button
+              type="button"
+              aria-current={
+                conversation.id === manager.activeConversationId
+                  ? "true"
+                  : undefined
+              }
+              title={conversation.title}
+              onClick={() => {
+                manager.selectConversation(conversation.id);
+                onNavigate?.();
+              }}
+              className="conversation-item min-w-0 flex-1"
+            >
+              <MessageSquare
+                size={16}
+                className="shrink-0"
+                aria-hidden="true"
+              />
+              <span className="truncate">{conversation.title}</span>
+            </button>
+            <details
+              name={menuGroup}
+              className="relative mr-1 shrink-0"
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                event.stopPropagation();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }}
+            >
+              <summary
+                aria-label={t("conversations.actions", {
+                  title: conversation.title,
+                })}
+                className="icon-button cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+              >
+                <MoreHorizontal size={18} aria-hidden="true" />
+              </summary>
+              <div
+                role="group"
+                aria-label={t("conversations.actions", {
+                  title: conversation.title,
+                })}
+                className="absolute right-0 top-full z-10 mt-1 w-40 rounded-control border border-line bg-surface-raised p-1 shadow-soft"
+              >
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-surface motion-safe:transition-colors"
+                  onClick={(event) => {
+                    const details = event.currentTarget.closest("details");
+                    if (details)
+                      openOperation(
+                        "rename",
+                        conversation.id,
+                        conversation.title,
+                        details,
+                      );
+                  }}
+                >
+                  <Pencil size={14} aria-hidden="true" />
+                  {t("conversations.rename")}
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-surface motion-safe:transition-colors"
+                  onClick={(event) => {
+                    const details = event.currentTarget.closest("details");
+                    if (details)
+                      openOperation(
+                        "delete",
+                        conversation.id,
+                        conversation.title,
+                        details,
+                      );
+                  }}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  {t("conversations.delete")}
+                </button>
+              </div>
+            </details>
+          </li>
+        ))}
+      </ul>
+      <dialog
+        ref={dialog}
+        aria-labelledby={headingId}
+        aria-describedby={
+          operation?.kind === "delete" ? descriptionId : undefined
+        }
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key !== "Tab") return;
+          const controls = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>(
+              "button:not(:disabled), input:not(:disabled)",
+            ),
+          );
+          const first = controls[0];
+          const last = controls.at(-1);
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last?.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+          }
+        }}
+        onClose={() => {
+          setOperation(null);
+          if (opener.current?.isConnected) opener.current.focus();
+          else onFallbackFocus();
+        }}
+        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-ink/25"
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!operation) return;
+            if (operation.kind === "rename") {
+              if (!draft.trim()) return;
+              manager.renameConversation(operation.id, draft);
+            } else manager.deleteConversation(operation.id);
+            dialog.current?.close();
+          }}
+        >
+          <h2 id={headingId} className="text-lg font-semibold">
+            {t(
+              operation?.kind === "delete"
+                ? "conversations.deleteTitle"
+                : "conversations.renameTitle",
+            )}
+          </h2>
+          {operation?.kind === "delete" ? (
+            <p
+              id={descriptionId}
+              className="mt-3 text-sm leading-6 text-muted [overflow-wrap:anywhere]"
+            >
+              {t("conversations.deleteDescription", { title: operation.title })}
+            </p>
+          ) : (
+            <div className="mt-4">
+              <label htmlFor={inputId} className="block text-sm text-muted">
+                {t("conversations.titleLabel")}
+              </label>
+              <input
+                ref={titleInput}
+                id={inputId}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                className="mt-2 w-full rounded-control border border-input-line bg-canvas px-3 py-2 text-sm outline-focus"
+                required
+              />
+            </div>
+          )}
+          <div className="mt-6 flex justify-end gap-3">
+            <button
+              ref={cancel}
+              type="button"
+              className="rounded-control border border-line px-4 py-2 text-sm hover:bg-surface motion-safe:transition-colors"
+              onClick={() => dialog.current?.close()}
+            >
+              {t("conversations.cancel")}
+            </button>
+            <button
+              type="submit"
+              disabled={operation?.kind === "rename" && !draft.trim()}
+              className="primary-button px-4 py-2 text-sm disabled:border-line disabled:bg-surface disabled:text-muted"
+            >
+              {t(
+                operation?.kind === "delete"
+                  ? "conversations.delete"
+                  : "conversations.save",
+              )}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}

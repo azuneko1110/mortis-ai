@@ -8,7 +8,7 @@ import tseslint from "typescript-eslint";
 export default defineConfig([
   globalIgnores(["build/**", ".react-router/**"]),
   {
-    files: ["**/*.{js,ts,tsx}"],
+    files: ["**/*.{js,mjs,ts,tsx}"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: { globals: globals.node },
   },

@@ -20,16 +20,10 @@
     "navigation": "Main navigation",
     "newChat": "New chat",
     "recent": "Recent conversations",
-    "preview": "Layout preview",
-    "previewHint": "Sample titles only. Your conversations will appear here in the future.",
-    "conversationOne": "A moment to unwind",
-    "conversationTwo": "Ideas worth exploring",
-    "conversationThree": "A fresh perspective",
     "profile": "Your profile",
     "guest": "Guest workspace",
     "profileHint": "Profile — coming soon",
     "footer": "A space to be yourself",
-    "newChatUnavailable": "Multiple conversations — coming soon",
     "settings": "Settings"
   },
   "welcome": {
@@ -65,5 +59,19 @@
     "notFound": "Page not found",
     "notFoundDescription": "The page you’re looking for isn’t here.",
     "home": "Back to home"
+  },
+  "conversations": {
+    "defaultTitle": "New chat",
+    "empty": "No conversations yet. Start a new chat to begin.",
+    "loading": "Loading conversations…",
+    "actions": "Actions for {{title}}",
+    "rename": "Rename",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "save": "Save",
+    "renameTitle": "Rename conversation",
+    "titleLabel": "Conversation title",
+    "deleteTitle": "Delete conversation?",
+    "deleteDescription": "Delete “{{title}}” and all its messages? This cannot be undone."
   }
 }

@@ -3,13 +3,24 @@ import { ArrowUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 interface ChatInputProps {
+  conversationId: string | null;
   isResponding: boolean;
   onSend: (content: string) => boolean;
 }
 
-export function ChatInput({ isResponding, onSend }: ChatInputProps) {
+export function ChatInput({
+  conversationId,
+  isResponding,
+  onSend,
+}: ChatInputProps) {
   const { t } = useTranslation();
-  const [value, setValue] = useState("");
+  const [draft, setDraft] = useState({ conversationId, value: "" });
+  // Reset a draft on selection changes without remounting the textarea or
+  // losing keyboard focus when the first submission creates a conversation.
+  if (draft.conversationId !== conversationId) {
+    setDraft({ conversationId, value: "" });
+  }
+  const value = draft.value;
   const textarea = useRef<HTMLTextAreaElement>(null);
   const canSend = Boolean(value.trim()) && !isResponding;
 
@@ -33,7 +44,7 @@ export function ChatInput({ isResponding, onSend }: ChatInputProps) {
 
   function submit() {
     if (!canSend || !onSend(value)) return;
-    setValue("");
+    setDraft({ conversationId, value: "" });
     textarea.current?.focus();
   }
 
@@ -54,7 +65,9 @@ export function ChatInput({ isResponding, onSend }: ChatInputProps) {
           ref={textarea}
           id="chat-message"
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) =>
+            setDraft({ conversationId, value: event.target.value })
+          }
           onKeyDown={(event) => {
             if (
               event.key !== "Enter" ||

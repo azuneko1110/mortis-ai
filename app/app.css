@@ -38,6 +38,8 @@ select {
 
 button:focus-visible,
 a:focus-visible,
+summary:focus-visible,
+input:focus-visible,
 select:focus-visible {
   @apply outline-2 outline-offset-4 outline-focus;
 }

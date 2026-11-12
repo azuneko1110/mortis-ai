@@ -33,16 +33,17 @@ required for this scaffold.
 
 ## Commands
 
-| Command             | Purpose                                                 |
-| ------------------- | ------------------------------------------------------- |
-| `pnpm dev`          | Start the Vite development server with hot reload       |
-| `pnpm typecheck`    | Generate route types and run strict TypeScript checking |
-| `pnpm lint`         | Run ESLint; warnings fail the check                     |
-| `pnpm lint:fix`     | Apply available ESLint fixes                            |
-| `pnpm format`       | Format source and configuration files with Prettier     |
-| `pnpm format:check` | Check formatting without changing files                 |
-| `pnpm build`        | Create production client and rendering server bundles   |
-| `pnpm start`        | Serve the production build (run `pnpm build` first)     |
+| Command             | Purpose                                                         |
+| ------------------- | --------------------------------------------------------------- |
+| `pnpm dev`          | Start the Vite development server with hot reload               |
+| `pnpm test`         | Run focused conversation state and persistence tests using Node |
+| `pnpm typecheck`    | Generate route types and run strict TypeScript checking         |
+| `pnpm lint`         | Run ESLint; warnings fail the check                             |
+| `pnpm lint:fix`     | Apply available ESLint fixes                                    |
+| `pnpm format`       | Format source and configuration files with Prettier             |
+| `pnpm format:check` | Check formatting without changing files                         |
+| `pnpm build`        | Create production client and rendering server bundles           |
+| `pnpm start`        | Serve the production build (run `pnpm build` first)             |
 
 ## Project structure
 
@@ -58,15 +59,23 @@ app/
   features/chat/
     ChatPanel.tsx      Connects the welcome state, history, and composer
     components/        Input, messages, avatars, typing status, scrolling
-    hooks/useChat.ts   Local conversation state and pending-request guard
+    hooks/useChat.ts   Adapts the active conversation to the chat UI
     services/          Cancellable mock reply service
     types/chat.ts      Shared message and role types
+  features/conversations/
+    ConversationProvider.tsx   Feature-level context shared by sidebar and chat
+    components/               Conversation list, action controls, native dialogs
+    hooks/                    State manager and per-conversation pending requests
+    services/                 Versioned storage and runtime validation
+    state/                    Pure conversation transitions
+    types/                    Conversation and store models
   i18n/
     config.ts          Supported UI locales, instance factory, typed keys
     I18nProvider.tsx   Hydration-safe detection and preference persistence
     locales/           en.json and zh-CN.json translation resources
   routes/
     home.tsx           Composes the application shell and welcome content
+tests/                 Dependency-free conversation state/persistence tests
 public/                Static assets
 react-router.config.ts Framework rendering configuration
 vite.config.ts         React Router and Tailwind Vite plugins
@@ -93,6 +102,7 @@ service is required.
 ## Verification
 
 ```sh
+pnpm test
 pnpm typecheck
 pnpm lint
 pnpm format:check
@@ -101,13 +111,14 @@ pnpm build
 
 ## Local mock chat
 
-`useChat` keeps the current messages in React state. A valid submission immediately
-adds a user message with a UUID and ISO timestamp, then calls `getMockResponse`.
-The service waits one second and returns fixed English conversation content.
-A typing status is shown during the wait. Submissions are blocked until the reply
-finishes, while the input remains available for drafting the next message.
-An AbortController cancels the timer when the chat component unmounts; aborted
-requests cannot update state. No network requests or AI calls are made.
+`useChat` adapts the active conversation from the feature-level conversation
+manager. Sending immediately appends a user message with its conversation ID,
+UUID, and ISO timestamp. `getMockResponse` waits one second and returns fixed
+English conversation content. A typing status is shown only in the originating
+conversation, and duplicate sends are blocked independently per conversation.
+Switching chats leaves replies attached to their original history. Deletion or
+unmounting the conversation provider aborts its pending timers. No network
+requests or AI calls are made.
 
 The controlled textarea supports Enter to send, Shift+Enter for line breaks,
 Chinese IME composition, and automatic height adjustment up to 160px. Empty or
@@ -119,9 +130,39 @@ only when it is already near the bottom (within 80px); scrolling up preserves th
 reading position. Sending a new message always returns to the latest message.
 The existing welcome screen is shown until the first submission.
 
-Conversation state is ephemeral: refreshing or leaving the route clears it. There
-is no conversation management or persistence. The mock service is isolated from
-the UI for a future replacement with a backend client; none is implemented here.
+## Conversation management and persistence
+
+`ConversationProvider` shares one feature-level reducer between the sidebar and
+chat panel. Each conversation has an ID, title, nullable reserved character ID,
+and creation/update timestamps; messages reference that conversation ID. New Chat
+creates and selects an empty conversation, with a 400ms guard against repeated
+clicks creating duplicate empty chats. Sending from the initial welcome screen
+also creates a conversation automatically. Default titles are snapshots of the UI
+language at creation; changing languages never renames titles or message content.
+
+Conversations are sorted by `updatedAt`, newest first. Adding a user or assistant
+message updates this timestamp. Rename trims whitespace and rejects empty titles;
+it supports Enter to save and Escape to cancel. Native details disclosures expose
+Rename/Delete controls. Native dialogs trap keyboard focus and restore it on
+close; deletion requires confirmation and removes associated messages. Deleting
+the active chat selects the next most recently updated chat, or the welcome state.
+Selecting or creating a conversation closes the mobile drawer.
+
+The separate storage service reads/writes `mortis-ai:conversations:v1` with a
+versioned snapshot containing conversations, messages, and the active ID. It
+validates object shapes, unique IDs, roles, ISO timestamps, nonempty content/titles,
+and message-to-conversation references before restoring data. Unknown versions,
+invalid JSON, or malformed records fall back to an empty state. A stale active ID
+falls back to the most recent valid conversation. Only validated fields are kept.
+
+SSR and the first browser render start with an empty, loading state. Restoration
+runs after hydration, and saving is disabled until restoration completes, so the
+initial empty state cannot overwrite saved conversations. Blocked storage or quota
+failures keep the app usable in memory. Pending requests, typing/error status, and
+unsent drafts are not persisted. Refresh restores saved messages and active chat;
+it does not resume an unfinished mock reply. Switching conversations clears the
+composer draft. The mock service remains separate for future backend replacement.
+No API integration, authentication, database, or character management is included.
 
 ## Visual theme
 
@@ -132,8 +173,8 @@ are white; user bubbles are soft lavender. Complementary tokens cover muted text
 borders, keyboard focus, and contrasting white button labels. Control and panel
 radii are 12px and 16px. Shadows are minimal and color transitions respect reduced
 motion. Branding appears at the top of the sidebar, with profile and disabled
-settings navigation near the bottom. The first disabled sample conversation
-previews the selected style; no conversation selection behavior is implemented.
+settings navigation near the bottom. The active conversation has a lavender
+highlight, with titles truncated in the sidebar and accessible action controls.
 
 ## UI internationalization
 
@@ -185,13 +226,23 @@ or define character personalities.
   arrives and confirm it does not pull you to the bottom; send again to return to
   the latest message. The composer must stay visible at mobile and desktop sizes.
 - Switch languages with a draft and message history present: both must remain
-  unchanged. Refresh to confirm the UI preference persists while history clears.
+  unchanged. Refresh to confirm the UI preference, conversations, and active
+  history are restored.
   Visit an unknown URL to check the translated error boundary.
 
-No test framework is installed. Browser automation was run using temporary
-Playwright tooling outside the project for submission, IME, duplicate guarding,
-mock replies, typing status, autosizing, scrolling, localization, and responsive
-checks. No new runtime or development dependencies were needed for Step 3.
+- Create several conversations, switch between them during replies, and confirm
+  each reply appears only in its originating chat. Rename using Enter/Escape,
+  cancel a deletion, then delete an active chat and the last remaining chat.
+- Refresh after editing to check restored titles, messages, and active selection.
+  Test malformed JSON at `mortis-ai:conversations:v1` and blocked browser storage;
+  both should leave the interface usable without hydration errors.
+
+`pnpm test` uses Node 24's built-in test runner and TypeScript stripping, with no
+additional dependencies. Tests cover isolated histories, reply ordering, duplicate
+IDs, title validation, deletion, stale replies, versioned storage round trips,
+invalid data, and storage failures. Browser checks use temporary Playwright tooling
+outside the project for conversation workflows, nested mobile dialogs, keyboard
+focus, input/scrolling, localization, persistence, and responsive layouts.
 
 The existing React Router v7 template emits upstream Vite deprecation and v8
 migration notices during development/builds. These do not prevent compilation.
