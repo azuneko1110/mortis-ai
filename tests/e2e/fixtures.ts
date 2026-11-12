@@ -1,0 +1,86 @@
+import { test as base, expect, type Page } from "@playwright/test";
+
+// Playwright gives every test a fresh context/localStorage. Do not clear storage
+// in an init script: that would also erase the data on refresh tests.
+export const test = base.extend({
+  page: async ({ page }, use) => {
+    await page.clock.install({ time: new Date("2026-11-12T12:00:00Z") });
+    await page.goto("/");
+    await expect(
+      page
+        .getByRole("button", {
+          name: "New chat",
+          exact: true,
+          includeHidden: true,
+        })
+        .first(),
+    ).toBeEnabled();
+    // Freeze after hydration, before any send. Advance the actual mock timer
+    // explicitly; pending assertions no longer race the one-second response.
+    await page.clock.pauseAt(new Date("2026-11-12T12:01:00Z"));
+    await use(page);
+  },
+});
+export { expect };
+
+export const input = (page: Page) =>
+  page.getByRole("textbox", { name: "Your message", exact: true });
+export const userMessages = (page: Page) =>
+  page.getByRole("article", { name: "Your message", exact: true });
+export const assistantMessages = (page: Page) =>
+  page.getByRole("article", { name: "Assistant message", exact: true });
+export const navigation = (page: Page) =>
+  page.getByRole("navigation", { name: "Main navigation", exact: true });
+export const conversation = (page: Page, title: string) =>
+  navigation(page)
+    .getByRole("list")
+    .getByRole("button", { name: title, exact: true });
+export const actions = (page: Page, title: string) =>
+  // Native summary is a disclosure; Chromium/Playwright does not expose it as
+  // role=button consistently. Locate its semantic element and accessible label.
+  navigation(page)
+    .locator("summary")
+    .and(page.getByLabel(`Actions for ${title}`, { exact: true }));
+
+export async function finishReply(page: Page) {
+  await page.clock.runFor(1100);
+  await expect(page.getByRole("status")).toHaveCount(0);
+}
+
+export async function send(page: Page, content: string) {
+  await input(page).fill(content);
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(userMessages(page).last()).toContainText(content);
+  await finishReply(page);
+  await expect(assistantMessages(page).last()).toContainText(
+    "This is a local demo response",
+  );
+}
+
+export async function rename(page: Page, oldTitle: string, newTitle: string) {
+  await actions(page, oldTitle).click();
+  await navigation(page)
+    .getByRole("button", { name: "Rename", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Rename conversation",
+    exact: true,
+  });
+  await dialog
+    .getByRole("textbox", { name: "Conversation title" })
+    .fill(newTitle);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(conversation(page, newTitle)).toBeVisible();
+}
+
+export async function openDelete(page: Page, title: string) {
+  await actions(page, title).click();
+  await navigation(page)
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  return page.getByRole("dialog", {
+    name: "Delete conversation?",
+    exact: true,
+  });
+}

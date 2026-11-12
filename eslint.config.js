@@ -6,7 +6,12 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["build/**", ".react-router/**"]),
+  globalIgnores([
+    "build/**",
+    ".react-router/**",
+    "playwright-report/**",
+    "test-results/**",
+  ]),
   {
     files: ["**/*.{js,mjs,ts,tsx}"],
     extends: [js.configs.recommended, tseslint.configs.recommended],

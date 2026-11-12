@@ -176,6 +176,15 @@ export function ConversationList({
         }}
         onClose={() => {
           setOperation(null);
+          // Native close events are queued. If the user has already moved to
+          // another control, do not steal that focus when the event arrives.
+          const active = document.activeElement;
+          if (
+            active &&
+            active !== document.body &&
+            !dialog.current?.contains(active)
+          )
+            return;
           if (opener.current?.isConnected) opener.current.focus();
           else onFallbackFocus();
         }}
