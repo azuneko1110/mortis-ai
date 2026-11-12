@@ -1,6 +1,59 @@
 @import "tailwindcss";
 
-html,
+@theme {
+  --color-canvas: #f0faf6;
+  --color-surface: #ddf3ea;
+  --color-surface-raised: #e9f7f1;
+  --color-mint: #a8ddc9;
+  --color-primary: #59a58c;
+  --color-primary-hover: #529e86;
+  --color-on-primary: #0b2d24;
+  --color-ink: #174b43;
+  --color-muted: #466d61;
+  --color-line: #bddacc;
+  --color-input-line: #6a917f;
+  --color-focus: #276b56;
+  --radius-control: 0.75rem;
+  --radius-panel: 1rem;
+  --shadow-soft: 0 2px 8px rgb(23 75 67 / 0.04);
+}
+
+html {
+  color-scheme: light;
+  background: var(--color-canvas);
+}
+
 body {
-  @apply bg-white font-sans text-gray-950;
+  @apply m-0 min-w-0 bg-canvas font-sans text-ink antialiased;
+}
+
+button,
+a,
+textarea,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible {
+  @apply outline-2 outline-offset-4 outline-focus;
+}
+
+@layer components {
+  .icon-button {
+    @apply flex size-9 shrink-0 items-center justify-center rounded-control text-muted motion-safe:transition-colors enabled:hover:bg-mint enabled:hover:text-ink disabled:cursor-not-allowed;
+  }
+
+  .primary-button {
+    @apply rounded-control border border-primary bg-primary font-medium text-on-primary motion-safe:transition-colors enabled:hover:border-primary-hover enabled:hover:bg-primary-hover disabled:cursor-not-allowed;
+  }
+
+  .conversation-item {
+    @apply flex w-full items-center gap-3 rounded-control border border-transparent px-3 py-3 text-left text-sm text-muted motion-safe:transition-colors enabled:hover:bg-mint/50 disabled:cursor-not-allowed data-[selected=true]:border-line data-[selected=true]:bg-mint/60 data-[selected=true]:font-medium data-[selected=true]:text-ink;
+  }
+}
+
+::selection {
+  @apply bg-mint text-ink;
 }

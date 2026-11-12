@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
   isRouteErrorResponse,
   Links,
@@ -5,17 +7,30 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  Link,
 } from "react-router";
-
 import type { Route } from "./+types/root";
+import { I18nProvider } from "./i18n/I18nProvider";
 import "./app.css";
 
-export function Layout({ children }: { children: React.ReactNode }) {
+export function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <I18nProvider>
+      <Document>{children}</Document>
+    </I18nProvider>
+  );
+}
+
+function Document({ children }: { children: ReactNode }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <html lang={i18n.resolvedLanguage ?? "en"}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <meta name="description" content={t("app.description")} />
+        <title>{t("app.name")}</title>
         <Meta />
         <Links />
       </head>
@@ -33,30 +48,22 @@ export default function App() {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Oops!";
-  let details = "An unexpected error occurred.";
-  let stack: string | undefined;
-
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details =
-      error.status === 404
-        ? "The requested page could not be found."
-        : error.statusText || details;
-  } else if (import.meta.env.DEV && error && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
-  }
-
+  const { t } = useTranslation();
+  const notFound = isRouteErrorResponse(error) && error.status === 404;
   return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
+    <main className="mx-auto max-w-xl px-6 py-20">
+      <h1 className="text-2xl font-semibold">
+        {t(notFound ? "errors.notFound" : "errors.title")}
+      </h1>
+      <p className="mt-3 text-muted">
+        {t(notFound ? "errors.notFoundDescription" : "errors.description")}
+      </p>
+      <Link
+        to="/"
+        className="mt-6 inline-block text-focus underline underline-offset-4"
+      >
+        {t("errors.home")}
+      </Link>
     </main>
   );
 }

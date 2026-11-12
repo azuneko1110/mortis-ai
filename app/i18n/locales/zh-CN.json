@@ -1,0 +1,53 @@
+{
+  "app": {
+    "name": "Mortis AI",
+    "description": "在这里，安心交流，探索好奇，让每一次对话都有温度。",
+    "skipToContent": "跳转到主要内容"
+  },
+  "language": { "label": "界面语言", "en": "English", "zh-CN": "简体中文" },
+  "header": {
+    "openSidebar": "打开导航",
+    "closeSidebar": "关闭导航",
+    "collapseSidebar": "收起侧边栏",
+    "expandSidebar": "展开侧边栏",
+    "settings": "设置 — 即将推出"
+  },
+  "sidebar": {
+    "navigation": "主导航",
+    "newChat": "新建对话",
+    "recent": "最近对话",
+    "preview": "布局预览",
+    "previewHint": "以下仅为示例标题。未来，你的对话将在这里显示。",
+    "conversationOne": "片刻放松",
+    "conversationTwo": "探索灵感",
+    "conversationThree": "换个角度看世界",
+    "profile": "个人资料",
+    "guest": "访客空间",
+    "profileHint": "个人资料 — 即将推出",
+    "footer": "在这里，做真实的自己"
+  },
+  "welcome": {
+    "eyebrow": "你的空间，你的节奏",
+    "title": "欢迎来到 Mortis AI",
+    "description": "在这里，安心交流，探索好奇，让每一次对话都有温度。",
+    "characterLabel": "寻找你的伙伴",
+    "characterTitle": "每一份连接，都有一个开始",
+    "characterDescription": "未来的伙伴将在这里与你相遇。角色选择功能即将推出。",
+    "chooseCharacter": "选择伙伴",
+    "comingSoon": "即将推出"
+  },
+  "chat": {
+    "label": "你的消息",
+    "placeholder": "此刻，你在想些什么？",
+    "send": "发送消息",
+    "unavailable": "聊天功能即将推出。先在这里，感受片刻自在。",
+    "inputHint": "你可以试着输入，暂时还无法发送消息。"
+  },
+  "errors": {
+    "title": "出了点问题",
+    "description": "请刷新页面后重试。",
+    "notFound": "找不到页面",
+    "notFoundDescription": "你要找的页面不在这里。",
+    "home": "返回首页"
+  }
+}
