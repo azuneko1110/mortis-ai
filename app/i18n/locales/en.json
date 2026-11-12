@@ -1,0 +1,57 @@
+{
+  "app": {
+    "name": "Mortis AI",
+    "description": "A little space for connection, curiosity, and conversations that matter.",
+    "skipToContent": "Skip to content"
+  },
+  "language": {
+    "label": "Interface language",
+    "en": "English",
+    "zh-CN": "简体中文"
+  },
+  "header": {
+    "openSidebar": "Open navigation",
+    "closeSidebar": "Close navigation",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "settings": "Settings — coming soon"
+  },
+  "sidebar": {
+    "navigation": "Main navigation",
+    "newChat": "New chat",
+    "recent": "Recent conversations",
+    "preview": "Layout preview",
+    "previewHint": "Sample titles only. Your conversations will appear here in the future.",
+    "conversationOne": "A moment to unwind",
+    "conversationTwo": "Ideas worth exploring",
+    "conversationThree": "A fresh perspective",
+    "profile": "Your profile",
+    "guest": "Guest workspace",
+    "profileHint": "Profile — coming soon",
+    "footer": "A space to be yourself"
+  },
+  "welcome": {
+    "eyebrow": "YOUR SPACE, YOUR PACE",
+    "title": "Welcome to Mortis AI",
+    "description": "A little space for connection, curiosity, and conversations that matter.",
+    "characterLabel": "Find your companion",
+    "characterTitle": "Every connection starts somewhere",
+    "characterDescription": "Your future companions will appear here. Character selection is coming soon.",
+    "chooseCharacter": "Choose a companion",
+    "comingSoon": "Coming soon"
+  },
+  "chat": {
+    "label": "Your message",
+    "placeholder": "What’s on your mind?",
+    "send": "Send message",
+    "unavailable": "Chat is coming soon. For now, make yourself at home.",
+    "inputHint": "You can try the input. Sending messages is not available yet."
+  },
+  "errors": {
+    "title": "Something went wrong",
+    "description": "Please refresh the page and try again.",
+    "notFound": "Page not found",
+    "notFoundDescription": "The page you’re looking for isn’t here.",
+    "home": "Back to home"
+  }
+}
