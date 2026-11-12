@@ -4,7 +4,11 @@
     "description": "在这里，安心交流，探索好奇，让每一次对话都有温度。",
     "skipToContent": "跳转到主要内容"
   },
-  "language": { "label": "界面语言", "en": "English", "zh-CN": "简体中文" },
+  "language": {
+    "label": "界面语言",
+    "en": "English",
+    "zh-CN": "简体中文"
+  },
   "header": {
     "openSidebar": "打开导航",
     "closeSidebar": "关闭导航",
@@ -24,7 +28,9 @@
     "profile": "个人资料",
     "guest": "访客空间",
     "profileHint": "个人资料 — 即将推出",
-    "footer": "在这里，做真实的自己"
+    "footer": "在这里，做真实的自己",
+    "newChatUnavailable": "多对话管理 — 即将推出",
+    "settings": "设置"
   },
   "welcome": {
     "eyebrow": "你的空间，你的节奏",
@@ -40,8 +46,18 @@
     "label": "你的消息",
     "placeholder": "此刻，你在想些什么？",
     "send": "发送消息",
-    "unavailable": "聊天功能即将推出。先在这里，感受片刻自在。",
-    "inputHint": "你可以试着输入，暂时还无法发送消息。"
+    "inputHint": "按 Enter 发送 · 按 Shift + Enter 换行",
+    "waitHint": "正在等待演示回复，你可以继续起草下一条消息。",
+    "composer": "消息输入区",
+    "mockStatus": "本地演示 · 使用预设回复，未连接 AI 或服务器。",
+    "empty": "暂无对话",
+    "typing": "助手正在输入…",
+    "history": "对话记录",
+    "messages": "消息列表",
+    "userMessage": "你的消息",
+    "assistantMessage": "助手的消息",
+    "sentAt": "发送时间",
+    "responseError": "演示回复未能完成，你可以继续发送消息。"
   },
   "errors": {
     "title": "出了点问题",

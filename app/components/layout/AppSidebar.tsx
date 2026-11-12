@@ -1,4 +1,4 @@
-import { MessageSquare, Plus, UserRound } from "lucide-react";
+import { MessageSquare, Plus, Settings, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 const conversationKeys = [
@@ -17,7 +17,7 @@ export function AppSidebar() {
       <button
         type="button"
         disabled
-        title={t("chat.unavailable")}
+        title={t("sidebar.newChatUnavailable")}
         className="primary-button flex w-full items-center justify-center gap-2 px-4 py-3 text-sm"
       >
         <Plus size={17} aria-hidden="true" />
@@ -58,10 +58,19 @@ export function AppSidebar() {
         <button
           type="button"
           disabled
+          title={t("header.settings")}
+          className="mb-2 flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm text-muted disabled:cursor-not-allowed"
+        >
+          <Settings size={17} aria-hidden="true" />
+          {t("sidebar.settings")}
+        </button>
+        <button
+          type="button"
+          disabled
           title={t("sidebar.profileHint")}
           className="flex w-full items-center gap-3 rounded-control p-2 text-left disabled:cursor-not-allowed"
         >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-mint text-muted">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-accent-surface text-muted">
             <UserRound size={17} aria-hidden="true" />
           </span>
           <span>
