@@ -73,13 +73,22 @@ app/
     services/                 Versioned storage and runtime validation
     state/                    Pure conversation transitions
     types/                    Conversation and store models
+  features/characters/
+    CharacterProvider.tsx     Character context and conversation detachment
+    components/               Avatar, form, page, chat launcher, delete dialog
+    hooks/                    Character manager and hydration-safe initialization
+    services/                 Versioned storage and runtime validation
+    state/                    Validation, normalization, and pure transitions
+    types/                    Character model, avatar presets, and field limits
   i18n/
     config.ts          Supported UI locales, instance factory, typed keys
     I18nProvider.tsx   Hydration-safe detection and preference persistence
     locales/           en.json and zh-CN.json translation resources
   routes/
-    home.tsx           Composes the application shell and welcome content
-tests/                 Dependency-free conversation state/persistence tests
+    app-layout.tsx     Persistent providers and the existing application shell
+    home.tsx           Chat panel
+    characters*.tsx    Character library, creation, details, and editing
+tests/                 Node unit tests and Playwright browser tests in e2e/
 public/                Static assets
 react-router.config.ts Framework rendering configuration
 vite.config.ts         React Router and Tailwind Vite plugins
@@ -197,7 +206,7 @@ The existing welcome screen is shown until the first submission.
 ## Conversation management and persistence
 
 `ConversationProvider` shares one feature-level reducer between the sidebar and
-chat panel. Each conversation has an ID, title, nullable reserved character ID,
+chat panel. Each conversation has an ID, title, nullable character ID,
 and creation/update timestamps; messages reference that conversation ID. New Chat
 creates and selects an empty conversation, with a 400ms guard against repeated
 clicks creating duplicate empty chats. Sending from the initial welcome screen
@@ -226,7 +235,60 @@ failures keep the app usable in memory. Pending requests, typing/error status, a
 unsent drafts are not persisted. Refresh restores saved messages and active chat;
 it does not resume an unfinished mock reply. Switching conversations clears the
 composer draft. The mock service remains separate for future backend replacement.
-No API integration, authentication, database, or character management is included.
+No API integration, authentication, or database is included.
+
+## Character system
+
+Open **Characters** in the sidebar or **Choose a companion** on the welcome
+screen. `/characters` lists saved characters; `/characters/new` creates one;
+`/characters/:characterId` shows details, starts chats, and confirms deletion;
+`/characters/:characterId/edit` edits the supported fields. Invalid IDs show a
+localized not-found page inside the existing shell after client initialization.
+
+Characters contain a stable UUID, name, description, optional bundled avatar
+preset, personality, system prompt, and ISO creation/update timestamps. Form and
+manager validation trim text, require a name, and enforce limits: name 80,
+description 500, personality 2,000, and system prompt 4,000 characters. Edits
+preserve identity and creation time. Avatar choices are bundled Sparkles, Moon,
+Flower, and Leaf icons; no uploaded or remote images are stored.
+
+`CharacterProvider` sits beside the conversation feature in the persistent route
+layout. Both providers remain mounted when navigating between characters and
+chat, so pending demo replies continue in their originating conversation.
+**Start Chat** always creates a new character-associated conversation. **New chat**
+creates a generic chat. Selecting another conversation resolves that conversation's
+own character; it never changes associations or message history. The chat header
+and assistant avatars reflect the current character data. Editing a character
+updates its displayed information without renaming existing conversations.
+
+Characters use `mortis-ai:characters:v1`, containing `{ version: 1, characters }`.
+Conversations keep their existing `mortis-ai:conversations:v1` format; no migration
+is needed. Each store validates shapes, unique IDs, timestamps, and supported
+values before restoring. SSR and the initial browser render use empty loading
+states; saving starts only after initialization. Corrupt data falls back to an
+empty store. Blocked storage and quota errors leave the current session usable
+in memory.
+
+Deleting a character first detaches its conversations and attempts to persist
+them, then removes the character. Conversation IDs, titles, timestamps, active
+selection, messages, and pending replies are preserved. After both stores load,
+reconciliation clears any reference to a missing character. This also repairs an
+orphan caused by an interrupted write or a missing/corrupt character store.
+LocalStorage offers no transaction across the two keys; these recovery rules
+provide consistency for this prototype. Cross-tab synchronization and durable
+saving when browser storage fails are outside the current implementation.
+
+Personality and system prompts are displayed and saved as literal user content;
+they are never executed or transmitted. The deterministic mock response service
+is unchanged. Interface language changes translate controls, never user-created
+character content or saved conversation titles.
+
+The new unit tests cover validation/limits, updates, deletion, storage corruption
+and failures, independent snapshots, detachment, reconciliation, and late replies.
+Character E2E tests cover CRUD, confirmation/cancellation, refresh, multiple chats,
+generic compatibility, pending replies, invalid routes, Chinese UI, keyboard
+interaction, and the mobile library. Existing chat and conversation tests remain
+in place; keyboard assertions now include the enabled library links.
 
 ## Visual theme
 

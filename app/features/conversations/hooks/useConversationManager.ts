@@ -91,15 +91,19 @@ export function useConversationManager() {
     }
   }, [store.data, store.isReady]);
 
-  function createConversation(title: string): string | null {
+  function createConversation(
+    title: string,
+    characterId: string | null = null,
+  ): string | null {
     if (!current.current.isReady || !title.trim()) return null;
     const now = performance.now();
     const previous = lastCreation.current;
     if (
       previous &&
+      characterId === null &&
       now - previous.time < 400 &&
       current.current.data.conversations.some(
-        (item) => item.id === previous.id,
+        (item) => item.id === previous.id && item.characterId === null,
       ) &&
       !current.current.data.messages.some(
         (item) => item.conversationId === previous.id,
@@ -112,7 +116,7 @@ export function useConversationManager() {
     const conversation: Conversation = {
       id: crypto.randomUUID(),
       title: title.trim(),
-      characterId: null,
+      characterId,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
@@ -124,6 +128,26 @@ export function useConversationManager() {
   function selectConversation(id: string) {
     commit({ type: "select", id });
   }
+
+  const detachCharacter = useCallback(
+    (id: string) => {
+      if (!current.current.isReady) return;
+      commit({ type: "detachCharacter", id });
+      try {
+        writeConversationStorage(window.localStorage, current.current.data);
+      } catch {
+        /* Reconcile on next restore. */
+      }
+    },
+    [commit],
+  );
+
+  const reconcileCharacters = useCallback(
+    (ids: string[]) => {
+      if (current.current.isReady) commit({ type: "reconcileCharacters", ids });
+    },
+    [commit],
+  );
   function renameConversation(id: string, title: string) {
     commit({ type: "rename", id, title });
   }
@@ -186,6 +210,8 @@ export function useConversationManager() {
     responding: store.responding,
     errors: store.errors,
     createConversation,
+    detachCharacter,
+    reconcileCharacters,
     selectConversation,
     renameConversation,
     deleteConversation,

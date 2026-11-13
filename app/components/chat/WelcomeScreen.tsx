@@ -1,5 +1,6 @@
 import { ArrowUpRight, Sparkles, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 
 export function WelcomeScreen() {
   const { t } = useTranslation();
@@ -30,7 +31,7 @@ export function WelcomeScreen() {
             {t("welcome.characterLabel")}
           </span>
           <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-[10px] text-muted">
-            {t("welcome.comingSoon")}
+            {t("characters.localOnly")}
           </span>
         </div>
         <h2 className="mt-5 text-base font-medium text-ink">
@@ -39,14 +40,13 @@ export function WelcomeScreen() {
         <p className="mt-2 max-w-md text-sm leading-6 text-muted">
           {t("welcome.characterDescription")}
         </p>
-        <button
-          type="button"
-          disabled
+        <Link
+          to="/characters"
           className="mt-5 flex items-center gap-2 text-sm text-focus disabled:cursor-not-allowed"
         >
           {t("welcome.chooseCharacter")}
           <ArrowUpRight size={15} aria-hidden="true" />
-        </button>
+        </Link>
       </div>
     </section>
   );

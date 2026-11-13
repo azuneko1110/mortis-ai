@@ -1,12 +1,14 @@
 import { useRef } from "react";
+import { NavLink, useNavigate } from "react-router";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { ConversationList } from "~/features/conversations/components/ConversationList";
-import { Plus, Settings, UserRound } from "lucide-react";
+import { Plus, Settings, UserRound, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
   const manager = useConversations();
+  const navigate = useNavigate();
   const newChatButton = useRef<HTMLButtonElement>(null);
   return (
     <nav
@@ -18,20 +20,33 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         ref={newChatButton}
         disabled={!manager.isReady}
         onClick={() => {
-          if (manager.createConversation(t("conversations.defaultTitle")))
+          if (manager.createConversation(t("conversations.defaultTitle"))) {
+            void navigate("/");
             onNavigate?.();
+          }
         }}
         className="primary-button flex w-full items-center justify-center gap-2 px-4 py-3 text-sm"
       >
         <Plus size={17} aria-hidden="true" />
         {t("sidebar.newChat")}
       </button>
+      <NavLink
+        to="/characters"
+        onClick={onNavigate}
+        className="mt-3 flex items-center gap-3 rounded-control px-3 py-2.5 text-sm text-muted hover:bg-accent-surface aria-[current=page]:bg-accent-surface aria-[current=page]:text-ink motion-safe:transition-colors"
+      >
+        <UsersRound size={17} aria-hidden="true" />
+        {t("characters.navigation")}
+      </NavLink>
       <div className="mt-8 min-h-0 flex-1 overflow-y-auto">
         <h2 className="px-2 text-xs font-medium text-muted">
           {t("sidebar.recent")}
         </h2>
         <ConversationList
-          onNavigate={onNavigate}
+          onNavigate={() => {
+            void navigate("/");
+            onNavigate?.();
+          }}
           onFallbackFocus={() => newChatButton.current?.focus()}
         />
       </div>

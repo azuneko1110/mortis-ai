@@ -32,7 +32,7 @@
     "description": "在这里，安心交流，探索好奇，让每一次对话都有温度。",
     "characterLabel": "寻找你的伙伴",
     "characterTitle": "每一份连接，都有一个开始",
-    "characterDescription": "未来的伙伴将在这里与你相遇。角色选择功能即将推出。",
+    "characterDescription": "在角色库中创建并选择你的伙伴。",
     "chooseCharacter": "选择伙伴",
     "comingSoon": "即将推出"
   },
@@ -73,5 +73,50 @@
     "titleLabel": "对话标题",
     "deleteTitle": "删除对话？",
     "deleteDescription": "确定删除“{{title}}”及其全部消息吗？此操作无法撤销。"
+  },
+  "characters": {
+    "navigation": "角色",
+    "library": "角色库",
+    "libraryDescription": "创建伙伴，开始本地演示对话。角色仅保存在当前浏览器中。",
+    "create": "创建角色",
+    "edit": "编辑角色",
+    "delete": "删除角色",
+    "name": "角色名称",
+    "description": "角色简介",
+    "personality": "性格",
+    "systemPrompt": "系统提示词",
+    "chooseAvatar": "选择头像",
+    "defaultAvatar": "默认",
+    "avatars": {
+      "sparkles": "星光",
+      "moon": "月亮",
+      "flower": "花朵",
+      "leaf": "树叶"
+    },
+    "startChat": "开始对话",
+    "save": "保存",
+    "cancel": "取消",
+    "backToLibrary": "返回角色库",
+    "empty": "暂无角色",
+    "emptyDescription": "创建你的第一个角色，开始对话吧。",
+    "noDescription": "尚未添加简介。",
+    "notSet": "未设置",
+    "notFound": "找不到角色",
+    "notFoundDescription": "该角色不存在或已被删除。",
+    "deleteTitle": "删除角色？",
+    "deleteDescription": "确定删除“{{name}}”吗？相关对话和消息将保留为普通对话，对话标题不会改变。",
+    "formLabel": "角色信息",
+    "requiredMark": "（必填）",
+    "limitHint": "最多 {{count}} 个字符。",
+    "loading": "正在加载角色…",
+    "chatHeader": "对话角色",
+    "conversationTitle": "与 {{name}} 的对话",
+    "localOnly": "本地演示",
+    "demoNotice": "仅限本地演示。性格和系统提示词将保留供未来集成使用，不会控制当前的预设回复。",
+    "validation": {
+      "required": "此项为必填项。",
+      "tooLong": "请使用不超过 {{count}} 个字符。",
+      "invalidAvatar": "请选择一个可用头像。"
+    }
   }
 }

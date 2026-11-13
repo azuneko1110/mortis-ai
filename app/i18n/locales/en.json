@@ -32,7 +32,7 @@
     "description": "A little space for connection, curiosity, and conversations that matter.",
     "characterLabel": "Find your companion",
     "characterTitle": "Every connection starts somewhere",
-    "characterDescription": "Your future companions will appear here. Character selection is coming soon.",
+    "characterDescription": "Create and choose a companion from your character library.",
     "chooseCharacter": "Choose a companion",
     "comingSoon": "Coming soon"
   },
@@ -73,5 +73,50 @@
     "titleLabel": "Conversation title",
     "deleteTitle": "Delete conversation?",
     "deleteDescription": "Delete “{{title}}” and all its messages? This cannot be undone."
+  },
+  "characters": {
+    "navigation": "Characters",
+    "library": "Character Library",
+    "libraryDescription": "Create companions for your local demo conversations. Your characters stay in this browser.",
+    "create": "Create Character",
+    "edit": "Edit Character",
+    "delete": "Delete Character",
+    "name": "Character Name",
+    "description": "Description",
+    "personality": "Personality",
+    "systemPrompt": "System Prompt",
+    "chooseAvatar": "Choose Avatar",
+    "defaultAvatar": "Default",
+    "avatars": {
+      "sparkles": "Sparkles",
+      "moon": "Moon",
+      "flower": "Flower",
+      "leaf": "Leaf"
+    },
+    "startChat": "Start Chat",
+    "save": "Save",
+    "cancel": "Cancel",
+    "backToLibrary": "Back to Character Library",
+    "empty": "No characters yet",
+    "emptyDescription": "Create your first character to start a conversation.",
+    "noDescription": "No description added.",
+    "notSet": "Not set",
+    "notFound": "Character Not Found",
+    "notFoundDescription": "This character does not exist or has been deleted.",
+    "deleteTitle": "Delete character?",
+    "deleteDescription": "Delete “{{name}}”? Its conversations and messages will be kept as generic chats. Their titles will not change.",
+    "formLabel": "Character information",
+    "requiredMark": "(required)",
+    "limitHint": "Up to {{count}} characters.",
+    "loading": "Loading characters…",
+    "chatHeader": "Chat character",
+    "conversationTitle": "Chat with {{name}}",
+    "localOnly": "Local demo",
+    "demoNotice": "Local demo only. Personality and system prompt are saved for future integration; they do not control the predefined replies.",
+    "validation": {
+      "required": "This field is required.",
+      "tooLong": "Use {{count}} characters or fewer.",
+      "invalidAvatar": "Choose one of the available avatars."
+    }
   }
 }

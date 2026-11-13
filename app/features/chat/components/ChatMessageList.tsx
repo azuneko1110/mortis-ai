@@ -3,15 +3,18 @@ import { useTranslation } from "react-i18next";
 import type { ChatMessage as Message } from "../types/chat";
 import { ChatMessage } from "./ChatMessage";
 import { TypingIndicator } from "./TypingIndicator";
+import type { AvatarPreset } from "../../characters/types/character";
 
 interface ChatMessageListProps {
   messages: Message[];
   isResponding: boolean;
+  avatar?: AvatarPreset | null;
 }
 
 export function ChatMessageList({
   messages,
   isResponding,
+  avatar,
 }: ChatMessageListProps) {
   const { t } = useTranslation();
   const viewport = useRef<HTMLDivElement>(null);
@@ -64,10 +67,10 @@ export function ChatMessageList({
           className="space-y-6"
         >
           {messages.map((message) => (
-            <ChatMessage key={message.id} message={message} />
+            <ChatMessage key={message.id} message={message} avatar={avatar} />
           ))}
         </ol>
-        {isResponding && <TypingIndicator />}
+        {isResponding && <TypingIndicator avatar={avatar} />}
       </div>
     </div>
   );

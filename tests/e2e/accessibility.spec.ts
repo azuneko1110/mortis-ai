@@ -21,9 +21,10 @@ test("keyboard reaches the composer, sends, and retains a visible focus indicato
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
   await page.keyboard.press("Tab");
-  // Chromium includes scrollable regions in sequential keyboard navigation.
+  // The welcome screen now has a real library link, so Chromium tabs directly
+  // into its content instead of focusing the otherwise empty scroll container.
   await expect(
-    page.getByRole("region", { name: "Empty conversation", exact: true }),
+    page.getByRole("link", { name: "Choose a companion" }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(input(page)).toBeFocused();
@@ -159,9 +160,13 @@ test.describe("mobile navigation", () => {
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(close).toBeFocused();
     await page.keyboard.press("Shift+Tab");
-    await expect(newChat).toBeFocused();
+    await expect(
+      drawer.getByRole("link", { name: "Characters", exact: true }),
+    ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(close).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(newChat).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(drawer).not.toBeVisible();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
