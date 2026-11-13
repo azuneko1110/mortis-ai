@@ -1,11 +1,12 @@
 .DS_Store
 .env
-/node_modules/
+node_modules/
 
 # React Router
-/.react-router/
-/build/
+.react-router/
+.vite/
+build/
 
 # Playwright
-/playwright-report/
-/test-results/
+playwright-report/
+test-results/
