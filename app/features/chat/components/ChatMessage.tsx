@@ -1,8 +1,15 @@
 import { useTranslation } from "react-i18next";
 import type { ChatMessage as Message } from "../types/chat";
 import { ChatAvatar } from "./ChatAvatar";
+import type { AvatarPreset } from "../../characters/types/character";
 
-export function ChatMessage({ message }: { message: Message }) {
+export function ChatMessage({
+  message,
+  avatar,
+}: {
+  message: Message;
+  avatar?: AvatarPreset | null;
+}) {
   const { t, i18n } = useTranslation();
   const isUser = message.role === "user";
   const time = new Intl.DateTimeFormat(i18n.resolvedLanguage ?? "en", {
@@ -14,7 +21,7 @@ export function ChatMessage({ message }: { message: Message }) {
     <li
       className={`flex min-w-0 items-start gap-2.5 ${isUser ? "justify-end" : "justify-start"}`}
     >
-      {!isUser && <ChatAvatar />}
+      {!isUser && <ChatAvatar avatar={avatar} />}
       <article
         aria-label={t(isUser ? "chat.userMessage" : "chat.assistantMessage")}
         className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${isUser ? "text-right" : "text-left"}`}

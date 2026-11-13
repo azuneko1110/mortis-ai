@@ -1,0 +1,161 @@
+import { useId, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router";
+import { useTranslation } from "react-i18next";
+import {
+  avatarPresets,
+  characterLimits,
+  type CharacterInput,
+} from "../types/character";
+import {
+  validateCharacter,
+  type CharacterErrors,
+} from "../state/characterState";
+
+export const emptyCharacterInput: CharacterInput = {
+  name: "",
+  description: "",
+  avatar: null,
+  personality: "",
+  systemPrompt: "",
+};
+
+export function CharacterForm({
+  initial = emptyCharacterInput,
+  cancelTo,
+  disabled,
+  onSave,
+}: {
+  initial?: CharacterInput;
+  cancelTo: string;
+  disabled: boolean;
+  onSave: (input: CharacterInput) => boolean;
+}) {
+  const { t } = useTranslation();
+  const prefix = useId();
+  const [input, setInput] = useState<CharacterInput>(initial);
+  const [errors, setErrors] = useState<CharacterErrors>({});
+  const [submitted, setSubmitted] = useState(false);
+  const submitting = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (disabled || submitting.current) return;
+    const nextErrors = validateCharacter(input);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) {
+      form.current
+        ?.querySelector<HTMLElement>(`[name="${Object.keys(nextErrors)[0]}"]`)
+        ?.focus();
+      return;
+    }
+    submitting.current = true;
+    if (onSave(input)) setSubmitted(true);
+    else submitting.current = false;
+  }
+  const textFields = [
+    "name",
+    "description",
+    "personality",
+    "systemPrompt",
+  ] as const;
+  return (
+    <form
+      ref={form}
+      onSubmit={submit}
+      noValidate
+      aria-label={t("characters.formLabel")}
+      className="max-w-2xl space-y-6"
+    >
+      <p className="text-sm leading-6 text-muted">
+        {t("characters.demoNotice")}
+      </p>
+      {textFields.map((field) => {
+        const id = `${prefix}-${field}`;
+        const error = errors[field];
+        const props = {
+          id,
+          name: field,
+          value: input[field],
+          maxLength: characterLimits[field],
+          required: field === "name",
+          "aria-invalid": Boolean(error),
+          "aria-describedby": `${id}-hint${error ? ` ${id}-error` : ""}`,
+          onChange: (
+            event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+          ) => setInput({ ...input, [field]: event.target.value }),
+          className:
+            "mt-2 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink",
+        };
+        return (
+          <div key={field}>
+            <label htmlFor={id} className="text-sm font-medium">
+              {t(`characters.${field}`)}
+              {field === "name" && (
+                <span className="ml-1 text-muted">
+                  {t("characters.requiredMark")}
+                </span>
+              )}
+            </label>
+            {field === "name" ? (
+              <input {...props} type="text" autoComplete="off" />
+            ) : (
+              <textarea {...props} rows={field === "systemPrompt" ? 5 : 3} />
+            )}
+            <p id={`${id}-hint`} className="mt-1 text-xs text-muted">
+              {t("characters.limitHint", { count: characterLimits[field] })}
+            </p>
+            {error && (
+              <p
+                id={`${id}-error`}
+                role="alert"
+                className="mt-1 text-sm text-ink"
+              >
+                {t(`characters.validation.${error}`, {
+                  count: characterLimits[field],
+                })}
+              </p>
+            )}
+          </div>
+        );
+      })}
+      <div>
+        <label htmlFor={`${prefix}-avatar`} className="text-sm font-medium">
+          {t("characters.chooseAvatar")}
+        </label>
+        <select
+          id={`${prefix}-avatar`}
+          name="avatar"
+          value={input.avatar ?? ""}
+          className="mt-2 block rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm"
+          onChange={(event) =>
+            setInput({
+              ...input,
+              avatar:
+                avatarPresets.find((preset) => preset === event.target.value) ??
+                null,
+            })
+          }
+        >
+          <option value="">{t("characters.defaultAvatar")}</option>
+          {avatarPresets.map((preset) => (
+            <option key={preset} value={preset}>
+              {t(`characters.avatars.${preset}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 pb-4">
+        <button
+          type="submit"
+          disabled={disabled || submitted}
+          className="primary-button px-5 py-2.5 text-sm disabled:opacity-60"
+        >
+          {t("characters.save")}
+        </button>
+        <Link to={cancelTo} className="secondary-button">
+          {t("characters.cancel")}
+        </Link>
+      </div>
+    </form>
+  );
+}

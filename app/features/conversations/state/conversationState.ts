@@ -13,6 +13,8 @@ export type ConversationAction =
   | { type: "select"; id: string }
   | { type: "rename"; id: string; title: string }
   | { type: "delete"; id: string }
+  | { type: "detachCharacter"; id: string }
+  | { type: "reconcileCharacters"; ids: string[] }
   | { type: "addMessage"; message: ChatMessage };
 
 export function sortConversations(
@@ -28,6 +30,24 @@ export function conversationReducer(
   action: ConversationAction,
 ): ConversationState {
   switch (action.type) {
+    case "detachCharacter":
+    case "reconcileCharacters": {
+      const valid =
+        action.type === "reconcileCharacters" ? new Set(action.ids) : null;
+      const conversations = state.conversations.map((item) =>
+        item.characterId !== null &&
+        (action.type === "detachCharacter"
+          ? item.characterId === action.id
+          : !valid?.has(item.characterId))
+          ? { ...item, characterId: null }
+          : item,
+      );
+      return conversations.some(
+        (item, index) => item !== state.conversations[index],
+      )
+        ? { ...state, conversations }
+        : state;
+    }
     case "restore":
       return {
         ...action.state,

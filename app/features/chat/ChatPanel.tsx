@@ -3,13 +3,31 @@ import { WelcomeScreen } from "~/components/chat/WelcomeScreen";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessageList } from "./components/ChatMessageList";
 import { useChat } from "./hooks/useChat";
+import { CharacterAvatar } from "../characters/components/CharacterAvatar";
 
 export function ChatPanel() {
   const { t } = useTranslation();
-  const { conversationId, messages, isResponding, hasError, sendMessage } =
-    useChat();
+  const {
+    conversationId,
+    character,
+    messages,
+    isResponding,
+    hasError,
+    sendMessage,
+  } = useChat();
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {character && (
+        <section
+          aria-label={t("characters.chatHeader")}
+          className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 sm:px-8"
+        >
+          <CharacterAvatar avatar={character.avatar} />
+          <p className="min-w-0 truncate text-sm font-medium">
+            {character.name}
+          </p>
+        </section>
+      )}
       {messages.length === 0 ? (
         <div
           role="region"
@@ -23,6 +41,7 @@ export function ChatPanel() {
           key={conversationId}
           messages={messages}
           isResponding={isResponding}
+          avatar={character?.avatar}
         />
       )}
       {hasError && (

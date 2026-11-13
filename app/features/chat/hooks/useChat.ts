@@ -1,12 +1,18 @@
 import { useTranslation } from "react-i18next";
 import { useConversations } from "../../conversations/ConversationProvider";
+import { useCharacters } from "../../characters/CharacterProvider";
 
 export function useChat() {
   const { t } = useTranslation();
   const manager = useConversations();
   const id = manager.activeConversationId;
+  const characters = useCharacters();
+  const characterId = manager.conversations.find(
+    (item) => item.id === id,
+  )?.characterId;
   return {
     conversationId: id,
+    character: characterId ? characters.getCharacter(characterId) : undefined,
     messages: manager.messages.filter(
       (message) => message.conversationId === id,
     ),
