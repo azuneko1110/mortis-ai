@@ -1,3 +1,4 @@
+import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useCharacters } from "~/features/characters/CharacterProvider";
@@ -10,11 +11,12 @@ export default function NewCharacter() {
   const navigate = useNavigate();
   return (
     <CharacterPage title={t("characters.create")}>
+      <ApiFeedback error={manager.error} />
       <CharacterForm
         disabled={!manager.isReady}
         cancelTo="/characters"
-        onSave={(input) => {
-          const character = manager.createCharacter(input);
+        onSave={async (input) => {
+          const character = await manager.createCharacter(input);
           if (!character) return false;
           void navigate(`/characters/${encodeURIComponent(character.id)}`);
           return true;

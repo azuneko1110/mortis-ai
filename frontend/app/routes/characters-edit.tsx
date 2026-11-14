@@ -1,3 +1,5 @@
+import { ApiFeedback } from "~/components/common/ApiFeedback";
+export { loader } from "./characters-detail";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/characters-edit";
@@ -8,28 +10,30 @@ import {
 } from "~/features/characters/components/CharacterPage";
 import { CharacterForm } from "~/features/characters/components/CharacterForm";
 
-export default function EditCharacter({ params }: Route.ComponentProps) {
+export default function EditCharacter({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const manager = useCharacters();
   const navigate = useNavigate();
-  if (!manager.isReady)
+  const { character, error } = loaderData;
+  if (error?.kind === "notFound") return <CharacterNotFound />;
+  if (!character)
     return (
-      <CharacterPage title={t("characters.loading")}>
-        <p role="status">{t("characters.loading")}</p>
+      <CharacterPage title={t("characters.edit")}>
+        <ApiFeedback error={error} retry />
       </CharacterPage>
     );
-  const character = manager.getCharacter(params.characterId);
-  if (!character) return <CharacterNotFound />;
   const detailPath = `/characters/${encodeURIComponent(character.id)}`;
   return (
     <CharacterPage title={t("characters.edit")}>
+      <ApiFeedback error={manager.error} />
       <CharacterForm
         key={character.id}
         initial={character}
         disabled={!manager.isReady}
         cancelTo={detailPath}
-        onSave={(input) => {
-          if (!manager.updateCharacter(character.id, input)) return false;
+        onSave={async (input) => {
+          if (!(await manager.updateCharacter(character.id, input)))
+            return false;
           void navigate(detailPath);
           return true;
         }}

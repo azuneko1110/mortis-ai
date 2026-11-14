@@ -15,7 +15,7 @@ mortis-ai/
 ```
 
 The frontend currently runs entirely locally with deterministic mock replies,
-character and conversation management, browser storage, and English/Simplified
+character and conversation management, PostgreSQL persistence, and English/Simplified
 Chinese UI. It uses React, strict TypeScript, Tailwind CSS v4, and i18next.
 
 ## Run the frontend
@@ -33,7 +33,10 @@ pnpm dev
 ```
 
 The `nvm` commands are optional if Node.js 24 is already active. Open
-<http://localhost:5173>. No backend or environment variables are required.
+<http://localhost:5173>. Start PostgreSQL and Spring Boot as described below first.
+The frontend server uses `BACKEND_API_URL` (default `http://127.0.0.1:8080`);
+copy `frontend/.env.example` to `frontend/.env` to override it during development.
+For the production server, export it in the shell before `pnpm start`.
 
 The package manifest, lockfile, Node version, and pnpm configuration live in
 `frontend/`. Run all pnpm commands there; there is no root Node package or shared
@@ -55,7 +58,7 @@ pnpm test:e2e
 ```
 
 Playwright builds the production application, starts it on
-<http://127.0.0.1:4173>, and stops it after testing. Keep that port free. Failure
+<http://127.0.0.1:4173>, and stops it after testing. It uses an isolated in-memory REST fixture on port 4199; keep both ports free. Failure
 screenshots, traces, and HTML reports are written under `frontend/test-results/`
 and `frontend/playwright-report/`. CI installs Chromium and its system dependencies
 automatically and runs the checks from `frontend/`.
@@ -90,9 +93,14 @@ suite (requires Docker). See the [backend README](backend/README.md) for Java
 setup, environment variables, migrations, API contracts, curl examples, and
 troubleshooting.
 
-The frontend continues to use mock replies and LocalStorage. It is not connected
-to these APIs. Client-submitted assistant messages are untrusted prototype data;
-no real AI generation or authentication is included.
+The React Router server connects loaders and actions to these APIs through a
+server-only typed client. Characters, conversations, and messages persist in
+PostgreSQL; browser preferences remain local. Existing LocalStorage chat snapshots
+are untouched and are not imported automatically. See the
+[Step 7 integration notes](frontend/INTEGRATION.md) for architecture, isolated
+full-stack testing, known limitations, and the Step 7.1 legacy import plan.
+Client-submitted assistant messages remain untrusted mock data; no real AI
+generation or authentication is included.
 
 The repository has one Git root. Frontend dependency versions and the existing
 lockfile are preserved by this restructuring.

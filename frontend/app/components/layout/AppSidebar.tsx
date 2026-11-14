@@ -1,5 +1,6 @@
+import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useRef } from "react";
-import { NavLink, useNavigate } from "react-router";
+import { NavLink } from "react-router";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { ConversationList } from "~/features/conversations/components/ConversationList";
 import { Plus, Settings, UserRound, UsersRound } from "lucide-react";
@@ -8,7 +9,6 @@ import { useTranslation } from "react-i18next";
 export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
   const manager = useConversations();
-  const navigate = useNavigate();
   const newChatButton = useRef<HTMLButtonElement>(null);
   return (
     <nav
@@ -18,10 +18,11 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <button
         type="button"
         ref={newChatButton}
-        disabled={!manager.isReady}
-        onClick={() => {
-          if (manager.createConversation(t("conversations.defaultTitle"))) {
-            void navigate("/");
+        disabled={!manager.isReady || manager.busy}
+        onClick={async () => {
+          if (
+            await manager.createConversation(t("conversations.defaultTitle"))
+          ) {
             onNavigate?.();
           }
         }}
@@ -30,6 +31,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <Plus size={17} aria-hidden="true" />
         {t("sidebar.newChat")}
       </button>
+      <ApiFeedback error={manager.error} />
       <NavLink
         to="/characters"
         onClick={onNavigate}
@@ -43,10 +45,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           {t("sidebar.recent")}
         </h2>
         <ConversationList
-          onNavigate={() => {
-            void navigate("/");
-            onNavigate?.();
-          }}
+          onNavigate={onNavigate}
           onFallbackFocus={() => newChatButton.current?.focus()}
         />
       </div>

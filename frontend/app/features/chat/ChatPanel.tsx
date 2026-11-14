@@ -1,3 +1,4 @@
+import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useTranslation } from "react-i18next";
 import { WelcomeScreen } from "~/components/chat/WelcomeScreen";
 import { ChatInput } from "./components/ChatInput";
@@ -12,7 +13,9 @@ export function ChatPanel() {
     character,
     messages,
     isResponding,
-    hasError,
+    error,
+    historyError,
+    loading,
     sendMessage,
   } = useChat();
   return (
@@ -34,7 +37,7 @@ export function ChatPanel() {
           aria-label={t("chat.empty")}
           className="flex min-h-0 flex-1 flex-col overflow-y-auto"
         >
-          <WelcomeScreen />
+          {!historyError && <WelcomeScreen />}
         </div>
       ) : (
         <ChatMessageList
@@ -44,14 +47,11 @@ export function ChatPanel() {
           avatar={character?.avatar}
         />
       )}
-      {hasError && (
-        <p role="alert" className="px-4 py-2 text-center text-sm text-ink">
-          {t("chat.responseError")}
-        </p>
-      )}
+      <ApiFeedback error={error} retry={Boolean(historyError)} />
       <ChatInput
         conversationId={conversationId}
-        isResponding={isResponding}
+        isResponding={isResponding || Boolean(historyError)}
+        loading={loading}
         onSend={sendMessage}
       />
     </div>

@@ -29,26 +29,29 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open <http://localhost:5173>. No environment variables or backend service are
-required for this scaffold.
+Open <http://localhost:5173> after starting PostgreSQL and Spring Boot using the
+[root setup instructions](../README.md#run-the-backend). The frontend server uses
+`BACKEND_API_URL`, defaulting to `http://127.0.0.1:8080`. Copy `.env.example` to
+`.env` to override it in development; export it before `pnpm start`.
 
 ## Commands
 
-| Command                | Purpose                                                             |
-| ---------------------- | ------------------------------------------------------------------- |
-| `pnpm dev`             | Start the Vite development server with hot reload                   |
-| `pnpm test`            | Run conversation, storage, and translation-checker tests using Node |
-| `pnpm i18n:check`      | Validate English/Chinese translation key and structure parity       |
-| `pnpm test:e2e`        | Build and test the production app in headless Chromium              |
-| `pnpm test:e2e:ui`     | Open the Playwright test UI                                         |
-| `pnpm test:e2e:headed` | Run browser tests with visible Chromium                             |
-| `pnpm typecheck`       | Generate route types and run strict TypeScript checking             |
-| `pnpm lint`            | Run ESLint; warnings fail the check                                 |
-| `pnpm lint:fix`        | Apply available ESLint fixes                                        |
-| `pnpm format`          | Format source and configuration files with Prettier                 |
-| `pnpm format:check`    | Check formatting without changing files                             |
-| `pnpm build`           | Create production client and rendering server bundles               |
-| `pnpm start`           | Serve the production build (run `pnpm build` first)                 |
+| Command                   | Purpose                                                             |
+| ------------------------- | ------------------------------------------------------------------- |
+| `pnpm dev`                | Start the Vite development server with hot reload                   |
+| `pnpm test`               | Run API client, legacy validation, and translation tests using Node |
+| `pnpm i18n:check`         | Validate English/Chinese translation key and structure parity       |
+| `pnpm test:e2e`           | Build and test the production BFF using an isolated REST fixture    |
+| `pnpm test:e2e:fullstack` | Test the real stack with disposable PostgreSQL (Docker/JDK 25)      |
+| `pnpm test:e2e:ui`        | Open the Playwright test UI                                         |
+| `pnpm test:e2e:headed`    | Run browser tests with visible Chromium                             |
+| `pnpm typecheck`          | Generate route types and run strict TypeScript checking             |
+| `pnpm lint`               | Run ESLint; warnings fail the check                                 |
+| `pnpm lint:fix`           | Apply available ESLint fixes                                        |
+| `pnpm format`             | Format source and configuration files with Prettier                 |
+| `pnpm format:check`       | Check formatting without changing files                             |
+| `pnpm build`              | Create production client and rendering server bundles               |
+| `pnpm start`              | Serve the production build (run `pnpm build` first)                 |
 
 ## Project structure
 
@@ -70,26 +73,28 @@ app/
   features/conversations/
     ConversationProvider.tsx   Feature-level context shared by sidebar and chat
     components/               Conversation list, action controls, native dialogs
-    hooks/                    State manager and per-conversation pending requests
-    services/                 Versioned storage and runtime validation
-    state/                    Pure conversation transitions
+    hooks/                    Loader data and per-conversation pending requests
+    services/                 Legacy storage helpers (inactive)
+    state/                    Legacy transitions (inactive)
     types/                    Conversation and store models
   features/characters/
-    CharacterProvider.tsx     Character context and conversation detachment
+    CharacterProvider.tsx     Loader-backed character context
     components/               Avatar, form, page, chat launcher, delete dialog
-    hooks/                    Character manager and hydration-safe initialization
-    services/                 Versioned storage and runtime validation
+    hooks/                    Fetcher-based async mutations
+    services/                 Legacy storage helpers (inactive)
     state/                    Validation, normalization, and pure transitions
     types/                    Character model, avatar presets, and field limits
   i18n/
     config.ts          Supported UI locales, instance factory, typed keys
     I18nProvider.tsx   Hydration-safe detection and preference persistence
     locales/           en.json and zh-CN.json translation resources
+  lib/api/             Server-only HTTP clients, response adapters, mutation helpers
   routes/
+    mutations.ts       Same-origin resource action for persistent writes
     app-layout.tsx     Persistent providers and the existing application shell
     home.tsx           Chat panel
     characters*.tsx    Character library, creation, details, and editing
-tests/                 Node unit tests and Playwright browser tests in e2e/
+tests/                 Node tests, isolated e2e/, disposable fullstack/, support/
 public/                Static assets
 react-router.config.ts Framework rendering configuration
 vite.config.ts         React Router and Tailwind Vite plugins
@@ -104,7 +109,7 @@ Route types are generated into `.react-router/`; do not edit or commit that fold
 Build output and dependencies are also ignored by Git, ESLint, and Prettier.
 
 The template's server rendering is enabled. Its Node server serves the frontend;
-it does not implement the future backend API. Production output is written to
+its loaders/actions call the independent Spring Boot backend. Production output is written to
 `build/client` and `build/server`.
 
 [Tailwind v4](https://tailwindcss.com/docs/installation/using-vite) uses
@@ -139,9 +144,16 @@ Linux CI installs browser system dependencies using `--with-deps`.
 
 Tests in `tests/e2e/` cover chat submission, delayed replies, conversation
 isolation and persistence, actual English/Chinese UI, and desktop/mobile keyboard
-and dialog behavior. Each test has an isolated browser context and localStorage.
+and dialog behavior. Each test has an isolated browser context and a reset in-memory REST fixture.
 The fixture pauses Playwright's browser clock after hydration; tests explicitly
-advance the real mock response timer, without sleeps or network services.
+advance the mock response timer while the BFF talks to the local REST fixture
+on port 4199. Tests use one worker to isolate fixture resets.
+
+`pnpm test:e2e:fullstack` requires JDK 25 and Docker. It packages the backend,
+creates a disposable PostgreSQL 17 container, and starts Spring Boot on 8089 and
+the production frontend on 4174. Keep ports 8089 and 4174 free. It removes
+its container afterward, never reads root `.env`, and never connects to the
+development database.
 Screenshots and traces are retained on failure under `test-results/`, with an
 HTML report in `playwright-report/`. Open the report with
 `pnpm exec playwright show-report`. These outputs are ignored by Git and tooling.
@@ -188,113 +200,36 @@ The workflow file runs checks; the repository protection rule enforces the merge
 requirement. No repository secrets are needed. Container builds can be added when
 the project has deployment assets.
 
-## Local mock chat
+## Backend integration and mock chat
 
-`useChat` adapts the active conversation from the feature-level conversation
-manager. Sending immediately appends a user message with its conversation ID,
-UUID, and ISO timestamp. `getMockResponse` waits one second and returns fixed
-English conversation content. A typing status is shown only in the originating
-conversation, and duplicate sends are blocked independently per conversation.
-Switching chats leaves replies attached to their original history. Deletion or
-unmounting the conversation provider aborts its pending timers. No network
-requests or AI calls are made.
+Characters, conversations, and messages come from React Router server loaders.
+Character and conversation mutations use fetchers; messages use the same-origin
+resource action with cancellation bound to a stable conversation ID. The
+server-only native-fetch client validates API responses, maps uppercase backend
+roles to frontend roles, normalizes safe errors, and applies a 10-second timeout.
 
-The controlled textarea supports Enter to send, Shift+Enter for line breaks,
-Chinese IME composition, and automatic height adjustment up to 160px. Empty or
-whitespace-only input cannot be sent. Accepted submissions clear the draft.
-Messages render as plain text with preserved whitespace and long-string wrapping.
+The selected conversation lives in `/?conversation=<UUID>`, preserving refresh
+and back/forward selection. Providers share loader data and temporary pending
+requests. Spring Boot owns validation, UUIDs, timestamps, ordering, detachment on
+character deletion, and message cascade on conversation deletion. Revalidation
+refreshes histories and sidebar data after writes.
 
-History scrolls independently from the composer. New replies follow the viewport
-only when it is already near the bottom (within 80px); scrolling up preserves the
-reading position. Sending a new message always returns to the latest message.
-The existing welcome screen is shown until the first submission.
+A send saves USER first, waits for the existing one-second mock, then saves
+ASSISTANT to the captured conversation ID. Only confirmed records render. Failed
+user saves retain the draft; failed assistant saves retain the user message and
+show an error. Duplicate submissions are guarded. Drafting during the mock wait,
+Enter/Shift+Enter, IME composition, resizing, scrolling, dialogs, mobile navigation,
+and English/Chinese controls remain supported. Drafts are ephemeral per chat.
 
-## Conversation management and persistence
+Character routes support listing, direct detail retrieval, creation, editing,
+deletion, and starting associated conversations. Personality and system prompts
+are saved as literal content and do not influence the fixed demo reply.
 
-`ConversationProvider` shares one feature-level reducer between the sidebar and
-chat panel. Each conversation has an ID, title, nullable character ID,
-and creation/update timestamps; messages reference that conversation ID. New Chat
-creates and selects an empty conversation, with a 400ms guard against repeated
-clicks creating duplicate empty chats. Sending from the initial welcome screen
-also creates a conversation automatically. Default titles are snapshots of the UI
-language at creation; changing languages never renames titles or message content.
-
-Conversations are sorted by `updatedAt`, newest first. Adding a user or assistant
-message updates this timestamp. Rename trims whitespace and rejects empty titles;
-it supports Enter to save and Escape to cancel. Native details disclosures expose
-Rename/Delete controls. Native dialogs trap keyboard focus and restore it on
-close; deletion requires confirmation and removes associated messages. Deleting
-the active chat selects the next most recently updated chat, or the welcome state.
-Selecting or creating a conversation closes the mobile drawer.
-
-The separate storage service reads/writes `mortis-ai:conversations:v1` with a
-versioned snapshot containing conversations, messages, and the active ID. It
-validates object shapes, unique IDs, roles, ISO timestamps, nonempty content/titles,
-and message-to-conversation references before restoring data. Unknown versions,
-invalid JSON, or malformed records fall back to an empty state. A stale active ID
-falls back to the most recent valid conversation. Only validated fields are kept.
-
-SSR and the first browser render start with an empty, loading state. Restoration
-runs after hydration, and saving is disabled until restoration completes, so the
-initial empty state cannot overwrite saved conversations. Blocked storage or quota
-failures keep the app usable in memory. Pending requests, typing/error status, and
-unsent drafts are not persisted. Refresh restores saved messages and active chat;
-it does not resume an unfinished mock reply. Switching conversations clears the
-composer draft. The mock service remains separate for future backend replacement.
-No API integration, authentication, or database is included.
-
-## Character system
-
-Open **Characters** in the sidebar or **Choose a companion** on the welcome
-screen. `/characters` lists saved characters; `/characters/new` creates one;
-`/characters/:characterId` shows details, starts chats, and confirms deletion;
-`/characters/:characterId/edit` edits the supported fields. Invalid IDs show a
-localized not-found page inside the existing shell after client initialization.
-
-Characters contain a stable UUID, name, description, optional bundled avatar
-preset, personality, system prompt, and ISO creation/update timestamps. Form and
-manager validation trim text, require a name, and enforce limits: name 80,
-description 500, personality 2,000, and system prompt 4,000 characters. Edits
-preserve identity and creation time. Avatar choices are bundled Sparkles, Moon,
-Flower, and Leaf icons; no uploaded or remote images are stored.
-
-`CharacterProvider` sits beside the conversation feature in the persistent route
-layout. Both providers remain mounted when navigating between characters and
-chat, so pending demo replies continue in their originating conversation.
-**Start Chat** always creates a new character-associated conversation. **New chat**
-creates a generic chat. Selecting another conversation resolves that conversation's
-own character; it never changes associations or message history. The chat header
-and assistant avatars reflect the current character data. Editing a character
-updates its displayed information without renaming existing conversations.
-
-Characters use `mortis-ai:characters:v1`, containing `{ version: 1, characters }`.
-Conversations keep their existing `mortis-ai:conversations:v1` format; no migration
-is needed. Each store validates shapes, unique IDs, timestamps, and supported
-values before restoring. SSR and the initial browser render use empty loading
-states; saving starts only after initialization. Corrupt data falls back to an
-empty store. Blocked storage and quota errors leave the current session usable
-in memory.
-
-Deleting a character first detaches its conversations and attempts to persist
-them, then removes the character. Conversation IDs, titles, timestamps, active
-selection, messages, and pending replies are preserved. After both stores load,
-reconciliation clears any reference to a missing character. This also repairs an
-orphan caused by an interrupted write or a missing/corrupt character store.
-LocalStorage offers no transaction across the two keys; these recovery rules
-provide consistency for this prototype. Cross-tab synchronization and durable
-saving when browser storage fails are outside the current implementation.
-
-Personality and system prompts are displayed and saved as literal user content;
-they are never executed or transmitted. The deterministic mock response service
-is unchanged. Interface language changes translate controls, never user-created
-character content or saved conversation titles.
-
-The new unit tests cover validation/limits, updates, deletion, storage corruption
-and failures, independent snapshots, detachment, reconciliation, and late replies.
-Character E2E tests cover CRUD, confirmation/cancellation, refresh, multiple chats,
-generic compatibility, pending replies, invalid routes, Chinese UI, keyboard
-interaction, and the mobile library. Existing chat and conversation tests remain
-in place; keyboard assertions now include the enabled library links.
+LocalStorage is no longer read or written for active characters, conversations,
+or messages. Existing snapshots are preserved. Legacy validators and tests remain
+for the planned explicit import, deferred to Step 7.1. UI language preferences
+still use browser storage. See [INTEGRATION.md](INTEGRATION.md) for architecture,
+request lifecycle details, import planning, verification, and limitations.
 
 ## Visual theme
 

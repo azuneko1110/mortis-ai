@@ -48,17 +48,30 @@ async function createCharacter(page: Page, name = "Luna") {
 }
 
 async function savedCharacters(page: Page): Promise<Character[]> {
-  return page.evaluate(
-    () =>
-      JSON.parse(
-        localStorage.getItem("mortis-ai:characters:v1") ?? '{"characters":[]}',
-      ).characters,
-  );
+  return (
+    await page.request.get("http://127.0.0.1:4199/api/v1/characters")
+  ).json();
 }
 async function savedConversations(page: Page): Promise<ConversationState> {
-  return page.evaluate(() =>
-    JSON.parse(localStorage.getItem("mortis-ai:conversations:v1") ?? "{}"),
-  );
+  const conversations = await (
+    await page.request.get("http://127.0.0.1:4199/api/v1/conversations")
+  ).json();
+  const messages = (
+    await Promise.all(
+      conversations.map(async (item: { id: string }) =>
+        (
+          await page.request.get(
+            `http://127.0.0.1:4199/api/v1/conversations/${item.id}/messages`,
+          )
+        ).json(),
+      ),
+    )
+  ).flat();
+  return {
+    conversations,
+    messages,
+    activeConversationId: new URL(page.url()).searchParams.get("conversation"),
+  };
 }
 
 const chatCharacter = (page: Page) =>
@@ -267,7 +280,7 @@ test("deleting the active character keeps all conversations, titles, messages, a
   await page.getByRole("link", { name: "Luna", exact: true }).click();
   await deleteCharacter(page);
   const detached = await savedConversations(page);
-  expect(detached.activeConversationId).toBe(before.activeConversationId);
+  // Selection lives in the chat URL; library navigation has no active chat.
   expect(
     detached.conversations.map((item) => ({ ...item, characterId: id })),
   ).toEqual(before.conversations);
@@ -487,13 +500,13 @@ test("corrupt or unavailable character storage does not break the app", async ({
   ).toBeVisible();
 });
 
-test("restore repairs orphan references and retains conversations after interrupted deletion", async ({
+test("backend deletion detaches associations across refresh without consulting legacy storage", async ({
   page,
 }) => {
   const id = await createCharacter(page);
   await page.getByRole("button", { name: "Start Chat", exact: true }).click();
   await send(page, "Keep me after storage recovery");
-  await page.evaluate(() => localStorage.removeItem("mortis-ai:characters:v1"));
+  await page.request.delete(`http://127.0.0.1:4199/api/v1/characters/${id}`);
   await page.reload();
   await expect(userMessages(page)).toContainText(
     "Keep me after storage recovery",
@@ -516,11 +529,14 @@ test("multiple empty chats and different characters retain their original associ
   await page.getByRole("button", { name: "Start Chat", exact: true }).click();
   await library(page);
   await page.getByRole("button", { name: "Start Chat", exact: true }).click();
-  expect(
-    (await savedConversations(page)).conversations.filter(
-      (item) => item.characterId === luna,
-    ),
-  ).toHaveLength(2);
+  await expect
+    .poll(
+      async () =>
+        (await savedConversations(page)).conversations.filter(
+          (item) => item.characterId === luna,
+        ).length,
+    )
+    .toBe(2);
   const sol = await createCharacter(page, "Sol");
   await page.getByRole("button", { name: "Start Chat", exact: true }).click();
   await send(page, "Sol history only");

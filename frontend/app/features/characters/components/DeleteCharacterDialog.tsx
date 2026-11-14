@@ -1,3 +1,4 @@
+import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useId, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -57,8 +58,10 @@ export function DeleteCharacterDialog({ character }: { character: Character }) {
         >
           {t("characters.deleteDescription", { name: character.name })}
         </p>
+        <ApiFeedback error={manager.error} />
         <div className="mt-6 flex justify-end gap-3">
           <button
+            disabled={manager.busy}
             ref={cancel}
             type="button"
             className="secondary-button"
@@ -68,11 +71,12 @@ export function DeleteCharacterDialog({ character }: { character: Character }) {
           </button>
           <button
             type="button"
+            disabled={manager.busy}
             className="primary-button px-4 py-2 text-sm"
-            onClick={() => {
+            onClick={async () => {
               if (deleting.current) return;
               deleting.current = true;
-              if (manager.deleteCharacter(character.id)) {
+              if (await manager.deleteCharacter(character.id)) {
                 dialog.current?.close();
                 void navigate("/characters");
               } else deleting.current = false;

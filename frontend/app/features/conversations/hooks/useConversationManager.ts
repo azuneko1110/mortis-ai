@@ -1,221 +1,183 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useRevalidator, useSearchParams } from "react-router";
+import { useActionMutation } from "~/lib/api/useActionMutation";
+import { mutate } from "~/lib/api/mutation.client";
+import type { UiError } from "~/lib/api/types";
 import { getMockResponse } from "../../chat/services/mockChatService";
-import type { ChatMessage } from "../../chat/types/chat";
 import type { Conversation } from "../types/conversation";
-import {
-  conversationReducer,
-  emptyConversationState,
-  type ConversationAction,
-} from "../state/conversationState";
-import {
-  readConversationStorage,
-  writeConversationStorage,
-} from "../services/conversationStorage";
+import type { ChatMessage } from "../../chat/types/chat";
 
-interface Store {
-  data: typeof emptyConversationState;
-  isReady: boolean;
-  responding: string[];
-  errors: string[];
-}
-type Action =
-  | ConversationAction
-  | { type: "pending"; id: string }
-  | { type: "settled"; id: string; failed: boolean };
-const initialStore: Store = {
-  data: emptyConversationState,
-  isReady: false,
-  responding: [],
-  errors: [],
-};
-function reducer(store: Store, action: Action): Store {
-  if (action.type === "pending")
-    return {
-      ...store,
-      responding: [...store.responding, action.id],
-      errors: store.errors.filter((id) => id !== action.id),
-    };
-  if (action.type === "settled")
-    return {
-      ...store,
-      responding: store.responding.filter((id) => id !== action.id),
-      errors: action.failed ? [...store.errors, action.id] : store.errors,
-    };
-  const data = conversationReducer(store.data, action);
-  return {
-    ...store,
-    data,
-    isReady: store.isReady || action.type === "restore",
-    ...(action.type === "delete"
-      ? {
-          responding: store.responding.filter((id) => id !== action.id),
-          errors: store.errors.filter((id) => id !== action.id),
-        }
-      : {}),
-  };
-}
-
-export function useConversationManager() {
-  const [store, dispatch] = useReducer(reducer, initialStore);
-  const current = useRef(initialStore);
-  const pending = useRef(new Map<string, AbortController>());
-  const lastCreation = useRef<{ id: string; time: number } | null>(null);
-  // Keep synchronous commands consistent even before React flushes a render.
-  const commit = useCallback((action: Action) => {
-    current.current = reducer(current.current, action);
-    dispatch(action);
-  }, []);
-
+export function useConversationManager(
+  conversations: Conversation[],
+  ready: boolean,
+) {
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const activeConversationId = search.get("conversation");
+  const selected = useRef(activeConversationId);
   useEffect(() => {
-    let restored = emptyConversationState;
-    try {
-      restored =
-        readConversationStorage(window.localStorage) ?? emptyConversationState;
-    } catch {
-      /* Storage may be blocked. */
-    }
-    commit({ type: "restore", state: restored });
+    selected.current = activeConversationId;
+  }, [activeConversationId]);
+  const revalidator = useRevalidator();
+  const mutation = useActionMutation();
+  const [responding, setResponding] = useState<string[]>([]);
+  const [errors, setErrors] = useState<Record<string, UiError>>({});
+  const pending = useRef(new Map<string, AbortController>());
+  const creating = useRef(false);
+  const [creatingConversation, setCreatingConversation] = useState(false);
+  const welcome = useRef<string | null>(null);
+  useEffect(() => {
     const requests = pending.current;
     return () => {
       requests.forEach((request) => request.abort());
       requests.clear();
     };
-  }, [commit]);
+  }, []);
 
-  useEffect(() => {
-    if (!store.isReady) return;
-    try {
-      writeConversationStorage(window.localStorage, store.data);
-    } catch {
-      /* Continue in memory if storage is blocked or full. */
-    }
-  }, [store.data, store.isReady]);
-
-  function createConversation(
+  async function createConversation(
     title: string,
     characterId: string | null = null,
-  ): string | null {
-    if (!current.current.isReady || !title.trim()) return null;
-    const now = performance.now();
-    const previous = lastCreation.current;
-    if (
-      previous &&
-      characterId === null &&
-      now - previous.time < 400 &&
-      current.current.data.conversations.some(
-        (item) => item.id === previous.id && item.characterId === null,
-      ) &&
-      !current.current.data.messages.some(
-        (item) => item.conversationId === previous.id,
-      )
-    ) {
-      commit({ type: "select", id: previous.id });
-      return previous.id;
+  ): Promise<string | null> {
+    if (!ready || creating.current) return null;
+    creating.current = true;
+    setCreatingConversation(true);
+    try {
+      const result = await mutation.submit<Conversation>({
+        operation: "conversation.create",
+        title,
+        characterId,
+      });
+      if (!result.ok) return null;
+      await navigate(`/?conversation=${result.value.id}`);
+      return result.value.id;
+    } finally {
+      creating.current = false;
+      setCreatingConversation(false);
     }
-    const timestamp = new Date().toISOString();
-    const conversation: Conversation = {
-      id: crypto.randomUUID(),
-      title: title.trim(),
-      characterId,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-    lastCreation.current = { id: conversation.id, time: now };
-    commit({ type: "create", conversation });
-    return conversation.id;
   }
-
   function selectConversation(id: string) {
-    commit({ type: "select", id });
+    void navigate(`/?conversation=${encodeURIComponent(id)}`);
   }
-
-  const detachCharacter = useCallback(
-    (id: string) => {
-      if (!current.current.isReady) return;
-      commit({ type: "detachCharacter", id });
-      try {
-        writeConversationStorage(window.localStorage, current.current.data);
-      } catch {
-        /* Reconcile on next restore. */
-      }
-    },
-    [commit],
-  );
-
-  const reconcileCharacters = useCallback(
-    (ids: string[]) => {
-      if (current.current.isReady) commit({ type: "reconcileCharacters", ids });
-    },
-    [commit],
-  );
-  function renameConversation(id: string, title: string) {
-    commit({ type: "rename", id, title });
+  async function renameConversation(id: string, title: string) {
+    const result = await mutation.submit<Conversation>({
+      operation: "conversation.rename",
+      id,
+      title,
+    });
+    return result.ok;
   }
-  function deleteConversation(id: string) {
+  async function deleteConversation(id: string) {
+    const result = await mutation.submit<null>({
+      operation: "conversation.delete",
+      id,
+    });
+    if (!result.ok) return false;
     pending.current.get(id)?.abort();
     pending.current.delete(id);
-    commit({ type: "delete", id });
-  }
-  function getConversationMessages(id: string) {
-    return current.current.data.messages.filter(
-      (message) => message.conversationId === id,
-    );
-  }
-
-  function sendMessage(content: string, defaultTitle: string): boolean {
-    if (!current.current.isReady || !content.trim()) return false;
-    const id =
-      current.current.data.activeConversationId ??
-      createConversation(defaultTitle);
-    if (!id || pending.current.has(id)) return false;
-    const request = new AbortController();
-    pending.current.set(id, request);
-    const message: ChatMessage = {
-      id: crypto.randomUUID(),
-      conversationId: id,
-      role: "user",
-      content,
-      createdAt: new Date().toISOString(),
-    };
-    commit({ type: "addMessage", message });
-    commit({ type: "pending", id });
-    void getMockResponse(request.signal)
-      .then((response) => {
-        if (request.signal.aborted) return;
-        commit({
-          type: "addMessage",
-          message: {
-            id: crypto.randomUUID(),
-            conversationId: id,
-            role: "assistant",
-            content: response,
-            createdAt: new Date().toISOString(),
-          },
-        });
-        commit({ type: "settled", id, failed: false });
-      })
-      .catch(() => {
-        if (!request.signal.aborted)
-          commit({ type: "settled", id, failed: true });
-      })
-      .finally(() => {
-        if (pending.current.get(id) === request) pending.current.delete(id);
-      });
+    setResponding((items) => items.filter((item) => item !== id));
+    if (selected.current === id) {
+      const next = conversations.find((item) => item.id !== id);
+      await navigate(next ? `/?conversation=${next.id}` : "/");
+    }
     return true;
   }
-
+  async function sendMessage(
+    content: string,
+    defaultTitle: string,
+  ): Promise<boolean> {
+    const origin = activeConversationId;
+    const key = origin ?? "welcome";
+    if (!ready || !content.trim() || pending.current.has(key)) return false;
+    const controller = new AbortController();
+    pending.current.set(key, controller);
+    setErrors((items) => {
+      const next = { ...items };
+      delete next[key];
+      return next;
+    });
+    let id = origin ?? welcome.current;
+    let userSaved = false;
+    try {
+      if (!id) {
+        const result = await mutate<Conversation>(
+          {
+            operation: "conversation.create",
+            title: defaultTitle,
+            characterId: null,
+          },
+          controller.signal,
+        );
+        if (!result.ok) {
+          setErrors((items) => ({ ...items, [key]: result.error }));
+          return false;
+        }
+        id = result.value.id;
+        welcome.current = id;
+      }
+      if (id !== key) pending.current.set(id, controller);
+      setResponding((items) => [...new Set([...items, id!])]);
+      const user = await mutate<ChatMessage>(
+        { operation: "message.create", id, content, role: "user" },
+        controller.signal,
+      );
+      if (!user.ok) {
+        setErrors((items) => ({ ...items, [key]: user.error }));
+        return false;
+      }
+      const target = id; // Capture once; selection changes never change this ID.
+      if (origin === null && selected.current === null)
+        await navigate(`/?conversation=${target}`);
+      else await revalidator.revalidate();
+      welcome.current = null;
+      userSaved = true;
+      void (async () => {
+        try {
+          const reply = await getMockResponse(controller.signal);
+          const saved = await mutate<ChatMessage>(
+            {
+              operation: "message.create",
+              id: target,
+              content: reply,
+              role: "assistant",
+            },
+            controller.signal,
+          );
+          if (!saved.ok && !controller.signal.aborted)
+            setErrors((items) => ({ ...items, [target]: saved.error }));
+          if (!controller.signal.aborted) await revalidator.revalidate();
+        } catch {
+          /* Explicit cancellation on deletion/unmount never creates a reply. */
+        } finally {
+          if (pending.current.get(target) === controller)
+            pending.current.delete(target);
+          if (pending.current.get(key) === controller)
+            pending.current.delete(key);
+          setResponding((items) => items.filter((item) => item !== target));
+        }
+      })();
+      return true;
+    } finally {
+      if (!userSaved) {
+        if (pending.current.get(key) === controller)
+          pending.current.delete(key);
+        if (id && pending.current.get(id) === controller)
+          pending.current.delete(id);
+        setResponding((items) => items.filter((item) => item !== id));
+      }
+    }
+  }
   return {
-    ...store.data,
-    isReady: store.isReady,
-    responding: store.responding,
-    errors: store.errors,
+    conversations,
+    activeConversationId,
+    isReady: ready,
+    responding,
+    errors,
+    error: mutation.error,
+    busy: mutation.busy || creatingConversation,
     createConversation,
-    detachCharacter,
-    reconcileCharacters,
     selectConversation,
     renameConversation,
     deleteConversation,
-    getConversationMessages,
     sendMessage,
   };
 }

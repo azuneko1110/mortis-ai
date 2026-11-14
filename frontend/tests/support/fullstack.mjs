@@ -1,0 +1,100 @@
+// Owns a disposable PostgreSQL container and Spring Boot process. No .env is read.
+import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+const backendDir = fileURLToPath(new URL("../../../backend/", import.meta.url));
+const name = `mortis-e2e-${randomUUID()}`;
+const password = randomUUID();
+let backend,
+  owned = false,
+  stopping = false;
+function cleanup(code = 0) {
+  if (stopping) return;
+  stopping = true;
+  backend?.kill("SIGTERM");
+  if (owned) spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+  process.exit(code);
+}
+process.on("SIGTERM", () => cleanup());
+process.on("SIGINT", () => cleanup());
+async function command(program, args, options = {}) {
+  await new Promise((resolve, reject) => {
+    const child = spawn(program, args, { stdio: "inherit", ...options });
+    child.on("error", reject);
+    child.on("exit", (code) =>
+      code === 0 ? resolve() : reject(new Error(`${program} exited ${code}`)),
+    );
+  });
+}
+try {
+  await command("./mvnw", ["-B", "-ntp", "package", "-DskipTests"], {
+    cwd: backendDir,
+  });
+  owned = true;
+  await command("docker", [
+    "run",
+    "-d",
+    "--name",
+    name,
+    "-e",
+    "POSTGRES_DB=mortis_e2e",
+    "-e",
+    "POSTGRES_USER=mortis_e2e",
+    "-e",
+    `POSTGRES_PASSWORD=${password}`,
+    "-p",
+    "127.0.0.1::5432",
+    "--health-cmd",
+    "pg_isready -U mortis_e2e -d mortis_e2e",
+    "--health-interval",
+    "1s",
+    "--health-retries",
+    "30",
+    "postgres:17",
+  ]);
+  for (let attempt = 0; attempt < 150; attempt++) {
+    const result = spawnSync(
+      "docker",
+      ["inspect", "-f", "{{.State.Health.Status}}", name],
+      { encoding: "utf8" },
+    );
+    if (result.stdout.trim() === "healthy") break;
+    if (attempt === 149)
+      throw new Error("Disposable PostgreSQL did not become healthy");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  const published = spawnSync("docker", ["port", name, "5432/tcp"], {
+    encoding: "utf8",
+  });
+  const databasePort = published.stdout.trim().split(":").at(-1);
+  if (published.status !== 0 || !/^\d+$/.test(databasePort ?? ""))
+    throw new Error("Cannot find disposable PostgreSQL port");
+  backend = spawn(
+    "java",
+    ["-jar", "target/mortis-ai-backend-0.0.1-SNAPSHOT.jar"],
+    {
+      cwd: backendDir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        DB_HOST: "127.0.0.1",
+        DB_PORT: databasePort,
+        DB_NAME: "mortis_e2e",
+        DB_USER: "mortis_e2e",
+        DB_PASSWORD: password,
+        APP_HOST: "127.0.0.1",
+        APP_PORT: "8089",
+      },
+    },
+  );
+  backend.on("error", (error) => {
+    console.error(error.message);
+    cleanup(1);
+  });
+  backend.on("exit", (code) => {
+    if (!stopping) cleanup(code || 1);
+  });
+} catch (error) {
+  console.error(error.message);
+  cleanup(1);
+}

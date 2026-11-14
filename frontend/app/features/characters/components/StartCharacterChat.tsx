@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import { useNavigate } from "react-router";
+import { ApiFeedback } from "~/components/common/ApiFeedback";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCharacters } from "../CharacterProvider";
 import { useConversations } from "../../conversations/ConversationProvider";
@@ -9,25 +9,30 @@ export function StartCharacterChat({ character }: { character: Character }) {
   const { t } = useTranslation();
   const characters = useCharacters();
   const conversations = useConversations();
-  const navigate = useNavigate();
   const started = useRef(false);
+  const [attempted, setAttempted] = useState(false);
   return (
-    <button
-      type="button"
-      className="primary-button px-4 py-2 text-sm"
-      disabled={!characters.isReady || !conversations.isReady}
-      onClick={() => {
-        if (started.current || !characters.getCharacter(character.id)) return;
-        started.current = true;
-        const id = conversations.createConversation(
-          t("characters.conversationTitle", { name: character.name }),
-          character.id,
-        );
-        if (id) void navigate("/");
-        else started.current = false;
-      }}
-    >
-      {t("characters.startChat")}
-    </button>
+    <>
+      <button
+        type="button"
+        className="primary-button px-4 py-2 text-sm"
+        disabled={
+          !characters.isReady || !conversations.isReady || conversations.busy
+        }
+        onClick={async () => {
+          if (started.current || !characters.getCharacter(character.id)) return;
+          started.current = true;
+          setAttempted(true);
+          const id = await conversations.createConversation(
+            t("characters.conversationTitle", { name: character.name }),
+            character.id,
+          );
+          if (!id) started.current = false;
+        }}
+      >
+        {t("characters.startChat")}
+      </button>
+      {attempted && <ApiFeedback error={conversations.error} />}
+    </>
   );
 }

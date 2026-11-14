@@ -28,7 +28,7 @@ export function CharacterForm({
   initial?: CharacterInput;
   cancelTo: string;
   disabled: boolean;
-  onSave: (input: CharacterInput) => boolean;
+  onSave: (input: CharacterInput) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const prefix = useId();
@@ -37,7 +37,7 @@ export function CharacterForm({
   const [submitted, setSubmitted] = useState(false);
   const submitting = useRef(false);
   const form = useRef<HTMLFormElement>(null);
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (disabled || submitting.current) return;
     const nextErrors = validateCharacter(input);
@@ -49,8 +49,12 @@ export function CharacterForm({
       return;
     }
     submitting.current = true;
-    if (onSave(input)) setSubmitted(true);
-    else submitting.current = false;
+    setSubmitted(true);
+    try {
+      if (!(await onSave(input))) setSubmitted(false);
+    } finally {
+      submitting.current = false;
+    }
   }
   const textFields = [
     "name",
@@ -150,7 +154,7 @@ export function CharacterForm({
           disabled={disabled || submitted}
           className="primary-button px-5 py-2.5 text-sm disabled:opacity-60"
         >
-          {t("characters.save")}
+          {t(submitted ? "api.saving" : "characters.save")}
         </button>
         <Link to={cancelTo} className="secondary-button">
           {t("characters.cancel")}

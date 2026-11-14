@@ -43,7 +43,7 @@
     "inputHint": "按 Enter 发送 · 按 Shift + Enter 换行",
     "waitHint": "正在等待演示回复，你可以继续起草下一条消息。",
     "composer": "消息输入区",
-    "mockStatus": "本地演示 · 使用预设回复，未连接 AI 或服务器。",
+    "mockStatus": "本地演示 · 使用预设回复，未连接 AI。",
     "empty": "暂无对话",
     "typing": "助手正在输入…",
     "history": "对话记录",
@@ -77,7 +77,7 @@
   "characters": {
     "navigation": "角色",
     "library": "角色库",
-    "libraryDescription": "创建伙伴，开始本地演示对话。角色仅保存在当前浏览器中。",
+    "libraryDescription": "创建伙伴并开始对话。角色保存在本地后端。",
     "create": "创建角色",
     "edit": "编辑角色",
     "delete": "删除角色",
@@ -118,5 +118,17 @@
       "tooLong": "请使用不超过 {{count}} 个字符。",
       "invalidAvatar": "请选择一个可用头像。"
     }
+  },
+  "api": {
+    "unavailable": "无法连接后端。请确认后端已启动，然后重试。",
+    "timeout": "请求超时，请重试。",
+    "validation": "部分内容未通过验证，请检查输入后重试。",
+    "notFound": "此项目已不存在。请选择其他项目或返回角色库。",
+    "unexpected": "请求未能完成，请重试。",
+    "cancelled": "请求已取消。",
+    "retry": "重试",
+    "loading": "正在加载…",
+    "saving": "正在保存…",
+    "network": "无法连接后端。请检查网络并确认后端已启动，然后重试。"
   }
 }

@@ -1,0 +1,82 @@
+import type { Character } from "../../features/characters/types/character";
+import { avatarPresets } from "../../features/characters/types/character.ts";
+import type { Conversation } from "../../features/conversations/types/conversation";
+import type { ChatMessage } from "../../features/chat/types/chat";
+
+const object = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+export const isId = (v: unknown): v is string =>
+  typeof v === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const date = (v: unknown): v is string =>
+  typeof v === "string" && /Z$/.test(v) && Number.isFinite(Date.parse(v));
+const invalid = (): never => {
+  throw new Error("Invalid API response");
+};
+export function character(v: unknown): Character {
+  if (
+    !object(v) ||
+    !isId(v.id) ||
+    typeof v.name !== "string" ||
+    !v.name.trim() ||
+    typeof v.description !== "string" ||
+    typeof v.personality !== "string" ||
+    typeof v.systemPrompt !== "string" ||
+    !date(v.createdAt) ||
+    !date(v.updatedAt) ||
+    !(v.avatar === null || avatarPresets.some((a) => a === v.avatar))
+  )
+    return invalid();
+  return {
+    id: v.id,
+    name: v.name,
+    description: v.description,
+    personality: v.personality,
+    systemPrompt: v.systemPrompt,
+    avatar: v.avatar as Character["avatar"],
+    createdAt: v.createdAt,
+    updatedAt: v.updatedAt,
+  };
+}
+export function conversation(v: unknown): Conversation {
+  if (
+    !object(v) ||
+    !isId(v.id) ||
+    typeof v.title !== "string" ||
+    !(v.characterId === null || isId(v.characterId)) ||
+    !date(v.createdAt) ||
+    !date(v.updatedAt)
+  )
+    return invalid();
+  return {
+    id: v.id,
+    title: v.title,
+    characterId: v.characterId,
+    createdAt: v.createdAt,
+    updatedAt: v.updatedAt,
+  };
+}
+export function message(v: unknown): ChatMessage {
+  if (
+    !object(v) ||
+    !isId(v.id) ||
+    !isId(v.conversationId) ||
+    !(v.role === "USER" || v.role === "ASSISTANT") ||
+    typeof v.content !== "string" ||
+    !date(v.createdAt)
+  )
+    return invalid();
+  return {
+    id: v.id,
+    conversationId: v.conversationId,
+    role: v.role === "USER" ? "user" : "assistant",
+    content: v.content,
+    createdAt: v.createdAt,
+  };
+}
+export function list<T>(parse: (value: unknown) => T) {
+  return (v: unknown): T[] => (Array.isArray(v) ? v.map(parse) : invalid());
+}
+export function empty(v: unknown): null {
+  return v === null ? null : invalid();
+}

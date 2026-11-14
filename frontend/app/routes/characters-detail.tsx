@@ -1,7 +1,10 @@
+import { charactersApi } from "~/lib/api/characters.server";
+import { ApiError, safeError } from "~/lib/api/client.server";
+import { isId } from "~/lib/api/models";
+import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/characters-detail";
-import { useCharacters } from "~/features/characters/CharacterProvider";
 import {
   CharacterPage,
   CharacterNotFound,
@@ -10,17 +13,28 @@ import { CharacterAvatar } from "~/features/characters/components/CharacterAvata
 import { StartCharacterChat } from "~/features/characters/components/StartCharacterChat";
 import { DeleteCharacterDialog } from "~/features/characters/components/DeleteCharacterDialog";
 
-export default function CharacterDetails({ params }: Route.ComponentProps) {
+export async function loader({ params, request }: Route.LoaderArgs) {
+  try {
+    if (!isId(params.characterId)) throw new ApiError("notFound", 404);
+    return {
+      character: await charactersApi.get(params.characterId, request.signal),
+      error: null,
+    };
+  } catch (error) {
+    return { character: null, error: safeError(error) };
+  }
+}
+
+export default function CharacterDetails({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const manager = useCharacters();
-  if (!manager.isReady)
+  const { character, error } = loaderData;
+  if (error?.kind === "notFound") return <CharacterNotFound />;
+  if (!character)
     return (
-      <CharacterPage title={t("characters.loading")}>
-        <p role="status">{t("characters.loading")}</p>
+      <CharacterPage title={t("characters.navigation")}>
+        <ApiFeedback error={error} retry />
       </CharacterPage>
     );
-  const character = manager.getCharacter(params.characterId);
-  if (!character) return <CharacterNotFound />;
   return (
     <CharacterPage title={character.name}>
       <Link
