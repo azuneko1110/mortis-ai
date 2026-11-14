@@ -134,7 +134,7 @@
     "saving": "Saving…",
     "network": "Cannot connect to the backend. Check your connection and that the backend is running, then try again.",
     "importConflict": "Some records were already imported from another snapshot. No records were added. Restore the original snapshot to check its receipt; imports do not synchronize later edits.",
-    "configuration": "OpenAI is not configured. Set the backend API key and restart it.",
+    "configuration": "The AI provider is not configured. Set the selected provider’s backend API key and restart it.",
     "authentication": "The AI provider rejected the API credentials. Check backend configuration.",
     "rateLimited": "The AI provider is rate limiting requests. Wait before retrying.",
     "busy": "This conversation is already generating a response, or the server is busy.",
@@ -142,11 +142,11 @@
     "stale": "This turn cannot be retried after newer messages or deletions. Start a new turn.",
     "outputLimit": "The response exceeded its output limit and was not saved.",
     "refused": "The AI provider could not respond to this request.",
-    "providerUnavailable": "OpenAI is temporarily unavailable. Your backend may still be running; try again later.",
-    "quotaExceeded": "OpenAI API credits or quota are exhausted. Check billing and usage limits for the API project, then retry.",
-    "modelUnavailable": "The configured OpenAI model is unavailable to this API project. Check OPENAI_MODEL and model access.",
-    "permissionDenied": "OpenAI denied access to this request. Check project permissions and regional or organization restrictions.",
-    "providerRequest": "OpenAI rejected the generation request. Check backend model configuration and request compatibility."
+    "providerUnavailable": "The AI provider is temporarily unavailable. Your backend may still be running; try again later.",
+    "quotaExceeded": "AI provider credits or quota are exhausted. Check billing and usage limits for the API account, then retry.",
+    "modelUnavailable": "The configured model is unavailable to this API account. Check the selected provider’s model setting and model access.",
+    "permissionDenied": "The AI provider denied access to this request. Check account permissions and regional or organization restrictions.",
+    "providerRequest": "The AI provider rejected the generation request. Check backend model configuration and request compatibility."
   },
   "legacyImport": {
     "navigation": "Import browser data",

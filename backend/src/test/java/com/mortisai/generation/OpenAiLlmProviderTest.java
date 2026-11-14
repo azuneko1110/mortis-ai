@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.*;
 class OpenAiLlmProviderTest {
     @Test void parserHandlesUnicodeCrLfCommentsAndMultilineData() throws Exception {
         String source=": keepalive\r\ndata: {\"text\":\r\ndata: \"你好 🌙\"}\r\n\r\n";
-        var data=new ArrayList<String>();OpenAiLlmProvider.readEvents(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)),data::add,()->false);
+        var data=new ArrayList<String>();ResponsesApiTransport.readEvents(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)),data::add,()->false);
         assertThat(data).containsExactly("{\"text\":\n\"你好 🌙\"}");
     }
     @Test void missingKeyFailsOnlyWhenGenerationIsRequested() {

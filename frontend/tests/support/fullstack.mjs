@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 const backendDir = fileURLToPath(new URL("../../../backend/", import.meta.url));
 const name = `mortis-e2e-${randomUUID()}`;
 const password = randomUUID();
+const provider = process.env.E2E_LLM_PROVIDER ?? "openai";
 let backend,
   owned = false,
   stopping = false;
@@ -84,7 +85,13 @@ try {
         DB_PASSWORD: password,
         APP_HOST: "127.0.0.1",
         APP_PORT: "8089",
-        OPENAI_API_KEY: "test-fixture-key",
+        LLM_PROVIDER: provider,
+        OPENAI_API_KEY: provider === "openai" ? "test-fixture-key" : "",
+        OPENAI_MODEL: "gpt-4.1-mini",
+        XAI_API_KEY: provider === "xai" ? "xai-fixture-key" : "",
+        XAI_MODEL: "grok-4.7",
+        XAI_BASE_URL: "http://127.0.0.1:4198/v1",
+        XAI_TIMEOUT_SECONDS: "10",
         OPENAI_BASE_URL: "http://127.0.0.1:4198/v1",
         OPENAI_TIMEOUT_SECONDS: "10",
       },

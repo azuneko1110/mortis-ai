@@ -33,11 +33,19 @@ server:
   port: ${APP_PORT:8080}
 
 mortis:
+  llm:
+    provider: ${LLM_PROVIDER:openai}
+  xai:
+    api-key: ${XAI_API_KEY:}
+    model: ${XAI_MODEL:grok-4.7}
+    base-url: ${XAI_BASE_URL:https://api.x.ai/v1}
+    timeout-seconds: ${XAI_TIMEOUT_SECONDS:120}
+    max-output-tokens: ${XAI_MAX_OUTPUT_TOKENS:1024}
   openai:
     api-key: ${OPENAI_API_KEY:}
     model: ${OPENAI_MODEL:gpt-4.1-mini}
     base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
     timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:60}
-    history-limit: ${OPENAI_HISTORY_LIMIT:20}
-    context-characters: ${OPENAI_CONTEXT_CHARACTERS:32000}
+    history-limit: ${LLM_HISTORY_LIMIT:${OPENAI_HISTORY_LIMIT:20}}
+    context-characters: ${LLM_CONTEXT_CHARACTERS:${OPENAI_CONTEXT_CHARACTERS:32000}}
     max-output-tokens: ${OPENAI_MAX_OUTPUT_TOKENS:1024}

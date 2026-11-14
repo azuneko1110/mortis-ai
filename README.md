@@ -14,7 +14,7 @@ mortis-ai/
 └── README.md
 ```
 
-The application runs locally with streamed OpenAI responses, character and
+The application runs locally with streamed OpenAI or xAI Grok responses, character and
 conversation management, PostgreSQL persistence, and English/Simplified Chinese UI. It uses React, strict TypeScript, Tailwind CSS v4, and i18next.
 
 ## Run the frontend
@@ -92,8 +92,10 @@ suite (requires Docker). See the [backend README](backend/README.md) for Java
 setup, environment variables, migrations, API contracts, curl examples, and
 troubleshooting.
 
-For real replies, set `OPENAI_API_KEY` in the root `.env` and restart the backend
-after exporting it. CRUD and legacy import remain usable without a key. OpenAI API
+For real replies, set `LLM_PROVIDER=openai` and `OPENAI_API_KEY`, or
+`LLM_PROVIDER=xai` and `XAI_API_KEY`, in the root `.env`. Export it and restart
+the backend. OpenAI remains the default; the unused provider needs no key.
+CRUD and legacy import remain usable without a key. Provider API
 usage may incur charges; no paid calls are made by automated tests. See the
 [streaming setup and contract](backend/STREAMING.md) for configuration, limits,
 Stop/Retry behavior, and verification.
