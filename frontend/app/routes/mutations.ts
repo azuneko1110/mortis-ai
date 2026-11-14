@@ -4,7 +4,6 @@ import type { Route } from "./+types/mutations";
 import { ApiError, safeError } from "~/lib/api/client.server";
 import { charactersApi } from "~/lib/api/characters.server";
 import { conversationsApi } from "~/lib/api/conversations.server";
-import { messagesApi } from "~/lib/api/messages.server";
 import { isId } from "~/lib/api/models";
 import type { Mutation } from "~/lib/api/types";
 
@@ -52,8 +51,7 @@ export async function action({ request }: Route.ActionArgs) {
     if (
       (input.operation.endsWith(".update") ||
         input.operation.endsWith(".delete") ||
-        input.operation.endsWith(".rename") ||
-        input.operation === "message.create") &&
+        input.operation.endsWith(".rename")) &&
       (!("id" in input) || !isId(input.id))
     )
       throw new ApiError("validation", 400);
@@ -90,16 +88,6 @@ export async function action({ request }: Route.ActionArgs) {
         break;
       case "conversation.delete":
         value = await conversationsApi.delete(input.id, signal);
-        break;
-      case "message.create":
-        if (!(input.role === "user" || input.role === "assistant"))
-          throw new ApiError("validation", 400);
-        value = await messagesApi.create(
-          input.id,
-          input.content,
-          input.role,
-          signal,
-        );
         break;
       default:
         throw new ApiError("validation", 400);

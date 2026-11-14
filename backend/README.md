@@ -5,11 +5,11 @@ Spring MVC, JPA, Jakarta Validation, Flyway, and PostgreSQL 17. Library and test
 framework versions come from Boot's BOM; the wrapper pins Maven 3.9.11.
 
 The React Router frontend connects through server loaders/actions and a server-only
-API client. It saves both user and temporary mock assistant messages through this
-API. See [frontend integration notes](../frontend/INTEGRATION.md). Existing browser
+API client. The dedicated generation endpoint saves user messages, streams OpenAI text, and
+persists completed assistant replies. See [frontend integration notes](../frontend/INTEGRATION.md). Existing browser
 snapshots are preserved. Step 7.1 adds a confirmed, atomic legacy import with
-durable receipts; see [the import guide](../frontend/LEGACY_IMPORT.md). No real AI
-generation is included.
+durable receipts; see [the import guide](../frontend/LEGACY_IMPORT.md). See [STREAMING.md](STREAMING.md) for backend-only API key configuration, SSE,
+cancellation, retries, costs, and limits. CRUD/import work without an API key.
 
 ## Prerequisites
 
@@ -195,7 +195,7 @@ Input rules:
 
 Client-created `ASSISTANT` messages are **untrusted local prototype data**. They
 must not be treated as authoritative AI output in production. There is currently
-no authentication, authorization, user ownership, AI integration, or pagination. Keep this prototype on loopback; deployment and trust
+no authentication, authorization, user ownership, pagination, or production deployment safeguards. Keep this prototype on loopback; deployment and trust
 boundaries must be addressed in a later step.
 
 ### Explicit legacy import
@@ -207,7 +207,9 @@ all records plus a durable receipt in one transaction. New imports return 201;
 identical retries return 200 with `replayed: true`. Overlapping snapshots return
 409 `legacy_import_overlap`; invalid snapshots return 400, oversized bodies 413.
 The receipt's typed mapping lists and adjusted timestamp count are response-only.
-There is no automatic import, source deletion, incremental sync, or new AI endpoint.
+Legacy import does not automatically import, delete source data, synchronize edits,
+or generate AI replies. The separate generation endpoint is documented in
+[STREAMING.md](STREAMING.md).
 
 ### Example requests
 

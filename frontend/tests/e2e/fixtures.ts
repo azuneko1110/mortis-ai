@@ -45,6 +45,7 @@ export const actions = (page: Page, title: string) =>
 
 export async function finishReply(page: Page) {
   await expect(input(page)).not.toHaveAttribute("readonly", "");
+  await page.request.post("http://127.0.0.1:4199/__advance");
   await page.clock.runFor(1100);
   await expect(page.getByRole("status")).toHaveCount(0);
 }

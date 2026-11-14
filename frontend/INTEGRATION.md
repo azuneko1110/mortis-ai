@@ -1,6 +1,8 @@
 # Step 7: frontend/backend integration
 
 This document records the Step 7 architecture and original acceptance results.
+[Step 8 streaming](../backend/STREAMING.md) now replaces the mock pipeline; the
+Step 7 sections below describe the original implementation.
 The subsequent [Step 7.1 legacy import](LEGACY_IMPORT.md) adds an explicit import
 workflow and an additive V2 migration; its guide contains current verification.
 

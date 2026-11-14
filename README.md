@@ -14,9 +14,8 @@ mortis-ai/
 └── README.md
 ```
 
-The frontend currently runs entirely locally with deterministic mock replies,
-character and conversation management, PostgreSQL persistence, and English/Simplified
-Chinese UI. It uses React, strict TypeScript, Tailwind CSS v4, and i18next.
+The application runs locally with streamed OpenAI responses, character and
+conversation management, PostgreSQL persistence, and English/Simplified Chinese UI. It uses React, strict TypeScript, Tailwind CSS v4, and i18next.
 
 ## Run the frontend
 
@@ -93,6 +92,12 @@ suite (requires Docker). See the [backend README](backend/README.md) for Java
 setup, environment variables, migrations, API contracts, curl examples, and
 troubleshooting.
 
+For real replies, set `OPENAI_API_KEY` in the root `.env` and restart the backend
+after exporting it. CRUD and legacy import remain usable without a key. OpenAI API
+usage may incur charges; no paid calls are made by automated tests. See the
+[streaming setup and contract](backend/STREAMING.md) for configuration, limits,
+Stop/Retry behavior, and verification.
+
 The React Router server connects loaders and actions to these APIs through a
 server-only typed client. Characters, conversations, and messages persist in
 PostgreSQL; browser preferences remain local. Existing LocalStorage chat snapshots
@@ -100,8 +105,9 @@ are untouched and are not imported automatically. See the
 [Step 7 integration notes](frontend/INTEGRATION.md) for architecture, isolated
 full-stack testing and known limitations. Use **Import browser data** in the sidebar
 for the [Step 7.1 preview-and-confirm import](frontend/LEGACY_IMPORT.md).
-Client-submitted assistant messages remain untrusted mock data; no real AI
-generation or authentication is included.
+Assistant generation and persistence now belong to Spring Boot. Existing imported
+assistant messages remain historical prototype data. Authentication is not included;
+keep both servers on loopback.
 
 The repository has one Git root. Frontend dependency versions and the existing
 lockfile are preserved by this restructuring.

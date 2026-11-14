@@ -11,6 +11,11 @@ export default defineConfig({
   },
   webServer: [
     {
+      command: "node tests/support/openai.mjs",
+      url: "http://127.0.0.1:4198",
+      reuseExistingServer: false,
+    },
+    {
       command: "node tests/support/fullstack.mjs",
       gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
       url: "http://127.0.0.1:8089/api/v1/characters",

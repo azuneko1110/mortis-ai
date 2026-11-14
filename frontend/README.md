@@ -68,7 +68,7 @@ app/
     ChatPanel.tsx      Connects the welcome state, history, and composer
     components/        Input, messages, avatars, typing status, scrolling
     hooks/useChat.ts   Adapts the active conversation to the chat UI
-    services/          Cancellable mock reply service
+    streaming/         Validated SSE protocol, Unicode parser, cancellation client
     types/chat.ts      Shared message and role types
   features/conversations/
     ConversationProvider.tsx   Feature-level context shared by sidebar and chat
@@ -146,7 +146,7 @@ Tests in `tests/e2e/` cover chat submission, delayed replies, conversation
 isolation and persistence, actual English/Chinese UI, and desktop/mobile keyboard
 and dialog behavior. Each test has an isolated browser context and a reset in-memory REST fixture.
 The fixture pauses Playwright's browser clock after hydration; tests explicitly
-advance the mock response timer while the BFF talks to the local REST fixture
+advance the deterministic SSE fixture while the BFF talks to the local REST fixture
 on port 4199. Tests use one worker to isolate fixture resets.
 
 `pnpm test:e2e:fullstack` requires JDK 25 and Docker. It packages the backend,
@@ -200,7 +200,7 @@ The workflow file runs checks; the repository protection rule enforces the merge
 requirement. No repository secrets are needed. Container builds can be added when
 the project has deployment assets.
 
-## Backend integration and mock chat
+## Backend integration and streamed chat
 
 Characters, conversations, and messages come from React Router server loaders.
 Character and conversation mutations use fetchers; messages use the same-origin
@@ -214,16 +214,19 @@ requests. Spring Boot owns validation, UUIDs, timestamps, ordering, detachment o
 character deletion, and message cascade on conversation deletion. Revalidation
 refreshes histories and sidebar data after writes.
 
-A send saves USER first, waits for the existing one-second mock, then saves
-ASSISTANT to the captured conversation ID. Only confirmed records render. Failed
-user saves retain the draft; failed assistant saves retain the user message and
-show an error. Duplicate submissions are guarded. Drafting during the mock wait,
+A send calls the BFF streaming resource action. Spring Boot saves USER once,
+streams OpenAI text as temporary presentation state, then persists only the
+completed ASSISTANT message. Request UUIDs protect retries from duplicate writes.
+Failed submissions retain the draft; failures after saving USER retain that message.
+Stop discards partial output; Retry reuses the same saved turn. Drafting during generation,
 Enter/Shift+Enter, IME composition, resizing, scrolling, dialogs, mobile navigation,
 and English/Chinese controls remain supported. Drafts are ephemeral per chat.
 
 Character routes support listing, direct detail retrieval, creation, editing,
 deletion, and starting associated conversations. Personality and system prompts
-are saved as literal content and do not influence the fixed demo reply.
+are loaded by the backend to build character guidance, separately from application
+instructions. No browser-supplied persona is sent to the generation endpoint.
+See [STREAMING.md](../backend/STREAMING.md) for the event protocol and limits.
 
 LocalStorage is no longer read or written for active characters, conversations,
 or messages. Existing snapshots are preserved. **Import browser data** in the sidebar opens

@@ -3,6 +3,19 @@ import type { CharacterInput } from "../../features/characters/types/character";
 
 export type ErrorKind =
   | "importConflict"
+  | "configuration"
+  | "authentication"
+  | "providerUnavailable"
+  | "quotaExceeded"
+  | "modelUnavailable"
+  | "permissionDenied"
+  | "providerRequest"
+  | "rateLimited"
+  | "busy"
+  | "interrupted"
+  | "stale"
+  | "outputLimit"
+  | "refused"
   | "network"
   | "unavailable"
   | "timeout"
@@ -27,10 +40,4 @@ export type Mutation =
       characterId: string | null;
     }
   | { operation: "conversation.rename"; id: string; title: string }
-  | { operation: "conversation.delete"; id: string }
-  | {
-      operation: "message.create";
-      id: string;
-      content: string;
-      role: "user" | "assistant";
-    };
+  | { operation: "conversation.delete"; id: string };
