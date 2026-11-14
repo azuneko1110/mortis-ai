@@ -4,6 +4,10 @@ Frontend foundation for an AI companion / chatbot application. Built from the
 [official React Router v7 framework template](https://github.com/remix-run/react-router-templates/tree/main/default)
 with React, strict TypeScript, Vite, Tailwind CSS v4, ESLint, Prettier, and pnpm.
 
+Character details link to a memory management page for persistent manual memories
+and per-character extraction settings. Memory uses server loaders/actions, with
+no LocalStorage copy. See the [memory guide](../backend/MEMORY.md).
+
 ## Setup
 
 Run frontend commands from this directory (`mortis-ai/frontend`). Use Node.js 24

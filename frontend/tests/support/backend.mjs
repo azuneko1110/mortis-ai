@@ -1,6 +1,8 @@
 // Isolated, in-memory REST fixture for BFF UI tests. Never connects to PostgreSQL.
 import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
+let memories = [];
+const memorySettings = new Map();
 let characters = [],
   conversations = [],
   messages = [],
@@ -76,6 +78,8 @@ createServer(async (req, res) => {
       pendingStreams.clear();
       generations.clear();
       characters = [];
+      memories = [];
+      memorySettings.clear();
       conversations = [];
       messages = [];
       faults = [];
@@ -114,6 +118,65 @@ createServer(async (req, res) => {
       if (fault.delay) await new Promise((r) => setTimeout(r, fault.delay));
       if (fault.afterCommit) lateFault = fault;
       else if (fault.status) return fail(fault.status, fault.code);
+    }
+    const memoryRoute = path.match(
+      /^\/api\/v1\/characters\/([^/]+)\/(memories|memory-settings)(?:\/([^/]+))?$/,
+    );
+    if (memoryRoute) {
+      const [, characterId, resource, id] = memoryRoute;
+      if (!characters.some((c) => c.id === characterId)) return fail();
+      if (resource === "memory-settings") {
+        if (req.method === "PUT")
+          memorySettings.set(characterId, {
+            autoExtraction: body.autoExtraction === true,
+          });
+        return reply(
+          200,
+          memorySettings.get(characterId) ?? { autoExtraction: false },
+        );
+      }
+      if (req.method === "GET")
+        return reply(
+          200,
+          memories
+            .filter((m) => m.characterId === characterId)
+            .sort(
+              (a, b) =>
+                b.updatedAt.localeCompare(a.updatedAt) ||
+                b.id.localeCompare(a.id),
+            ),
+        );
+      if (req.method === "POST") {
+        const saved = {
+          id: randomUUID(),
+          characterId,
+          conversationId: null,
+          category: body.category,
+          content: trim(body.content),
+          source: "MANUAL",
+          createdAt: now(),
+          updatedAt: now(),
+        };
+        if (!saved.content || saved.content.length > 1000) return fail(400);
+        memories.push(saved);
+        return reply(201, saved);
+      }
+      const found = memories.find(
+        (m) => m.id === id && m.characterId === characterId,
+      );
+      if (!found) return fail();
+      if (req.method === "PUT") {
+        Object.assign(found, {
+          content: trim(body.content),
+          category: body.category,
+          updatedAt: now(),
+        });
+        return reply(200, found);
+      }
+      if (req.method === "DELETE") {
+        memories = memories.filter((m) => m !== found);
+        return reply(204);
+      }
     }
     if (path === "/api/v1/imports/legacy" && req.method === "POST") {
       const canonical = {

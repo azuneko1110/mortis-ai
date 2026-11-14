@@ -22,8 +22,9 @@ public class GenerationStore {
     private final JdbcTemplate jdbc;
     private final ConversationContextBuilder builder;
     private final LlmSettings settings;
-    public GenerationStore(ConversationRepository conversations, CharacterRepository characters, MessageRepository messages, MessageService service, JdbcTemplate jdbc, ConversationContextBuilder builder, LlmSettings settings) {
-        this.conversations=conversations; this.characters=characters; this.messages=messages; this.service=service; this.jdbc=jdbc; this.builder=builder; this.settings=settings;
+    private final com.mortisai.memory.MemoryService memories;
+    public GenerationStore(ConversationRepository conversations, CharacterRepository characters, MessageRepository messages, MessageService service, JdbcTemplate jdbc, ConversationContextBuilder builder, LlmSettings settings, com.mortisai.memory.MemoryService memories) {
+        this.conversations=conversations; this.characters=characters; this.messages=messages; this.service=service; this.jdbc=jdbc; this.builder=builder; this.settings=settings;this.memories=memories;
     }
     @Transactional public Start begin(UUID conversationId, UUID requestId, String content) {
         var conversation=conversations.findLockedById(conversationId).orElseThrow(() -> new ResourceNotFoundException("Conversation"));
@@ -53,7 +54,7 @@ public class GenerationStore {
         var recent=new ArrayList<>(messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,settings.historyLimit)));
         Collections.reverse(recent);
         var character=conversation.getCharacterId()==null?null:characters.findById(conversation.getCharacterId()).orElse(null);
-        return new Start(user,null,builder.build(character,recent.stream().map(MessageResponse::from).toList()));
+        return new Start(user,null,builder.build(character,recent.stream().map(MessageResponse::from).toList(),character==null?null:memories.context(character.getId())));
     }
     @Transactional public MessageResponse complete(UUID conversationId, UUID requestId, String content) {
         conversations.findLockedById(conversationId).orElseThrow(() -> new ResourceNotFoundException("Conversation"));

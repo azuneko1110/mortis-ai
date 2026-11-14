@@ -58,7 +58,7 @@ class GenerationIT {
             delta.accept("你好");return "Hello / 你好";
         }
     }
-    @BeforeEach void clean() {jdbc.execute("TRUNCATE chat_generations,messages,conversations,characters");provider.mode="success";provider.entered=new CountDownLatch(1);provider.cancelled.set(false);}
+    @BeforeEach void clean() {jdbc.execute("TRUNCATE memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations,messages,conversations,characters");provider.mode="success";provider.entered=new CountDownLatch(1);provider.cancelled.set(false);}
     @Test void persistsOneTurnAndReplaysCompletedRequestWithoutAnotherProviderCall() {
         UUID conversation=conversation(),request=UUID.randomUUID();
         var response=send(conversation,request,"Hello");

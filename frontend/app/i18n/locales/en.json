@@ -179,5 +179,36 @@
     },
     "rejectedFields": "Rejected entries or fields (nothing imported):",
     "moreRejected": "Additional rejected fields: {{count}}."
+  },
+  "memories": {
+    "title": "Character memories",
+    "back": "Back to character",
+    "description": "Memories belong to this character and can be used across its chats. Review personal information before saving. Up to 200 memories; the newest eight may be selected within a 4,000-character context budget.",
+    "category": "Memory category",
+    "content": "Memory content",
+    "add": "Add memory",
+    "save": "Save memory",
+    "edit": "Edit memory",
+    "delete": "Delete memory",
+    "confirmDelete": "Confirm deletion",
+    "deleteTitle": "Delete this memory?",
+    "deleteDescription": "This removes the memory from future context. Its previous text will not be automatically extracted again. Existing chat messages are retained.",
+    "saved": "Saved memories",
+    "empty": "No memories yet.",
+    "loading": "Updating memories…",
+    "autoExtraction": "Enable automatic memory extraction",
+    "autoDescription": "Off by default. Local rules save only explicit supported interests in English or Chinese, after the first and every fifth completed turn since enabling. No extra AI calls. Disabling keeps saved memories. Sensitive and intimate details are not extracted.",
+    "saveSettings": "Save memory settings",
+    "categories": {
+      "USER_FACT": "User fact",
+      "USER_PREFERENCE": "User preference",
+      "RELATIONSHIP": "Relationship",
+      "SHARED_EXPERIENCE": "Shared experience",
+      "OTHER": "Other"
+    },
+    "sources": {
+      "MANUAL": "Manual",
+      "AUTO": "Automatically extracted"
+    }
   }
 }

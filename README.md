@@ -17,6 +17,10 @@ mortis-ai/
 The application runs locally with streamed OpenAI or xAI Grok responses, character and
 conversation management, PostgreSQL persistence, and English/Simplified Chinese UI. It uses React, strict TypeScript, Tailwind CSS v4, and i18next.
 
+Character-scoped long-term memory is available from each character detail page.
+See the [memory guide](backend/MEMORY.md) for manual CRUD, opt-in extraction,
+privacy controls, limits, and testing.
+
 ## Run the frontend
 
 From the repository root, use Node.js 24 and pnpm 10.13.1:

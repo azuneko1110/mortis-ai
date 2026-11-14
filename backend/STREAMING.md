@@ -1,5 +1,10 @@
 # LLM generation and SSE streaming
 
+Step 9 adds [character memory](MEMORY.md) before recent history in the shared
+context builder. The SSE contract, receipts, cancellation and provider adapters
+remain unchanged. Optional extraction runs after commit; its failure cannot
+invalidate a completed response.
+
 ## Local setup
 
 Use Java 25 LTS, Spring Boot 4.1.2, PostgreSQL 17, Node 24, and the existing pnpm

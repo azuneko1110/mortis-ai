@@ -14,6 +14,7 @@ export default [
     route("characters", "routes/characters.tsx"),
     route("characters/new", "routes/characters-new.tsx"),
     route("characters/:characterId", "routes/characters-detail.tsx"),
+    route("characters/:characterId/memories", "routes/character-memories.tsx"),
     route("characters/:characterId/edit", "routes/characters-edit.tsx"),
   ]),
 ] satisfies RouteConfig;
