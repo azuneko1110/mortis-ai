@@ -6,7 +6,7 @@ working frontend from the independent Spring Boot persistence API.
 ```text
 mortis-ai/
 ├── frontend/       React Router v7 application, tooling, and tests
-├── backend/        Java 21 / Spring Boot REST API and Maven Wrapper
+├── backend/        Java 25 LTS / Spring Boot REST API and Maven Wrapper
 ├── compose.yaml    Local PostgreSQL 17 with a persistent named volume
 ├── .env.example    Database/application environment template
 ├── .github/        Repository-wide GitHub Actions workflows
@@ -65,7 +65,7 @@ features, scripts, persistence behavior, testing, and branch-protection setup.
 
 ## Run the backend
 
-The backend uses Spring Boot 4.1.2 with JDK 21 and PostgreSQL 17. Start Docker
+The backend uses Spring Boot 4.1.2 with JDK 25 LTS and PostgreSQL 17. Start Docker
 Desktop/the Docker daemon. From the repository root:
 
 ```sh

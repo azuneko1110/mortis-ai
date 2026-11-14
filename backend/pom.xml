@@ -14,7 +14,7 @@
     <name>Mortis AI Backend</name>
     <description>Persistent local-development REST API for Mortis AI</description>
     <properties>
-        <java.version>21</java.version>
+        <java.version>25</java.version>
     </properties>
     <dependencies>
         <dependency>

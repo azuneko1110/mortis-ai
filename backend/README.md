@@ -1,6 +1,6 @@
 # Mortis AI Backend
 
-Independent REST API foundation built with Java 21, Spring Boot 4.1.2, Maven,
+Independent REST API foundation built with Java 25 LTS, Spring Boot 4.1.2, Maven,
 Spring MVC, JPA, Jakarta Validation, Flyway, and PostgreSQL 17. Library and test
 framework versions come from Boot's BOM; the wrapper pins Maven 3.9.11.
 
@@ -9,15 +9,29 @@ adds persistence APIs only; it does not migrate browser data or generate replies
 
 ## Prerequisites
 
-- JDK 21; verify `java -version` and `./mvnw -version` use the intended JDK.
+- JDK 25 LTS; verify `java -version` and `./mvnw -version` use the intended JDK.
 - Docker with Compose v2 for the development database and PostgreSQL integration
   tests. Docker Desktop must be running, not merely installed.
 - Internet access on the first Maven build and PostgreSQL image pull.
 
-The checked-in `.java-version` declares Java 21. Set `JAVA_HOME` with your usual
+The checked-in `.java-version` declares Java 25. Set `JAVA_HOME` with your usual
 JDK manager if needed. No system Maven installation is required: use `./mvnw`
 (or `mvnw.cmd` on Windows). The official script-only wrapper downloads Maven on
 first use; no wrapper JAR needs to be committed.
+
+Use an installed JDK 25 LTS distribution, such as Eclipse Temurin. On macOS,
+select it for your current shell before running Maven:
+
+```sh
+export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
+export PATH="$JAVA_HOME/bin:$PATH"
+java -version
+./mvnw -version
+```
+
+Both commands should report Java 25. A version file alone does not change an
+already running shell's `JAVA_HOME`. Maven compiles for Java 25, and backend CI
+uses Temurin 25; older JDKs can no longer compile or run the resulting artifact.
 
 ## Start PostgreSQL and the API
 
@@ -101,7 +115,7 @@ It does not use the Compose database or your development credentials. A stopped
 or missing Docker daemon causes a clear failure; the integration suite is never
 silently skipped. No H2 dependency or alternate test schema is used.
 
-The backend GitHub Actions workflow uses Java 21 and runs this full verification.
+The backend GitHub Actions workflow uses Java 25 and runs this full verification.
 Surefire and Failsafe reports are in `target/`; failed CI runs retain reports for
 seven days. The existing frontend workflow is unchanged.
 
@@ -252,8 +266,9 @@ SQL messages, stack traces, and internal exception details are not returned.
 
 ## Spring Boot 4.1.2 compatibility
 
-The backend was upgraded from Spring Boot 3.5.16 while retaining Java 21,
-PostgreSQL 17, Maven 3.9.11, the existing REST contracts, and Flyway V1. No schema
+The backend was upgraded from Spring Boot 3.5.16 to 4.1.2 and subsequently from
+Java 21 to Java 25 LTS. PostgreSQL 17, Maven 3.9.11, the existing REST contracts,
+and Flyway V1 are retained. No schema
 change or data migration is required. Do not edit applied migration files or
 recreate the database volume to upgrade the framework.
 
@@ -279,16 +294,18 @@ or property-migration helper left in the application.
 
 The same unit, MVC, PostgreSQL integration, and live HTTP smoke assertions check
 DTO normalization, errors, immutable metadata, ordering, deletion rules, and
-transaction behavior after the upgrade. Mockito may emit the existing Java 21
-dynamic-agent warning during tests; it does not affect test results. Local
-startup/environment commands and the limitations described above are unchanged.
+transaction behavior after the upgrade. Maven 3.9.11 may warn about Guice's use
+of the terminally deprecated `sun.misc.Unsafe` API on JDK 25. Mockito may also
+emit its JVM dynamic-agent warning during tests. Neither warning affects the
+verified build or test results. Local startup/environment commands and the
+limitations described above are unchanged.
 
 References: [Boot 4.0 migration guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)
 and [Boot 4.1 release notes](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.1-Release-Notes).
 
 ## Troubleshooting
 
-- **Wrong Java version:** set `JAVA_HOME` to JDK 21 and check `./mvnw -version`.
+- **Wrong Java version:** set `JAVA_HOME` to JDK 25 and check `./mvnw -version`.
 - **Cannot connect to Docker:** start Docker Desktop/the daemon and rerun
   `./mvnw verify -Pintegration`. Unit tests remain available without Docker.
 - **Database connection refused:** confirm `docker compose ps`, the published
