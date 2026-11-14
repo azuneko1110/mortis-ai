@@ -65,7 +65,8 @@ features, scripts, persistence behavior, testing, and branch-protection setup.
 
 ## Run the backend
 
-Use JDK 21 and start Docker Desktop/the Docker daemon. From the repository root:
+The backend uses Spring Boot 4.1.2 with JDK 21 and PostgreSQL 17. Start Docker
+Desktop/the Docker daemon. From the repository root:
 
 ```sh
 cp .env.example .env

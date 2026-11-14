@@ -1,9 +1,8 @@
 # Mortis AI Backend
 
-Independent REST API foundation built with Java 21, Spring Boot 3.5.16, Maven,
-Spring MVC, JPA, Jakarta Validation, Flyway, and PostgreSQL 17. The stable Boot
-3.5 line keeps its managed JUnit 5 test stack. Library versions come from Boot's
-BOM; the wrapper pins Maven 3.9.11.
+Independent REST API foundation built with Java 21, Spring Boot 4.1.2, Maven,
+Spring MVC, JPA, Jakarta Validation, Flyway, and PostgreSQL 17. Library and test
+framework versions come from Boot's BOM; the wrapper pins Maven 3.9.11.
 
 The frontend remains independent and uses LocalStorage/mock replies. This step
 adds persistence APIs only; it does not migrate browser data or generate replies.
@@ -86,7 +85,7 @@ Run from `backend/`:
 ```sh
 ./mvnw compile
 ./mvnw test
-./mvnw package
+./mvnw clean verify
 ./mvnw verify -Pintegration
 ```
 
@@ -250,6 +249,42 @@ Errors use `application/problem+json` with RFC ProblemDetail fields and a stable
 | Other HTTP errors | `http_error`           | Standard routing/method/media-type failure                |
 
 SQL messages, stack traces, and internal exception details are not returned.
+
+## Spring Boot 4.1.2 compatibility
+
+The backend was upgraded from Spring Boot 3.5.16 while retaining Java 21,
+PostgreSQL 17, Maven 3.9.11, the existing REST contracts, and Flyway V1. No schema
+change or data migration is required. Do not edit applied migration files or
+recreate the database volume to upgrade the framework.
+
+Boot manages Spring Framework 7, Hibernate 7, Jackson 3, JUnit Jupiter 6, and
+Testcontainers 2. Dependency versions are not overridden. The modular starters
+are `spring-boot-starter-webmvc`, `spring-boot-starter-data-jpa`,
+`spring-boot-starter-validation`, and `spring-boot-starter-flyway`; PostgreSQL's
+driver and Flyway database module remain explicit dependencies.
+
+MVC tests use `spring-boot-starter-webmvc-test` and its relocated `@WebMvcTest`.
+The existing HTTP integration tests retain `TestRestTemplate` with its Boot 4
+package, explicit `@AutoConfigureTestRestTemplate`, and test-scoped
+`spring-boot-resttestclient` / `spring-boot-starter-restclient` dependencies.
+Testcontainers uses its renamed `testcontainers-junit-jupiter` and
+`testcontainers-postgresql` artifacts and non-generic PostgreSQL container type.
+
+Jackson 3 uses `spring.jackson.datatype.datetime.write-dates-as-timestamps=false`
+to preserve ISO 8601 timestamp strings. Strict unknown-field rejection remains
+enabled through `spring.jackson.deserialization.fail-on-unknown-properties`.
+Default web-error detail suppression now uses `spring.web.error.*` rather than
+the old `server.error.*` prefix. There is no Jackson 2 compatibility dependency
+or property-migration helper left in the application.
+
+The same unit, MVC, PostgreSQL integration, and live HTTP smoke assertions check
+DTO normalization, errors, immutable metadata, ordering, deletion rules, and
+transaction behavior after the upgrade. Mockito may emit the existing Java 21
+dynamic-agent warning during tests; it does not affect test results. Local
+startup/environment commands and the limitations described above are unchanged.
+
+References: [Boot 4.0 migration guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)
+and [Boot 4.1 release notes](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.1-Release-Notes).
 
 ## Troubleshooting
 
