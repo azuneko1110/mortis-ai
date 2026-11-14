@@ -10,3 +10,10 @@ build/
 # Playwright
 playwright-report/
 test-results/
+
+# Maven / Java
+target/
+*.class
+*.log
+.idea/
+*.iml

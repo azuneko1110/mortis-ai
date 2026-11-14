@@ -1,0 +1,62 @@
+package com.mortisai.conversation;
+
+import com.mortisai.character.CharacterRepository;
+import com.mortisai.common.exception.InvalidReferenceException;
+import com.mortisai.common.exception.ResourceNotFoundException;
+import com.mortisai.conversation.dto.ConversationResponse;
+import com.mortisai.conversation.dto.CreateConversationRequest;
+import com.mortisai.conversation.dto.UpdateConversationRequest;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class ConversationService {
+    private final ConversationRepository repository;
+    private final CharacterRepository characters;
+    private final Clock clock;
+
+    public ConversationService(ConversationRepository repository, CharacterRepository characters, Clock clock) {
+        this.repository = repository;
+        this.characters = characters;
+        this.clock = clock;
+    }
+
+    public List<ConversationResponse> list() {
+        return repository.findAllByOrderByUpdatedAtDescIdDesc().stream().map(ConversationResponse::from).toList();
+    }
+
+    public ConversationResponse get(UUID id) {
+        return ConversationResponse.from(repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Conversation")));
+    }
+
+    @Transactional
+    public ConversationResponse create(CreateConversationRequest request) {
+        if (request.characterId() != null && !characters.existsById(request.characterId())) {
+            throw new InvalidReferenceException("characterId must reference an existing character.");
+        }
+        return ConversationResponse.from(repository.save(new Conversation(request.title(), request.characterId(),
+                clock.instant().truncatedTo(ChronoUnit.MICROS))));
+    }
+
+    @Transactional
+    public ConversationResponse update(UUID id, UpdateConversationRequest request) {
+        var conversation = findLocked(id);
+        conversation.rename(request.title());
+        return ConversationResponse.from(conversation);
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        // PostgreSQL cascades message deletion in this transaction.
+        repository.delete(findLocked(id));
+    }
+
+    private Conversation findLocked(UUID id) {
+        return repository.findLockedById(id).orElseThrow(() -> new ResourceNotFoundException("Conversation"));
+    }
+}

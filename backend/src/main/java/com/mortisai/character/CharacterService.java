@@ -1,0 +1,54 @@
+package com.mortisai.character;
+
+import com.mortisai.character.dto.CharacterRequest;
+import com.mortisai.character.dto.CharacterResponse;
+import com.mortisai.common.exception.ResourceNotFoundException;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class CharacterService {
+    private final CharacterRepository repository;
+    private final Clock clock;
+
+    public CharacterService(CharacterRepository repository, Clock clock) {
+        this.repository = repository;
+        this.clock = clock;
+    }
+
+    public List<CharacterResponse> list() {
+        return repository.findAllByOrderByCreatedAtDescIdDesc().stream().map(CharacterResponse::from).toList();
+    }
+
+    public CharacterResponse get(UUID id) { return CharacterResponse.from(find(id)); }
+
+    @Transactional
+    public CharacterResponse create(CharacterRequest request) {
+        var character = new Character(request.name(), request.description(), request.avatar(), request.personality(),
+                request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        return CharacterResponse.from(repository.save(character));
+    }
+
+    @Transactional
+    public CharacterResponse update(UUID id, CharacterRequest request) {
+        var character = find(id);
+        character.update(request.name(), request.description(), request.avatar(), request.personality(),
+                request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        return CharacterResponse.from(character);
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        // The FK detaches conversations atomically without touching their metadata or messages.
+        repository.delete(find(id));
+    }
+
+    private Character find(UUID id) {
+        return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Character"));
+    }
+}
