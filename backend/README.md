@@ -11,6 +11,10 @@ snapshots are preserved. Step 7.1 adds a confirmed, atomic legacy import with
 durable receipts; see [the import guide](../frontend/LEGACY_IMPORT.md). See [STREAMING.md](STREAMING.md) for backend-only API key configuration, SSE,
 cancellation, retries, costs, and limits. CRUD/import work without an API key.
 
+Step 9 adds persistent character memory and opt-in local extraction. See
+[MEMORY.md](MEMORY.md) for the V4 schema, REST endpoints, retrieval budgets,
+privacy controls, and extraction limitations.
+
 ## Select an AI provider
 
 Set `LLM_PROVIDER=openai` (the default) with `OPENAI_API_KEY`, or

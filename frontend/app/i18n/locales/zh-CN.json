@@ -179,5 +179,36 @@
     },
     "rejectedFields": "被拒绝的记录或字段（未导入任何数据）：",
     "moreRejected": "其他被拒绝的字段：{{count}} 个。"
+  },
+  "memories": {
+    "title": "角色记忆",
+    "back": "返回角色",
+    "description": "记忆属于此角色，可用于该角色的不同对话。保存前请检查个人信息。最多保存 200 条记忆；按最近更新顺序选取最多八条，并限制在 4,000 字符的上下文预算内。",
+    "category": "记忆类别",
+    "content": "记忆内容",
+    "add": "添加记忆",
+    "save": "保存记忆",
+    "edit": "编辑记忆",
+    "delete": "删除记忆",
+    "confirmDelete": "确认删除",
+    "deleteTitle": "删除这条记忆？",
+    "deleteDescription": "删除后不再用于后续上下文，且不会再次自动提取原有内容。已有聊天消息将保留。",
+    "saved": "已保存的记忆",
+    "empty": "暂无记忆。",
+    "loading": "正在更新记忆…",
+    "autoExtraction": "启用自动记忆提取",
+    "autoDescription": "默认关闭。启用后的第一轮及每第五轮成功对话后，本地规则仅保存明确表达的受支持的中英文兴趣。不会额外调用 AI。关闭后保留已保存的记忆，不提取敏感或私密细节。",
+    "saveSettings": "保存记忆设置",
+    "categories": {
+      "USER_FACT": "用户事实",
+      "USER_PREFERENCE": "用户偏好",
+      "RELATIONSHIP": "关系",
+      "SHARED_EXPERIENCE": "共同经历",
+      "OTHER": "其他"
+    },
+    "sources": {
+      "MANUAL": "手动添加",
+      "AUTO": "自动提取"
+    }
   }
 }

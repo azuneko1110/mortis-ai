@@ -22,10 +22,11 @@ public class ChatGenerationService {
     private final ScheduledThreadPoolExecutor timers=new ScheduledThreadPoolExecutor(1,Thread.ofPlatform().name("llm-timeout-",0).factory());
     private final ConcurrentMap<UUID,Session> active=new ConcurrentHashMap<>();
     private final LlmProvider provider;
+    private final com.mortisai.memory.MemoryExtractionWorker memoryWorker;
     private final GenerationStore store;
     private final ConversationRepository conversations;
-    public ChatGenerationService(LlmProvider provider,GenerationStore store,ConversationRepository conversations) {
-        this.provider=provider;this.store=store;this.conversations=conversations;timers.setRemoveOnCancelPolicy(true);
+    public ChatGenerationService(LlmProvider provider,GenerationStore store,ConversationRepository conversations,com.mortisai.memory.MemoryExtractionWorker memoryWorker) {
+        this.memoryWorker=memoryWorker;this.provider=provider;this.store=store;this.conversations=conversations;timers.setRemoveOnCancelPolicy(true);
     }
     @EventListener(ApplicationReadyEvent.class) public void recover() { store.recoverInterrupted(); }
     public SseEmitter start(UUID conversationId,UUID requestId,String content) {
@@ -58,7 +59,7 @@ public class ChatGenerationService {
             heartbeat=timers.scheduleAtFixedRate(() -> {try {s.emitter.send(SseEmitter.event().comment("keepalive"));} catch(IOException|IllegalStateException e) {s.stop("cancelled");}},1,1,TimeUnit.SECONDS);
             String text=provider.generate(start.context(),s.cancellation,part -> s.send("delta",Map.of("conversationId",s.conversationId,"requestId",s.requestId,"text",part)));
             var assistant=s.cancellation.ifActive(() -> store.complete(s.conversationId,s.requestId,text));
-            s.completeEvent(assistant);
+            try {s.completeEvent(assistant);} finally {memoryWorker.submit(s.requestId);}
         } catch(GenerationFailure e) {s.error(e.code());}
         catch(ResourceNotFoundException e) {s.error("notFound");}
         catch(RuntimeException e) {log.warn("Generation failed with {}",e.getClass().getSimpleName());s.error("unexpected");}
