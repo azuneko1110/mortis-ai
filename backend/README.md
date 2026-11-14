@@ -7,7 +7,9 @@ framework versions come from Boot's BOM; the wrapper pins Maven 3.9.11.
 The React Router frontend connects through server loaders/actions and a server-only
 API client. It saves both user and temporary mock assistant messages through this
 API. See [frontend integration notes](../frontend/INTEGRATION.md). Existing browser
-snapshots are preserved; no import or real AI generation is included.
+snapshots are preserved. Step 7.1 adds a confirmed, atomic legacy import with
+durable receipts; see [the import guide](../frontend/LEGACY_IMPORT.md). No real AI
+generation is included.
 
 ## Prerequisites
 
@@ -135,9 +137,9 @@ Packages follow features: `character`, `conversation`, `message`, and shared
 services with constructor injection. Responses use DTO records, never entities.
 
 Flyway applies `src/main/resources/db/migration/V1__create_initial_schema.sql` at
-startup. Hibernate uses `ddl-auto=validate`, not schema creation/update. Keep
-applied migrations immutable and add a subsequent `V2__...sql` migration for
-schema changes.
+startup. Hibernate uses `ddl-auto=validate`, not schema creation/update. Step 7.1 adds `V2__add_legacy_import_receipts.sql` for import receipts and source-ID
+uniqueness. V1 and existing records are unchanged. Keep applied migrations immutable
+and use a subsequent migration for future schema changes.
 
 Entities have UUID IDs and UTC `Instant` timestamps stored as PostgreSQL
 `timestamptz` with microsecond precision. IDs and creation times are never client
@@ -195,6 +197,17 @@ Client-created `ASSISTANT` messages are **untrusted local prototype data**. They
 must not be treated as authoritative AI output in production. There is currently
 no authentication, authorization, user ownership, AI integration, or pagination. Keep this prototype on loopback; deployment and trust
 boundaries must be addressed in a later step.
+
+### Explicit legacy import
+
+`POST /api/v1/imports/legacy` accepts the bounded version-1 snapshot described in
+[LEGACY_IMPORT.md](../frontend/LEGACY_IMPORT.md). It validates nested records,
+relationships, and timestamps; remaps source IDs; preserves ordering; and commits
+all records plus a durable receipt in one transaction. New imports return 201;
+identical retries return 200 with `replayed: true`. Overlapping snapshots return
+409 `legacy_import_overlap`; invalid snapshots return 400, oversized bodies 413.
+The receipt's typed mapping lists and adjusted timestamp count are response-only.
+There is no automatic import, source deletion, incremental sync, or new AI endpoint.
 
 ### Example requests
 

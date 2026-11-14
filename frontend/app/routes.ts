@@ -9,6 +9,7 @@ export default [
   route("resources/mutations", "routes/mutations.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/home.tsx"),
+    route("import", "routes/legacy-import.tsx"),
     route("characters", "routes/characters.tsx"),
     route("characters/new", "routes/characters-new.tsx"),
     route("characters/:characterId", "routes/characters-detail.tsx"),

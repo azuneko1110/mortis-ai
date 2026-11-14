@@ -226,10 +226,12 @@ deletion, and starting associated conversations. Personality and system prompts
 are saved as literal content and do not influence the fixed demo reply.
 
 LocalStorage is no longer read or written for active characters, conversations,
-or messages. Existing snapshots are preserved. Legacy validators and tests remain
-for the planned explicit import, deferred to Step 7.1. UI language preferences
-still use browser storage. See [INTEGRATION.md](INTEGRATION.md) for architecture,
-request lifecycle details, import planning, verification, and limitations.
+or messages. Existing snapshots are preserved. **Import browser data** in the sidebar opens
+`/import`, where an explicit preview and confirmation can import a version-1
+snapshot once. Original browser data is always kept. UI language preferences still
+use browser storage. See [LEGACY_IMPORT.md](LEGACY_IMPORT.md) for the Step 7.1
+workflow, limits, transactional receipts, ordering, and retry behavior, and
+[INTEGRATION.md](INTEGRATION.md) for the BFF architecture.
 
 ## Visual theme
 

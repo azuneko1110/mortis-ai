@@ -98,7 +98,8 @@ server-only typed client. Characters, conversations, and messages persist in
 PostgreSQL; browser preferences remain local. Existing LocalStorage chat snapshots
 are untouched and are not imported automatically. See the
 [Step 7 integration notes](frontend/INTEGRATION.md) for architecture, isolated
-full-stack testing, known limitations, and the Step 7.1 legacy import plan.
+full-stack testing and known limitations. Use **Import browser data** in the sidebar
+for the [Step 7.1 preview-and-confirm import](frontend/LEGACY_IMPORT.md).
 Client-submitted assistant messages remain untrusted mock data; no real AI
 generation or authentication is included.
 
