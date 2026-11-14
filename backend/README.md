@@ -4,8 +4,10 @@ Independent REST API foundation built with Java 25 LTS, Spring Boot 4.1.2, Maven
 Spring MVC, JPA, Jakarta Validation, Flyway, and PostgreSQL 17. Library and test
 framework versions come from Boot's BOM; the wrapper pins Maven 3.9.11.
 
-The frontend remains independent and uses LocalStorage/mock replies. This step
-adds persistence APIs only; it does not migrate browser data or generate replies.
+The React Router frontend connects through server loaders/actions and a server-only
+API client. It saves both user and temporary mock assistant messages through this
+API. See [frontend integration notes](../frontend/INTEGRATION.md). Existing browser
+snapshots are preserved; no import or real AI generation is included.
 
 ## Prerequisites
 
@@ -90,7 +92,8 @@ intend to discard local data.
 | `APP_PORT`    | `8080`                | API port                  |
 
 Keep PostgreSQL and API database settings aligned. No default password, real
-credential, cloud service, or frontend API configuration is included.
+credential or cloud service is included. Frontend server configuration is in
+[frontend/.env.example](../frontend/.env.example).
 
 ## Build and test
 
@@ -186,12 +189,11 @@ Input rules:
   maximum). Leading/trailing whitespace is stripped; internal newlines remain.
 - Unknown request fields are rejected. Timestamps and IDs are response-only.
 - Backend roles are uppercase as specified by this API. Existing frontend roles
-  remain lowercase; any future integration must deliberately adapt that contract.
+  remain lowercase; the frontend API response adapter maps those roles explicitly.
 
 Client-created `ASSISTANT` messages are **untrusted local prototype data**. They
 must not be treated as authoritative AI output in production. There is currently
-no authentication, authorization, user ownership, AI integration, pagination, or
-frontend connection. Keep this prototype on loopback; deployment and trust
+no authentication, authorization, user ownership, AI integration, or pagination. Keep this prototype on loopback; deployment and trust
 boundaries must be addressed in a later step.
 
 ### Example requests

@@ -4,6 +4,7 @@ import { test as base, expect, type Page } from "@playwright/test";
 // in an init script: that would also erase the data on refresh tests.
 export const test = base.extend({
   page: async ({ page }, use) => {
+    await page.request.post("http://127.0.0.1:4199/__reset");
     await page.clock.install({ time: new Date("2026-11-12T12:00:00Z") });
     await page.goto("/");
     await expect(
@@ -43,6 +44,7 @@ export const actions = (page: Page, title: string) =>
     .and(page.getByLabel(`Actions for ${title}`, { exact: true }));
 
 export async function finishReply(page: Page) {
+  await expect(input(page)).not.toHaveAttribute("readonly", "");
   await page.clock.runFor(1100);
   await expect(page.getByRole("status")).toHaveCount(0);
 }
@@ -51,6 +53,7 @@ export async function send(page: Page, content: string) {
   await input(page).fill(content);
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(userMessages(page).last()).toContainText(content);
+  await expect(input(page)).toHaveValue("");
   await finishReply(page);
   await expect(assistantMessages(page).last()).toContainText(
     "This is a local demo response",

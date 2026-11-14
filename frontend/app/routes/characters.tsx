@@ -18,9 +18,7 @@ export default function Characters() {
           {t("characters.create")}
         </Link>
       </div>
-      {!manager.isReady ? (
-        <p role="status">{t("characters.loading")}</p>
-      ) : manager.characters.length === 0 ? (
+      {!manager.isReady ? null : manager.characters.length === 0 ? (
         <div className="rounded-panel border border-line bg-surface-raised p-8 text-center">
           <h2 className="font-medium">{t("characters.empty")}</h2>
           <p className="mt-2 text-sm text-muted">

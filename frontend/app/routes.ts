@@ -6,6 +6,7 @@ import {
 } from "@react-router/dev/routes";
 
 export default [
+  route("resources/mutations", "routes/mutations.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/home.tsx"),
     route("characters", "routes/characters.tsx"),

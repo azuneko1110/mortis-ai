@@ -43,7 +43,7 @@
     "inputHint": "Enter to send · Shift + Enter for a new line",
     "waitHint": "Waiting for a demo response. You can draft your next message.",
     "composer": "Message composer",
-    "mockStatus": "Local demo · Predefined responses, no AI or server connection.",
+    "mockStatus": "Local demo · Predefined replies, no AI connection.",
     "empty": "Empty conversation",
     "typing": "Assistant is typing…",
     "history": "Conversation history",
@@ -77,7 +77,7 @@
   "characters": {
     "navigation": "Characters",
     "library": "Character Library",
-    "libraryDescription": "Create companions for your local demo conversations. Your characters stay in this browser.",
+    "libraryDescription": "Create companions for your conversations. Characters are saved to your local backend.",
     "create": "Create Character",
     "edit": "Edit Character",
     "delete": "Delete Character",
@@ -118,5 +118,17 @@
       "tooLong": "Use {{count}} characters or fewer.",
       "invalidAvatar": "Choose one of the available avatars."
     }
+  },
+  "api": {
+    "unavailable": "The backend is unavailable. Check that it is running, then try again.",
+    "timeout": "The request timed out. Please try again.",
+    "validation": "Some values were rejected. Review your input and try again.",
+    "notFound": "This item no longer exists. Select another item or return to the library.",
+    "unexpected": "The request could not be completed. Please try again.",
+    "cancelled": "The request was cancelled.",
+    "retry": "Retry",
+    "loading": "Loading…",
+    "saving": "Saving…",
+    "network": "Cannot connect to the backend. Check your connection and that the backend is running, then try again."
   }
 }

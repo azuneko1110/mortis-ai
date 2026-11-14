@@ -5,24 +5,24 @@ import { useTranslation } from "react-i18next";
 interface ChatInputProps {
   conversationId: string | null;
   isResponding: boolean;
-  onSend: (content: string) => boolean;
+  loading: boolean;
+  onSend: (content: string) => Promise<boolean>;
 }
 
 export function ChatInput({
   conversationId,
   isResponding,
+  loading,
   onSend,
 }: ChatInputProps) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState({ conversationId, value: "" });
-  // Reset a draft on selection changes without remounting the textarea or
-  // losing keyboard focus when the first submission creates a conversation.
-  if (draft.conversationId !== conversationId) {
-    setDraft({ conversationId, value: "" });
-  }
-  const value = draft.value;
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const key = conversationId ?? "welcome";
+  const value = drafts[key] ?? "";
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const canSend = Boolean(value.trim()) && !isResponding;
+  const submitting = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const canSend = Boolean(value.trim()) && !isResponding && !saving && !loading;
 
   useLayoutEffect(() => {
     const element = textarea.current;
@@ -42,10 +42,22 @@ export function ChatInput({
     return () => observer.disconnect();
   }, [value]);
 
-  function submit() {
-    if (!canSend || !onSend(value)) return;
-    setDraft({ conversationId, value: "" });
-    textarea.current?.focus();
+  async function submit() {
+    if (!canSend || submitting.current) return;
+    submitting.current = true;
+    setSaving(true);
+    try {
+      if (await onSend(value)) {
+        setDrafts((current) =>
+          current[key] === value ? { ...current, [key]: "" } : current,
+        );
+        if (textarea.current?.form?.contains(document.activeElement))
+          textarea.current.focus();
+      }
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
   }
 
   return (
@@ -66,7 +78,7 @@ export function ChatInput({
           id="chat-message"
           value={value}
           onChange={(event) =>
-            setDraft({ conversationId, value: event.target.value })
+            setDrafts({ ...drafts, [key]: event.target.value })
           }
           onKeyDown={(event) => {
             if (
@@ -79,6 +91,8 @@ export function ChatInput({
             event.preventDefault();
             if (!event.repeat) submit();
           }}
+          maxLength={16000}
+          readOnly={saving || loading}
           rows={1}
           aria-describedby="chat-input-hint"
           placeholder={t("chat.placeholder")}

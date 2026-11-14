@@ -67,6 +67,10 @@ test("refresh restores both histories, renamed titles, and active selection", as
   await send(page, "Persist Beta");
   await rename(page, "New chat", "Beta");
   await conversation(page, "Alpha").click();
+  await expect(conversation(page, "Alpha")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
   await page.reload();
   await expect(conversation(page, "Alpha")).toHaveAttribute(
     "aria-current",

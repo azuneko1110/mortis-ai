@@ -1,3 +1,4 @@
+import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useEffect, useId, useRef, useState } from "react";
 import { MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -53,7 +54,7 @@ export function ConversationList({
 
   return (
     <>
-      {manager.conversations.length === 0 && (
+      {manager.isReady && manager.conversations.length === 0 && (
         <p className="mt-4 px-2 text-sm leading-6 text-muted">
           {t(manager.isReady ? "conversations.empty" : "conversations.loading")}
         </p>
@@ -191,14 +192,15 @@ export function ConversationList({
         className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-ink/25"
       >
         <form
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
-            if (!operation) return;
+            if (!operation || manager.busy) return;
+            let saved: boolean;
             if (operation.kind === "rename") {
               if (!draft.trim()) return;
-              manager.renameConversation(operation.id, draft);
-            } else manager.deleteConversation(operation.id);
-            dialog.current?.close();
+              saved = await manager.renameConversation(operation.id, draft);
+            } else saved = await manager.deleteConversation(operation.id);
+            if (saved) dialog.current?.close();
           }}
         >
           <h2 id={headingId} className="text-lg font-semibold">
@@ -226,10 +228,12 @@ export function ConversationList({
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 className="mt-2 w-full rounded-control border border-input-line bg-canvas px-3 py-2 text-sm outline-focus"
+                maxLength={160}
                 required
               />
             </div>
           )}
+          <ApiFeedback error={manager.error} />
           <div className="mt-6 flex justify-end gap-3">
             <button
               ref={cancel}
@@ -241,7 +245,9 @@ export function ConversationList({
             </button>
             <button
               type="submit"
-              disabled={operation?.kind === "rename" && !draft.trim()}
+              disabled={
+                manager.busy || (operation?.kind === "rename" && !draft.trim())
+              }
               className="primary-button px-4 py-2 text-sm disabled:border-line disabled:bg-surface disabled:text-muted"
             >
               {t(

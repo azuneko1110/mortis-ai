@@ -20,7 +20,7 @@ test("renders the welcome screen and named composer", async ({ page }) => {
   ).toBeDisabled();
 });
 
-test("click sends immediately, clears input, and shows exactly one delayed reply", async ({
+test("click saves a message, clears input, and shows exactly one delayed reply", async ({
   page,
 }) => {
   await input(page).fill("Hello, Mortis!");
