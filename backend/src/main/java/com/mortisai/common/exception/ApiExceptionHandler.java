@@ -1,0 +1,91 @@
+package com.mortisai.common.exception;
+
+import java.net.URI;
+import java.util.Map;
+import java.util.TreeMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.http.*;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+@RestControllerAdvice
+public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        Map<String, String> errors = new TreeMap<>();
+        ex.getBindingResult().getFieldErrors().forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+        var body = detail(HttpStatus.BAD_REQUEST, "validation_failed", "One or more fields are invalid.", request);
+        body.setProperty("errors", errors);
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "invalid_request", "Request body must be valid JSON with supported fields and values.", request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "invalid_parameter", "A path or query parameter is invalid.", request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        var response = detail(status, "http_error", "The request could not be processed.", request);
+        return new ResponseEntity<>(response, headers, status);
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    ResponseEntity<Object> notFound(ResourceNotFoundException ex, WebRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "resource_not_found", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidReferenceException.class)
+    ResponseEntity<Object> invalidReference(InvalidReferenceException ex, WebRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "invalid_reference", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<Object> conflict(DataIntegrityViolationException ex, WebRequest request) {
+        return problem(HttpStatus.CONFLICT, "database_conflict", "The operation conflicts with the current stored data.", request);
+    }
+
+    @ExceptionHandler(TransientDataAccessException.class)
+    ResponseEntity<Object> temporarilyUnavailable(TransientDataAccessException ex, WebRequest request) {
+        log.warn("Temporary database failure", ex);
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "database_unavailable", "The database is temporarily unavailable.", request);
+    }
+
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<Object> unexpected(Exception ex, WebRequest request) {
+        log.error("Unexpected API failure", ex);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "An unexpected server error occurred.", request);
+    }
+
+    private ResponseEntity<Object> problem(HttpStatus status, String code, String message, WebRequest request) {
+        return ResponseEntity.status(status).body(detail(status, code, message, request));
+    }
+
+    private ProblemDetail detail(HttpStatusCode status, String code, String message, WebRequest request) {
+        var body = ProblemDetail.forStatusAndDetail(status, message);
+        body.setType(URI.create("urn:mortisai:error:" + code));
+        body.setProperty("code", code);
+        if (request instanceof ServletWebRequest servlet) body.setInstance(URI.create(servlet.getRequest().getRequestURI()));
+        return body;
+    }
+}

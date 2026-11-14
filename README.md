@@ -1,12 +1,14 @@
 # Mortis AI
 
 Mortis AI is an AI companion / chatbot project. This repository separates the
-working frontend from the planned Spring Boot backend.
+working frontend from the independent Spring Boot persistence API.
 
 ```text
 mortis-ai/
 ├── frontend/       React Router v7 application, tooling, and tests
-├── backend/        Reserved for the future Spring Boot application
+├── backend/        Java 21 / Spring Boot REST API and Maven Wrapper
+├── compose.yaml    Local PostgreSQL 17 with a persistent named volume
+├── .env.example    Database/application environment template
 ├── .github/        Repository-wide GitHub Actions workflows
 ├── .gitignore     Ignore rules for the entire repository
 └── README.md
@@ -61,10 +63,35 @@ automatically and runs the checks from `frontend/`.
 See the [frontend README](frontend/README.md) for application architecture,
 features, scripts, persistence behavior, testing, and branch-protection setup.
 
-## Backend and deployment
+## Run the backend
 
-[`backend/`](backend/README.md) is a placeholder. The Spring Boot application and
-root `compose.yaml` will be added in a later step.
+Use JDK 21 and start Docker Desktop/the Docker daemon. From the repository root:
+
+```sh
+cp .env.example .env
+# Edit .env and set your own DB_PASSWORD before proceeding.
+set -a
+. ./.env
+set +a
+docker compose up -d --wait postgres
+cd backend
+./mvnw spring-boot:run
+```
+
+The API binds to <http://127.0.0.1:8080> and provides character, conversation, and
+message endpoints under `/api/v1`. PostgreSQL binds to localhost only and stores
+data in a named Docker volume. Flyway migrates the database; Hibernate validates
+the schema. Stop PostgreSQL from the root with `docker compose stop postgres`.
+
+From `backend/`, run `./mvnw test` for unit/MVC tests, and
+`./mvnw verify -Pintegration` for the full application and PostgreSQL integration
+suite (requires Docker). See the [backend README](backend/README.md) for Java
+setup, environment variables, migrations, API contracts, curl examples, and
+troubleshooting.
+
+The frontend continues to use mock replies and LocalStorage. It is not connected
+to these APIs. Client-submitted assistant messages are untrusted prototype data;
+no real AI generation or authentication is included.
 
 The repository has one Git root. Frontend dependency versions and the existing
 lockfile are preserved by this restructuring.
