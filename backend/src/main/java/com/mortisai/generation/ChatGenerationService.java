@@ -1,0 +1,101 @@
+package com.mortisai.generation;
+
+import com.mortisai.common.exception.ResourceNotFoundException;
+import com.mortisai.conversation.ConversationRepository;
+import com.mortisai.message.dto.MessageResponse;
+import jakarta.annotation.PreDestroy;
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+@Service
+public class ChatGenerationService {
+    private static final Logger log=LoggerFactory.getLogger(ChatGenerationService.class);
+    private final ThreadPoolExecutor workers=new ThreadPoolExecutor(4,4,0,TimeUnit.SECONDS,new SynchronousQueue<>(),Thread.ofPlatform().name("llm-stream-",0).factory());
+    private final ScheduledThreadPoolExecutor timers=new ScheduledThreadPoolExecutor(1,Thread.ofPlatform().name("llm-timeout-",0).factory());
+    private final ConcurrentMap<UUID,Session> active=new ConcurrentHashMap<>();
+    private final LlmProvider provider;
+    private final GenerationStore store;
+    private final ConversationRepository conversations;
+    private final LlmSettings settings;
+    public ChatGenerationService(LlmProvider provider,GenerationStore store,ConversationRepository conversations,LlmSettings settings) {
+        this.provider=provider;this.store=store;this.conversations=conversations;this.settings=settings;timers.setRemoveOnCancelPolicy(true);
+    }
+    @EventListener(ApplicationReadyEvent.class) public void recover() { store.recoverInterrupted(); }
+    public SseEmitter start(UUID conversationId,UUID requestId,String content) {
+        if (!conversations.existsById(conversationId)) throw new ResourceNotFoundException("Conversation");
+        provider.checkConfiguration();
+        var s=new Session(conversationId,requestId);
+        if (active.putIfAbsent(conversationId,s)!=null) throw new GenerationFailure("busy");
+        s.emitter.onCompletion(s.cancellation::cancel);
+        s.emitter.onTimeout(() -> s.stop("timeout"));
+        s.emitter.onError(error -> s.stop("cancelled"));
+        try { workers.execute(() -> run(s,content)); }
+        catch (RejectedExecutionException e) { active.remove(conversationId,s);throw new GenerationFailure("busy"); }
+        return s.emitter;
+    }
+    public void cancel(UUID conversationId,UUID requestId) {
+        var s=active.get(conversationId);
+        if (s!=null && s.requestId.equals(requestId)) {
+            s.stop("cancelled");
+            try {s.finished.await(2,TimeUnit.SECONDS);} catch(InterruptedException e) {Thread.currentThread().interrupt();}
+        }
+    }
+    private void run(Session s,String content) {
+        ScheduledFuture<?> deadline=null,heartbeat=null;
+        try {
+            if (s.cancellation.isCancelled()) return;
+            var start=store.begin(s.conversationId,s.requestId,content); s.user=start.user();
+            s.send("started",Map.of("conversationId",s.conversationId,"requestId",s.requestId,"userMessageId",s.user.id(),"userMessage",s.user));
+            if (start.assistant()!=null) { s.completeEvent(start.assistant());return; }
+            deadline=timers.schedule(() -> s.stop("timeout"),settings.timeoutSeconds,TimeUnit.SECONDS);
+            heartbeat=timers.scheduleAtFixedRate(() -> {try {s.emitter.send(SseEmitter.event().comment("keepalive"));} catch(IOException|IllegalStateException e) {s.stop("cancelled");}},1,1,TimeUnit.SECONDS);
+            String text=provider.generate(start.context(),s.cancellation,part -> s.send("delta",Map.of("conversationId",s.conversationId,"requestId",s.requestId,"text",part)));
+            var assistant=s.cancellation.ifActive(() -> store.complete(s.conversationId,s.requestId,text));
+            s.completeEvent(assistant);
+        } catch(GenerationFailure e) {s.error(e.code());}
+        catch(ResourceNotFoundException e) {s.error("notFound");}
+        catch(RuntimeException e) {log.warn("Generation failed with {}",e.getClass().getSimpleName());s.error("unexpected");}
+        finally {
+            if(deadline!=null) deadline.cancel(false);if(heartbeat!=null) heartbeat.cancel(false);
+            s.cancellation.cancel();
+            if(s.user!=null) {try {store.fail(s.conversationId,s.requestId,s.clientCancelled);} catch(RuntimeException e) {log.warn("Generation cleanup could not be recorded ({})",e.getClass().getSimpleName());}}
+            active.remove(s.conversationId,s);s.emitter.complete();s.finished.countDown();
+        }
+    }
+    @PreDestroy void close() {active.values().forEach(s -> s.stop("cancelled"));workers.shutdownNow();timers.shutdownNow();}
+    private class Session {
+        final UUID conversationId,requestId;
+        final Cancellation cancellation=new Cancellation();
+        final SseEmitter emitter=new SseEmitter((settings.timeoutSeconds+10L)*1000);
+        final CountDownLatch finished=new CountDownLatch(1);
+        volatile MessageResponse user;
+        volatile boolean clientCancelled;
+        private boolean terminal;
+        Session(UUID conversationId,UUID requestId) {this.conversationId=conversationId;this.requestId=requestId;}
+        synchronized void send(String event,Object value) {
+            if(cancellation.isCancelled()||terminal) throw new GenerationFailure("cancelled");
+            try {emitter.send(SseEmitter.event().name(event).data(value,MediaType.APPLICATION_JSON));}
+            catch(IOException|IllegalStateException e) {cancellation.cancel();throw new GenerationFailure("cancelled");}
+        }
+        synchronized void completeEvent(MessageResponse assistant) {
+            if(terminal) return;
+            send("completed",Map.of("conversationId",conversationId,"requestId",requestId,"assistantMessageId",assistant.id(),"assistantMessage",assistant));terminal=true;
+        }
+        void stop(String code) {clientCancelled="cancelled".equals(code);cancellation.cancel();error(code);emitter.complete();}
+        synchronized void error(String code) {
+            if(terminal) return;terminal=true;
+            if(user!=null) {try {store.fail(conversationId,requestId,"cancelled".equals(code));} catch(RuntimeException e) {log.warn("Could not record generation termination ({})",e.getClass().getSimpleName());}}
+            var data=new LinkedHashMap<String,Object>();data.put("conversationId",conversationId);data.put("requestId",requestId);data.put("code",code);data.put("message","Generation could not be completed.");data.put("userPersisted",user!=null);data.put("userMessageId",user==null?null:user.id());
+            try {emitter.send(SseEmitter.event().name("error").data(data,MediaType.APPLICATION_JSON));}
+            catch(IOException|IllegalStateException e) {log.debug("Generation terminal event could not be delivered");}
+        }
+    }
+}

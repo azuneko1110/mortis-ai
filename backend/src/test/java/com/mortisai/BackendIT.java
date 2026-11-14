@@ -52,7 +52,7 @@ class BackendIT {
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
-    void cleanData() { jdbc.execute("TRUNCATE messages, conversations, characters"); }
+    void cleanData() { jdbc.execute("TRUNCATE chat_generations, messages, conversations, characters"); }
 
     @Test
     void characterCrudPersistsAndDetachesMultipleConversationsWithoutChangingHistory() {

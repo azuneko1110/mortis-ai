@@ -6,6 +6,8 @@ interface ChatInputProps {
   conversationId: string | null;
   isResponding: boolean;
   loading: boolean;
+  onStop: () => void;
+  canStop: boolean;
   onSend: (content: string) => Promise<boolean>;
 }
 
@@ -14,6 +16,8 @@ export function ChatInput({
   isResponding,
   loading,
   onSend,
+  onStop,
+  canStop,
 }: ChatInputProps) {
   const { t } = useTranslation();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -105,6 +109,15 @@ export function ChatInput({
           >
             {t(isResponding ? "chat.waitHint" : "chat.inputHint")}
           </p>
+          {canStop && (
+            <button
+              type="button"
+              onClick={onStop}
+              className="secondary-button text-xs"
+            >
+              {t("chat.stop")}
+            </button>
+          )}
           <button
             type="submit"
             disabled={!canSend}

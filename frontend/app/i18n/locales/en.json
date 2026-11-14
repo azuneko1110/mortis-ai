@@ -41,9 +41,9 @@
     "placeholder": "What’s on your mind?",
     "send": "Send message",
     "inputHint": "Enter to send · Shift + Enter for a new line",
-    "waitHint": "Waiting for a demo response. You can draft your next message.",
+    "waitHint": "Generating a response. You can draft your next message.",
     "composer": "Message composer",
-    "mockStatus": "Local demo · Predefined replies, no AI connection.",
+    "mockStatus": "AI responses may be inaccurate.",
     "empty": "Empty conversation",
     "typing": "Assistant is typing…",
     "history": "Conversation history",
@@ -51,7 +51,10 @@
     "userMessage": "Your message",
     "assistantMessage": "Assistant message",
     "sentAt": "Sent at",
-    "responseError": "The demo response could not be completed. You can send another message."
+    "responseError": "The response could not be completed. Retry this turn or send a new message.",
+    "stop": "Stop generating",
+    "retryResponse": "Retry response",
+    "streamingResponse": "Assistant is generating"
   },
   "errors": {
     "title": "Something went wrong",
@@ -111,8 +114,8 @@
     "loading": "Loading characters…",
     "chatHeader": "Chat character",
     "conversationTitle": "Chat with {{name}}",
-    "localOnly": "Local demo",
-    "demoNotice": "Local demo only. Personality and system prompt are saved for future integration; they do not control the predefined replies.",
+    "localOnly": "AI companion",
+    "demoNotice": "Personality and system prompts guide generated replies. AI responses may be inaccurate.",
     "validation": {
       "required": "This field is required.",
       "tooLong": "Use {{count}} characters or fewer.",
@@ -130,7 +133,20 @@
     "loading": "Loading…",
     "saving": "Saving…",
     "network": "Cannot connect to the backend. Check your connection and that the backend is running, then try again.",
-    "importConflict": "Some records were already imported from another snapshot. No records were added. Restore the original snapshot to check its receipt; imports do not synchronize later edits."
+    "importConflict": "Some records were already imported from another snapshot. No records were added. Restore the original snapshot to check its receipt; imports do not synchronize later edits.",
+    "configuration": "OpenAI is not configured. Set the backend API key and restart it.",
+    "authentication": "The AI provider rejected the API credentials. Check backend configuration.",
+    "rateLimited": "The AI provider is rate limiting requests. Wait before retrying.",
+    "busy": "This conversation is already generating a response, or the server is busy.",
+    "interrupted": "The response stream was interrupted. Saved messages are kept. Retry to check or finish this turn.",
+    "stale": "This turn cannot be retried after newer messages or deletions. Start a new turn.",
+    "outputLimit": "The response exceeded its output limit and was not saved.",
+    "refused": "The AI provider could not respond to this request.",
+    "providerUnavailable": "OpenAI is temporarily unavailable. Your backend may still be running; try again later.",
+    "quotaExceeded": "OpenAI API credits or quota are exhausted. Check billing and usage limits for the API project, then retry.",
+    "modelUnavailable": "The configured OpenAI model is unavailable to this API project. Check OPENAI_MODEL and model access.",
+    "permissionDenied": "OpenAI denied access to this request. Check project permissions and regional or organization restrictions.",
+    "providerRequest": "OpenAI rejected the generation request. Check backend model configuration and request compatibility."
   },
   "legacyImport": {
     "navigation": "Import browser data",

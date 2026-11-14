@@ -84,6 +84,9 @@ try {
         DB_PASSWORD: password,
         APP_HOST: "127.0.0.1",
         APP_PORT: "8089",
+        OPENAI_API_KEY: "test-fixture-key",
+        OPENAI_BASE_URL: "http://127.0.0.1:4198/v1",
+        OPENAI_TIMEOUT_SECONDS: "10",
       },
     },
   );

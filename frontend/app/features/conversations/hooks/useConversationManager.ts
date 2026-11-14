@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useRevalidator, useSearchParams } from "react-router";
+import {
+  useNavigate,
+  useRevalidator,
+  useSearchParams,
+  useLocation,
+} from "react-router";
 import { useActionMutation } from "~/lib/api/useActionMutation";
 import { mutate } from "~/lib/api/mutation.client";
 import type { UiError } from "~/lib/api/types";
-import { getMockResponse } from "../../chat/services/mockChatService";
+import {
+  generate,
+  cancelGeneration,
+  GenerationError,
+} from "../../chat/streaming/generation";
 import type { Conversation } from "../types/conversation";
 import type { ChatMessage } from "../../chat/types/chat";
 
@@ -12,6 +21,11 @@ export function useConversationManager(
   ready: boolean,
 ) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const currentPath = useRef(location.pathname);
+  useEffect(() => {
+    currentPath.current = location.pathname;
+  }, [location.pathname]);
   const [search] = useSearchParams();
   const activeConversationId = search.get("conversation");
   const selected = useRef(activeConversationId);
@@ -20,8 +34,23 @@ export function useConversationManager(
   }, [activeConversationId]);
   const revalidator = useRevalidator();
   const mutation = useActionMutation();
+  const [retryable, setRetryable] = useState<string[]>([]);
   const [responding, setResponding] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, UiError>>({});
+  const [streams, setStreams] = useState<
+    Record<
+      string,
+      {
+        requestId: string;
+        text: string;
+        user?: ChatMessage;
+        assistant?: ChatMessage;
+      }
+    >
+  >({});
+  const tokens = useRef(
+    new Map<string, { requestId: string; content: string }>(),
+  );
   const pending = useRef(new Map<string, AbortController>());
   const creating = useRef(false);
   const [creatingConversation, setCreatingConversation] = useState(false);
@@ -72,7 +101,14 @@ export function useConversationManager(
       id,
     });
     if (!result.ok) return false;
-    pending.current.get(id)?.abort();
+    stopGeneration(id);
+    tokens.current.delete(id);
+    setRetryable((items) => items.filter((item) => item !== id));
+    setStreams((items) => {
+      const next = { ...items };
+      delete next[id];
+      return next;
+    });
     pending.current.delete(id);
     setResponding((items) => items.filter((item) => item !== id));
     if (selected.current === id) {
@@ -81,11 +117,21 @@ export function useConversationManager(
     }
     return true;
   }
+  function stopGeneration(id: string) {
+    setErrors((items) => ({ ...items, [id]: { kind: "cancelled" } }));
+    pending.current.get(id)?.abort();
+    setStreams((items) => {
+      const next = { ...items };
+      if (next[id]) next[id] = { ...next[id], text: "" };
+      return next;
+    });
+  }
   async function sendMessage(
     content: string,
     defaultTitle: string,
+    forcedId?: string,
   ): Promise<boolean> {
-    const origin = activeConversationId;
+    const origin = forcedId ?? activeConversationId;
     const key = origin ?? "welcome";
     if (!ready || !content.trim() || pending.current.has(key)) return false;
     const controller = new AbortController();
@@ -96,81 +142,163 @@ export function useConversationManager(
       return next;
     });
     let id = origin ?? welcome.current;
-    let userSaved = false;
-    try {
-      if (!id) {
-        const result = await mutate<Conversation>(
-          {
-            operation: "conversation.create",
-            title: defaultTitle,
-            characterId: null,
-          },
-          controller.signal,
-        );
-        if (!result.ok) {
-          setErrors((items) => ({ ...items, [key]: result.error }));
-          return false;
-        }
-        id = result.value.id;
-        welcome.current = id;
-      }
-      if (id !== key) pending.current.set(id, controller);
-      setResponding((items) => [...new Set([...items, id!])]);
-      const user = await mutate<ChatMessage>(
-        { operation: "message.create", id, content, role: "user" },
+    if (!id) {
+      const result = await mutate<Conversation>(
+        {
+          operation: "conversation.create",
+          title: defaultTitle,
+          characterId: null,
+        },
         controller.signal,
       );
-      if (!user.ok) {
-        setErrors((items) => ({ ...items, [key]: user.error }));
+      if (!result.ok) {
+        pending.current.delete(key);
+        setErrors((items) => ({ ...items, [key]: result.error }));
         return false;
       }
-      const target = id; // Capture once; selection changes never change this ID.
-      if (origin === null && selected.current === null)
-        await navigate(`/?conversation=${target}`);
-      else await revalidator.revalidate();
-      welcome.current = null;
-      userSaved = true;
+      id = result.value.id;
+      welcome.current = id;
+    }
+    const target = id;
+    pending.current.set(target, controller);
+    const previous = tokens.current.get(target);
+    const token =
+      previous?.content === content.trim()
+        ? previous
+        : { requestId: crypto.randomUUID(), content: content.trim() };
+    tokens.current.set(target, token);
+    setResponding((items) => [...new Set([...items, target])]);
+    setStreams((items) => ({
+      ...items,
+      [target]: { requestId: token.requestId, text: "" },
+    }));
+    controller.signal.addEventListener(
+      "abort",
+      () => {
+        void cancelGeneration(target, token.requestId).catch(() => {});
+      },
+      { once: true },
+    );
+    return new Promise<boolean>((resolve) => {
+      let saved = false,
+        settled = false;
+      const acknowledge = (value: boolean) => {
+        if (!settled) {
+          settled = true;
+          resolve(value);
+        }
+      };
       void (async () => {
         try {
-          const reply = await getMockResponse(controller.signal);
-          const saved = await mutate<ChatMessage>(
-            {
-              operation: "message.create",
-              id: target,
-              content: reply,
-              role: "assistant",
-            },
+          await generate(
+            target,
+            token.requestId,
+            token.content,
             controller.signal,
+            async (event) => {
+              if (controller.signal.aborted) return;
+              if (event.event === "started") {
+                saved = true;
+                setRetryable((items) => [...new Set([...items, target])]);
+                setStreams((items) => ({
+                  ...items,
+                  [target]: {
+                    ...items[target],
+                    requestId: token.requestId,
+                    text: items[target]?.text ?? "",
+                    user: event.user,
+                  },
+                }));
+                acknowledge(true);
+                if (
+                  origin === null &&
+                  selected.current === null &&
+                  currentPath.current === "/"
+                )
+                  await navigate(`/?conversation=${target}`);
+                else await revalidator.revalidate();
+                welcome.current = null;
+              } else if (event.event === "delta")
+                setStreams((items) => ({
+                  ...items,
+                  [target]: {
+                    ...items[target],
+                    requestId: token.requestId,
+                    text: (items[target]?.text ?? "") + event.text,
+                  },
+                }));
+              else if (event.event === "completed") {
+                setStreams((items) => ({
+                  ...items,
+                  [target]: {
+                    ...items[target],
+                    requestId: token.requestId,
+                    text: "",
+                    assistant: event.assistant,
+                  },
+                }));
+                tokens.current.delete(target);
+                setRetryable((items) =>
+                  items.filter((item) => item !== target),
+                );
+                await revalidator.revalidate();
+              } else {
+                if (event.code === "stale")
+                  setRetryable((items) =>
+                    items.filter((item) => item !== target),
+                  );
+                setErrors((items) => ({
+                  ...items,
+                  [saved ? target : key]: { kind: event.code },
+                }));
+                await revalidator.revalidate();
+              }
+            },
           );
-          if (!saved.ok && !controller.signal.aborted)
-            setErrors((items) => ({ ...items, [target]: saved.error }));
-          if (!controller.signal.aborted) await revalidator.revalidate();
-        } catch {
-          /* Explicit cancellation on deletion/unmount never creates a reply. */
+        } catch (error) {
+          if (!controller.signal.aborted)
+            setErrors((items) => ({
+              ...items,
+              [saved ? target : key]: {
+                kind:
+                  error instanceof GenerationError ? error.kind : "interrupted",
+              },
+            }));
+          await revalidator.revalidate();
         } finally {
-          if (pending.current.get(target) === controller)
-            pending.current.delete(target);
+          if (controller.signal.aborted) {
+            await cancelGeneration(target, token.requestId).catch(() => {});
+            await revalidator.revalidate();
+          }
+          acknowledge(saved);
           if (pending.current.get(key) === controller)
             pending.current.delete(key);
+          if (pending.current.get(target) === controller)
+            pending.current.delete(target);
           setResponding((items) => items.filter((item) => item !== target));
+          // Retain the last confirmed DTOs until reads recover; merge by backend ID.
+          setStreams((items) => {
+            const next = { ...items };
+            if (next[target]) next[target] = { ...next[target], text: "" };
+            return next;
+          });
         }
       })();
-      return true;
-    } finally {
-      if (!userSaved) {
-        if (pending.current.get(key) === controller)
-          pending.current.delete(key);
-        if (id && pending.current.get(id) === controller)
-          pending.current.delete(id);
-        setResponding((items) => items.filter((item) => item !== id));
-      }
-    }
+    });
+  }
+  function retryGeneration(id: string) {
+    const token = tokens.current.get(id);
+    if (token) void sendMessage(token.content, "", id);
   }
   return {
     conversations,
     activeConversationId,
     isReady: ready,
     responding,
+    streams,
+    retryable,
+    retryGeneration,
+    stopGeneration,
     errors,
     error: mutation.error,
     busy: mutation.busy || creatingConversation,

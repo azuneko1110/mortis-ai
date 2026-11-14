@@ -42,7 +42,7 @@ class LegacyImportIT {
     private static final String PATH = "/api/v1/imports/legacy";
     private static final Instant CREATED = Instant.parse("2026-11-12T12:00:00Z");
     private static final Instant SENT = CREATED.plusMillis(1);
-    @BeforeEach void clean() { jdbc.execute("TRUNCATE legacy_import_items, legacy_import_receipts, messages, conversations, characters"); }
+    @BeforeEach void clean() { jdbc.execute("TRUNCATE chat_generations, legacy_import_items, legacy_import_receipts, messages, conversations, characters"); }
 
     @Test void importsRelationshipsMetadataAndTiedMessagesWithoutChangingExistingData() {
         var existing = http.postForObject("/api/v1/characters", new CharacterRequest("Existing", "Keep", null, "", ""), CharacterResponse.class);

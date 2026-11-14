@@ -8,6 +8,7 @@ import type { AvatarPreset } from "../../characters/types/character";
 interface ChatMessageListProps {
   messages: Message[];
   isResponding: boolean;
+  streamingText: string;
   avatar?: AvatarPreset | null;
 }
 
@@ -15,6 +16,7 @@ export function ChatMessageList({
   messages,
   isResponding,
   avatar,
+  streamingText,
 }: ChatMessageListProps) {
   const { t } = useTranslation();
   const viewport = useRef<HTMLDivElement>(null);
@@ -33,7 +35,7 @@ export function ChatMessageList({
       nearBottom.current = true;
     }
     lastSubmission.current = submission;
-  }, [messages, isResponding, submission]);
+  }, [messages, isResponding, submission, streamingText]);
 
   useLayoutEffect(() => {
     const element = viewport.current;
@@ -69,6 +71,18 @@ export function ChatMessageList({
           {messages.map((message) => (
             <ChatMessage key={message.id} message={message} avatar={avatar} />
           ))}
+          {streamingText && (
+            <li className="flex justify-start">
+              <article
+                aria-label={t("chat.streamingResponse")}
+                aria-busy="true"
+                className="assistant-bubble max-w-full whitespace-pre-wrap text-sm [overflow-wrap:anywhere]"
+                aria-live="off"
+              >
+                {streamingText}
+              </article>
+            </li>
+          )}
         </ol>
         {isResponding && <TypingIndicator avatar={avatar} />}
       </div>

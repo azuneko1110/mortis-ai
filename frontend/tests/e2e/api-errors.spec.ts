@@ -133,6 +133,7 @@ test("switching while USER persistence is pending keeps both records in the orig
   await expect(page).not.toHaveURL(new RegExp(origin));
   await expect
     .poll(async () => {
+      await page.request.post(`${api}/__advance`);
       await page.clock.runFor(1100);
       return (await messages(page, origin)).length;
     })
@@ -280,7 +281,7 @@ test("a failed USER save retains its originating draft after switching conversat
   });
   const failure = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/resources/mutations") &&
+      response.url().endsWith("/resources/generate") &&
       response.status() === 503,
   );
   await input(page).fill("Unsent origin draft");

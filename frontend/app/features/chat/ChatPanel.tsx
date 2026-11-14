@@ -17,6 +17,11 @@ export function ChatPanel() {
     historyError,
     loading,
     sendMessage,
+    streamingText,
+    canRetry,
+    isGenerating,
+    stopGeneration,
+    retryGeneration,
   } = useChat();
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -43,16 +48,28 @@ export function ChatPanel() {
         <ChatMessageList
           key={conversationId}
           messages={messages}
-          isResponding={isResponding}
+          isResponding={isGenerating}
           avatar={character?.avatar}
+          streamingText={streamingText}
         />
       )}
       <ApiFeedback error={error} retry={Boolean(historyError)} />
+      {canRetry && !isResponding && (
+        <button
+          type="button"
+          onClick={retryGeneration}
+          className="mx-auto text-sm text-focus underline"
+        >
+          {t("chat.retryResponse")}
+        </button>
+      )}
       <ChatInput
         conversationId={conversationId}
         isResponding={isResponding || Boolean(historyError)}
         loading={loading}
         onSend={sendMessage}
+        onStop={stopGeneration}
+        canStop={isGenerating}
       />
     </div>
   );

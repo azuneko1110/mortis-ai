@@ -1,0 +1,36 @@
+package com.mortisai.generation;
+
+import com.mortisai.character.Character;
+import com.mortisai.message.MessageRole;
+import com.mortisai.message.dto.MessageResponse;
+import java.time.Instant;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.*;
+
+class ConversationContextBuilderTest {
+    private final LlmSettings settings=new LlmSettings("","test","https://api.openai.com/v1",5,2,16000,64);
+    @Test void genericFallbackHasSeparateApplicationAndPersonaInstructions() {
+        var context=new ConversationContextBuilder(settings).build(null,List.of(message("Hi",MessageRole.USER)));
+        assertThat(context.input()).extracting(ConversationContextBuilder.Turn::role).containsExactly("system","developer","user");
+        assertThat(context.input().get(1).content()).contains("warm");
+    }
+    @Test void characterInstructionsComeFromEntityAndHistoryIsTruncatedChronologically() {
+        var character=new Character("Luna","Calm","moon","Kind","Use Chinese",Instant.now());
+        var context=new ConversationContextBuilder(settings).build(character,List.of(message("Old",MessageRole.USER),message("Previous",MessageRole.ASSISTANT),message("Current",MessageRole.USER)));
+        assertThat(context.input()).extracting(ConversationContextBuilder.Turn::content).endsWith("Previous","Current").doesNotContain("Old");
+        assertThat(context.input().get(1).content()).contains("Luna","Kind","Use Chinese");
+        assertThat(context.input().stream().filter(t->t.content().equals("Current"))).hasSize(1);
+    }
+    @Test void characterBudgetKeepsCurrentInputAndDropsWholeOlderMessages() {
+        var context=new ConversationContextBuilder(settings).build(null,List.of(message("x".repeat(16000),MessageRole.USER),message("Current",MessageRole.USER)));
+        assertThat(context.input()).hasSize(3);assertThat(context.input().getLast().content()).isEqualTo("Current");
+    }
+    @Test void cancellationRunsCleanupAndPreventsCommit() {
+        var cancellation=new Cancellation();var count=new java.util.concurrent.atomic.AtomicInteger();
+        cancellation.onCancel(count::incrementAndGet);cancellation.cancel();cancellation.cancel();
+        assertThat(count.get()).isEqualTo(1);assertThatThrownBy(()->cancellation.ifActive(()->"commit")).isInstanceOf(GenerationFailure.class);
+        cancellation.onCancel(count::incrementAndGet);assertThat(count.get()).isEqualTo(2);
+    }
+    private MessageResponse message(String content,MessageRole role) {return new MessageResponse(UUID.randomUUID(),UUID.randomUUID(),role,content,Instant.now());}
+}

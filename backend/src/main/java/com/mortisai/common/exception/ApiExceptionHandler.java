@@ -1,6 +1,7 @@
 package com.mortisai.common.exception;
 
 import com.mortisai.legacyimport.LegacyImportException;
+import com.mortisai.generation.GenerationFailure;
 import java.net.URI;
 import java.util.Map;
 import java.util.TreeMap;
@@ -49,6 +50,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         var response = detail(status, "http_error", "The request could not be processed.", request);
         return new ResponseEntity<>(response, headers, status);
+    }
+
+    @ExceptionHandler(GenerationFailure.class)
+    ResponseEntity<Object> generation(GenerationFailure ex, WebRequest request) {
+        HttpStatus status = switch(ex.code()) {case "configuration", "unavailable" -> HttpStatus.SERVICE_UNAVAILABLE;case "busy", "stale" -> HttpStatus.CONFLICT;case "validation" -> HttpStatus.BAD_REQUEST;default -> HttpStatus.BAD_GATEWAY;};
+        return problem(status,"generation_"+ex.code(),"Generation could not be started.",request);
     }
 
     @ExceptionHandler(LegacyImportException.class)

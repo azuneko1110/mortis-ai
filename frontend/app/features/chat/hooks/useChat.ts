@@ -13,10 +13,24 @@ export function useChat() {
   const characterId = manager.conversations.find(
     (item) => item.id === id,
   )?.characterId;
+  const stream = id ? manager.streams[id] : undefined;
+  const messages = [...(history?.messages ?? [])];
+  for (const confirmed of [stream?.user, stream?.assistant])
+    if (confirmed && !messages.some((item) => item.id === confirmed.id))
+      messages.push(confirmed);
   return {
     conversationId: id,
     character: characterId ? characters.getCharacter(characterId) : undefined,
-    messages: history?.messages ?? [],
+    messages,
+    isGenerating: Boolean(id && manager.responding.includes(id)),
+    canRetry: Boolean(id && manager.retryable.includes(id)),
+    streamingText: stream?.text ?? "",
+    stopGeneration: () => {
+      if (id) manager.stopGeneration(id);
+    },
+    retryGeneration: () => {
+      if (id) manager.retryGeneration(id);
+    },
     isResponding:
       !manager.isReady || (id !== null && manager.responding.includes(id)),
     error: history?.error ?? manager.errors[id ?? "welcome"],
