@@ -1,6 +1,8 @@
+import type { LegacySnapshot } from "../../features/legacy-import/snapshot";
 import type { CharacterInput } from "../../features/characters/types/character";
 
 export type ErrorKind =
+  | "importConflict"
   | "network"
   | "unavailable"
   | "timeout"
@@ -15,6 +17,7 @@ export interface UiError {
 export type ActionResult<T> =
   { ok: true; value: T } | { ok: false; error: UiError };
 export type Mutation =
+  | { operation: "legacy.import"; snapshot: LegacySnapshot }
   | { operation: "character.create"; input: CharacterInput }
   | { operation: "character.update"; id: string; input: CharacterInput }
   | { operation: "character.delete"; id: string }

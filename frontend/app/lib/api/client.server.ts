@@ -62,13 +62,19 @@ export async function apiRequest<T>(
           ? Object.keys(problem.errors)
           : undefined;
       const kind =
-        response.status === 404
-          ? "notFound"
-          : response.status === 400
-            ? "validation"
-            : response.status === 503
-              ? "unavailable"
-              : "unexpected";
+        response.status === 409 &&
+        typeof problem === "object" &&
+        problem !== null &&
+        "code" in problem &&
+        problem.code === "legacy_import_overlap"
+          ? "importConflict"
+          : response.status === 404
+            ? "notFound"
+            : [400, 413].includes(response.status)
+              ? "validation"
+              : response.status === 503
+                ? "unavailable"
+                : "unexpected";
       throw new ApiError(kind, response.status, fields);
     }
     if (response.status === 204) return parse(null);

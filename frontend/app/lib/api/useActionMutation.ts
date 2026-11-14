@@ -41,7 +41,7 @@ export function useActionMutation() {
     started.current = false;
     return new Promise((done) => {
       resolve.current = (result) => done(result as ActionResult<T>);
-      void fetcher.submit(input, {
+      void fetcher.submit(JSON.stringify(input), {
         method: "POST",
         action: "/resources/mutations",
         encType: "application/json",

@@ -1,3 +1,5 @@
+import { importLegacySnapshot } from "~/lib/api/imports.server";
+import { maxImportBytes } from "~/features/legacy-import/snapshot";
 import type { Route } from "./+types/mutations";
 import { ApiError, safeError } from "~/lib/api/client.server";
 import { charactersApi } from "~/lib/api/characters.server";
@@ -8,7 +10,37 @@ import type { Mutation } from "~/lib/api/types";
 
 export async function action({ request }: Route.ActionArgs) {
   try {
-    const input = (await request.json()) as Mutation;
+    // Bound resource-action input before parsing, including chunked requests.
+    const reader = request.body?.getReader();
+    if (!reader) throw new ApiError("validation", 400);
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > maxImportBytes + 128) {
+          await reader.cancel();
+          throw new ApiError("validation", 413);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    let input: Mutation;
+    try {
+      input = JSON.parse(new TextDecoder().decode(bytes)) as Mutation;
+    } catch {
+      throw new ApiError("validation", 400);
+    }
     if (
       !input ||
       typeof input !== "object" ||
@@ -34,6 +66,9 @@ export async function action({ request }: Route.ActionArgs) {
     const signal = request.signal;
     let value: unknown;
     switch (input.operation) {
+      case "legacy.import":
+        value = await importLegacySnapshot(input.snapshot, signal);
+        break;
       case "character.create":
         value = await charactersApi.create(input.input, signal);
         break;

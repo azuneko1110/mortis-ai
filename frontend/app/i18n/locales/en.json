@@ -129,6 +129,39 @@
     "retry": "Retry",
     "loading": "Loading…",
     "saving": "Saving…",
-    "network": "Cannot connect to the backend. Check your connection and that the backend is running, then try again."
+    "network": "Cannot connect to the backend. Check your connection and that the backend is running, then try again.",
+    "importConflict": "Some records were already imported from another snapshot. No records were added. Restore the original snapshot to check its receipt; imports do not synchronize later edits."
+  },
+  "legacyImport": {
+    "navigation": "Import browser data",
+    "title": "Import legacy browser data",
+    "description": "Preview characters and chat histories saved by an older Mortis AI version in this browser. Nothing is imported until you confirm.",
+    "preservation": "This adds data to your local backend. Existing backend records and original browser data are kept. Importing the same snapshot again will not create copies.",
+    "limits": "Limit: 2 MiB, 100 characters, 500 conversations, and 5,000 messages. Use the same browser and site address that stored your old chats.",
+    "preview": "Preview browser data",
+    "counts": "Import preview counts",
+    "characters": "Characters",
+    "conversations": "Conversations",
+    "messages": "Messages",
+    "timestampPolicy": "Original dates are preserved. Messages are ordered by their saved time, using their original order for ties. Tied timestamps may advance by microseconds to preserve that order.",
+    "confirm": "I confirm importing this preview into my local backend.",
+    "import": "Import confirmed data",
+    "importing": "Importing…",
+    "retryHelp": "The import was not confirmed. Validation failures import nothing. If the connection was interrupted, retry this same preview: an already completed import will not run twice. Original browser data is kept.",
+    "alreadyImported": "This snapshot was already imported",
+    "success": "Import complete",
+    "result": "Original browser data is kept. Adjusted message timestamps: {{count}}.",
+    "openConversation": "Open imported conversation",
+    "errors": {
+      "invalidCharacters": "The saved character data is invalid or uses an unsupported version. Nothing was imported.",
+      "invalidHistory": "The saved conversation or message data is invalid or uses an unsupported version. Nothing was imported.",
+      "references": "Some chats reference missing characters. Nothing was imported; the source data needs repair.",
+      "timestamps": "Some saved dates are invalid or inconsistent with their conversation. Nothing was imported.",
+      "tooLarge": "The saved data exceeds the import limits. Nothing was imported.",
+      "empty": "No legacy characters or chat histories were found at this site address.",
+      "storageUnavailable": "Browser storage could not be read. Check your browser settings and try again."
+    },
+    "rejectedFields": "Rejected entries or fields (nothing imported):",
+    "moreRejected": "Additional rejected fields: {{count}}."
   }
 }

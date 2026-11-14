@@ -1,11 +1,13 @@
 // Isolated, in-memory REST fixture for BFF UI tests. Never connects to PostgreSQL.
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 let characters = [],
   conversations = [],
   messages = [],
   faults = [],
   tick = 0;
+let receipts = new Map(),
+  importedIds = new Set();
 const now = () => new Date(Date.now() + tick++).toISOString();
 const trim = (s) => (typeof s === "string" ? s.trim() : "");
 createServer(async (req, res) => {
@@ -31,12 +33,15 @@ createServer(async (req, res) => {
       messages = [];
       faults = [];
       tick = 0;
+      receipts.clear();
+      importedIds.clear();
       return reply(200, {});
     }
     if (path === "/__fault" && req.method === "POST") {
       faults.push(body);
       return reply(200, {});
     }
+    let lateFault = null;
     const faultIndex = faults.findIndex(
       (f) =>
         (!f.method || f.method === req.method) &&
@@ -46,7 +51,90 @@ createServer(async (req, res) => {
     if (faultIndex >= 0) {
       const [fault] = faults.splice(faultIndex, 1);
       if (fault.delay) await new Promise((r) => setTimeout(r, fault.delay));
-      if (fault.status) return fail(fault.status);
+      if (fault.afterCommit) lateFault = fault;
+      else if (fault.status) return fail(fault.status);
+    }
+    if (path === "/api/v1/imports/legacy" && req.method === "POST") {
+      const canonical = {
+        ...body,
+        characters: [...body.characters].sort((a, b) =>
+          a.id.localeCompare(b.id),
+        ),
+        conversations: [...body.conversations].sort((a, b) =>
+          a.id.localeCompare(b.id),
+        ),
+        messages: [...body.messages].sort(
+          (a, b) =>
+            a.conversationId.localeCompare(b.conversationId) ||
+            a.createdAt.localeCompare(b.createdAt),
+        ),
+      };
+      const fingerprint = createHash("sha256")
+        .update(JSON.stringify(canonical))
+        .digest("hex");
+      if (receipts.has(fingerprint))
+        return reply(200, { ...receipts.get(fingerprint), replayed: true });
+      if (
+        ["characters", "conversations", "messages"].some((kind) =>
+          body[kind].some((item) => importedIds.has(`${kind}:${item.id}`)),
+        )
+      )
+        return reply(409, { code: "legacy_import_overlap" });
+      const mapped = Object.fromEntries(
+        ["characters", "conversations", "messages"].map((kind) => [
+          kind,
+          body[kind].map((item) => ({ sourceId: item.id, id: randomUUID() })),
+        ]),
+      );
+      const id = (kind, source) =>
+        mapped[kind].find((item) => item.sourceId === source).id;
+      const importedCharacters = body.characters.map((item) => ({
+        ...item,
+        id: id("characters", item.id),
+      }));
+      const importedConversations = body.conversations.map((item) => ({
+        ...item,
+        id: id("conversations", item.id),
+        characterId:
+          item.characterId === null ? null : id("characters", item.characterId),
+      }));
+      const last = new Map();
+      let adjustedTimestamps = 0;
+      const importedMessages = canonical.messages.map((item) => {
+        let time = BigInt(Date.parse(item.createdAt)) * 1000n;
+        if (
+          last.has(item.conversationId) &&
+          time <= last.get(item.conversationId)
+        ) {
+          time = last.get(item.conversationId) + 1n;
+          adjustedTimestamps++;
+        }
+        last.set(item.conversationId, time);
+        const at = new Date(Number(time / 1000n))
+          .toISOString()
+          .replace("Z", String(time % 1000n).padStart(3, "0") + "Z");
+        return {
+          ...item,
+          id: id("messages", item.id),
+          conversationId: id("conversations", item.conversationId),
+          createdAt: at,
+        };
+      });
+      characters.push(...importedCharacters);
+      conversations.push(...importedConversations);
+      messages.push(...importedMessages);
+      for (const kind of ["characters", "conversations", "messages"])
+        for (const item of body[kind]) importedIds.add(`${kind}:${item.id}`);
+      const receipt = {
+        fingerprint,
+        importedAt: now(),
+        replayed: false,
+        adjustedTimestamps,
+        ...mapped,
+      };
+      receipts.set(fingerprint, receipt);
+      if (lateFault) return fail(lateFault.status);
+      return reply(201, receipt);
     }
     const parts = path.split("/").filter(Boolean).slice(2);
     const [resource, id, child] = parts;

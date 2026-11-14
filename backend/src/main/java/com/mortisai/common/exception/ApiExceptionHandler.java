@@ -1,5 +1,6 @@
 package com.mortisai.common.exception;
 
+import com.mortisai.legacyimport.LegacyImportException;
 import java.net.URI;
 import java.util.Map;
 import java.util.TreeMap;
@@ -48,6 +49,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         var response = detail(status, "http_error", "The request could not be processed.", request);
         return new ResponseEntity<>(response, headers, status);
+    }
+
+    @ExceptionHandler(LegacyImportException.class)
+    ResponseEntity<Object> legacyImport(LegacyImportException ex, WebRequest request) {
+        var body = detail(ex.getStatus(), ex.getStatus() == HttpStatus.CONFLICT ? "legacy_import_overlap" : "legacy_import_rejected", ex.getMessage(), request);
+        body.setProperty("errors", ex.getErrors());
+        return ResponseEntity.status(ex.getStatus()).body(body);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

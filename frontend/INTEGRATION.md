@@ -1,5 +1,9 @@
 # Step 7: frontend/backend integration
 
+This document records the Step 7 architecture and original acceptance results.
+The subsequent [Step 7.1 legacy import](LEGACY_IMPORT.md) adds an explicit import
+workflow and an additive V2 migration; its guide contains current verification.
+
 The local development stack is React Router v7 (React/TypeScript/Tailwind v4),
 Java 25 LTS / Spring Boot 4.1.2, and PostgreSQL 17. No backend schema, dependency
 versions, Flyway migrations, authentication, CORS, or AI endpoints changed.
@@ -76,22 +80,11 @@ Neither `mortis-ai:characters:v1` nor `mortis-ai:conversations:v1` is read, writ
 removed, or merged at startup. The unrelated `mortis-ai.ui-language` preference
 continues to work. Original data and pure validators/tests remain available.
 
-An explicit import is deferred: the REST API has no transactional import endpoint,
-idempotency receipt, or way to preserve legacy timestamps. A client-only loop
-would risk partial writes and duplicates on interrupted retries.
-
-Proposed Step 7.1 plan (not implemented):
-
-1. User explicitly selects import and confirms a preview; validate both version-1
-   snapshots, uniqueness, lengths, dates, role values, and referential integrity.
-2. Submit a snapshot with a stable import ID/hash to an idempotent backend import
-   operation. Persist the receipt and old-to-new UUID mappings transactionally.
-3. Import characters, then conversations with mapped nullable character references,
-   then messages in original order with an explicit timestamp policy. Never infer
-   order from UUIDs. Report rejected items and any partial failure with retry scope.
-4. Return verified counts/mappings, record completion, and require confirmation
-   before offering any removal of the originals. Keep original data on failure.
-   Do not add bidirectional synchronization.
+Step 7.1 now implements an explicit `/import` preview-and-confirm workflow. The
+backend imports the snapshot and its receipt atomically, maps legacy IDs to new
+UUIDs, preserves relationships and chronological order, and prevents identical
+or overlapping imports from creating duplicates. Original LocalStorage values
+are always retained. See [LEGACY_IMPORT.md](LEGACY_IMPORT.md) for the full guide.
 
 ## Verification
 
@@ -138,7 +131,7 @@ The additional full-stack command is opt-in and has no public deployment setup.
 This remains an unauthenticated loopback-only development application. Client-saved
 assistant messages are untrusted mock data. No real LLM, streaming, model selection,
 accounts, memory, voice, cloud deployment, or automatic Step 8 work is included.
-Implement confirmed legacy import in Step 7.1 if needed; Step 8 can replace the
+Step 7.1 implements confirmed legacy import; Step 8 can replace the
 client mock pipeline with backend-owned assistant generation and its trust boundary.
 
 ## Step 7 acceptance record — 2026-11-14
@@ -168,8 +161,8 @@ physical IME, and cross-browser acceptance were not executed; automated keyboard
 mobile Chromium, and English/Chinese regression checks passed. Existing upstream
 Vite deprecation and Maven/JVM warnings remain non-blocking.
 
-Status: **READY FOR STEP 8** within this local development scope. Legacy import
-remains explicitly deferred to Step 7.1; no Step 8 implementation was started.
+Status: **READY FOR STEP 8** within this local development scope. This historical record predates the implemented Step 7.1 import; no Step 8
+implementation was started.
 
 ### Changed-file inventory
 

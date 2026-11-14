@@ -252,3 +252,30 @@ test("API timeout also covers a stalled JSON response body", async () =>
         expectKind("timeout"),
       ),
   ));
+
+test("API distinguishes overlapping legacy imports from other conflicts", async () =>
+  withFetch(
+    async () =>
+      new Response(JSON.stringify({ code: "legacy_import_overlap" }), {
+        status: 409,
+        headers: { "Content-Type": "application/problem+json" },
+      }),
+    async () =>
+      assert.rejects(
+        apiRequest("/example", (v) => v, { baseURL }),
+        expectKind("importConflict"),
+      ),
+  ));
+test("API treats request-size rejections as validation errors", async () =>
+  withFetch(
+    async () =>
+      new Response("{}", {
+        status: 413,
+        headers: { "Content-Type": "application/problem+json" },
+      }),
+    async () =>
+      assert.rejects(
+        apiRequest("/example", (v) => v, { baseURL }),
+        expectKind("validation"),
+      ),
+  ));
