@@ -24,9 +24,8 @@ public class ChatGenerationService {
     private final LlmProvider provider;
     private final GenerationStore store;
     private final ConversationRepository conversations;
-    private final LlmSettings settings;
-    public ChatGenerationService(LlmProvider provider,GenerationStore store,ConversationRepository conversations,LlmSettings settings) {
-        this.provider=provider;this.store=store;this.conversations=conversations;this.settings=settings;timers.setRemoveOnCancelPolicy(true);
+    public ChatGenerationService(LlmProvider provider,GenerationStore store,ConversationRepository conversations) {
+        this.provider=provider;this.store=store;this.conversations=conversations;timers.setRemoveOnCancelPolicy(true);
     }
     @EventListener(ApplicationReadyEvent.class) public void recover() { store.recoverInterrupted(); }
     public SseEmitter start(UUID conversationId,UUID requestId,String content) {
@@ -55,7 +54,7 @@ public class ChatGenerationService {
             var start=store.begin(s.conversationId,s.requestId,content); s.user=start.user();
             s.send("started",Map.of("conversationId",s.conversationId,"requestId",s.requestId,"userMessageId",s.user.id(),"userMessage",s.user));
             if (start.assistant()!=null) { s.completeEvent(start.assistant());return; }
-            deadline=timers.schedule(() -> s.stop("timeout"),settings.timeoutSeconds,TimeUnit.SECONDS);
+            deadline=timers.schedule(() -> s.stop("timeout"),provider.timeoutSeconds(),TimeUnit.SECONDS);
             heartbeat=timers.scheduleAtFixedRate(() -> {try {s.emitter.send(SseEmitter.event().comment("keepalive"));} catch(IOException|IllegalStateException e) {s.stop("cancelled");}},1,1,TimeUnit.SECONDS);
             String text=provider.generate(start.context(),s.cancellation,part -> s.send("delta",Map.of("conversationId",s.conversationId,"requestId",s.requestId,"text",part)));
             var assistant=s.cancellation.ifActive(() -> store.complete(s.conversationId,s.requestId,text));
@@ -74,7 +73,7 @@ public class ChatGenerationService {
     private class Session {
         final UUID conversationId,requestId;
         final Cancellation cancellation=new Cancellation();
-        final SseEmitter emitter=new SseEmitter((settings.timeoutSeconds+10L)*1000);
+        final SseEmitter emitter=new SseEmitter((provider.timeoutSeconds()+10L)*1000);
         final CountDownLatch finished=new CountDownLatch(1);
         volatile MessageResponse user;
         volatile boolean clientCancelled;

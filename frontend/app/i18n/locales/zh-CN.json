@@ -134,7 +134,7 @@
     "saving": "正在保存…",
     "network": "无法连接后端。请检查网络并确认后端已启动，然后重试。",
     "importConflict": "部分记录已从其他快照导入。未添加任何记录。请恢复原始快照以查看导入结果；导入功能不会同步后续修改。",
-    "configuration": "尚未配置 OpenAI。请设置后端 API 密钥并重启后端。",
+    "configuration": "尚未配置 AI 服务。请设置所选服务的后端 API 密钥并重启后端。",
     "authentication": "AI 服务拒绝了 API 凭据，请检查后端配置。",
     "rateLimited": "AI 服务请求频率受限，请稍后重试。",
     "busy": "此对话正在生成回复，或服务器繁忙。",
@@ -142,11 +142,11 @@
     "stale": "本轮对话之后已有新消息或删除操作，无法重试。请发送新消息。",
     "outputLimit": "回复超出输出限制，未保存。",
     "refused": "AI 服务无法回复此请求。",
-    "providerUnavailable": "OpenAI 服务暂时不可用。后端可能仍在正常运行，请稍后重试。",
-    "quotaExceeded": "OpenAI API 额度已耗尽。请检查 API 项目的账单和使用上限，然后重试。",
-    "modelUnavailable": "此 API 项目无法使用配置的 OpenAI 模型。请检查 OPENAI_MODEL 和模型访问权限。",
-    "permissionDenied": "OpenAI 拒绝了此请求。请检查项目权限以及地区或组织限制。",
-    "providerRequest": "OpenAI 拒绝了生成请求。请检查后端模型配置及请求兼容性。"
+    "providerUnavailable": "AI 服务暂时不可用。后端可能仍在正常运行，请稍后重试。",
+    "quotaExceeded": "AI 服务额度已耗尽。请检查 API 账户的账单和使用上限，然后重试。",
+    "modelUnavailable": "此 API 账户无法使用配置的模型。请检查所选服务的模型设置和访问权限。",
+    "permissionDenied": "AI 服务拒绝了此请求。请检查账户权限以及地区或组织限制。",
+    "providerRequest": "AI 服务拒绝了生成请求。请检查后端模型配置及请求兼容性。"
   },
   "legacyImport": {
     "navigation": "导入浏览器数据",

@@ -26,6 +26,10 @@ class ConversationContextBuilderTest {
         var context=new ConversationContextBuilder(settings).build(null,List.of(message("x".repeat(16000),MessageRole.USER),message("Current",MessageRole.USER)));
         assertThat(context.input()).hasSize(3);assertThat(context.input().getLast().content()).isEqualTo("Current");
     }
+    @Test void sharedApplicationBoundariesCoverAdultConsentAndExcludedContent() {
+        String system=new ConversationContextBuilder(settings).build(null,List.of(message("Hello",MessageRole.USER))).input().getFirst().content();
+        assertThat(system).contains("consenting adults","minors","non-consensual sexual activity","graphic sexual violence","provider policies");
+    }
     @Test void cancellationRunsCleanupAndPreventsCommit() {
         var cancellation=new Cancellation();var count=new java.util.concurrent.atomic.AtomicInteger();
         cancellation.onCancel(count::incrementAndGet);cancellation.cancel();cancellation.cancel();

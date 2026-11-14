@@ -1,11 +1,12 @@
-# Step 8: OpenAI generation and SSE streaming
+# LLM generation and SSE streaming
 
 ## Local setup
 
 Use Java 25 LTS, Spring Boot 4.1.2, PostgreSQL 17, Node 24, and the existing pnpm
 version. No SDK dependency or framework migration is required.
 
-1. Keep the existing database configuration in root `.env`. Add `OPENAI_API_KEY`
+1. Keep the existing database configuration in root `.env`. Select a provider
+   as described below and add its API key
    there, never in `frontend/.env`, source files, or a committed file.
 2. Export the trusted root environment, start PostgreSQL, and restart Spring Boot:
 
@@ -21,7 +22,7 @@ version. No SDK dependency or framework migration is required.
 3. In another terminal, run `pnpm dev` from `frontend/`. The BFF uses the existing
    server-only `BACKEND_API_URL` configuration.
 
-OpenAI API usage may incur charges. A ChatGPT subscription does not configure the
+Provider API usage may incur charges. A ChatGPT subscription does not configure the
 backend's API credentials. Missing credentials cause a translated configuration
 error only when sending a message; character/conversation CRUD, history, and
 legacy import remain usable.
@@ -43,7 +44,7 @@ refusals, invalid output, and interrupted streams do not create completed messag
 `OPENAI_BASE_URL` normally stays unset and defaults to `https://api.openai.com/v1`.
 A loopback HTTP override exists for deterministic tests. Other hosts, redirects,
 userinfo, query strings, and fragments are rejected to avoid forwarding credentials
-to arbitrary services. This is one OpenAI provider, not a provider plugin registry.
+to arbitrary services. Each adapter accepts only its own official HTTPS host or loopback HTTP fixtures.
 
 References checked during implementation:
 [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create),
@@ -52,18 +53,169 @@ References checked during implementation:
 The implementation uses the documented REST API over Java's native HttpClient,
 without guessed SDK methods, automatic retries, tools, or model-specific pricing.
 
+## Step 8.1: OpenAI and xAI provider selection
+
+OpenAI remains the default. To switch without changing application code, edit
+these values in the trusted root `.env`, then export it and restart Spring Boot:
+
+```dotenv
+LLM_PROVIDER=xai
+XAI_API_KEY=your-own-key
+XAI_MODEL=grok-4.7
+XAI_BASE_URL=https://api.x.ai/v1
+XAI_TIMEOUT_SECONDS=120
+XAI_MAX_OUTPUT_TOKENS=1024
+```
+
+Obtain the key and manage API credits in the [xAI console](https://console.x.ai/).
+Keep it backend-only and untracked. To switch back, set `LLM_PROVIDER=openai`
+and provide `OPENAI_API_KEY`. Unset the selection to keep the existing OpenAI
+default. Unused provider credentials are not validated or required. An unknown
+selection fails startup clearly. A missing selected key fails generation with
+`configuration`, while CRUD/history/import remain available. No automatic
+provider fallback or paid-request retry occurs.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `LLM_PROVIDER` | `openai` | `openai` or `xai`; restart backend to switch |
+| `XAI_API_KEY` | Empty | Selected xAI bearer credential |
+| `XAI_MODEL` | `grok-4.7` | Documented model ID; account access still needs verification |
+| `XAI_BASE_URL` | `https://api.x.ai/v1` | Official HTTPS API; loopback HTTP only for tests |
+| `XAI_TIMEOUT_SECONDS` | 120 | Clamped to 5–180 seconds, including generation lifecycle |
+| `XAI_MAX_OUTPUT_TOKENS` | 1024 | Clamped to 64–4096 visible output tokens |
+| `LLM_HISTORY_LIMIT` | Existing `OPENAI_HISTORY_LIMIT` or 20 | Shared bounded history |
+| `LLM_CONTEXT_CHARACTERS` | Existing `OPENAI_CONTEXT_CHARACTERS` or 32000 | Shared history character budget |
+
+### Protocol and architecture
+
+Both adapters implement `LlmProvider`; `LlmProviderConfiguration` creates only the
+selected adapter. `ResponsesApiTransport` handles HTTP, bounded SSE parsing,
+Unicode, resource closing and cancellation. Each adapter supplies its own payload
+and error classification. `ChatGenerationService` still owns context construction,
+short database transactions, deadlines, receipts, and completed-message persistence.
+No dependencies, schema changes, or migrations are needed.
+
+xAI uses `POST /v1/responses`, bearer authentication and exactly `model`, `input`,
+`stream: true`, `store: false`, `max_output_tokens`, and `tools: []`. It sends no
+sampling/reasoning overrides or hosted tools. The existing application constraints
+and subordinate character guidance become sections in one system message;
+chronological user/assistant turns remain unchanged. Stored character fields,
+history limits, current-user deduplication and conversation isolation are shared.
+The shared application constraints require consenting adults and exclude minors,
+non-consensual sexual activity and graphic sexual violence; provider policies
+still apply. No explicit roleplay content is hardcoded.
+
+Only `response.output_text.delta` becomes visible text. A valid
+`response.completed` with completed status and nonblank accumulated text is
+required for success; `[DONE]` alone never commits a reply. Failed, incomplete,
+malformed, refused and truncated responses cannot save a completed assistant.
+Reasoning events and encrypted reasoning are neither displayed, stored nor replayed.
+The browser contract stays `started`, `delta`, `completed`, `error`, through the
+same React Router relay and English/Chinese error keys.
+
+Stop closes the provider stream through the existing cancellation chain and does
+not save incomplete assistant text. Existing completed-commit race handling and
+V3 generation receipts are retained: retry reuses the user turn and completed
+requests return the saved reply. Provider adapters never write messages. Provider
+selection is global process configuration, not pinned to conversations or receipts;
+a failed request retried after switching providers can use the newly selected
+provider. Already completed receipts continue returning their persisted response.
+
+HTTP 401 maps to authentication, 403 to permissions, 429 to rate limiting, and
+recognized credit errors to quota exhaustion. Unsupported models, invalid requests,
+timeouts and upstream outages have distinct safe errors. Raw provider bodies,
+keys, reasoning and stack traces are never sent to the browser or logged by the
+adapter. Redirects and arbitrary credential destinations are rejected.
+
+### Compatibility, privacy and billing limits
+
+The implementation follows the official [Responses API reference](https://docs.x.ai/developers/rest-api-reference/inference/responses),
+[Grok 4.7 guide](https://docs.x.ai/developers/grok-4-7),
+[streaming examples](https://docs.x.ai/developers/model-capabilities/text/best-practices),
+[error guidance](https://docs.x.ai/developers/debugging), and
+[security FAQ](https://docs.x.ai/developers/faq/security).
+
+Grok 4.7 defaults to high reasoning. Its `max_output_tokens` bounds visible text,
+not reasoning tokens or total cost. The application's bounded chat timeout can
+interrupt slower generations; cancellation does not guarantee zero billing.
+Official long-running reasoning guidance permits much longer timeouts, which this
+chat application deliberately does not adopt. Not replaying encrypted reasoning
+may reduce multi-turn reasoning quality or cache benefits. `store: false` disables
+response storage/retrieval; it is not a zero-retention guarantee. Provider audit
+retention and any separately configured zero-retention policy still apply.
+Review account billing, model permissions and provider policies before live use.
+
+### Step 8.1 verification
+
+Run `./mvnw verify -Pintegration` from `backend/`, all existing frontend quality
+checks, `pnpm test:e2e`, `pnpm test:e2e:fullstack`, and `pnpm test:e2e:xai` from
+`frontend/` (the two full-stack suites must run sequentially). Fixtures use fake
+credentials and disposable PostgreSQL, without reading local provider keys.
+The xAI fixture checks authentication, model, storage, tools and role formatting,
+and injects private reasoning markers to verify they never enter saved messages.
+Unit tests additionally cover failed streams, malformed SSE, Unicode, HTTP errors,
+credit error shapes, cancellation, timeouts and provider configuration.
+
+Final local results:
+
+| Check | Result |
+| --- | --- |
+| Maven verify, unit/MVC/provider tests | Passed, 54 tests |
+| PostgreSQL integration tests | Passed, 24 tests |
+| TypeScript, ESLint, formatting, translation parity | Passed |
+| Frontend unit tests | Passed, 58 tests |
+| Production build and browser regression tests | Passed, 58 tests |
+| Full stack with fake OpenAI | Passed, 3 workflows |
+| Full stack with fake xAI | Passed, 3 workflows |
+| Live xAI smoke test | Skipped, no key available |
+
+An initial overlapping browser/full-stack run replaced shared build assets and
+caused two browser failures. The final browser run and both full-stack runs were
+executed sequentially and passed. Disposable test containers were removed; the
+existing development PostgreSQL container remained healthy.
+
+Step 8.1 created:
+
+- `backend/src/main/java/com/mortisai/generation/`: `LlmProviderConfiguration.java`,
+  `ResponsesApiTransport.java`, `XaiGrokLlmProvider.java`, `XaiSettings.java`.
+- `backend/src/test/java/com/mortisai/generation/`: `LlmProviderConfigurationTest.java`,
+  `XaiGrokLlmProviderTest.java`.
+- `frontend/playwright.xai.config.ts`.
+
+Step 8.1 modified:
+
+- Root `.env.example`, `README.md`; `backend/README.md`, `backend/STREAMING.md`.
+- `backend/src/main/java/com/mortisai/generation/`: `ChatGenerationService.java`,
+  `ConversationContextBuilder.java`, `LlmProvider.java`, `OpenAiLlmProvider.java`;
+  `backend/src/main/resources/application.yml`.
+- `backend/src/test/java/com/mortisai/GenerationIT.java`;
+  `backend/src/test/java/com/mortisai/generation/`: `ConversationContextBuilderTest.java`,
+  `OpenAiLlmProviderTest.java`.
+- `frontend/app/i18n/locales/en.json`, `frontend/app/i18n/locales/zh-CN.json`,
+  `frontend/package.json`, `frontend/tests/e2e/streaming.spec.ts`,
+  `frontend/tests/fullstack/streaming.spec.ts`, `frontend/tests/support/fullstack.mjs`,
+  `frontend/tests/support/openai.mjs`.
+
+No real xAI smoke test was performed: `XAI_API_KEY` was absent from the process
+and root `.env`. Fake HTTP tests establish application behavior, not account/model
+access or live xAI compatibility. Before Step 9, perform one short live character
+chat, verify incremental rendering, and refresh to confirm persistence once a
+funded key is available. The Step 8 notes below record earlier implementation and
+verification; their historical counts are not Step 8.1 results.
+
 ## Architecture
 
 ```text
 Browser fetch POST /resources/generate
   -> React Router streaming action (server only)
   -> Spring MVC POST /api/v1/conversations/{id}/generate
-  -> OpenAiLlmProvider POST /v1/responses (stream:true, store:false)
+  -> selected OpenAiLlmProvider / XaiGrokLlmProvider
+  -> ResponsesApiTransport POST /v1/responses (stream:true, store:false)
   -> domain SSE events -> byte-stream BFF relay -> incremental chat bubble
 ```
 
-`LlmProvider` isolates provider behavior. `OpenAiLlmProvider` encodes requests and
-parses provider SSE. `ConversationContextBuilder` builds bounded context from
+`LlmProvider` isolates provider behavior. The selected adapter encodes its request
+and classifies provider errors; the shared transport parses Responses SSE. `ConversationContextBuilder` builds bounded context from
 PostgreSQL data. `ChatGenerationService` coordinates streams, bounded workers,
 heartbeats, deadlines, disconnects, and cancellation. `GenerationStore` owns short
 transactions for user persistence, generation state, and completed assistant saves.
@@ -110,8 +262,8 @@ reconnect or automatic retry of a POST.
 ## Prompt and history behavior
 
 Application constraints occupy a system message. Character-authored name,
-description, personality, and system prompt occupy a separate developer message
-that is explicitly subordinate to those constraints. Character data comes from
+description, personality, and system prompt occupy a subordinate developer message
+for OpenAI, or a labeled subordinate section of the system message for xAI. Character data comes from
 PostgreSQL, never the browser request. Generic or deleted-character conversations
 receive a warm, helpful default persona.
 

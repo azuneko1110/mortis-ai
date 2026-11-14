@@ -5,11 +5,29 @@ Spring MVC, JPA, Jakarta Validation, Flyway, and PostgreSQL 17. Library and test
 framework versions come from Boot's BOM; the wrapper pins Maven 3.9.11.
 
 The React Router frontend connects through server loaders/actions and a server-only
-API client. The dedicated generation endpoint saves user messages, streams OpenAI text, and
+API client. The dedicated generation endpoint saves user messages, streams text from the configured OpenAI or xAI provider, and
 persists completed assistant replies. See [frontend integration notes](../frontend/INTEGRATION.md). Existing browser
 snapshots are preserved. Step 7.1 adds a confirmed, atomic legacy import with
 durable receipts; see [the import guide](../frontend/LEGACY_IMPORT.md). See [STREAMING.md](STREAMING.md) for backend-only API key configuration, SSE,
 cancellation, retries, costs, and limits. CRUD/import work without an API key.
+
+## Select an AI provider
+
+Set `LLM_PROVIDER=openai` (the default) with `OPENAI_API_KEY`, or
+`LLM_PROVIDER=xai` with `XAI_API_KEY`, in the root `.env`. Obtain an xAI key
+and configure API credits in the [xAI console](https://console.x.ai/).
+Export the environment and restart Spring Boot after switching providers.
+Only the selected key is required. There is no automatic fallback or frontend
+provider selector. Unknown provider names prevent startup; missing selected
+credentials produce a safe configuration error when generating a reply.
+
+xAI defaults to `grok-4.7` through `POST https://api.x.ai/v1/responses`.
+See [the streaming guide](STREAMING.md) for all settings, compatibility,
+billing, cancellation/retry semantics, and verification limitations.
+Automated full-stack checks use fake HTTP providers and a disposable database:
+run `pnpm --dir frontend test:e2e:fullstack` for OpenAI, then
+`pnpm --dir frontend test:e2e:xai` for xAI. Run them sequentially; both use
+ports 4174, 4198, and 8089. They make no paid provider requests.
 
 ## Prerequisites
 

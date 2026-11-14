@@ -31,13 +31,19 @@ test("real SSE relay uses stored persona, streams incrementally, stops, and retr
   await expect(
     page.getByRole("article", { name: "Assistant is generating", exact: true }),
   ).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(
+    "PRIVATE_REASONING_NOT_VISIBLE",
+  );
   const payloads = await (await request.get("http://127.0.0.1:4198")).json();
   const payload = payloads.at(-1);
   expect(payload.stream).toBe(true);
   expect(payload.store).toBe(false);
   expect(
-    payload.input.find((item: { role: string }) => item.role === "developer")
-      .content,
+    payload.input.find(
+      (item: { role: string; content: string }) =>
+        ["system", "developer"].includes(item.role) &&
+        item.content.includes("Answer gently in Chinese"),
+    ).content,
   ).toContain("Answer gently in Chinese");
   expect(
     payload.input.filter(
@@ -61,9 +67,15 @@ test("real SSE relay uses stored persona, streams incrementally, stops, and retr
   await expect(
     page.getByRole("article", { name: "Assistant message", exact: true }),
   ).toHaveCount(1);
+  await expect(page.locator("body")).not.toContainText(
+    "PRIVATE_REASONING_NOT_VISIBLE",
+  );
   const history = await (
     await request.get(`${api}/conversations/${conversation.id}/messages`)
   ).json();
+  expect(JSON.stringify(history)).not.toContain(
+    "PRIVATE_REASONING_NOT_VISIBLE",
+  );
   expect(history.map((item: { role: string }) => item.role)).toEqual([
     "USER",
     "ASSISTANT",

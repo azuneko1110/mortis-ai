@@ -49,6 +49,7 @@ class GenerationIT {
         volatile String mode="success";volatile ConversationContextBuilder.Context context;
         volatile CountDownLatch entered=new CountDownLatch(1);
         final AtomicBoolean cancelled=new AtomicBoolean();
+        public int timeoutSeconds() { return 5; }
         public void checkConfiguration() {}
         public String generate(ConversationContextBuilder.Context context,Cancellation cancellation,Consumer<String> delta) {
             this.context=context;delta.accept("Hello / ");entered.countDown();

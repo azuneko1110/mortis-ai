@@ -133,14 +133,14 @@ test("missing API configuration keeps unsent text and is translated", async ({
   await input(page).fill("Keep my draft");
   await input(page).press("Enter");
   await expect(page.getByRole("alert")).toContainText(
-    "OpenAI is not configured",
+    "The AI provider is not configured",
   );
   await expect(input(page)).toHaveValue("Keep my draft");
   await expect(userMessages(page)).toHaveCount(0);
   await page
     .getByRole("combobox", { name: "Interface language" })
     .selectOption("zh-CN");
-  await expect(page.getByRole("alert")).toContainText("尚未配置 OpenAI");
+  await expect(page.getByRole("alert")).toContainText("尚未配置 AI 服务");
 });
 
 test("the BFF rejects browser-authored assistant message persistence", async ({
@@ -174,12 +174,12 @@ test("provider quota failures identify OpenAI billing instead of claiming the ba
   await expect(input(page)).toHaveValue("");
   await finishReply(page);
   await expect(page.getByRole("alert")).toContainText(
-    "OpenAI API credits or quota are exhausted",
+    "AI provider credits or quota are exhausted",
   );
   await expect(userMessages(page)).toHaveCount(1);
   await expect(assistantMessages(page)).toHaveCount(0);
   await page
     .getByRole("combobox", { name: "Interface language" })
     .selectOption("zh-CN");
-  await expect(page.getByRole("alert")).toContainText("OpenAI API 额度已耗尽");
+  await expect(page.getByRole("alert")).toContainText("AI 服务额度已耗尽");
 });
