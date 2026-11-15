@@ -15,6 +15,7 @@ test("memory DTOs preserve category source and provenance while excluding unknow
   assert.deepEqual(memory({ ...sample, privateField: "hidden" }), sample);
   assert.deepEqual(settings({ autoExtraction: false }), {
     autoExtraction: false,
+    extractionMode: "OFF",
   });
 });
 test("memory response validation rejects invalid ownership identifiers content enums timestamps and settings", () => {
@@ -32,4 +33,18 @@ test("memory response validation rejects invalid ownership identifiers content e
     assert.throws(() => memory(value));
   for (const value of [null, {}, { autoExtraction: "true" }])
     assert.throws(() => settings(value));
+});
+
+test("legacy extraction settings never opt into paid mode and explicit modes are validated", () => {
+  assert.deepEqual(settings({ autoExtraction: true }), {
+    autoExtraction: true,
+    extractionMode: "RULE_BASED",
+  });
+  assert.deepEqual(
+    settings({ autoExtraction: true, extractionMode: "LLM_ASSISTED" }),
+    { autoExtraction: true, extractionMode: "LLM_ASSISTED" },
+  );
+  assert.throws(() =>
+    settings({ autoExtraction: true, extractionMode: "UNKNOWN" }),
+  );
 });

@@ -45,7 +45,12 @@ export function memory(value: unknown): Memory {
     updatedAt: v.updatedAt as string,
   };
 }
-export function settings(value: unknown): { autoExtraction: boolean } {
+export const extractionModes = ["OFF", "RULE_BASED", "LLM_ASSISTED"] as const;
+export type ExtractionMode = (typeof extractionModes)[number];
+export function settings(value: unknown): {
+  autoExtraction: boolean;
+  extractionMode: ExtractionMode;
+} {
   if (
     !value ||
     typeof value !== "object" ||
@@ -53,5 +58,51 @@ export function settings(value: unknown): { autoExtraction: boolean } {
     typeof value.autoExtraction !== "boolean"
   )
     throw new Error("Invalid settings");
-  return { autoExtraction: value.autoExtraction };
+  const mode =
+    "extractionMode" in value
+      ? value.extractionMode
+      : value.autoExtraction
+        ? "RULE_BASED"
+        : "OFF";
+  if (!extractionModes.includes(mode as ExtractionMode))
+    throw new Error("Invalid settings");
+  return {
+    autoExtraction: value.autoExtraction,
+    extractionMode: mode as ExtractionMode,
+  };
+}
+export interface Capabilities {
+  semanticEnabled: boolean;
+  embeddingModel: string;
+  dimensions: number;
+  indexed: number;
+  total: number;
+  jobs: {
+    id: string;
+    status: "queued" | "running" | "completed" | "failed";
+    savedCount: number;
+  }[];
+}
+export function capabilities(value: unknown): Capabilities {
+  if (!value || typeof value !== "object")
+    throw new Error("Invalid capabilities");
+  const v = value as Record<string, unknown>;
+  if (
+    typeof v.semanticEnabled !== "boolean" ||
+    typeof v.embeddingModel !== "string" ||
+    ![v.dimensions, v.indexed, v.total].every(
+      (x) => typeof x === "number" && Number.isInteger(x) && x >= 0,
+    ) ||
+    !Array.isArray(v.jobs) ||
+    v.jobs.length > 1 ||
+    v.jobs.some(
+      (j) =>
+        !j ||
+        !isId(j.id) ||
+        !["queued", "running", "completed", "failed"].includes(j.status) ||
+        typeof j.savedCount !== "number",
+    )
+  )
+    throw new Error("Invalid capabilities");
+  return v as unknown as Capabilities;
 }

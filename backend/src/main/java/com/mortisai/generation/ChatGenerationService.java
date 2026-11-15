@@ -22,11 +22,12 @@ public class ChatGenerationService {
     private final ScheduledThreadPoolExecutor timers=new ScheduledThreadPoolExecutor(1,Thread.ofPlatform().name("llm-timeout-",0).factory());
     private final ConcurrentMap<UUID,Session> active=new ConcurrentHashMap<>();
     private final LlmProvider provider;
+    private final com.mortisai.memory.MemoryRetrievalService retrieval;
     private final com.mortisai.memory.MemoryExtractionWorker memoryWorker;
     private final GenerationStore store;
     private final ConversationRepository conversations;
-    public ChatGenerationService(LlmProvider provider,GenerationStore store,ConversationRepository conversations,com.mortisai.memory.MemoryExtractionWorker memoryWorker) {
-        this.memoryWorker=memoryWorker;this.provider=provider;this.store=store;this.conversations=conversations;timers.setRemoveOnCancelPolicy(true);
+    public ChatGenerationService(LlmProvider provider,GenerationStore store,ConversationRepository conversations,com.mortisai.memory.MemoryExtractionWorker memoryWorker,com.mortisai.memory.MemoryRetrievalService retrieval) {
+        this.retrieval=retrieval;this.memoryWorker=memoryWorker;this.provider=provider;this.store=store;this.conversations=conversations;timers.setRemoveOnCancelPolicy(true);
     }
     @EventListener(ApplicationReadyEvent.class) public void recover() { store.recoverInterrupted(); }
     public SseEmitter start(UUID conversationId,UUID requestId,String content) {
@@ -57,7 +58,9 @@ public class ChatGenerationService {
             if (start.assistant()!=null) { s.completeEvent(start.assistant());return; }
             deadline=timers.schedule(() -> s.stop("timeout"),provider.timeoutSeconds(),TimeUnit.SECONDS);
             heartbeat=timers.scheduleAtFixedRate(() -> {try {s.emitter.send(SseEmitter.event().comment("keepalive"));} catch(IOException|IllegalStateException e) {s.stop("cancelled");}},1,1,TimeUnit.SECONDS);
-            String text=provider.generate(start.context(),s.cancellation,part -> s.send("delta",Map.of("conversationId",s.conversationId,"requestId",s.requestId,"text",part)));
+            var context=retrieval.retrieve(start.characterId(),content,start.context(),s.cancellation);
+            if(s.cancellation.isCancelled()) throw new GenerationFailure("cancelled");
+            String text=provider.generate(context,s.cancellation,part -> s.send("delta",Map.of("conversationId",s.conversationId,"requestId",s.requestId,"text",part)));
             var assistant=s.cancellation.ifActive(() -> store.complete(s.conversationId,s.requestId,text));
             try {s.completeEvent(assistant);} finally {memoryWorker.submit(s.requestId);}
         } catch(GenerationFailure e) {s.error(e.code());}

@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.*;
 @AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class LegacyImportIT {
-    @Container static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
+    @Container static final PostgreSQLContainer postgres = new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));
     @DynamicPropertySource static void database(DynamicPropertyRegistry p) {
         p.add("spring.datasource.url", postgres::getJdbcUrl);
         p.add("spring.datasource.username", postgres::getUsername);
@@ -42,7 +42,7 @@ class LegacyImportIT {
     private static final String PATH = "/api/v1/imports/legacy";
     private static final Instant CREATED = Instant.parse("2026-11-12T12:00:00Z");
     private static final Instant SENT = CREATED.plusMillis(1);
-    @BeforeEach void clean() { jdbc.execute("TRUNCATE memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations, legacy_import_items, legacy_import_receipts, messages, conversations, characters"); }
+    @BeforeEach void clean() { jdbc.execute("TRUNCATE memory_llm_turns,memory_llm_jobs,memory_embeddings,memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations, legacy_import_items, legacy_import_receipts, messages, conversations, characters"); }
 
     @Test void importsRelationshipsMetadataAndTiedMessagesWithoutChangingExistingData() {
         var existing = http.postForObject("/api/v1/characters", new CharacterRequest("Existing", "Keep", null, "", ""), CharacterResponse.class);

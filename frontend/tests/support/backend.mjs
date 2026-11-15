@@ -120,15 +120,35 @@ createServer(async (req, res) => {
       else if (fault.status) return fail(fault.status, fault.code);
     }
     const memoryRoute = path.match(
-      /^\/api\/v1\/characters\/([^/]+)\/(memories|memory-settings)(?:\/([^/]+))?$/,
+      /^\/api\/v1\/characters\/([^/]+)\/(memories|memory-settings|memory-capabilities|memory-extractions)(?:\/([^/]+))?$/,
     );
     if (memoryRoute) {
       const [, characterId, resource, id] = memoryRoute;
       if (!characters.some((c) => c.id === characterId)) return fail();
+      if (resource === "memory-capabilities")
+        return reply(200, {
+          semanticEnabled: false,
+          embeddingModel: "openai/text-embedding-3-small",
+          dimensions: 1536,
+          indexed: 0,
+          total: memories.filter((m) => m.characterId === characterId).length,
+          jobs: [],
+        });
+      if (resource === "memory-extractions")
+        return reply(202, {
+          id: body.requestId,
+          status: "completed",
+          savedCount: 0,
+        });
       if (resource === "memory-settings") {
         if (req.method === "PUT")
           memorySettings.set(characterId, {
-            autoExtraction: body.autoExtraction === true,
+            autoExtraction: body.extractionMode
+              ? body.extractionMode !== "OFF"
+              : body.autoExtraction === true,
+            extractionMode:
+              body.extractionMode ??
+              (body.autoExtraction ? "RULE_BASED" : "OFF"),
           });
         return reply(
           200,

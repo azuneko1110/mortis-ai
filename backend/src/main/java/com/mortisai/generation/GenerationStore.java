@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GenerationStore {
-    public record Start(MessageResponse user, MessageResponse assistant, ConversationContextBuilder.Context context) {}
+    public record Start(MessageResponse user, MessageResponse assistant, ConversationContextBuilder.Context context,UUID characterId) {}
     private final ConversationRepository conversations;
     private final CharacterRepository characters;
     private final MessageRepository messages;
@@ -39,7 +39,7 @@ public class GenerationStore {
             if ("completed".equals(row.get("status"))) {
                 UUID assistant=(UUID)row.get("assistant_message_id");
                 if (assistant==null) throw new GenerationFailure("stale");
-                return new Start(user,MessageResponse.from(messages.findById(assistant).orElseThrow(() -> new GenerationFailure("stale"))),null);
+                return new Start(user,MessageResponse.from(messages.findById(assistant).orElseThrow(() -> new GenerationFailure("stale"))),null,null);
             }
             if ("running".equals(row.get("status"))) throw new GenerationFailure("busy");
             var latest=messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,1));
@@ -54,7 +54,7 @@ public class GenerationStore {
         var recent=new ArrayList<>(messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,settings.historyLimit)));
         Collections.reverse(recent);
         var character=conversation.getCharacterId()==null?null:characters.findById(conversation.getCharacterId()).orElse(null);
-        return new Start(user,null,builder.build(character,recent.stream().map(MessageResponse::from).toList(),character==null?null:memories.context(character.getId())));
+        return new Start(user,null,builder.build(character,recent.stream().map(MessageResponse::from).toList(),character==null?null:memories.context(character.getId())),character==null?null:character.getId());
     }
     @Transactional public MessageResponse complete(UUID conversationId, UUID requestId, String content) {
         conversations.findLockedById(conversationId).orElseThrow(() -> new ResourceNotFoundException("Conversation"));

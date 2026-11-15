@@ -41,11 +41,11 @@ test("manual memories can be created, edited, deleted and extraction toggled wit
   await expect(
     saved.getByText("Prefers large libraries", { exact: true }),
   ).toBeVisible();
-  const toggle = page.getByLabel("Enable automatic memory extraction", {
+  const toggle = page.getByLabel("Memory extraction mode", {
     exact: true,
   });
-  await expect(toggle).not.toBeChecked();
-  await toggle.check();
+  await expect(toggle).toHaveValue("OFF");
+  await toggle.selectOption("RULE_BASED");
   await page
     .getByRole("button", { name: "Save memory settings", exact: true })
     .click();
@@ -62,8 +62,8 @@ test("manual memories can be created, edited, deleted and extraction toggled wit
     )
     .toBe(true);
   await page.reload();
-  await expect(toggle).toBeChecked();
-  await toggle.uncheck();
+  await expect(toggle).toHaveValue("RULE_BASED");
+  await toggle.selectOption("OFF");
   await page
     .getByRole("button", { name: "Save memory settings", exact: true })
     .click();
@@ -80,7 +80,7 @@ test("manual memories can be created, edited, deleted and extraction toggled wit
     )
     .toBe(false);
   await page.reload();
-  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toHaveValue("OFF");
   await expect(saved).toContainText("Prefers large libraries");
   await saved
     .getByRole("button", { name: "Delete memory", exact: true })
@@ -156,9 +156,41 @@ test("memory controls support Chinese and keyboard confirmation with Escape and 
   await expect(
     page.getByRole("heading", { name: "角色记忆", exact: true }),
   ).toBeVisible();
-  await expect(page.getByLabel("启用自动记忆提取")).not.toBeChecked();
+  await expect(page.getByLabel("记忆提取模式")).toHaveValue("OFF");
   await expect(
     page.getByRole("region", { name: "已保存的记忆" }),
   ).toContainText("用户偏好 · 手动添加");
   await expect(page.getByText("喜欢爵士乐", { exact: true })).toBeVisible();
+});
+
+test("paid extraction mode requires an explicit action and semantic controls reflect global configuration", async ({
+  page,
+}) => {
+  await openMemory(page);
+  const mode = page.getByLabel("Memory extraction mode", { exact: true });
+  await expect(mode).toHaveValue("OFF");
+  await expect(
+    page.getByRole("button", { name: "Extract memories now", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Index next 10 memories", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText(/Semantic retrieval is disabled globally/),
+  ).toBeVisible();
+  await mode.selectOption("LLM_ASSISTED");
+  await page
+    .getByRole("button", { name: "Save memory settings", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Extract memories now", exact: true }),
+  ).toBeEnabled();
+  await expect(page.getByText(/one additional paid request/)).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Interface language" })
+    .selectOption("zh-CN");
+  await expect(page.getByLabel("记忆提取模式")).toHaveValue("LLM_ASSISTED");
+  await expect(
+    page.getByRole("button", { name: "立即提取记忆", exact: true }),
+  ).toBeEnabled();
 });

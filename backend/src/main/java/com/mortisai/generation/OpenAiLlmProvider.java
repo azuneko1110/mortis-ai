@@ -13,8 +13,16 @@ public class OpenAiLlmProvider implements LlmProvider {
     @Override public int timeoutSeconds() { return settings.timeoutSeconds; }
     @Override public void checkConfiguration() { ResponsesApiTransport.validate(connection(),settings.model); }
     @Override public String generate(ConversationContextBuilder.Context context,Cancellation cancellation,Consumer<String> delta) {
+        return request(context,cancellation,delta,null);
+    }
+    @Override public String extract(ConversationContextBuilder.Context context,Cancellation cancellation,Map<String,Object> schema) {
+        return request(context,cancellation,part->{},schema);
+    }
+    private String request(ConversationContextBuilder.Context context,Cancellation cancellation,Consumer<String> delta,Map<String,Object> schema) {
         checkConfiguration();
-        return transport.generate(connection(),Map.of("model",settings.model,"input",context.input(),"stream",true,"store",false,"max_output_tokens",settings.outputTokens),cancellation,delta,OpenAiLlmProvider::errorKind);
+        var payload=new java.util.HashMap<String,Object>(Map.of("model",settings.model,"input",context.input(),"stream",true,"store",false,"max_output_tokens",settings.outputTokens));
+        if(schema!=null) {payload.put("text",Map.of("format",Map.of("type","json_schema","name","memory_candidates","strict",true,"schema",schema)));payload.put("max_output_tokens",Math.min(settings.outputTokens,768));}
+        return transport.generate(connection(),payload,cancellation,delta,OpenAiLlmProvider::errorKind);
     }
     private static String errorKind(int status,JsonNode body) {
         String code=body.path("error").path("code").asText();

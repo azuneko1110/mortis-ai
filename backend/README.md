@@ -15,6 +15,10 @@ Step 9 adds persistent character memory and opt-in local extraction. See
 [MEMORY.md](MEMORY.md) for the V4 schema, REST endpoints, retrieval budgets,
 privacy controls, and extraction limitations.
 
+See [Step 10 semantic memory](SEMANTIC_MEMORY.md) before starting this version:
+PostgreSQL needs the pgvector-enabled PG17 image for Flyway V5. The existing volume
+is preserved; embeddings remain off until explicitly configured.
+
 ## Select an AI provider
 
 Set `LLM_PROVIDER=openai` (the default) with `OPENAI_API_KEY`, or

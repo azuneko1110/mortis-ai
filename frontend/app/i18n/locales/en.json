@@ -197,7 +197,7 @@
     "empty": "No memories yet.",
     "loading": "Updating memories…",
     "autoExtraction": "Enable automatic memory extraction",
-    "autoDescription": "Off by default. Local rules save only explicit supported interests in English or Chinese, after the first and every fifth completed turn since enabling. No extra AI calls. Disabling keeps saved memories. Sensitive and intimate details are not extracted.",
+    "autoDescription": "Off preserves saved memories. Local rules run after successful turns. LLM assisted requires a separate explicit extraction action and, by default, five new completed turns since enabling. It never runs a paid extraction automatically.",
     "saveSettings": "Save memory settings",
     "categories": {
       "USER_FACT": "User fact",
@@ -209,6 +209,26 @@
     "sources": {
       "MANUAL": "Manual",
       "AUTO": "Automatically extracted"
+    },
+    "extractionMode": "Memory extraction mode",
+    "modes": {
+      "OFF": "Off",
+      "RULE_BASED": "Automatic local rules (no extra AI calls)",
+      "LLM_ASSISTED": "LLM assisted (run manually; API charges)"
+    },
+    "semanticTitle": "Semantic memory status",
+    "semanticOn": "Semantic retrieval is enabled globally by the backend. Current messages and indexed memory text are sent to the configured embedding provider.",
+    "semanticOff": "Semantic retrieval is disabled globally. Recency retrieval remains active; no embedding requests are sent.",
+    "indexStatus": "Embeddings ready: {{indexed}} / {{total}}",
+    "backfill": "Index next 10 memories",
+    "costNotice": "Indexing sends memory content to the embedding provider and may incur charges. Extract now sends up to five eligible, filtered user messages to the selected chat provider in one additional paid request. Sensitive data filtering is conservative and not a privacy guarantee. Review what you share.",
+    "extractNow": "Extract memories now",
+    "refreshStatus": "Refresh status",
+    "jobs": {
+      "queued": "Extraction queued.",
+      "running": "Extraction running.",
+      "completed": "Extraction completed: {{count}} memories saved.",
+      "failed": "Extraction failed or was interrupted. Reserved turns are not automatically retried."
     }
   }
 }

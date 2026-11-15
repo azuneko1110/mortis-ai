@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 @AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MemoryIT {
-    @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer("postgres:17");
+    @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));
     @DynamicPropertySource static void database(DynamicPropertyRegistry p) {p.add("spring.datasource.url",postgres::getJdbcUrl);p.add("spring.datasource.username",postgres::getUsername);p.add("spring.datasource.password",postgres::getPassword);}
     @Autowired MemoryService memories;
     @Autowired CharacterService characters;
@@ -32,7 +32,7 @@ class MemoryIT {
     @Autowired GenerationStore generations;
     @Autowired JdbcTemplate jdbc;
     @Autowired TestRestTemplate http;
-    @BeforeEach void clean() {jdbc.execute("TRUNCATE memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations,messages,conversations,characters");}
+    @BeforeEach void clean() {jdbc.execute("TRUNCATE memory_llm_turns,memory_llm_jobs,memory_embeddings,memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations,messages,conversations,characters");}
     UUID character() {return characters.create(new CharacterRequest("Luna","Calm","moon","Kind","Speak gently")).id();}
     UUID conversation(UUID c) {return conversations.create(new CreateConversationRequest("Memory test",c)).id();}
     Input input(String text) {return new Input(Category.USER_PREFERENCE,text,null);}

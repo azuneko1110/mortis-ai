@@ -21,6 +21,10 @@ Character-scoped long-term memory is available from each character detail page.
 See the [memory guide](backend/MEMORY.md) for manual CRUD, opt-in extraction,
 privacy controls, limits, and testing.
 
+Step 10 adds optional [semantic memory and explicit LLM extraction](backend/SEMANTIC_MEMORY.md).
+Local PostgreSQL remains version 17, now using the matching pgvector image and
+the existing named volume. Both features remain opt-in.
+
 ## Run the frontend
 
 From the repository root, use Node.js 24 and pnpm 10.13.1:

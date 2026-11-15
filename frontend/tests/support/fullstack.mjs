@@ -51,7 +51,7 @@ try {
     "1s",
     "--health-retries",
     "30",
-    "postgres:17",
+    "pgvector/pgvector:0.8.7-pg17-trixie",
   ]);
   for (let attempt = 0; attempt < 150; attempt++) {
     const result = spawnSync(
@@ -85,6 +85,14 @@ try {
         DB_PASSWORD: password,
         APP_HOST: "127.0.0.1",
         APP_PORT: "8089",
+        MEMORY_SEMANTIC_ENABLED: "true",
+        MEMORY_LLM_MIN_TURNS: "1",
+        EMBEDDING_PROVIDER: "openai",
+        EMBEDDING_API_KEY: "embedding-fixture-key",
+        EMBEDDING_MODEL: "text-embedding-3-small",
+        EMBEDDING_DIMENSIONS: "3",
+        EMBEDDING_BASE_URL: "http://127.0.0.1:4198/v1",
+        EMBEDDING_TIMEOUT_SECONDS: "2",
         LLM_PROVIDER: provider,
         OPENAI_API_KEY: provider === "openai" ? "test-fixture-key" : "",
         OPENAI_MODEL: "gpt-4.1-mini",
