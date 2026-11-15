@@ -14,7 +14,7 @@ test("initiative has accessible keyboard controls, translations and persisted se
   await expect(selector).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("button", { name: "Save", exact: true }),
+    page.getByRole("combobox", { name: "Expression Style" }),
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(selector).toBeFocused();

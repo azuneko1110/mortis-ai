@@ -369,3 +369,6 @@ and [Boot 4.1 release notes](https://github.com/spring-projects/spring-boot/wiki
 
 [Character initiative](CHARACTER_INITIATIVE.md) documents V8 defaults, the character
 editor setting and bounded guidance shared by OpenAI and Grok.
+
+[Character expression](CHARACTER_EXPRESSION.md) documents V9 preferences, versioned
+roleplay text, incremental rendering, persistence and reasoning boundaries.

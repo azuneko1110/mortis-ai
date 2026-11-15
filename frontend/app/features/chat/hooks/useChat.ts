@@ -25,6 +25,7 @@ export function useChat() {
     isGenerating: Boolean(id && manager.responding.includes(id)),
     canRetry: Boolean(id && manager.retryable.includes(id)),
     streamingText: stream?.text ?? "",
+    streamingSegments: stream?.segments ?? [],
     stopGeneration: () => {
       if (id) manager.stopGeneration(id);
     },

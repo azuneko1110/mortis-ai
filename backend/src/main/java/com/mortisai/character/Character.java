@@ -27,6 +27,14 @@ public class Character {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 8)
     private InitiativeLevel initiative = InitiativeLevel.MEDIUM;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "expression_style", nullable = false, length = 16)
+    private ExpressionStyle expressionStyle = ExpressionStyle.DIALOGUE;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "response_length", nullable = false, length = 8)
+    private ResponseLength responseLength = ResponseLength.MEDIUM;
+    @Column(name = "internal_monologue_enabled", nullable = false)
+    private boolean internalMonologueEnabled;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -51,6 +59,13 @@ public class Character {
 
     public InitiativeLevel getInitiative() { return initiative; }
     public void setInitiative(InitiativeLevel initiative) { this.initiative = java.util.Objects.requireNonNull(initiative); }
+
+    public ExpressionStyle getExpressionStyle() { return expressionStyle; }
+    public ResponseLength getResponseLength() { return responseLength; }
+    public boolean isInternalMonologueEnabled() { return internalMonologueEnabled; }
+    public void setExpressionStyle(ExpressionStyle value) { expressionStyle = java.util.Objects.requireNonNull(value); }
+    public void setResponseLength(ResponseLength value) { responseLength = java.util.Objects.requireNonNull(value); }
+    public void setInternalMonologueEnabled(boolean value) { internalMonologueEnabled = value; }
 
     public UUID getId() { return id; }
     public String getName() { return name; }

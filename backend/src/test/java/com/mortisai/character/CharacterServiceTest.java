@@ -79,5 +79,22 @@ class CharacterServiceTest {
         assertThat(service.get(second.getId()).initiative()).isEqualTo(InitiativeLevel.MEDIUM);
     }
 
+    @Test void expressionDefaultsAndOmittedOrNullUpdatesPreserveAllPreferences() {
+        var created = service.create(request);
+        assertThat(created.expressionStyle()).isEqualTo(ExpressionStyle.DIALOGUE);
+        assertThat(created.responseLength()).isEqualTo(ResponseLength.MEDIUM);
+        assertThat(created.internalMonologueEnabled()).isFalse();
+        var first=character(); var second=character();
+        when(repository.findById(first.getId())).thenReturn(Optional.of(first));
+        when(repository.findById(second.getId())).thenReturn(Optional.of(second));
+        service.update(first.getId(),new CharacterRequest("Quiet","",null,"Reserved","Brief",null,ExpressionStyle.LIGHT_NOVEL,ResponseLength.DETAILED,true));
+        var saved=service.update(first.getId(),request);
+        assertThat(saved.expressionStyle()).isEqualTo(ExpressionStyle.LIGHT_NOVEL);
+        assertThat(saved.responseLength()).isEqualTo(ResponseLength.DETAILED);
+        assertThat(saved.internalMonologueEnabled()).isTrue();
+        assertThat(service.get(second.getId()).expressionStyle()).isEqualTo(ExpressionStyle.DIALOGUE);
+        assertThat(service.update(first.getId(),new CharacterRequest("Quiet","",null,"Reserved","Brief",null,null,null,false)).internalMonologueEnabled()).isFalse();
+    }
+
     private Character character() { return new Character("Luna", "", "moon", "", "", at); }
 }

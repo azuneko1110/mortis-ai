@@ -19,6 +19,7 @@ export function ChatPanel() {
     loading,
     sendMessage,
     streamingText,
+    streamingSegments,
     canRetry,
     isGenerating,
     stopGeneration,
@@ -60,6 +61,7 @@ export function ChatPanel() {
           isResponding={isGenerating}
           avatar={character?.avatar}
           streamingText={streamingText}
+          streamingSegments={streamingSegments}
         />
       )}
       <ApiFeedback error={error} retry={Boolean(historyError)} />

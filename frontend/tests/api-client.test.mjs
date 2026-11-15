@@ -208,6 +208,9 @@ test("character PUT serializes only writable DTO fields even from a response-bac
     personality: "Kind",
     systemPrompt: "",
     initiative: "HIGH",
+    expressionStyle: "ROLEPLAY",
+    responseLength: "DETAILED",
+    internalMonologueEnabled: true,
     createdAt: "2026-11-14T00:00:00Z",
     updatedAt: "2026-11-14T00:00:00Z",
   };
@@ -221,6 +224,9 @@ test("character PUT serializes only writable DTO fields even from a response-bac
         personality: "Kind",
         systemPrompt: "",
         initiative: "HIGH",
+        expressionStyle: "ROLEPLAY",
+        responseLength: "DETAILED",
+        internalMonologueEnabled: true,
       });
       return json(value);
     },
@@ -298,4 +304,37 @@ test("initiative response parsing accepts levels, preserves old responses and re
     assert.equal(character({ ...value, initiative }).initiative, initiative);
   for (const initiative of [null, "OFF", "high", 0])
     assert.throws(() => character({ ...value, initiative }));
+});
+
+test("expression response settings default safely and reject unknown enum or monologue values", () => {
+  const value = {
+    id: "12345678-1234-1234-1234-123456789012",
+    name: "Quiet",
+    description: "",
+    avatar: null,
+    personality: "Reserved",
+    systemPrompt: "Brief",
+    createdAt: "2026-11-14T00:00:00Z",
+    updatedAt: "2026-11-14T00:00:00Z",
+  };
+  assert.equal(character(value).expressionStyle, "DIALOGUE");
+  assert.equal(character(value).responseLength, "MEDIUM");
+  assert.equal(character(value).internalMonologueEnabled, false);
+  for (const expressionStyle of ["DIALOGUE", "ROLEPLAY", "LIGHT_NOVEL"])
+    assert.equal(
+      character({ ...value, expressionStyle }).expressionStyle,
+      expressionStyle,
+    );
+  for (const responseLength of ["SHORT", "MEDIUM", "DETAILED"])
+    assert.equal(
+      character({ ...value, responseLength }).responseLength,
+      responseLength,
+    );
+  for (const fields of [
+    { expressionStyle: "HTML" },
+    { responseLength: "LONG" },
+    { internalMonologueEnabled: "true" },
+    { expressionStyle: 0 },
+  ])
+    assert.throws(() => character({ ...value, ...fields }));
 });

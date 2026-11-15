@@ -142,15 +142,39 @@ const server = createServer(async (req, res) => {
         })),
     });
   }
+  const expression = !extraction && last.includes("[expression-check]");
+  const expressionTimers = [];
+  if (expression) {
+    const guidance = body.input.map((turn) => turn.content).join("\n");
+    const thought = guidance.includes("fictional internal monologue=ON");
+    text =
+      "[[mortis-expression:v1]]\n[dialogue]你好，欢迎回来。[/dialogue][action]轻轻放下吉他。[/action]" +
+      (thought ? "[thought]有点高兴。[/thought]" : "") +
+      '[narration]灯光柔和。[/narration][dialogue]<img src=x onerror="alert(1)"> javascript:alert(1)[/dialogue]';
+    for (let offset = 0; offset < text.length; offset += 7) {
+      const delta = text.slice(offset, offset + 7);
+      expressionTimers.push(
+        setTimeout(
+          () => event({ type: "response.output_text.delta", delta }),
+          80 + offset * 4,
+        ),
+      );
+    }
+    event({
+      type: "response.reasoning_text.delta",
+      delta: "PRIVATE_REASONING_NOT_VISIBLE",
+    });
+  }
   const first = setTimeout(
     () =>
+      !expression &&
       event({ type: "response.output_text.delta", delta: text.slice(0, 28) }),
     80,
   );
-  const second = setTimeout(
-    () => event({ type: "response.output_text.delta", delta: text.slice(28) }),
-    300,
-  );
+  const second = setTimeout(() => {
+    if (!expression)
+      event({ type: "response.output_text.delta", delta: text.slice(28) });
+  }, 300);
   const end = setTimeout(
     () => {
       event({
@@ -171,12 +195,15 @@ const server = createServer(async (req, res) => {
       });
       res.end();
     },
-    (evaluation && last.includes("[state-delay]")) ||
-      last.includes("[summary-delay]")
-      ? 2000
-      : 700,
+    expression
+      ? 1600
+      : (evaluation && last.includes("[state-delay]")) ||
+          last.includes("[summary-delay]")
+        ? 2000
+        : 700,
   );
   res.on("close", () => {
+    expressionTimers.forEach(clearTimeout);
     clearTimeout(first);
     clearTimeout(second);
     clearTimeout(end);

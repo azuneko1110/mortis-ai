@@ -338,3 +338,7 @@ migration notices during development/builds. These do not prevent compilation.
 Character Initiative is available in the existing character editor in English and
 Simplified Chinese. See [backend guidance](../backend/CHARACTER_INITIATIVE.md) for
 levels, persistence, migration defaults and model behavior limitations.
+
+Character Expression adds style/length preferences and optional fictional monologue
+to the existing editor. Assistant output uses a bounded incremental parser and
+escaped React rendering. See [the expression guide](../backend/CHARACTER_EXPRESSION.md).

@@ -2,6 +2,8 @@ import type { Character } from "../../features/characters/types/character";
 import {
   avatarPresets,
   initiativeLevels,
+  expressionStyles,
+  responseLengths,
 } from "../../features/characters/types/character.ts";
 import type { Conversation } from "../../features/conversations/types/conversation";
 import type { ChatMessage } from "../../features/chat/types/chat";
@@ -25,6 +27,12 @@ export function character(v: unknown): Character {
     typeof v.description !== "string" ||
     typeof v.personality !== "string" ||
     typeof v.systemPrompt !== "string" ||
+    (v.expressionStyle !== undefined &&
+      !expressionStyles.some((style) => style === v.expressionStyle)) ||
+    (v.responseLength !== undefined &&
+      !responseLengths.some((length) => length === v.responseLength)) ||
+    (v.internalMonologueEnabled !== undefined &&
+      typeof v.internalMonologueEnabled !== "boolean") ||
     (v.initiative !== undefined &&
       !initiativeLevels.some((level) => level === v.initiative)) ||
     !date(v.createdAt) ||
@@ -38,6 +46,11 @@ export function character(v: unknown): Character {
     description: v.description,
     personality: v.personality,
     systemPrompt: v.systemPrompt,
+    expressionStyle: (v.expressionStyle ??
+      "DIALOGUE") as Character["expressionStyle"],
+    responseLength: (v.responseLength ??
+      "MEDIUM") as Character["responseLength"],
+    internalMonologueEnabled: (v.internalMonologueEnabled ?? false) as boolean,
     initiative: (v.initiative ?? "LOW") as Character["initiative"],
     avatar: v.avatar as Character["avatar"],
     createdAt: v.createdAt,

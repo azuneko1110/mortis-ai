@@ -18,6 +18,15 @@ export function normalizeCharacter(input: CharacterInput): CharacterInput {
     personality: input.personality.trim(),
     systemPrompt: input.systemPrompt.trim(),
     ...(input.initiative === undefined ? {} : { initiative: input.initiative }),
+    ...(input.expressionStyle === undefined
+      ? {}
+      : { expressionStyle: input.expressionStyle }),
+    ...(input.responseLength === undefined
+      ? {}
+      : { responseLength: input.responseLength }),
+    ...(input.internalMonologueEnabled === undefined
+      ? {}
+      : { internalMonologueEnabled: input.internalMonologueEnabled }),
   };
 }
 

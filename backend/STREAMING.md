@@ -469,3 +469,11 @@ Removed:
 ```text
 frontend/app/features/chat/services/mockChatService.ts
 ```
+
+## Step 14: expression presentation
+
+[Character expression](CHARACTER_EXPRESSION.md) adds versioned text segments inside
+ordinary visible output deltas. Raw text and SSE started/delta/completed/error are
+unchanged; the frontend parses new chunks incrementally and completed history
+with the same scanner. Provider reasoning remains excluded. Token limits and
+cancellation/receipt persistence rules are unchanged, with no formatting call.

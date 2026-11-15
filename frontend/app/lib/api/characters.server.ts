@@ -9,6 +9,9 @@ const requestBody = ({
   personality,
   systemPrompt,
   initiative,
+  expressionStyle,
+  responseLength,
+  internalMonologueEnabled,
 }: CharacterInput): CharacterInput => ({
   name,
   description,
@@ -16,6 +19,9 @@ const requestBody = ({
   personality,
   systemPrompt,
   initiative,
+  expressionStyle,
+  responseLength,
+  internalMonologueEnabled,
 });
 export const charactersApi = {
   list: (signal?: AbortSignal) =>

@@ -551,6 +551,9 @@ createServer(async (req, res) => {
               "personality",
               "systemPrompt",
               "initiative",
+              "expressionStyle",
+              "responseLength",
+              "internalMonologueEnabled",
             ]
           : req.method === "PUT"
             ? ["title"]
@@ -567,6 +570,14 @@ createServer(async (req, res) => {
               personality: trim(body.personality),
               systemPrompt: trim(body.systemPrompt),
               initiative: body.initiative ?? item?.initiative ?? "MEDIUM",
+              expressionStyle:
+                body.expressionStyle ?? item?.expressionStyle ?? "DIALOGUE",
+              responseLength:
+                body.responseLength ?? item?.responseLength ?? "MEDIUM",
+              internalMonologueEnabled:
+                body.internalMonologueEnabled ??
+                item?.internalMonologueEnabled ??
+                false,
             }
           : {
               title: trim(body.title),

@@ -1,3 +1,5 @@
+import { ExpressionRenderer } from "../expression/ExpressionRenderer";
+import type { ExpressionSegment } from "../expression/parser";
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage as Message } from "../types/chat";
@@ -9,6 +11,7 @@ interface ChatMessageListProps {
   messages: Message[];
   isResponding: boolean;
   streamingText: string;
+  streamingSegments: ExpressionSegment[];
   avatar?: AvatarPreset | null;
 }
 
@@ -17,6 +20,7 @@ export function ChatMessageList({
   isResponding,
   avatar,
   streamingText,
+  streamingSegments,
 }: ChatMessageListProps) {
   const { t } = useTranslation();
   const viewport = useRef<HTMLDivElement>(null);
@@ -79,7 +83,7 @@ export function ChatMessageList({
                 className="assistant-bubble max-w-full whitespace-pre-wrap text-sm [overflow-wrap:anywhere]"
                 aria-live="off"
               >
-                {streamingText}
+                <ExpressionRenderer segments={streamingSegments} />
               </article>
             </li>
           )}
