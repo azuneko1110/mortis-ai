@@ -1,28 +1,58 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #faf8ff;
-  --color-surface: #f2edfc;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Noto Sans", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans",
+    "Microsoft YaHei", sans-serif;
+  --color-canvas: #ffffff;
+  --color-surface: #fafafa;
+  --color-sidebar: #f5f5f5;
   --color-surface-raised: #ffffff;
-  --color-accent-surface: #e9ddfb;
-  --color-primary: #8861b5;
-  --color-primary-hover: #76509f;
+  --color-hover: #f0f0f0;
+  --color-active: #e7e7e7;
+  --color-primary: #171717;
+  --color-primary-hover: #333333;
   --color-on-primary: #ffffff;
-  --color-ink: #261b43;
-  --color-muted: #685c79;
-  --color-line: #e0d7ed;
-  --color-input-line: #9583ad;
-  --color-focus: #704a9b;
+  --color-ink: #171717;
+  --color-muted: #626262;
+  --color-line: #e5e5e5;
+  --color-input-line: #858585;
+  --color-focus: #171717;
+  --color-overlay: #000000;
   --color-assistant-bubble: #ffffff;
-  --color-user-bubble: #e9ddfb;
-  --radius-control: 0.75rem;
-  --radius-panel: 1rem;
-  --shadow-soft: 0 2px 8px rgb(38 27 67 / 0.04);
+  --color-user-bubble: #f0f0f0;
+  --radius-control: 0.5rem;
+  --radius-panel: 0.75rem;
+  --shadow-soft: 0 2px 8px rgb(0 0 0 / 0.06);
 }
 
 html {
   color-scheme: light;
   background: var(--color-canvas);
+}
+
+@media (prefers-color-scheme: dark) {
+  html {
+    color-scheme: dark;
+    --color-canvas: #121212;
+    --color-surface: #171717;
+    --color-sidebar: #171717;
+    --color-surface-raised: #202020;
+    --color-hover: #262626;
+    --color-active: #333333;
+    --color-primary: #f5f5f5;
+    --color-primary-hover: #dddddd;
+    --color-on-primary: #171717;
+    --color-ink: #f5f5f5;
+    --color-muted: #aaaaaa;
+    --color-line: #303030;
+    --color-input-line: #808080;
+    --color-focus: #f5f5f5;
+    --color-assistant-bubble: #121212;
+    --color-user-bubble: #262626;
+    --shadow-soft: 0 2px 8px rgb(0 0 0 / 0.2);
+  }
 }
 
 body {
@@ -32,7 +62,9 @@ body {
 button,
 a,
 textarea,
-select {
+select,
+input,
+summary {
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -48,31 +80,88 @@ textarea:focus-visible {
   @apply outline-solid outline-2 outline-offset-2 outline-focus;
 }
 
+@layer base {
+  input,
+  textarea,
+  select {
+    accent-color: var(--color-primary);
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+  option {
+    color: var(--color-ink);
+    background-color: var(--color-surface-raised);
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+  input[type="file"]::file-selector-button {
+    margin-inline-end: 0.75rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid var(--color-input-line);
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+    background: var(--color-surface-raised);
+    font: inherit;
+    cursor: pointer;
+  }
+  input[type="file"]:not(:disabled)::file-selector-button:hover {
+    background: var(--color-hover);
+  }
+  button:enabled,
+  summary {
+    cursor: pointer;
+  }
+  :disabled {
+    cursor: not-allowed;
+  }
+  dialog {
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+  [role="alert"] {
+    border-inline-start: 3px solid var(--color-input-line);
+  }
+}
+
 @layer components {
   .secondary-button {
-    @apply inline-flex items-center justify-center rounded-control border border-input-line px-4 py-2 text-sm text-ink hover:bg-surface motion-safe:transition-colors;
+    @apply inline-flex items-center justify-center rounded-control border border-input-line px-4 py-2 text-sm text-ink disabled:cursor-not-allowed disabled:border-line disabled:text-muted motion-safe:transition-colors;
+  }
+  .secondary-button:not(:disabled):hover {
+    background: var(--color-hover);
+  }
+  .secondary-button:not(:disabled):active {
+    background: var(--color-active);
   }
   .icon-button {
-    @apply flex size-9 shrink-0 items-center justify-center rounded-control text-muted motion-safe:transition-colors enabled:hover:bg-accent-surface enabled:hover:text-ink disabled:cursor-not-allowed;
+    @apply flex size-9 shrink-0 items-center justify-center rounded-control text-muted motion-safe:transition-colors enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-active disabled:cursor-not-allowed;
   }
 
   .primary-button {
-    @apply rounded-control border border-primary bg-primary font-medium text-on-primary motion-safe:transition-colors enabled:hover:border-primary-hover enabled:hover:bg-primary-hover disabled:cursor-not-allowed;
+    @apply rounded-control border border-primary bg-primary font-medium text-on-primary motion-safe:transition-colors enabled:hover:border-primary-hover enabled:hover:bg-primary-hover enabled:active:brightness-90 disabled:cursor-not-allowed;
   }
 
   .conversation-item {
-    @apply flex w-full items-center gap-3 rounded-control border border-transparent px-3 py-3 text-left text-sm text-muted motion-safe:transition-colors hover:bg-accent-surface/50 disabled:cursor-not-allowed data-[selected=true]:border-line data-[selected=true]:bg-accent-surface data-[selected=true]:font-medium data-[selected=true]:text-ink;
+    @apply flex w-full items-center gap-3 rounded-control border border-transparent px-3 py-3 text-left text-sm text-muted motion-safe:transition-colors hover:bg-hover disabled:cursor-not-allowed aria-[current=true]:font-medium aria-[current=true]:text-ink;
   }
 }
 
 ::selection {
-  @apply bg-accent-surface text-ink;
+  @apply bg-active text-ink;
 }
 
 @keyframes message-match {
   from {
     outline-color: var(--color-focus);
-    background-color: var(--color-accent-surface);
+    background-color: var(--color-active);
   }
   to {
     outline-color: transparent;

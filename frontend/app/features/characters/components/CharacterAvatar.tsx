@@ -20,7 +20,7 @@ export function CharacterAvatar({
   return (
     <span
       aria-hidden={source ? undefined : true}
-      className={`flex shrink-0 items-center justify-center rounded-control border border-line bg-accent-surface text-focus ${large ? "size-14" : "size-8"}`}
+      className={`flex shrink-0 items-center justify-center rounded-control border border-line bg-surface text-ink ${large ? "size-14" : "size-8"}`}
     >
       {source ? (
         <img

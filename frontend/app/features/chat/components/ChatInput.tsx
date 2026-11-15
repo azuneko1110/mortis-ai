@@ -73,7 +73,7 @@ export function ChatInput({
       aria-label={t("chat.composer")}
       className="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pt-2 sm:px-8 sm:pb-6"
     >
-      <div className="rounded-panel border border-input-line bg-surface-raised p-3 shadow-soft focus-within:border-focus focus-within:ring-2 focus-within:ring-focus/20 motion-safe:transition-colors sm:p-4">
+      <div className="rounded-panel border border-input-line bg-surface-raised p-3 focus-within:border-focus focus-within:ring-2 focus-within:ring-focus/20 motion-safe:transition-colors sm:p-4">
         <label htmlFor="chat-message" className="sr-only">
           {t("chat.label")}
         </label>

@@ -42,7 +42,7 @@ export function ConversationExportButtons({ id }: { id: string }) {
           type="button"
           disabled={busy}
           onClick={() => void download(format)}
-          className="block w-full rounded-control px-3 py-2 text-left text-sm hover:bg-surface"
+          className="block w-full rounded-control px-3 py-2 text-left text-sm hover:bg-hover"
         >
           {t(format === "json" ? "archive.json" : "archive.markdown")}
         </button>

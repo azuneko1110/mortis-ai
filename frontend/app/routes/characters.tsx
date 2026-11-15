@@ -30,7 +30,7 @@ export default function Characters() {
           {manager.characters.map((character) => (
             <li
               key={character.id}
-              className="flex min-w-0 flex-col rounded-panel border border-line bg-surface-raised p-5 shadow-soft"
+              className="flex min-w-0 flex-col rounded-panel border border-line bg-surface-raised p-5"
             >
               <CharacterAvatar avatar={character.avatar} large />
               <h2 className="mt-4 break-words text-lg font-semibold">

@@ -30,7 +30,7 @@ export function DeleteCharacterDialog({ character }: { character: Character }) {
         ref={dialog}
         aria-labelledby={heading}
         aria-describedby={description}
-        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-ink/25"
+        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-overlay/50"
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key !== "Tab") return;

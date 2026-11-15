@@ -328,7 +328,7 @@ export default function CharacterStatePage({
             ref={dialog}
             aria-labelledby="reset-state-title"
             aria-describedby="reset-state-description"
-            className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-ink/25"
+            className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-overlay/50"
             onClose={() => resetButton.current?.focus()}
             onKeyDown={(event) => {
               event.stopPropagation();
