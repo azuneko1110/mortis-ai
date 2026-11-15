@@ -82,14 +82,6 @@
     "description": "Description",
     "personality": "Personality",
     "systemPrompt": "System Prompt",
-    "chooseAvatar": "Choose Avatar",
-    "defaultAvatar": "Default",
-    "avatars": {
-      "sparkles": "Sparkles",
-      "moon": "Moon",
-      "flower": "Flower",
-      "leaf": "Leaf"
-    },
     "startChat": "Start Chat",
     "save": "Save",
     "cancel": "Cancel",
@@ -117,10 +109,10 @@
     },
     "initiative": {
       "label": "Character Initiative",
-      "LOW": "Low — focus on your current message",
-      "MEDIUM": "Medium — occasional relevant follow-ups",
-      "HIGH": "High — more active observations and topic continuity",
-      "hint": "Personality and your boundaries come first. No level requires longer replies or a question every time."
+      "LOW": "Low — responsive",
+      "MEDIUM": "Medium — balanced",
+      "HIGH": "High — proactive",
+      "hint": "Personality and your boundaries come first; controls conversational initiative."
     },
     "expression": {
       "title": "Character Expression",
@@ -137,8 +129,8 @@
         "DETAILED": "Detailed — additional relevant detail"
       },
       "monologue": "Fictional Internal Monologue",
-      "monologueHint": "Optional fictional character thoughts, distinct from speech. This never exposes the AI model’s private reasoning.",
-      "hint": "Presentation follows personality and your requests. Detailed narration never requires long dialogue or overrides concise or dialogue-only requests."
+      "monologueHint": "Fictional thoughts only; never exposes the model’s private reasoning.",
+      "hint": "Style and length follow your requests and character personality."
     }
   },
   "api": {

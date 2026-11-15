@@ -1,3 +1,4 @@
+import { Select } from "~/components/common/Select";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -238,18 +239,18 @@ function MemoryForm({
       <label className="block" htmlFor={`category-${id}`}>
         {t("memories.category")}
       </label>
-      <select
+      <Select
         id={`category-${id}`}
         name="category"
         defaultValue={item?.category ?? "USER_PREFERENCE"}
-        className="rounded-control border border-input-line bg-surface p-2"
+        className=""
       >
         {categories.map((category) => (
           <option key={category} value={category}>
             {t(`memories.categories.${category}`)}
           </option>
         ))}
-      </select>
+      </Select>
       <label className="block" htmlFor={`content-${id}`}>
         {t("memories.content")}
       </label>
@@ -324,18 +325,18 @@ export default function CharacterMemories({
             <label htmlFor="extraction-mode" className="block mb-2">
               {t("memories.extractionMode")}
             </label>
-            <select
+            <Select
               id="extraction-mode"
               name="extractionMode"
               defaultValue={settings.extractionMode}
-              className="rounded-control border border-input-line bg-surface p-2"
+              className=""
             >
               {extractionModes.map((mode) => (
                 <option key={mode} value={mode}>
                   {t(`memories.modes.${mode}`)}
                 </option>
               ))}
-            </select>
+            </Select>
             <p className="my-3 text-sm text-muted">
               {t("memories.autoDescription")}
             </p>

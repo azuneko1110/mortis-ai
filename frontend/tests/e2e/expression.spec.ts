@@ -50,7 +50,7 @@ test("expression settings persist with keyboard controls, Chinese labels, pendin
   await page
     .getByRole("combobox", { name: "Interface language" })
     .selectOption("zh-CN");
-  await expect(page.getByRole("group", { name: "角色表达" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "角色表达" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "表达风格" })).toHaveValue(
     "LIGHT_NOVEL",
   );

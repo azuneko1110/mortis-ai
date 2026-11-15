@@ -189,3 +189,12 @@ textarea:focus-visible {
     outline-color: var(--color-focus);
   }
 }
+
+/* Compact settings controls retain a visible, restrained keyboard indicator. */
+.select-control select:focus-visible,
+.character-form input[type="text"]:focus-visible,
+.character-form textarea:focus-visible {
+  outline: 1px solid var(--color-input-line);
+  outline-offset: 2px;
+  border-color: var(--color-focus);
+}

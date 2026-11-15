@@ -1,3 +1,4 @@
+import { Select } from "~/components/common/Select";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -120,19 +121,19 @@ export function ChatSearchDialog({
           </label>
           <label className="block text-sm">
             {t("archive.scope")}
-            <select
+            <Select
               value={scope}
               onChange={(event) => {
                 reset();
                 setScope(event.target.value as SearchScope);
               }}
-              className="ml-2 max-w-full rounded-control border border-input-line bg-canvas p-2"
+              className="ml-2"
             >
               <option value="ALL_CONVERSATIONS">{t("archive.all")}</option>
               <option value="CURRENT_CONVERSATION" disabled={!conversationId}>
                 {t("archive.current")}
               </option>
-            </select>
+            </Select>
           </label>
           <p className="text-xs text-muted">{t("archive.hint")}</p>
           <div className="flex gap-3">

@@ -37,9 +37,6 @@ async function createCharacter(page: Page, name = "Luna") {
   await page
     .getByRole("textbox", { name: "System Prompt", exact: true })
     .fill("<script>Configuration, never executed</script>");
-  await page
-    .getByRole("combobox", { name: "Choose Avatar" })
-    .selectOption("moon");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: name.trim(), exact: true }),
@@ -158,9 +155,6 @@ test("create, refresh, edit all fields, and cancel editing without losing identi
   await page
     .getByRole("textbox", { name: "System Prompt", exact: true })
     .fill("  Updated configuration  ");
-  await page
-    .getByRole("combobox", { name: "Choose Avatar" })
-    .selectOption("flower");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "星光", exact: true }),
@@ -173,7 +167,7 @@ test("create, refresh, edit all fields, and cancel editing without losing identi
     description: "Updated description",
     personality: "Updated personality",
     systemPrompt: "Updated configuration",
-    avatar: "flower",
+    avatar: before.avatar,
   });
   expect(after.updatedAt > before.updatedAt).toBe(true);
   await page.getByRole("link", { name: "Edit Character", exact: true }).click();
@@ -432,10 +426,6 @@ test("keyboard form navigation, validation focus, saving, and delete-dialog focu
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("combobox", { name: "Choose Avatar" }),
-  ).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(
     page.getByRole("combobox", { name: "Character Initiative" }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
@@ -564,9 +554,6 @@ test("multiple empty chats and different characters retain their original associ
   await page
     .getByRole("textbox", { name: /Character Name/ })
     .fill("Luna renamed");
-  await page
-    .getByRole("combobox", { name: "Choose Avatar" })
-    .selectOption("leaf");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Luna renamed", exact: true }),

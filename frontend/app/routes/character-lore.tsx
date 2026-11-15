@@ -1,3 +1,4 @@
+import { Select } from "~/components/common/Select";
 import { Form, Link, useFetcher, useNavigation } from "react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -323,9 +324,9 @@ export default function CharacterLore({
                 ).map(([field, values, value]) => (
                   <label key={field} className="block text-sm">
                     {t(`lore.${field}`)}
-                    <select
+                    <Select
                       name={field}
-                      className={control}
+                      className="mt-1 w-full"
                       defaultValue={value}
                     >
                       {values.map((option) => (
@@ -333,7 +334,7 @@ export default function CharacterLore({
                           {option.label}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 ))}
                 <label className="block text-sm">
