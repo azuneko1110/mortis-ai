@@ -8,12 +8,14 @@ const requestBody = ({
   avatar,
   personality,
   systemPrompt,
+  initiative,
 }: CharacterInput): CharacterInput => ({
   name,
   description,
   avatar,
   personality,
   systemPrompt,
+  initiative,
 });
 export const charactersApi = {
   list: (signal?: AbortSignal) =>

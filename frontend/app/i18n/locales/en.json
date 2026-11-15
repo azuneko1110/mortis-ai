@@ -120,6 +120,13 @@
       "required": "This field is required.",
       "tooLong": "Use {{count}} characters or fewer.",
       "invalidAvatar": "Choose one of the available avatars."
+    },
+    "initiative": {
+      "label": "Character Initiative",
+      "LOW": "Low — focus on your current message",
+      "MEDIUM": "Medium — occasional relevant follow-ups",
+      "HIGH": "High — more active observations and topic continuity",
+      "hint": "Personality and your boundaries come first. No level requires longer replies or a question every time."
     }
   },
   "api": {

@@ -1,5 +1,8 @@
 import type { Character } from "../../features/characters/types/character";
-import { avatarPresets } from "../../features/characters/types/character.ts";
+import {
+  avatarPresets,
+  initiativeLevels,
+} from "../../features/characters/types/character.ts";
 import type { Conversation } from "../../features/conversations/types/conversation";
 import type { ChatMessage } from "../../features/chat/types/chat";
 
@@ -22,6 +25,8 @@ export function character(v: unknown): Character {
     typeof v.description !== "string" ||
     typeof v.personality !== "string" ||
     typeof v.systemPrompt !== "string" ||
+    (v.initiative !== undefined &&
+      !initiativeLevels.some((level) => level === v.initiative)) ||
     !date(v.createdAt) ||
     !date(v.updatedAt) ||
     !(v.avatar === null || avatarPresets.some((a) => a === v.avatar))
@@ -33,6 +38,7 @@ export function character(v: unknown): Character {
     description: v.description,
     personality: v.personality,
     systemPrompt: v.systemPrompt,
+    initiative: (v.initiative ?? "LOW") as Character["initiative"],
     avatar: v.avatar as Character["avatar"],
     createdAt: v.createdAt,
     updatedAt: v.updatedAt,

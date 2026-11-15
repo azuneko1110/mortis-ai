@@ -17,6 +17,7 @@ export function normalizeCharacter(input: CharacterInput): CharacterInput {
     avatar: input.avatar,
     personality: input.personality.trim(),
     systemPrompt: input.systemPrompt.trim(),
+    ...(input.initiative === undefined ? {} : { initiative: input.initiative }),
   };
 }
 

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   avatarPresets,
+  initiativeLevels,
   characterLimits,
   type CharacterInput,
 } from "../types/character";
@@ -17,6 +18,7 @@ export const emptyCharacterInput: CharacterInput = {
   avatar: null,
   personality: "",
   systemPrompt: "",
+  initiative: "MEDIUM",
 };
 
 export function CharacterForm({
@@ -147,6 +149,40 @@ export function CharacterForm({
             </option>
           ))}
         </select>
+      </div>
+      <div>
+        <label htmlFor={`${prefix}-initiative`} className="text-sm font-medium">
+          {t("characters.initiative.label")}
+        </label>
+        <select
+          id={`${prefix}-initiative`}
+          name="initiative"
+          value={input.initiative ?? "LOW"}
+          disabled={disabled || submitted}
+          aria-describedby={`${prefix}-initiative-hint`}
+          className="mt-2 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink disabled:opacity-60"
+          onChange={(event) =>
+            setInput({
+              ...input,
+              initiative:
+                initiativeLevels.find(
+                  (level) => level === event.target.value,
+                ) ?? "LOW",
+            })
+          }
+        >
+          {initiativeLevels.map((level) => (
+            <option key={level} value={level}>
+              {t(`characters.initiative.${level}`)}
+            </option>
+          ))}
+        </select>
+        <p
+          id={`${prefix}-initiative-hint`}
+          className="mt-1 text-xs leading-5 text-muted"
+        >
+          {t("characters.initiative.hint")}
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-3 pb-4">
         <button

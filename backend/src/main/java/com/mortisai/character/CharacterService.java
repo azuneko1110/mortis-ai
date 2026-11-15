@@ -31,6 +31,7 @@ public class CharacterService {
     public CharacterResponse create(CharacterRequest request) {
         var character = new Character(request.name(), request.description(), request.avatar(), request.personality(),
                 request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        if (request.initiative() != null) character.setInitiative(request.initiative());
         return CharacterResponse.from(repository.save(character));
     }
 
@@ -39,6 +40,7 @@ public class CharacterService {
         var character = find(id);
         character.update(request.name(), request.description(), request.avatar(), request.personality(),
                 request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        if (request.initiative() != null) character.setInitiative(request.initiative());
         return CharacterResponse.from(character);
     }
 

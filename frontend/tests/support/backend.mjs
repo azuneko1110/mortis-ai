@@ -544,7 +544,14 @@ createServer(async (req, res) => {
     if (req.method === "POST" || req.method === "PUT") {
       const allowed =
         resource === "characters"
-          ? ["name", "description", "avatar", "personality", "systemPrompt"]
+          ? [
+              "name",
+              "description",
+              "avatar",
+              "personality",
+              "systemPrompt",
+              "initiative",
+            ]
           : req.method === "PUT"
             ? ["title"]
             : ["title", "characterId"];
@@ -559,6 +566,7 @@ createServer(async (req, res) => {
               avatar: body.avatar ?? null,
               personality: trim(body.personality),
               systemPrompt: trim(body.systemPrompt),
+              initiative: body.initiative ?? item?.initiative ?? "MEDIUM",
             }
           : {
               title: trim(body.title),

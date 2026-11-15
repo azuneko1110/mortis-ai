@@ -334,3 +334,7 @@ useful for scrolling, broader responsive layouts, IME, and assistive technologie
 
 The existing React Router v7 template emits upstream Vite deprecation and v8
 migration notices during development/builds. These do not prevent compilation.
+
+Character Initiative is available in the existing character editor in English and
+Simplified Chinese. See [backend guidance](../backend/CHARACTER_INITIATIVE.md) for
+levels, persistence, migration defaults and model behavior limitations.
