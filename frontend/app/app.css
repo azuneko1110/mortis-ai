@@ -213,3 +213,35 @@ textarea:focus-visible {
   outline-offset: 2px;
   border-color: var(--color-focus);
 }
+
+.chat-search-dialog {
+  --search-field-line: #e5e5e5;
+  --search-field-focus: #737373;
+}
+
+@media (prefers-color-scheme: dark) {
+  .chat-search-dialog {
+    --search-field-line: #404040;
+    --search-field-focus: #a3a3a3;
+  }
+}
+
+.chat-search-dialog .search-field,
+.chat-search-dialog .select-control select {
+  @apply h-12 w-full min-w-0 rounded-xl border bg-canvas text-sm text-ink shadow-none;
+  border-color: var(--search-field-line);
+}
+
+/* These fields own their focus boundary through a single border color change,
+   replacing the global offset outline and the shared Select's focus outline. */
+.chat-search-dialog .search-field:focus,
+.chat-search-dialog .select-control select:focus {
+  border-color: var(--search-field-focus);
+  outline: none;
+}
+
+.chat-search-dialog button:focus-visible,
+.chat-search-dialog a:focus-visible {
+  outline: 1px solid var(--search-field-focus);
+  outline-offset: 2px;
+}

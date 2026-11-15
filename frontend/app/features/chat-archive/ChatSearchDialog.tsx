@@ -1,6 +1,6 @@
 import { Select } from "~/components/common/Select";
-import { useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Search, X } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
@@ -21,6 +21,8 @@ export function ChatSearchDialog({
   onNavigate?: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const descriptionId = useId(),
+    hintId = useId();
   const dialog = useRef<HTMLDialogElement>(null),
     opener = useRef<HTMLButtonElement>(null),
     pending = useRef<AbortController | null>(null);
@@ -94,74 +96,113 @@ export function ChatSearchDialog({
       <dialog
         ref={dialog}
         aria-label={t("archive.search")}
+        aria-describedby={descriptionId}
         onClose={() => {
           pending.current?.abort();
           opener.current?.focus();
         }}
-        className="m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-xl overflow-y-auto rounded-panel border border-line bg-surface-raised p-5 text-ink backdrop:bg-overlay/50"
+        className="chat-search-dialog m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-[520px] overflow-y-auto rounded-[18px] border border-line bg-surface-raised p-5 text-ink backdrop:bg-overlay/50 sm:p-6"
       >
-        <h2 className="text-lg font-semibold">{t("archive.search")}</h2>
+        <header className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold">{t("archive.search")}</h2>
+            <p id={descriptionId} className="mt-2 text-sm text-muted">
+              {t("archive.description")}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="icon-button size-11"
+            aria-label={t("archive.close")}
+            onClick={() => dialog.current?.close()}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
         <form
           onSubmit={(event) => {
             event.preventDefault();
             void search();
           }}
-          className="mt-4 space-y-3"
+          className="mt-6"
         >
-          <label className="block text-sm">
-            {t("archive.query")}
-            <input
-              autoFocus
-              value={query}
-              maxLength={400}
-              onChange={(event) => {
-                reset();
-                setQuery(event.target.value);
-              }}
-              className="mt-1 w-full rounded-control border border-input-line bg-canvas p-2"
-            />
-          </label>
-          <label className="block text-sm">
-            {t("archive.scope")}
-            <Select
-              value={scope}
-              onChange={(event) => {
-                reset();
-                setScope(event.target.value as SearchScope);
-              }}
-              className="ml-2"
-            >
-              <option value="ALL_CONVERSATIONS">{t("archive.all")}</option>
-              <option value="CURRENT_CONVERSATION" disabled={!conversationId}>
-                {t("archive.current")}
-              </option>
-            </Select>
-          </label>
-          <p className="text-xs text-muted">{t("archive.hint")}</p>
-          <div className="flex gap-3">
-            <button
-              className="primary-button px-4 py-2"
-              disabled={busy || !query.trim()}
-            >
-              {t("archive.search")}
-            </button>
+          <div className="space-y-5">
+            <div>
+              <label className="flex flex-col gap-2 text-sm font-medium">
+                <span>{t("archive.query")}</span>
+                <span className="relative block">
+                  <Search
+                    size={18}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+                  />
+                  <input
+                    autoFocus
+                    value={query}
+                    maxLength={400}
+                    placeholder={t("archive.placeholder")}
+                    aria-describedby={hintId}
+                    onChange={(event) => {
+                      reset();
+                      setQuery(event.target.value);
+                    }}
+                    className="search-field pl-11 pr-3 font-normal"
+                  />
+                </span>
+              </label>
+              <p id={hintId} className="mt-2 text-xs text-muted">
+                {t("archive.hint")}
+              </p>
+            </div>
+            <label className="flex flex-col gap-2 text-sm font-medium">
+              <span>{t("archive.scope")}</span>
+              <Select
+                value={scope}
+                onChange={(event) => {
+                  reset();
+                  setScope(event.target.value as SearchScope);
+                }}
+                className="w-full font-normal"
+              >
+                <option value="ALL_CONVERSATIONS">{t("archive.all")}</option>
+                <option value="CURRENT_CONVERSATION" disabled={!conversationId}>
+                  {t("archive.current")}
+                </option>
+              </Select>
+            </label>
+          </div>
+          <div className="mt-6 flex justify-end gap-2">
             <button
               type="button"
-              className="secondary-button"
+              className="h-11 rounded-[10px] px-4 text-sm text-muted hover:bg-hover hover:text-ink"
               onClick={() => dialog.current?.close()}
             >
-              {t("archive.close")}
+              {t("archive.cancel")}
+            </button>
+            <button
+              type="submit"
+              className="primary-button h-11 rounded-[10px] px-4 text-sm disabled:opacity-50"
+              disabled={busy || !query.trim()}
+            >
+              {t("archive.submit")}
             </button>
           </div>
         </form>
-        {busy && <p role="status">{t("archive.searching")}</p>}
+        {busy && (
+          <p role="status" className="mt-4 text-sm text-muted">
+            {t("archive.searching")}
+          </p>
+        )}
         <ApiFeedback error={error} />
         {page && page.results.length === 0 && (
           <p role="status" className="mt-4">
             {t("archive.empty")}
           </p>
         )}
-        <ul aria-label={t("archive.results")} className="mt-4 space-y-3">
+        <ul
+          aria-label={t("archive.results")}
+          className="space-y-3 not-empty:mt-6"
+        >
           {page?.results.map((hit) => (
             <li key={hit.messageId}>
               <Link

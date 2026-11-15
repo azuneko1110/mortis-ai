@@ -39,10 +39,8 @@ test("search jumps to an unloaded historical message, survives refresh and prese
   ).toHaveCount(0);
   const dialog = await openSearch(page);
   await dialog.getByLabel("Search scope").selectOption("CURRENT_CONVERSATION");
-  await dialog.getByLabel("Search text").fill("日本語");
-  await dialog
-    .getByRole("button", { name: "Search chats", exact: true })
-    .click();
+  await dialog.getByLabel("Search messages").fill("日本語");
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
   await dialog
     .getByRole("link")
     .filter({ hasText: "Long conversation" })
@@ -79,32 +77,24 @@ test("all-conversation search supports literal matching, pagination, empty and e
     });
   await page.goto(`/?conversation=${c.id}`);
   const dialog = await openSearch(page);
-  await dialog.getByLabel("Search text").fill("needle");
-  await dialog
-    .getByRole("button", { name: "Search chats", exact: true })
-    .click();
+  await dialog.getByLabel("Search messages").fill("needle");
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
   await expect(dialog.getByRole("link")).toHaveCount(20);
   await dialog.getByRole("button", { name: "Load more results" }).click();
   await expect(dialog.getByRole("link")).toHaveCount(25);
   for (const q of ["中文", "日本語", "%", "_"]) {
-    await dialog.getByLabel("Search text").fill(q);
-    await dialog
-      .getByRole("button", { name: "Search chats", exact: true })
-      .click();
+    await dialog.getByLabel("Search messages").fill(q);
+    await dialog.getByRole("button", { name: "Search", exact: true }).click();
     await expect(dialog.getByRole("link")).toHaveCount(2);
   }
-  await dialog.getByLabel("Search text").fill("absent");
-  await dialog
-    .getByRole("button", { name: "Search chats", exact: true })
-    .click();
+  await dialog.getByLabel("Search messages").fill("absent");
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
   await expect(dialog.getByRole("status")).toHaveText("No matching messages.");
   await page.request.post("http://127.0.0.1:4199/__fault", {
     data: { method: "GET", path: "/messages/search", status: 503 },
   });
-  await dialog.getByLabel("Search text").fill("needle");
-  await dialog
-    .getByRole("button", { name: "Search chats", exact: true })
-    .click();
+  await dialog.getByLabel("Search messages").fill("needle");
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("unavailable");
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
@@ -118,15 +108,11 @@ test("search ignores cancelled responses and deleted targets fail gracefully", a
   await page.request.post("http://127.0.0.1:4199/__fault", {
     data: { method: "GET", path: "/messages/search", delay: 700 },
   });
-  await dialog.getByLabel("Search text").fill("needle");
-  await dialog
-    .getByRole("button", { name: "Search chats", exact: true })
-    .click();
+  await dialog.getByLabel("Search messages").fill("needle");
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
   await expect(dialog.getByRole("status")).toHaveText("Searching…");
-  await dialog.getByLabel("Search text").fill("absent");
-  await dialog
-    .getByRole("button", { name: "Search chats", exact: true })
-    .click();
+  await dialog.getByLabel("Search messages").fill("absent");
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
   await expect(dialog.getByRole("status")).toHaveText("No matching messages.");
   await page.request.delete(`${api}/conversations/${c.id}`);
   await page.goto(`/?conversation=${c.id}&message=${rows[0].id}`);
@@ -180,3 +166,83 @@ test("conversation menus download complete Markdown and JSON, show errors and su
     ),
   ).toBe(true);
 });
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`search dialog keyboard controls and responsive ${appearance} layout`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ colorScheme: appearance });
+    await seed(page, "Keyboard search");
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/");
+      if (width === 390)
+        await page.getByRole("button", { name: "Open navigation" }).click();
+      const trigger = navigation(page).getByRole("button", {
+        name: "Search chats",
+        exact: true,
+      });
+      const dialog = await openSearch(page);
+      const query = dialog.getByRole("textbox", { name: "Search messages" });
+      const close = dialog.getByRole("button", { name: "Close", exact: true });
+      const cancel = dialog.getByRole("button", {
+        name: "Cancel",
+        exact: true,
+      });
+      await expect(query).toBeFocused();
+      // A modal dialog makes the sidebar inert, even to explicit focus attempts.
+      await trigger.evaluate((element) => element.focus());
+      await expect(query).toBeFocused();
+      await expect(
+        dialog.getByRole("button", { name: "Search", exact: true }),
+      ).toBeDisabled();
+      await page.screenshot({
+        path: testInfo.outputPath(`${width}-focused.png`),
+      });
+      await page.keyboard.press("Shift+Tab");
+      await expect(close).toBeFocused();
+      await page.screenshot({
+        path: testInfo.outputPath(`${width}-unfocused.png`),
+      });
+      await page.keyboard.press("Tab");
+      await expect(query).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(
+        dialog.getByRole("combobox", { name: "Search scope" }),
+      ).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(cancel).toBeFocused();
+      await cancel.click();
+      await expect(dialog).not.toBeVisible();
+      await expect(trigger).toBeFocused();
+      await trigger.press("Enter");
+      await close.click();
+      await expect(dialog).not.toBeVisible();
+      await expect(trigger).toBeFocused();
+      await trigger.press("Enter");
+      await page.keyboard.press("Escape");
+      await expect(dialog).not.toBeVisible();
+      await expect(trigger).toBeFocused();
+      await trigger.press("Enter");
+      let requests = 0;
+      const countSearch = (request: import("@playwright/test").Request) => {
+        if (new URL(request.url()).pathname === "/resources/chat-search")
+          requests++;
+      };
+      page.on("request", countSearch);
+      await query.fill("needle");
+      await query.press("Enter");
+      await expect(dialog.getByRole("link")).toHaveCount(1);
+      expect(requests).toBe(1);
+      page.off("request", countSearch);
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      const bounds = await dialog.boundingBox();
+      expect(bounds!.width).toBeLessThanOrEqual(Math.min(width - 32, 520));
+      await page.setViewportSize({ width, height: 360 });
+      await cancel.click();
+      await expect(dialog).not.toBeVisible();
+    }
+  });
+}
