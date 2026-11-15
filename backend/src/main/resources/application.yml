@@ -33,6 +33,10 @@ server:
   port: ${APP_PORT:8080}
 
 mortis:
+  summary:
+    recent-turns: ${SUMMARY_RECENT_TURNS:9}
+    min-turns: ${SUMMARY_MIN_TURNS:4}
+    max-characters: ${SUMMARY_MAX_CHARACTERS:2500}
   memory:
     semantic-enabled: ${MEMORY_SEMANTIC_ENABLED:false}
     similarity-threshold: ${MEMORY_SIMILARITY_THRESHOLD:0.35}

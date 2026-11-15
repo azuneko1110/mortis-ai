@@ -16,6 +16,10 @@ Character details now link to **Relationship and mood** for independent fictiona
 state controls, reset confirmation and optional explicit evaluation. See the
 [character state guide](../backend/CHARACTER_STATE.md).
 
+The chat includes a **Conversation summary** link for viewing/editing highlights,
+explicit generation, coverage/status, mode selection and confirmed clearing. See
+[the summary guide](../backend/CONVERSATION_SUMMARIES.md).
+
 ## Setup
 
 Run frontend commands from this directory (`mortis-ai/frontend`). Use Node.js 24

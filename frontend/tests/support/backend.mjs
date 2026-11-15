@@ -3,6 +3,9 @@ import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
 let memories = [];
 const memorySettings = new Map();
+const summaryRows = new Map(),
+  summaryJobRows = new Map(),
+  summaryEligible = new Map();
 const characterStates = new Map(),
   stateJobs = new Map();
 let characters = [],
@@ -82,6 +85,9 @@ createServer(async (req, res) => {
       characters = [];
       memories = [];
       memorySettings.clear();
+      summaryRows.clear();
+      summaryJobRows.clear();
+      summaryEligible.clear();
       characterStates.clear();
       stateJobs.clear();
       conversations = [];
@@ -90,6 +96,10 @@ createServer(async (req, res) => {
       tick = 0;
       receipts.clear();
       importedIds.clear();
+      return reply(200, {});
+    }
+    if (path === "/__summary-eligible" && req.method === "POST") {
+      summaryEligible.set(body.conversationId, body.count);
       return reply(200, {});
     }
     if (path === "/__fault" && req.method === "POST") {
@@ -122,6 +132,78 @@ createServer(async (req, res) => {
       if (fault.delay) await new Promise((r) => setTimeout(r, fault.delay));
       if (fault.afterCommit) lateFault = fault;
       else if (fault.status) return fail(fault.status, fault.code);
+    }
+    const summaryRoute = path.match(
+      /^\/api\/v1\/conversations\/([^/]+)\/(summary|summary-settings|summary-generations)$/,
+    );
+    if (summaryRoute) {
+      const [, id, resource] = summaryRoute;
+      if (!conversations.some((c) => c.id === id)) return fail();
+      const current = {
+        conversationId: id,
+        text: "",
+        coveredThrough: 0,
+        coveredMessageCount: 0,
+        version: 0,
+        mode: "MANUAL",
+        source: "NONE",
+        updatedAt: now(),
+        eligibleOlderTurns: summaryEligible.get(id) ?? 0,
+        recentTurns: 9,
+        minTurns: 4,
+        maxCharacters: 2500,
+        ...summaryRows.get(id),
+      };
+      if (resource === "summary-generations") {
+        if (req.method === "GET")
+          return reply(200, summaryJobRows.get(id) ?? []);
+        if (current.mode === "OFF" || current.eligibleOlderTurns < 4)
+          return fail(400);
+        const saved = {
+          ...current,
+          text: "- USER: A completed conversation highlight.",
+          source: "AI",
+          coveredThrough: 4,
+          coveredMessageCount: 8,
+          version: current.version + 1,
+          updatedAt: now(),
+          eligibleOlderTurns: 0,
+        };
+        summaryRows.set(id, saved);
+        const job = { id: body.requestId, status: "completed" };
+        summaryJobRows.set(id, [job]);
+        return reply(202, job);
+      }
+      if (req.method === "GET")
+        return reply(
+          200,
+          resource === "summary-settings"
+            ? { version: current.version, mode: current.mode }
+            : current,
+        );
+      if (body.version !== current.version)
+        return fail(409, "summary_conflict");
+      let saved = {
+        ...current,
+        version: current.version + 1,
+        updatedAt: now(),
+      };
+      if (resource === "summary-settings") saved.mode = body.mode;
+      else if (req.method === "DELETE")
+        saved = {
+          ...saved,
+          text: "",
+          source: "NONE",
+          coveredThrough: 0,
+          coveredMessageCount: 0,
+        };
+      else {
+        if (!trim(body.text) || body.text.length > 2500) return fail(400);
+        saved.text = trim(body.text);
+        saved.source = "MANUAL";
+      }
+      summaryRows.set(id, saved);
+      return reply(200, saved);
     }
     const stateRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations))?$/,
