@@ -32,7 +32,11 @@ class ConversationSummaryIT {
     @BeforeEach void clean(){jdbc.execute("TRUNCATE conversation_summary_jobs,conversation_summaries,character_state_evaluation_turns,character_state_evaluations,character_state_settings,character_emotions,character_relationships,memory_llm_turns,memory_llm_jobs,memory_embeddings,memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations,messages,conversations,characters");}
     UUID conversation(){return conversations.create(new CreateConversationRequest("Summary dialogue",null)).id();}
     UUID complete(UUID conversation,String text){UUID id=UUID.randomUUID();generations.begin(conversation,id,text);generations.complete(conversation,id,"We will continue the plan together.");return id;}
-    void turns(UUID conversation,int count){for(int i=0;i<count;i++)complete(conversation,"Story event "+UUID.randomUUID());}
+    void turns(UUID conversation,int count){
+        int existing=jdbc.queryForObject("SELECT count(*) FROM chat_generations WHERE conversation_id=? AND status='completed'",Integer.class,conversation);
+        // Random UUID text can contain six consecutive digits and correctly trigger privacy redaction.
+        for(int i=0;i<count;i++)complete(conversation,"Story event "+(existing+i+1)+".");
+    }
     String output(Batch batch){var first=batch.turns().getFirst();var points=new ArrayList<Map<String,String>>();if(!batch.previous().text().isBlank())points.add(Map.of("sourceId","previous","speaker","PRIOR","quote",batch.previous().text().lines().findFirst().orElseThrow()));points.add(Map.of("sourceId",first.requestId().toString(),"speaker","USER","quote",first.user().content()));return json.writeValueAsString(Map.of("highlights",points));}
     Batch start(UUID conversation,UUID id){summaries.prepare(conversation,id);return summaries.start(conversation,id);}
     @Test void initialAndIncrementalCoverageIsContiguousAndDoesNotRewriteMessages(){UUID c=conversation();turns(c,6);var original=jdbc.queryForList("SELECT * FROM messages ORDER BY created_at");UUID first=UUID.randomUUID();var batch=start(c,first);assertThat(batch.turns()).hasSize(4);summaries.complete(c,first,output(batch));var view=summaries.get(c);assertThat(view.coveredMessageCount()).isEqualTo(8);assertThat(view.coveredThrough()).isEqualTo(batch.turns().getLast().sequence());
