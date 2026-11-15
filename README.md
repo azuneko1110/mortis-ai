@@ -25,6 +25,10 @@ Step 10 adds optional [semantic memory and explicit LLM extraction](backend/SEMA
 Local PostgreSQL remains version 17, now using the matching pgvector image and
 the existing named volume. Both features remain opt-in.
 
+Step 11 adds [fictional relationship and mood controls](backend/CHARACTER_STATE.md).
+Stable personality remains authoritative; optional paid state evaluation is manual
+and separately opt-in.
+
 ## Run the frontend
 
 From the repository root, use Node.js 24 and pnpm 10.13.1:

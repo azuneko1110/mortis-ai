@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
 let memories = [];
 const memorySettings = new Map();
+const characterStates = new Map(),
+  stateJobs = new Map();
 let characters = [],
   conversations = [],
   messages = [],
@@ -80,6 +82,8 @@ createServer(async (req, res) => {
       characters = [];
       memories = [];
       memorySettings.clear();
+      characterStates.clear();
+      stateJobs.clear();
       conversations = [];
       messages = [];
       faults = [];
@@ -118,6 +122,76 @@ createServer(async (req, res) => {
       if (fault.delay) await new Promise((r) => setTimeout(r, fault.delay));
       if (fault.afterCommit) lateFault = fault;
       else if (fault.status) return fail(fault.status, fault.code);
+    }
+    const stateRoute = path.match(
+      /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations))?$/,
+    );
+    if (stateRoute) {
+      const [, id, resource] = stateRoute;
+      if (!characters.some((c) => c.id === id)) return fail();
+      const initial = () => ({
+        characterId: id,
+        relationship: {
+          familiarity: 0,
+          trust: 0,
+          stage: "STRANGER",
+          updatedAt: now(),
+          version: 0,
+        },
+        emotion: {
+          mood: "NEUTRAL",
+          intensity: 0,
+          updatedAt: now(),
+          version: 0,
+        },
+        settings: { mode: "MANUAL", version: 0 },
+      });
+      const current = characterStates.get(id) ?? initial();
+      if (resource === "evaluations") {
+        if (req.method === "GET") return reply(200, stateJobs.get(id) ?? []);
+        if (current.settings.mode !== "LLM_ASSISTED") return fail(400);
+        const job = { id: body.requestId, status: "completed" };
+        stateJobs.set(id, [job]);
+        return reply(202, job);
+      }
+      if (req.method === "GET") return reply(200, current);
+      if (
+        body.relationshipVersion !== current.relationship.version ||
+        body.emotionVersion !== current.emotion.version ||
+        body.settingsVersion !== current.settings.version
+      )
+        return fail(409, "state_conflict");
+      const reset = resource === "reset";
+      if (
+        !reset &&
+        ((body.mood === "NEUTRAL") !== (body.intensity === 0) ||
+          [body.familiarity, body.trust, body.intensity].some(
+            (n) => !Number.isInteger(n) || n < 0 || n > 100,
+          ))
+      )
+        return fail(400);
+      const saved = {
+        characterId: id,
+        relationship: {
+          familiarity: reset ? 0 : body.familiarity,
+          trust: reset ? 0 : body.trust,
+          stage: reset ? "STRANGER" : body.stage,
+          updatedAt: now(),
+          version: current.relationship.version + 1,
+        },
+        emotion: {
+          mood: reset ? "NEUTRAL" : body.mood,
+          intensity: reset ? 0 : body.intensity,
+          updatedAt: now(),
+          version: current.emotion.version + 1,
+        },
+        settings: {
+          mode: reset ? "MANUAL" : body.mode,
+          version: current.settings.version + 1,
+        },
+      };
+      characterStates.set(id, saved);
+      return reply(200, saved);
     }
     const memoryRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/(memories|memory-settings|memory-capabilities|memory-extractions)(?:\/([^/]+))?$/,

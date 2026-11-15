@@ -19,6 +19,9 @@ See [Step 10 semantic memory](SEMANTIC_MEMORY.md) before starting this version:
 PostgreSQL needs the pgvector-enabled PG17 image for Flyway V5. The existing volume
 is preserved; embeddings remain off until explicitly configured.
 
+[Character state](CHARACTER_STATE.md) documents V6 relationship/emotion records,
+manual controls, lazy decay and explicit version-checked evaluation.
+
 ## Select an AI provider
 
 Set `LLM_PROVIDER=openai` (the default) with `OPENAI_API_KEY`, or

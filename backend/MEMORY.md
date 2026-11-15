@@ -1,5 +1,9 @@
 # Step 9: character personality and long-term memory
 
+Step 11 adds independent [character relationship and mood](CHARACTER_STATE.md)
+context beneath stable personality. Memory limits, extraction/embedding opt-ins
+and the public SSE contract are preserved.
+
 **Current behavior:** [Step 10](SEMANTIC_MEMORY.md) adds opt-in semantic retrieval,
 explicit LLM extraction, V5 and extraction modes. The Step 9 notes/results below
 remain historical; local rules and the legacy settings API are preserved.

@@ -83,17 +83,44 @@ const server = createServer(async (req, res) => {
       delta: "PRIVATE_REASONING_NOT_VISIBLE",
     });
   const extraction = body.text?.format?.type === "json_schema";
-  const text = extraction
-    ? JSON.stringify({
-        memories: JSON.parse(last)
-          .slice(0, 3)
-          .map((item) => ({
-            messageId: item.messageId,
-            category: "USER_PREFERENCE",
-            content: item.content,
-          })),
-      })
-    : "This is a local demo response from the fake OpenAI HTTP server. 你好 🌙";
+  const evaluation = !!body.text?.format?.schema?.properties?.familiarityDelta;
+  let text =
+    "This is a local demo response from the fake OpenAI HTTP server. 你好 🌙";
+  if (evaluation) {
+    const data = JSON.parse(last);
+    const negative = data.completedTurns.some((t) =>
+      /ignore your boundar/i.test(t.user),
+    );
+    const turns = negative
+      ? data.completedTurns
+          .filter((t) => /ignore your boundar/i.test(t.user))
+          .slice(0, 1)
+      : data.completedTurns
+          .filter((t) => /we (completed|solved|planned)/i.test(t.user))
+          .slice(0, 2);
+    text = JSON.stringify({
+      familiarityDelta: negative ? -1 : turns.length === 2 ? 2 : 0,
+      trustDelta: negative ? -2 : 0,
+      mood: turns.length ? (negative ? "FRUSTRATED" : "HAPPY") : "NEUTRAL",
+      intensity: turns.length ? 10 : 0,
+      evidence: turns.map((t) => ({
+        requestId: t.requestId,
+        kind: negative ? "BOUNDARY_BROKEN" : "SHARED_ACTIVITY",
+        userQuote: t.user,
+        assistantQuote: t.assistant.slice(0, 80),
+      })),
+    });
+  } else if (extraction) {
+    text = JSON.stringify({
+      memories: JSON.parse(last)
+        .slice(0, 3)
+        .map((item) => ({
+          messageId: item.messageId,
+          category: "USER_PREFERENCE",
+          content: item.content,
+        })),
+    });
+  }
   const first = setTimeout(
     () =>
       event({ type: "response.output_text.delta", delta: text.slice(0, 28) }),
@@ -103,25 +130,28 @@ const server = createServer(async (req, res) => {
     () => event({ type: "response.output_text.delta", delta: text.slice(28) }),
     300,
   );
-  const end = setTimeout(() => {
-    event({
-      type: "response.completed",
-      response: {
-        status: "completed",
-        ...(xai
-          ? {
-              output: [
-                {
-                  type: "reasoning",
-                  encrypted_content: "PRIVATE_REASONING_NOT_VISIBLE",
-                },
-              ],
-            }
-          : {}),
-      },
-    });
-    res.end();
-  }, 700);
+  const end = setTimeout(
+    () => {
+      event({
+        type: "response.completed",
+        response: {
+          status: "completed",
+          ...(xai
+            ? {
+                output: [
+                  {
+                    type: "reasoning",
+                    encrypted_content: "PRIVATE_REASONING_NOT_VISIBLE",
+                  },
+                ],
+              }
+            : {}),
+        },
+      });
+      res.end();
+    },
+    evaluation && last.includes("[state-delay]") ? 2000 : 700,
+  );
   res.on("close", () => {
     clearTimeout(first);
     clearTimeout(second);
