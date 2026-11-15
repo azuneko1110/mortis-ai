@@ -6,6 +6,11 @@ import {
 } from "@react-router/dev/routes";
 
 export default [
+  route("resources/chat-search", "routes/chat-search.ts"),
+  route(
+    "resources/conversations/:conversationId/export",
+    "routes/conversation-export.ts",
+  ),
   route("resources/portraits/:characterId/:expression", "routes/portraits.ts"),
   route("resources/generate", "routes/generate.ts"),
   route("resources/mutations", "routes/mutations.ts"),

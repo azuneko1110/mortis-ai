@@ -1,3 +1,4 @@
+import { ConversationExportButtons } from "~/features/chat-archive/ConversationExportButtons";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useEffect, useId, useRef, useState } from "react";
 import { MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
@@ -146,6 +147,7 @@ export function ConversationList({
                   <Trash2 size={14} aria-hidden="true" />
                   {t("conversations.delete")}
                 </button>
+                <ConversationExportButtons id={conversation.id} />
               </div>
             </details>
           </li>

@@ -381,3 +381,9 @@ validated PNG/JPEG/WebP uploads, cleanup recovery and backup requirements.
 
 [Step 16 verification](STEP_16_VERIFICATION.md) records test results, file inventory
 and deployment limitations.
+
+[Chat search and export](CHAT_SEARCH_EXPORT.md) documents persisted-message search,
+keyset pagination, bounded message windows, export schemas and private resource limits.
+
+[Step 17 verification](STEP_17_VERIFICATION.md) records test counts, changed files
+and operational limitations.

@@ -433,5 +433,28 @@
       "FRUSTRATED": "Frustrated",
       "CALM": "Calm"
     }
+  },
+  "archive": {
+    "search": "Search chats",
+    "query": "Search text",
+    "scope": "Search scope",
+    "all": "All Conversations",
+    "current": "Current Conversation",
+    "hint": "Literal text search, up to 200 characters. Submit to search saved messages.",
+    "close": "Close",
+    "searching": "Searching…",
+    "empty": "No matching messages.",
+    "results": "Search results",
+    "noCharacter": "No character",
+    "more": "Load more results",
+    "export": "Export Conversation",
+    "markdown": "Export Markdown",
+    "json": "Export JSON",
+    "exporting": "Preparing download…",
+    "exportError": "Export failed. Try again; large exports are limited to 64 MiB.",
+    "older": "Older messages",
+    "newer": "Newer messages",
+    "latest": "Latest messages",
+    "target": "Matching message"
   }
 }

@@ -1,3 +1,4 @@
+import { ChatSearchDialog } from "~/features/chat-archive/ChatSearchDialog";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useRef } from "react";
 import { NavLink } from "react-router";
@@ -32,6 +33,10 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         {t("sidebar.newChat")}
       </button>
       <ApiFeedback error={manager.error} />
+      <ChatSearchDialog
+        conversationId={manager.activeConversationId}
+        onNavigate={onNavigate}
+      />
       <NavLink
         to="/characters"
         onClick={onNavigate}

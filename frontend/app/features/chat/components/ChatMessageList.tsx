@@ -10,6 +10,8 @@ import type { AvatarPreset } from "../../characters/types/character";
 
 interface ChatMessageListProps {
   messages: Message[];
+  targetMessage?: string | null;
+  browsing?: boolean;
   isResponding: boolean;
   streamingText: string;
   streamingSegments: ExpressionSegment[];
@@ -19,6 +21,8 @@ interface ChatMessageListProps {
 
 export function ChatMessageList({
   messages,
+  targetMessage,
+  browsing,
   isResponding,
   avatar,
   portrait,
@@ -28,7 +32,8 @@ export function ChatMessageList({
   const { t } = useTranslation();
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const nearBottom = useRef(true);
+  const nearBottom = useRef(!browsing);
+  const jumped = useRef<string | null>(null);
   const lastSubmission = useRef<string | undefined>(undefined);
   const submission = messages
     .filter((message) => message.role === "user")
@@ -37,12 +42,32 @@ export function ChatMessageList({
   useLayoutEffect(() => {
     const element = viewport.current;
     if (!element) return;
-    if (nearBottom.current || submission !== lastSubmission.current) {
+    if (
+      !browsing &&
+      (nearBottom.current || submission !== lastSubmission.current)
+    ) {
       element.scrollTop = element.scrollHeight;
       nearBottom.current = true;
     }
     lastSubmission.current = submission;
-  }, [messages, isResponding, submission, streamingText]);
+  }, [messages, isResponding, submission, streamingText, browsing]);
+
+  useLayoutEffect(() => {
+    if (!targetMessage) {
+      jumped.current = null;
+      return;
+    }
+    if (jumped.current === targetMessage) return;
+    const element = viewport.current?.querySelector<HTMLElement>(
+      `[data-message-id="${targetMessage}"]`,
+    );
+    if (element) {
+      nearBottom.current = false;
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ block: "center" });
+      jumped.current = targetMessage;
+    }
+  }, [targetMessage, messages]);
 
   useLayoutEffect(() => {
     const element = viewport.current;
@@ -79,6 +104,7 @@ export function ChatMessageList({
             <ChatMessage
               key={message.id}
               message={message}
+              targeted={message.id === targetMessage}
               avatar={avatar}
               portrait={portrait}
             />

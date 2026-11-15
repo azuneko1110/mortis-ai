@@ -68,3 +68,26 @@ textarea:focus-visible {
 ::selection {
   @apply bg-accent-surface text-ink;
 }
+
+@keyframes message-match {
+  from {
+    outline-color: var(--color-focus);
+    background-color: var(--color-accent-surface);
+  }
+  to {
+    outline-color: transparent;
+    background-color: transparent;
+  }
+}
+.message-row[data-targeted="true"] {
+  border-radius: var(--radius-control);
+  outline: 2px solid transparent;
+  outline-offset: 4px;
+  animation: message-match 2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .message-row[data-targeted="true"] {
+    animation: none;
+    outline-color: var(--color-focus);
+  }
+}

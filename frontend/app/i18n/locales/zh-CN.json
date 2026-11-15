@@ -433,5 +433,28 @@
       "FRUSTRATED": "沮丧",
       "CALM": "安宁"
     }
+  },
+  "archive": {
+    "search": "搜索聊天",
+    "query": "搜索文本",
+    "scope": "搜索范围",
+    "all": "全部对话",
+    "current": "当前对话",
+    "hint": "按原文搜索已保存的消息，最多 200 个字符。提交后开始搜索。",
+    "close": "关闭",
+    "searching": "正在搜索…",
+    "empty": "没有匹配的消息。",
+    "results": "搜索结果",
+    "noCharacter": "无角色",
+    "more": "加载更多结果",
+    "export": "导出对话",
+    "markdown": "导出 Markdown",
+    "json": "导出 JSON",
+    "exporting": "正在准备下载…",
+    "exportError": "导出失败，请重试。导出文件最大为 64 MiB。",
+    "older": "较早的消息",
+    "newer": "较新的消息",
+    "latest": "最新消息",
+    "target": "匹配的消息"
   }
 }

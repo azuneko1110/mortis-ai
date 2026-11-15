@@ -3,25 +3,38 @@ import { optionalPortraits } from "~/lib/api/portraits.server";
 import type { PortraitView } from "~/features/portraits/model";
 import type { Route } from "./+types/home";
 import { ChatPanel } from "~/features/chat/ChatPanel";
-import { messagesApi } from "~/lib/api/messages.server";
+import { archiveApi } from "~/lib/api/chat-archive.server";
 import { ApiError, safeError } from "~/lib/api/client.server";
 import { isId } from "~/lib/api/models";
 import type { ChatMessage } from "~/features/chat/types/chat";
 import type { UiError } from "~/lib/api/types";
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const id = new URL(request.url).searchParams.get("conversation");
+  const params = new URL(request.url).searchParams;
+  const id = params.get("conversation");
+  const target = params.get("message");
+  const windowParams = new URLSearchParams();
+  for (const [key, value] of [
+    ["target", target],
+    ["before", params.get("before")],
+    ["after", params.get("after")],
+  ])
+    if (value) windowParams.set(key!, value);
   if (!id)
     return {
       conversationId: null,
+      target: null,
+      hasOlder: false,
+      hasNewer: false,
+      browsing: false,
       portraits: null as PortraitView | null,
       messages: [] as ChatMessage[],
       error: null as UiError | null,
     };
   try {
     if (!isId(id)) throw new ApiError("notFound", 404);
-    const [messages, conversation] = await Promise.all([
-      messagesApi.list(id, request.signal),
+    const [window, conversation] = await Promise.all([
+      archiveApi.window(id, windowParams, request.signal),
       conversationsApi.get(id, request.signal).catch(() => null),
     ]);
     return {
@@ -29,12 +42,18 @@ export async function loader({ request }: Route.LoaderArgs) {
       portraits: conversation?.characterId
         ? await optionalPortraits(conversation.characterId, request.signal)
         : null,
-      messages,
+      ...window,
+      target,
+      browsing: windowParams.size > 0,
       error: null as UiError | null,
     };
   } catch (error) {
     return {
       conversationId: id,
+      target,
+      hasOlder: false,
+      hasNewer: false,
+      browsing: false,
       messages: [] as ChatMessage[],
       portraits: null as PortraitView | null,
       error: safeError(error),

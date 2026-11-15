@@ -137,3 +137,7 @@ chat or embedding calls.
 Step 16 adds optional [character portraits](backend/CHARACTER_PORTRAITS.md) and
 opt-in mood variants in the existing small avatars. Private local storage and
 server-validated uploads require no AI requests.
+
+Step 17 adds [chat search and conversation export](backend/CHAT_SEARCH_EXPORT.md):
+literal multilingual search, direct historical-message navigation, and complete
+Markdown/versioned JSON downloads without additional inference.
