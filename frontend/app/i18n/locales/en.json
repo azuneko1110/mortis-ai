@@ -147,7 +147,8 @@
     "modelUnavailable": "The configured model is unavailable to this API account. Check the selected provider’s model setting and model access.",
     "permissionDenied": "The AI provider denied access to this request. Check account permissions and regional or organization restrictions.",
     "providerRequest": "The AI provider rejected the generation request. Check backend model configuration and request compatibility.",
-    "stateConflict": "Character state changed while you were editing. Refresh before saving again."
+    "stateConflict": "Character state changed while you were editing. Refresh before saving again.",
+    "summaryConflict": "Conversation summary changed. Refresh before saving again."
   },
   "legacyImport": {
     "navigation": "Import browser data",
@@ -281,6 +282,46 @@
       "completed": "State evaluation completed. Relationship stage requires manual selection.",
       "stale": "Evaluation discarded because state, personality, mode or source messages changed.",
       "failed": "Evaluation failed or was interrupted. Reserved turns are not automatically retried."
+    }
+  },
+  "summaries": {
+    "title": "Conversation summary",
+    "back": "Back to conversation",
+    "description": "A rolling summary preserves older conversation highlights. Original messages, character memories, personality and relationship state stay separate and are never deleted by summary controls.",
+    "covered": "Covered original messages",
+    "source": "Summary source",
+    "updated": "Last updated (UTC)",
+    "notSet": "Not generated",
+    "sources": {
+      "NONE": "None",
+      "MANUAL": "Manually edited",
+      "AI": "AI-selected highlights"
+    },
+    "policy": "Keep {{recent}} complete turns as recent originals. Generation requires {{min}} older completed turns; currently {{eligible}} are eligible. Summary limit: {{max}} characters.",
+    "mode": "Summary mode",
+    "modes": {
+      "OFF": "Off (do not use or generate summaries)",
+      "MANUAL": "Manual triggers only"
+    },
+    "saveMode": "Save summary mode",
+    "text": "Summary text",
+    "save": "Save summary text",
+    "editHelp": "Manual edits preserve the existing coverage boundary and cannot mark new messages as summarized. New notes start with zero coverage.",
+    "empty": "No summary yet.",
+    "loading": "Updating conversation summary…",
+    "cost": "Generate now makes one additional paid request to the selected chat provider, using the previous summary and a bounded batch of older completed turns. No automatic paid summarization or retries. Sensitive-content filtering is conservative and does not guarantee privacy or provider zero retention.",
+    "generate": "Generate summary now",
+    "refresh": "Refresh summary status",
+    "clear": "Clear summary",
+    "clearTitle": "Clear this conversation summary?",
+    "clearHelp": "Clear the summary and reset its coverage boundary. Original messages and character memories remain. Delayed results cannot restore the cleared summary.",
+    "confirmClear": "Confirm clear",
+    "jobs": {
+      "queued": "Summary generation queued.",
+      "running": "Summary generation running.",
+      "completed": "Summary updated successfully.",
+      "stale": "Summary result discarded because its settings, text, coverage or source range changed.",
+      "failed": "Summary generation failed or was interrupted. The last successful summary is preserved."
     }
   }
 }

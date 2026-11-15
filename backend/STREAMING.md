@@ -1,5 +1,9 @@
 # LLM generation and SSE streaming
 
+Step 12 adds independent [rolling conversation summaries](CONVERSATION_SUMMARIES.md)
+with explicit paid actions. Existing personality, memory/state opt-ins and the
+public SSE contract are preserved.
+
 Step 11 adds independent [character relationship and mood](CHARACTER_STATE.md)
 context beneath stable personality. Memory limits, extraction/embedding opt-ins
 and the public SSE contract are preserved.

@@ -85,6 +85,8 @@ try {
         DB_PASSWORD: password,
         APP_HOST: "127.0.0.1",
         APP_PORT: "8089",
+        SUMMARY_RECENT_TURNS: "2",
+        SUMMARY_MIN_TURNS: "2",
         MEMORY_SEMANTIC_ENABLED: "true",
         MEMORY_LLM_MIN_TURNS: "1",
         EMBEDDING_PROVIDER: "openai",

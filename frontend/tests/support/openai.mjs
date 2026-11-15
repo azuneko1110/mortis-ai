@@ -86,7 +86,28 @@ const server = createServer(async (req, res) => {
   const evaluation = !!body.text?.format?.schema?.properties?.familiarityDelta;
   let text =
     "This is a local demo response from the fake OpenAI HTTP server. 你好 🌙";
-  if (evaluation) {
+  if (body.text?.format?.schema?.properties?.highlights) {
+    const data = JSON.parse(last),
+      highlights = [];
+    for (const line of data.previousSummary
+      .split("\n")
+      .filter(Boolean)
+      .slice(0, 3)) {
+      if (line.length <= 280)
+        highlights.push({
+          sourceId: "previous",
+          speaker: "PRIOR",
+          quote: line,
+        });
+    }
+    for (const turn of data.completedTurns.slice(0, 3)) {
+      const quote =
+        turn.user.length <= 250 ? turn.user : turn.user.slice(0, 250);
+      if (!quote.includes("[Sensitive content omitted]"))
+        highlights.push({ sourceId: turn.requestId, speaker: "USER", quote });
+    }
+    text = JSON.stringify({ highlights });
+  } else if (evaluation) {
     const data = JSON.parse(last);
     const negative = data.completedTurns.some((t) =>
       /ignore your boundar/i.test(t.user),
@@ -150,7 +171,10 @@ const server = createServer(async (req, res) => {
       });
       res.end();
     },
-    evaluation && last.includes("[state-delay]") ? 2000 : 700,
+    (evaluation && last.includes("[state-delay]")) ||
+      last.includes("[summary-delay]")
+      ? 2000
+      : 700,
   );
   res.on("close", () => {
     clearTimeout(first);

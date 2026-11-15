@@ -1,5 +1,9 @@
 # Step 11: character relationship and emotional presentation
 
+Step 12 adds independent [rolling conversation summaries](CONVERSATION_SUMMARIES.md)
+with explicit paid actions. Existing personality, memory/state opt-ins and the
+public SSE contract are preserved.
+
 This is a bounded fictional roleplay behavior system, not consciousness or a
 psychological assessment of the user. Stable character identity/personality stays
 in the existing Character fields. Relationship, temporary emotion, memory and

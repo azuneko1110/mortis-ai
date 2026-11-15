@@ -29,6 +29,10 @@ Step 11 adds [fictional relationship and mood controls](backend/CHARACTER_STATE.
 Stable personality remains authoritative; optional paid state evaluation is manual
 and separately opt-in.
 
+Step 12 adds [conversation-scoped rolling summaries](backend/CONVERSATION_SUMMARIES.md),
+with explicit paid generation, recent complete turns and separate summary controls.
+Original messages and character memories remain intact.
+
 ## Run the frontend
 
 From the repository root, use Node.js 24 and pnpm 10.13.1:

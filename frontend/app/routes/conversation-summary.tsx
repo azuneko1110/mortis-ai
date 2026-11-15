@@ -1,0 +1,308 @@
+import { Form, Link, redirect, useNavigation } from "react-router";
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { conversationsApi } from "~/lib/api/conversations.server";
+import { summariesApi } from "~/lib/api/summaries.server";
+import { ApiError, safeError } from "~/lib/api/client.server";
+import { isId } from "~/lib/api/models";
+import {
+  summaryModes,
+  type SummaryMode,
+} from "~/features/conversation-summary/model";
+import { CharacterPage } from "~/features/characters/components/CharacterPage";
+import { ApiFeedback } from "~/components/common/ApiFeedback";
+import type { Route } from "./+types/conversation-summary";
+export async function loader({ params, request }: Route.LoaderArgs) {
+  try {
+    if (!isId(params.conversationId)) throw new ApiError("notFound", 404);
+    const [conversation, summary, jobs] = await Promise.all([
+      conversationsApi.get(params.conversationId, request.signal),
+      summariesApi.get(params.conversationId, request.signal),
+      summariesApi.jobs(params.conversationId, request.signal),
+    ]);
+    return {
+      conversation,
+      summary,
+      jobs,
+      requestId: crypto.randomUUID(),
+      error: null,
+    };
+  } catch (error) {
+    return {
+      conversation: null,
+      summary: null,
+      jobs: [],
+      requestId: crypto.randomUUID(),
+      error: safeError(error),
+    };
+  }
+}
+export async function action({ params, request }: Route.ActionArgs) {
+  try {
+    if (!isId(params.conversationId)) throw new ApiError("validation", 400);
+    const reader = request.body?.getReader();
+    if (!reader) throw new ApiError("validation", 400);
+    let length = 0;
+    const chunks: Uint8Array[] = [];
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        length += value.length;
+        if (length > 40000) {
+          await reader.cancel();
+          throw new ApiError("validation", 413);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    const form = new URLSearchParams(new TextDecoder().decode(bytes)),
+      intent = form.get("intent");
+    if (intent === "generate") {
+      const id = form.get("requestId");
+      if (!isId(id)) throw new ApiError("validation", 400);
+      await summariesApi.generate(params.conversationId, id, request.signal);
+    } else {
+      const raw = form.get("version");
+      if (raw === null || !/^\d+$/.test(raw))
+        throw new ApiError("validation", 400);
+      const version = Number(raw);
+      if (!Number.isSafeInteger(version)) throw new ApiError("validation", 400);
+      if (intent === "clear")
+        await summariesApi.clear(
+          params.conversationId,
+          version,
+          request.signal,
+        );
+      else if (intent === "mode") {
+        const mode = form.get("mode") as SummaryMode;
+        if (!summaryModes.includes(mode)) throw new ApiError("validation", 400);
+        await summariesApi.mode(
+          params.conversationId,
+          version,
+          mode,
+          request.signal,
+        );
+      } else if (intent === "edit") {
+        const text = form.get("text")?.trim();
+        if (!text || text.length > 3000) throw new ApiError("validation", 400);
+        await summariesApi.edit(
+          params.conversationId,
+          version,
+          text,
+          request.signal,
+        );
+      } else throw new ApiError("validation", 400);
+    }
+    return redirect(`/conversations/${params.conversationId}/summary`);
+  } catch (error) {
+    return { error: safeError(error) };
+  }
+}
+export default function ConversationSummary({
+  loaderData,
+  actionData,
+}: Route.ComponentProps) {
+  const { t } = useTranslation();
+  const busy = useNavigation().state !== "idle";
+  const { conversation, summary, jobs, requestId, error } = loaderData;
+  const dialog = useRef<HTMLDialogElement>(null),
+    trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (dialog.current?.open) dialog.current.close();
+  }, [summary?.version]);
+  return (
+    <CharacterPage title={t("summaries.title")}>
+      <Link
+        to={conversation ? `/?conversation=${conversation.id}` : "/"}
+        className="text-focus underline"
+      >
+        {t("summaries.back")}
+      </Link>
+      <ApiFeedback error={error} retry />
+      <ApiFeedback error={actionData?.error} />
+      {busy && (
+        <p role="status" className="my-3 text-sm">
+          {t("summaries.loading")}
+        </p>
+      )}
+      {summary && (
+        <div className="mt-6 max-w-3xl space-y-5">
+          <p className="text-sm text-muted">{t("summaries.description")}</p>
+          <dl className="rounded-panel border border-line bg-surface-raised p-4 text-sm">
+            <dt>{t("summaries.covered")}</dt>
+            <dd>{summary.coveredMessageCount}</dd>
+            <dt className="mt-3">{t("summaries.source")}</dt>
+            <dd>{t(`summaries.sources.${summary.source}`)}</dd>
+            <dt className="mt-3">{t("summaries.updated")}</dt>
+            <dd>
+              {summary.version === 0
+                ? t("summaries.notSet")
+                : summary.updatedAt}
+            </dd>
+          </dl>
+          <p className="text-sm text-muted">
+            {t("summaries.policy", {
+              recent: summary.recentTurns,
+              min: summary.minTurns,
+              max: summary.maxCharacters,
+              eligible: summary.eligibleOlderTurns,
+            })}
+          </p>
+          <Form
+            method="post"
+            key={`mode-${summary.version}`}
+            className="space-y-3"
+          >
+            <input type="hidden" name="intent" value="mode" />
+            <input type="hidden" name="version" value={summary.version} />
+            <label className="block" htmlFor="summary-mode">
+              {t("summaries.mode")}
+            </label>
+            <select
+              id="summary-mode"
+              name="mode"
+              defaultValue={summary.mode}
+              className="rounded-control border border-input-line bg-surface p-2"
+            >
+              {summaryModes.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(`summaries.modes.${mode}`)}
+                </option>
+              ))}
+            </select>
+            <button disabled={busy} className="secondary-button ml-3">
+              {t("summaries.saveMode")}
+            </button>
+          </Form>
+          <Form
+            method="post"
+            key={`text-${summary.version}`}
+            className="space-y-3"
+          >
+            <input type="hidden" name="intent" value="edit" />
+            <input type="hidden" name="version" value={summary.version} />
+            <label className="block" htmlFor="summary-text">
+              {t("summaries.text")}
+            </label>
+            <textarea
+              id="summary-text"
+              name="text"
+              required
+              maxLength={summary.maxCharacters}
+              defaultValue={summary.text}
+              className="block min-h-48 w-full rounded-control border border-input-line bg-surface p-3"
+            />
+            <p className="text-sm text-muted">{t("summaries.editHelp")}</p>
+            <button disabled={busy} className="primary-button px-4 py-2">
+              {t("summaries.save")}
+            </button>
+          </Form>
+          {!summary.text && (
+            <p className="text-muted">{t("summaries.empty")}</p>
+          )}
+          <p className="text-sm text-muted">{t("summaries.cost")}</p>
+          <div className="flex flex-wrap gap-3">
+            <Form method="post">
+              <input type="hidden" name="intent" value="generate" />
+              <input type="hidden" name="requestId" value={requestId} />
+              <button
+                className="secondary-button"
+                disabled={
+                  busy ||
+                  summary.mode === "OFF" ||
+                  summary.eligibleOlderTurns < summary.minTurns
+                }
+              >
+                {t("summaries.generate")}
+              </button>
+            </Form>
+            <Form method="get">
+              <button className="secondary-button" disabled={busy}>
+                {t("summaries.refresh")}
+              </button>
+            </Form>
+            <button
+              ref={trigger}
+              type="button"
+              className="secondary-button"
+              disabled={busy || !summary.text}
+              onClick={() => {
+                dialog.current?.showModal();
+                dialog.current
+                  ?.querySelector<HTMLButtonElement>("button")
+                  ?.focus();
+              }}
+            >
+              {t("summaries.clear")}
+            </button>
+          </div>
+          {jobs.map((job) => (
+            <p key={job.id} role="status">
+              {t(`summaries.jobs.${job.status}`)}
+            </p>
+          ))}
+          <dialog
+            ref={dialog}
+            aria-labelledby="clear-summary-title"
+            aria-describedby="clear-summary-help"
+            className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-ink/25"
+            onClose={() => {
+              if (trigger.current && !trigger.current.disabled)
+                trigger.current.focus();
+              else document.getElementById("summary-text")?.focus();
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key !== "Tab") return;
+              const b = e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  "button:not(:disabled)",
+                ),
+                first = b[0],
+                last = b[b.length - 1];
+              if (e.shiftKey && document.activeElement === first) {
+                e.preventDefault();
+                last?.focus();
+              } else if (!e.shiftKey && document.activeElement === last) {
+                e.preventDefault();
+                first?.focus();
+              }
+            }}
+          >
+            <h2 id="clear-summary-title" className="text-lg font-semibold">
+              {t("summaries.clearTitle")}
+            </h2>
+            <p id="clear-summary-help" className="my-3 text-sm text-muted">
+              {t("summaries.clearHelp")}
+            </p>
+            <ApiFeedback error={actionData?.error} />
+            <div className="mt-4 flex gap-3">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => dialog.current?.close()}
+              >
+                {t("characters.cancel")}
+              </button>
+              <Form method="post">
+                <input type="hidden" name="intent" value="clear" />
+                <input type="hidden" name="version" value={summary.version} />
+                <button className="secondary-button" disabled={busy}>
+                  {t("summaries.confirmClear")}
+                </button>
+              </Form>
+            </div>
+          </dialog>
+        </div>
+      )}
+    </CharacterPage>
+  );
+}

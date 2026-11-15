@@ -55,6 +55,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(com.mortisai.characterstate.StateConflict.class)
     ResponseEntity<Object> stateConflict(com.mortisai.characterstate.StateConflict ex,WebRequest request){return problem(HttpStatus.CONFLICT,"state_conflict",ex.getMessage(),request);}
 
+    @ExceptionHandler(com.mortisai.summary.SummaryConflict.class)
+    ResponseEntity<Object> summaryConflict(com.mortisai.summary.SummaryConflict ex,WebRequest request){return problem(HttpStatus.CONFLICT,"summary_conflict",ex.getMessage(),request);}
+
     @ExceptionHandler(GenerationFailure.class)
     ResponseEntity<Object> generation(GenerationFailure ex, WebRequest request) {
         HttpStatus status = switch(ex.code()) {case "configuration", "unavailable" -> HttpStatus.SERVICE_UNAVAILABLE;case "busy", "stale" -> HttpStatus.CONFLICT;case "validation" -> HttpStatus.BAD_REQUEST;default -> HttpStatus.BAD_GATEWAY;};

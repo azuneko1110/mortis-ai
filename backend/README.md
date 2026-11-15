@@ -22,6 +22,9 @@ is preserved; embeddings remain off until explicitly configured.
 [Character state](CHARACTER_STATE.md) documents V6 relationship/emotion records,
 manual controls, lazy decay and explicit version-checked evaluation.
 
+[Conversation summaries](CONVERSATION_SUMMARIES.md) documents V7 completion-order
+metadata, bounded rolling coverage, manual controls and explicit provider jobs.
+
 ## Select an AI provider
 
 Set `LLM_PROVIDER=openai` (the default) with `OPENAI_API_KEY`, or
