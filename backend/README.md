@@ -372,3 +372,6 @@ editor setting and bounded guidance shared by OpenAI and Grok.
 
 [Character expression](CHARACTER_EXPRESSION.md) documents V9 preferences, versioned
 roleplay text, incremental rendering, persistence and reasoning boundaries.
+
+[Lorebooks](LOREBOOK.md) documents V10 character-scoped authored knowledge, versioned
+CRUD, literal activation, budget headroom and preview.

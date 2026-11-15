@@ -174,7 +174,8 @@
     "permissionDenied": "AI 服务拒绝了此请求。请检查账户权限以及地区或组织限制。",
     "providerRequest": "AI 服务拒绝了生成请求。请检查后端模型配置及请求兼容性。",
     "stateConflict": "角色状态已发生变化，请刷新后再保存。",
-    "summaryConflict": "对话摘要已发生变化，请刷新后再保存。"
+    "summaryConflict": "对话摘要已发生变化，请刷新后再保存。",
+    "loreConflict": "此设定条目已更改。请重新加载后再保存或删除。"
   },
   "legacyImport": {
     "navigation": "导入浏览器数据",
@@ -348,6 +349,58 @@
       "completed": "摘要已更新。",
       "stale": "摘要设置、内容、覆盖边界或来源消息已变更，结果已丢弃。",
       "failed": "摘要生成失败或中断，保留最近一次成功的摘要。"
+    }
+  },
+  "lore": {
+    "title": "角色设定集",
+    "entries": "已保存的设定条目",
+    "empty": "尚无设定条目。",
+    "add": "添加设定条目",
+    "edit": "编辑设定条目",
+    "delete": "删除设定条目",
+    "save": "保存设定条目",
+    "name": "条目名称",
+    "content": "设定内容",
+    "keywords": "关键词",
+    "keywordsHint": "每行一个短语，最多 20 个，每个不超过 100 个字符。关键词模式至少需要一个。采用字面匹配、忽略大小写，并统一 Unicode 格式。",
+    "category": "类别",
+    "canonType": "设定类型",
+    "activationMode": "激活模式",
+    "priority": "优先级",
+    "enabled": "已启用",
+    "enable": "启用条目",
+    "disable": "停用条目",
+    "notice": "用户编写的虚构知识，与记忆独立。激活且启用的内容可能发送给所选外部 AI 服务商。设定标签未经独立核实。最多 200 条。",
+    "preview": "激活预览",
+    "sample": "示例消息",
+    "test": "测试激活",
+    "previewHint": "仅测试此消息，不调用 AI，也不保存聊天。实际聊天还需要剩余的历史上下文预算；预览假设没有其他近期消息。",
+    "usage": "{{used}} / {{budget}} 个序列化字符（含区块标签）",
+    "characters_one": "{{count}} 个条目字符",
+    "characters_other": "{{count}} 个条目字符",
+    "noMatches": "未选中任何条目。",
+    "confirmDelete": "删除此设定条目？",
+    "confirm": "确认删除",
+    "categories": {
+      "CHARACTER": "角色",
+      "LOCATION": "地点",
+      "EVENT": "事件",
+      "ORGANIZATION": "组织",
+      "OTHER": "其他"
+    },
+    "canonTypes": {
+      "CANON": "原作设定",
+      "HEADCANON": "个人设定",
+      "ALTERNATE_UNIVERSE": "平行世界"
+    },
+    "modes": {
+      "KEYWORD": "关键词匹配",
+      "ALWAYS": "始终候选"
+    },
+    "result": {
+      "INCLUDED": "已包含",
+      "BUDGET": "超出预算",
+      "ENTRY_LIMIT": "超出条目数量"
     }
   }
 }

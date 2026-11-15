@@ -174,7 +174,8 @@
     "permissionDenied": "The AI provider denied access to this request. Check account permissions and regional or organization restrictions.",
     "providerRequest": "The AI provider rejected the generation request. Check backend model configuration and request compatibility.",
     "stateConflict": "Character state changed while you were editing. Refresh before saving again.",
-    "summaryConflict": "Conversation summary changed. Refresh before saving again."
+    "summaryConflict": "Conversation summary changed. Refresh before saving again.",
+    "loreConflict": "This lore entry changed. Reload before saving or deleting."
   },
   "legacyImport": {
     "navigation": "Import browser data",
@@ -348,6 +349,58 @@
       "completed": "Summary updated successfully.",
       "stale": "Summary result discarded because its settings, text, coverage or source range changed.",
       "failed": "Summary generation failed or was interrupted. The last successful summary is preserved."
+    }
+  },
+  "lore": {
+    "title": "Character Lorebook",
+    "entries": "Saved lore entries",
+    "empty": "No lore entries yet.",
+    "add": "Add lore entry",
+    "edit": "Edit lore entry",
+    "delete": "Delete lore entry",
+    "save": "Save lore entry",
+    "name": "Entry name",
+    "content": "Lore content",
+    "keywords": "Keywords",
+    "keywordsHint": "One phrase per line; up to 20 phrases of 100 characters. KEYWORD needs at least one. Matching is literal and case-insensitive, with Unicode normalization.",
+    "category": "Category",
+    "canonType": "Canon type",
+    "activationMode": "Activation mode",
+    "priority": "Priority",
+    "enabled": "Enabled",
+    "enable": "Enable entry",
+    "disable": "Disable entry",
+    "notice": "User-authored fictional knowledge, separate from memories. Activated enabled content may be sent to the selected external AI provider. Canon labels are not independently verified. Maximum 200 entries.",
+    "preview": "Activation preview",
+    "sample": "Sample message",
+    "test": "Test activation",
+    "previewHint": "Tests only this message, with no AI call or saved chat. Real chat also needs unused history-budget space; preview assumes no other recent messages.",
+    "usage": "{{used}} / {{budget}} serialized characters (section label included)",
+    "characters_one": "{{count}} entry character",
+    "characters_other": "{{count}} entry characters",
+    "noMatches": "No entries selected.",
+    "confirmDelete": "Delete this lore entry?",
+    "confirm": "Confirm deletion",
+    "categories": {
+      "CHARACTER": "Character",
+      "LOCATION": "Location",
+      "EVENT": "Event",
+      "ORGANIZATION": "Organization",
+      "OTHER": "Other"
+    },
+    "canonTypes": {
+      "CANON": "Canon",
+      "HEADCANON": "Headcanon",
+      "ALTERNATE_UNIVERSE": "Alternate universe"
+    },
+    "modes": {
+      "KEYWORD": "Keyword match",
+      "ALWAYS": "Always eligible"
+    },
+    "result": {
+      "INCLUDED": "Included",
+      "BUDGET": "Excluded by budget",
+      "ENTRY_LIMIT": "Excluded by entry limit"
     }
   }
 }

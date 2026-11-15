@@ -52,6 +52,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return new ResponseEntity<>(response, headers, status);
     }
 
+    @ExceptionHandler(com.mortisai.lore.LoreConflict.class)
+    ResponseEntity<Object> loreConflict(com.mortisai.lore.LoreConflict ex,WebRequest request){return problem(HttpStatus.CONFLICT,"lore_conflict",ex.getMessage(),request);}
+
     @ExceptionHandler(com.mortisai.characterstate.StateConflict.class)
     ResponseEntity<Object> stateConflict(com.mortisai.characterstate.StateConflict ex,WebRequest request){return problem(HttpStatus.CONFLICT,"state_conflict",ex.getMessage(),request);}
 
