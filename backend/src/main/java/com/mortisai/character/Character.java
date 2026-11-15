@@ -2,6 +2,8 @@ package com.mortisai.character;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.EnumType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -22,6 +24,9 @@ public class Character {
     private String personality;
     @Column(name = "system_prompt", nullable = false, length = 4000)
     private String systemPrompt;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 8)
+    private InitiativeLevel initiative = InitiativeLevel.MEDIUM;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -43,6 +48,9 @@ public class Character {
         this.systemPrompt = systemPrompt;
         updatedAt = updatedAt == null || at.isAfter(updatedAt) ? at : updatedAt.plusNanos(1000);
     }
+
+    public InitiativeLevel getInitiative() { return initiative; }
+    public void setInitiative(InitiativeLevel initiative) { this.initiative = java.util.Objects.requireNonNull(initiative); }
 
     public UUID getId() { return id; }
     public String getName() { return name; }

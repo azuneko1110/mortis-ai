@@ -69,5 +69,15 @@ class CharacterServiceTest {
         assertThatThrownBy(() -> service.delete(UUID.randomUUID())).isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @Test void initiativeDefaultsToMediumAndOmittedUpdatesPreserveExistingSetting() {
+        assertThat(service.create(request).initiative()).isEqualTo(InitiativeLevel.MEDIUM);
+        var first = character(); var second = character();
+        when(repository.findById(first.getId())).thenReturn(Optional.of(first));
+        when(repository.findById(second.getId())).thenReturn(Optional.of(second));
+        service.update(first.getId(), new CharacterRequest("Luna", "", null, "Quiet", "", InitiativeLevel.HIGH));
+        assertThat(service.update(first.getId(), request).initiative()).isEqualTo(InitiativeLevel.HIGH);
+        assertThat(service.get(second.getId()).initiative()).isEqualTo(InitiativeLevel.MEDIUM);
+    }
+
     private Character character() { return new Character("Luna", "", "moon", "", "", at); }
 }

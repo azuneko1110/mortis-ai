@@ -366,3 +366,6 @@ and [Boot 4.1 release notes](https://github.com/spring-projects/spring-boot/wiki
 - **Port occupied:** change `DB_PORT` or `APP_PORT` in `.env` and re-export it.
 - **Migration/validation failure:** check the database/schema and Flyway history;
   add corrective migrations instead of enabling Hibernate schema updates.
+
+[Character initiative](CHARACTER_INITIATIVE.md) documents V8 defaults, the character
+editor setting and bounded guidance shared by OpenAI and Grok.

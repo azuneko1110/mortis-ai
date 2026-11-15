@@ -68,13 +68,36 @@ class ApiValidationTest {
             CharacterRequest request = invocation.getArgument(0);
             assertThat(request.name()).isEqualTo("Luna");
             assertThat(request.description()).isEmpty();
-            return new CharacterResponse(ID, request.name(), "", null, "", "", at, at);
+            return new CharacterResponse(ID, request.name(), "", null, "", "", com.mortisai.character.InitiativeLevel.MEDIUM, at, at);
         });
         mvc.perform(post("/api/v1/characters").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\" Luna \"}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/api/v1/characters/" + ID))
                 .andExpect(jsonPath("$.name").value("Luna"))
                 .andExpect(jsonPath("$.createdAt").value(at.toString()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"INVALID", "high", "", "0"})
+    void unsupportedInitiativeIsRejected(String level) throws Exception {
+        mvc.perform(post("/api/v1/characters").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Luna\",\"initiative\":\"" + level + "\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("invalid_request"));
+        verifyNoInteractions(characters);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"LOW", "MEDIUM", "HIGH"})
+    void supportedInitiativeReachesCharacterService(String level) throws Exception {
+        when(characters.create(any())).thenAnswer(invocation -> {
+            CharacterRequest request = invocation.getArgument(0);
+            assertThat(request.initiative().name()).isEqualTo(level);
+            var at = Instant.now();
+            return new CharacterResponse(ID, request.name(), "", null, "", "", request.initiative(), at, at);
+        });
+        mvc.perform(post("/api/v1/characters").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Luna\",\"initiative\":\"" + level + "\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.initiative").value(level));
     }
 
     @Test

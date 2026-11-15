@@ -207,6 +207,7 @@ test("character PUT serializes only writable DTO fields even from a response-bac
     avatar: null,
     personality: "Kind",
     systemPrompt: "",
+    initiative: "HIGH",
     createdAt: "2026-11-14T00:00:00Z",
     updatedAt: "2026-11-14T00:00:00Z",
   };
@@ -219,6 +220,7 @@ test("character PUT serializes only writable DTO fields even from a response-bac
         avatar: null,
         personality: "Kind",
         systemPrompt: "",
+        initiative: "HIGH",
       });
       return json(value);
     },
@@ -279,3 +281,21 @@ test("API treats request-size rejections as validation errors", async () =>
         expectKind("validation"),
       ),
   ));
+
+test("initiative response parsing accepts levels, preserves old responses and rejects unsupported settings", () => {
+  const value = {
+    id: "12345678-1234-1234-1234-123456789012",
+    name: "Quiet",
+    description: "",
+    avatar: null,
+    personality: "Reserved",
+    systemPrompt: "Brief",
+    createdAt: "2026-11-14T00:00:00Z",
+    updatedAt: "2026-11-14T00:00:00Z",
+  };
+  assert.equal(character(value).initiative, "LOW");
+  for (const initiative of ["LOW", "MEDIUM", "HIGH"])
+    assert.equal(character({ ...value, initiative }).initiative, initiative);
+  for (const initiative of [null, "OFF", "high", 0])
+    assert.throws(() => character({ ...value, initiative }));
+});

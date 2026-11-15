@@ -436,6 +436,10 @@ test("keyboard form navigation, validation focus, saving, and delete-dialog focu
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
+    page.getByRole("combobox", { name: "Character Initiative" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
     page.getByRole("button", { name: "Save", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
