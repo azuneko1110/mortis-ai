@@ -1,4 +1,4 @@
-import { PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 interface AppHeaderProps {
@@ -52,10 +52,12 @@ export function AppHeader({
         <div
           className={`flex items-center gap-2.5 ${sidebarOpen ? "md:hidden" : ""}`}
         >
-          <Sparkles
-            size={20}
-            className="hidden text-focus min-[380px]:block"
-            aria-hidden="true"
+          <img
+            src="/mortis.png"
+            alt=""
+            width={32}
+            height={32}
+            className="hidden size-8 shrink-0 object-contain min-[380px]:block"
           />
           <span className="whitespace-nowrap text-sm font-semibold tracking-tight sm:text-base">
             {t("app.name")}
