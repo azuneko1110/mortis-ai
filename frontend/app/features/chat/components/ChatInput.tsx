@@ -33,7 +33,7 @@ export function ChatInput({
     if (!element) return;
     const resize = () => {
       element.style.height = "0px";
-      element.style.height = `${Math.min(160, Math.max(48, element.scrollHeight))}px`;
+      element.style.height = `${Math.min(160, Math.max(24, element.scrollHeight))}px`;
     };
     resize();
     let width = element.clientWidth;
@@ -73,7 +73,7 @@ export function ChatInput({
       aria-label={t("chat.composer")}
       className="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pt-2 sm:px-8 sm:pb-6"
     >
-      <div className="rounded-panel border border-input-line bg-surface-raised p-3 focus-within:border-focus focus-within:ring-2 focus-within:ring-focus/20 motion-safe:transition-colors sm:p-4">
+      <div className="chat-composer rounded-[22px] border border-input-line bg-surface-raised p-3 focus-within:border-focus focus-within:ring-1 focus-within:ring-input-line motion-safe:transition-colors">
         <label htmlFor="chat-message" className="sr-only">
           {t("chat.label")}
         </label>
@@ -99,14 +99,14 @@ export function ChatInput({
           readOnly={saving || loading}
           rows={1}
           placeholder={t("chat.placeholder")}
-          className="block max-h-40 min-h-12 w-full resize-none overflow-y-auto bg-transparent px-1 py-1 text-sm leading-6 text-ink outline-none placeholder:text-muted"
+          className="block max-h-40 min-h-6 w-full resize-none overflow-y-auto bg-transparent px-1 py-0 text-base leading-6 text-ink placeholder:text-muted"
         />
-        <div className="mt-2 flex items-center justify-end gap-3">
+        <div className="mt-1 flex items-center justify-end gap-2">
           {canStop && (
             <button
               type="button"
               onClick={onStop}
-              className="secondary-button text-xs"
+              className="secondary-button min-h-9 rounded-full text-xs"
             >
               {t("chat.stop")}
             </button>
@@ -115,7 +115,7 @@ export function ChatInput({
             type="submit"
             disabled={!canSend}
             aria-label={t("chat.send")}
-            className="primary-button flex size-10 shrink-0 items-center justify-center disabled:border-line disabled:bg-surface disabled:text-muted"
+            className="primary-button flex size-9 shrink-0 items-center justify-center rounded-full disabled:border-line disabled:bg-surface disabled:text-muted"
           >
             <ArrowUp size={18} aria-hidden="true" />
           </button>

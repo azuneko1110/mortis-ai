@@ -156,7 +156,9 @@ for (const appearance of ["light", "dark"] as const) {
       });
       await input.focus();
       expect(
-        await input.evaluate((el) => getComputedStyle(el).outlineStyle),
+        await page
+          .locator(".chat-composer")
+          .evaluate((el) => getComputedStyle(el).boxShadow),
       ).not.toBe("none");
       await actions(page, conversation.title).click();
       await expect(

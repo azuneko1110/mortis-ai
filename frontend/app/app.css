@@ -80,6 +80,15 @@ textarea:focus-visible {
   @apply outline-solid outline-2 outline-offset-2 outline-focus;
 }
 
+/* The shared composer owns its focus boundary; other textarea outlines remain. */
+.chat-composer textarea,
+.chat-composer textarea:focus-visible {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+
 @layer base {
   input,
   textarea,

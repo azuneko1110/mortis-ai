@@ -28,7 +28,12 @@ test("keyboard reaches the composer, sends, and retains a visible focus indicato
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(input(page)).toBeFocused();
-  await expect(input(page)).toHaveCSS("outline-style", "solid");
+  await expect(input(page)).toHaveCSS("outline-style", "none");
+  expect(
+    await page
+      .locator(".chat-composer")
+      .evaluate((el) => getComputedStyle(el).boxShadow),
+  ).not.toBe("none");
   await input(page).pressSequentially("Keyboard message");
   await page.keyboard.press("Enter");
   await expect(
