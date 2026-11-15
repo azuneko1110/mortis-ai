@@ -13,6 +13,12 @@ public class XaiGrokLlmProvider implements LlmProvider {
     @Override public int timeoutSeconds() { return settings.timeoutSeconds; }
     @Override public void checkConfiguration() { ResponsesApiTransport.validate(connection(),settings.model); }
     @Override public String generate(ConversationContextBuilder.Context context,Cancellation cancellation,Consumer<String> delta) {
+        return request(context,cancellation,delta,null);
+    }
+    @Override public String extract(ConversationContextBuilder.Context context,Cancellation cancellation,Map<String,Object> schema) {
+        return request(context,cancellation,part->{},schema);
+    }
+    private String request(ConversationContextBuilder.Context context,Cancellation cancellation,Consumer<String> delta,Map<String,Object> schema) {
         checkConfiguration();
         // Use documented system/user/assistant roles. Retain separate application
         // and subordinate character sections within the xAI system message.
@@ -26,7 +32,9 @@ public class XaiGrokLlmProvider implements LlmProvider {
         if(!instructions.isEmpty()) input.addFirst(new ConversationContextBuilder.Turn("system",instructions.toString()));
         // No OpenAI-only fields, sampling/reasoning overrides, prior response ID,
         // or hosted tools. PostgreSQL remains the transcript source of truth.
-        return transport.generate(connection(),Map.of("model",settings.model,"input",input,"stream",true,"store",false,"max_output_tokens",settings.outputTokens,"tools",List.of()),cancellation,delta,XaiGrokLlmProvider::errorKind);
+        var payload=new java.util.HashMap<String,Object>(Map.of("model",settings.model,"input",input,"stream",true,"store",false,"max_output_tokens",settings.outputTokens,"tools",List.of()));
+        if(schema!=null) {payload.put("text",Map.of("format",Map.of("type","json_schema","name","memory_candidates","strict",true,"schema",schema)));payload.put("max_output_tokens",Math.min(settings.outputTokens,768));}
+        return transport.generate(connection(),payload,cancellation,delta,XaiGrokLlmProvider::errorKind);
     }
     static String errorKind(int status,JsonNode body) {
         var error=body.path("error");

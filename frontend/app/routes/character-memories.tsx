@@ -7,6 +7,8 @@ import { ApiError, safeError } from "~/lib/api/client.server";
 import { isId } from "~/lib/api/models";
 import {
   categories,
+  extractionModes,
+  type ExtractionMode,
   type Category,
   type Memory,
 } from "~/features/memories/model";
@@ -18,17 +20,30 @@ import type { Route } from "./+types/character-memories";
 export async function loader({ params, request }: Route.LoaderArgs) {
   try {
     if (!isId(params.characterId)) throw new ApiError("notFound", 404);
-    const [character, memories, settings] = await Promise.all([
+    const [character, memories, settings, capabilities] = await Promise.all([
       charactersApi.get(params.characterId, request.signal),
       memoriesApi.list(params.characterId, request.signal),
       memoriesApi.settings(params.characterId, request.signal),
+      memoriesApi.capabilities(params.characterId, request.signal),
     ]);
-    return { character, memories, settings, error: null };
+    return {
+      character,
+      memories,
+      settings,
+      capabilities,
+      extractionRequestId: crypto.randomUUID(),
+      error: null,
+    };
   } catch (error) {
     return {
       character: null,
       memories: [],
-      settings: { autoExtraction: false },
+      settings: {
+        autoExtraction: false,
+        extractionMode: "OFF" as ExtractionMode,
+      },
+      capabilities: null,
+      extractionRequestId: crypto.randomUUID(),
       error: safeError(error),
     };
   }
@@ -63,13 +78,18 @@ export async function action({ params, request }: Route.ActionArgs) {
     const form = new URLSearchParams(new TextDecoder().decode(bytes));
     const intent = form.get("intent"),
       id = form.get("memoryId");
-    if (intent === "settings")
-      await memoriesApi.setSettings(
-        params.characterId,
-        form.get("autoExtraction") === "on",
-        request.signal,
-      );
-    else if (intent === "delete" && isId(id))
+    if (intent === "settings") {
+      const mode = form.get("extractionMode") as ExtractionMode;
+      if (!extractionModes.includes(mode))
+        throw new ApiError("validation", 400);
+      await memoriesApi.setSettings(params.characterId, mode, request.signal);
+    } else if (intent === "backfill")
+      await memoriesApi.backfill(params.characterId, request.signal);
+    else if (intent === "extract") {
+      const requestId = form.get("requestId");
+      if (!isId(requestId)) throw new ApiError("validation", 400);
+      await memoriesApi.extract(params.characterId, requestId, request.signal);
+    } else if (intent === "delete" && isId(id))
       await memoriesApi.delete(params.characterId, id, request.signal);
     else if (intent === "save") {
       const category = form.get("category") as Category,
@@ -263,7 +283,14 @@ export default function CharacterMemories({
   const { t } = useTranslation();
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
-  const { character, memories, settings, error } = loaderData;
+  const {
+    character,
+    memories,
+    settings,
+    capabilities,
+    extractionRequestId,
+    error,
+  } = loaderData;
   const previousCount = useRef(memories.length);
   useEffect(() => {
     if (memories.length < previousCount.current)
@@ -291,17 +318,24 @@ export default function CharacterMemories({
           <Form
             method="post"
             className="rounded-panel border border-line bg-surface-raised p-4"
-            key={String(settings.autoExtraction)}
+            key={settings.extractionMode}
           >
             <input type="hidden" name="intent" value="settings" />
-            <label className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                name="autoExtraction"
-                defaultChecked={settings.autoExtraction}
-              />
-              {t("memories.autoExtraction")}
+            <label htmlFor="extraction-mode" className="block mb-2">
+              {t("memories.extractionMode")}
             </label>
+            <select
+              id="extraction-mode"
+              name="extractionMode"
+              defaultValue={settings.extractionMode}
+              className="rounded-control border border-input-line bg-surface p-2"
+            >
+              {extractionModes.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(`memories.modes.${mode}`)}
+                </option>
+              ))}
+            </select>
             <p className="my-3 text-sm text-muted">
               {t("memories.autoDescription")}
             </p>
@@ -309,6 +343,65 @@ export default function CharacterMemories({
               {t("memories.saveSettings")}
             </button>
           </Form>
+          {capabilities && (
+            <section
+              aria-labelledby="semantic-status"
+              className="rounded-panel border border-line bg-surface-raised p-4"
+            >
+              <h2 id="semantic-status" className="text-lg font-semibold">
+                {t("memories.semanticTitle")}
+              </h2>
+              <p className="my-3 text-sm text-muted">
+                {t(
+                  capabilities.semanticEnabled
+                    ? "memories.semanticOn"
+                    : "memories.semanticOff",
+                )}
+              </p>
+              <p className="text-sm">
+                {t("memories.indexStatus", {
+                  indexed: capabilities.indexed,
+                  total: capabilities.total,
+                })}
+              </p>
+              <Form method="post" className="mt-3">
+                <input type="hidden" name="intent" value="backfill" />
+                <button
+                  className="secondary-button"
+                  disabled={busy || !capabilities.semanticEnabled}
+                >
+                  {t("memories.backfill")}
+                </button>
+              </Form>
+              <p className="my-3 text-sm text-muted">
+                {t("memories.costNotice")}
+              </p>
+              <Form method="post">
+                <input type="hidden" name="intent" value="extract" />
+                <input
+                  type="hidden"
+                  name="requestId"
+                  value={extractionRequestId}
+                />
+                <button
+                  className="secondary-button"
+                  disabled={busy || settings.extractionMode !== "LLM_ASSISTED"}
+                >
+                  {t("memories.extractNow")}
+                </button>
+              </Form>
+              {capabilities.jobs.map((job) => (
+                <p key={job.id} role="status" className="mt-3 text-sm">
+                  {t(`memories.jobs.${job.status}`, { count: job.savedCount })}
+                </p>
+              ))}
+              <Form method="get" className="mt-3">
+                <button className="secondary-button" disabled={busy}>
+                  {t("memories.refreshStatus")}
+                </button>
+              </Form>
+            </section>
+          )}
           <section aria-labelledby="add-memory">
             <h2 id="add-memory" className="text-lg font-semibold">
               {t("memories.add")}

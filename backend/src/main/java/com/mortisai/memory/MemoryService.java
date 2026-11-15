@@ -16,11 +16,16 @@ public class MemoryService {
     public enum Category { USER_FACT, USER_PREFERENCE, RELATIONSHIP, SHARED_EXPERIENCE, OTHER }
     public record Input(@NotNull Category category,@NotBlank @Size(max=1000) @Pattern(regexp="[^\u0000]*") String content,UUID conversationId) {}
     public record Memory(UUID id,UUID characterId,UUID conversationId,Category category,String content,String source,Instant createdAt,Instant updatedAt) {}
-    public record Settings(@NotNull Boolean autoExtraction) {}
+    public enum ExtractionMode { OFF, RULE_BASED, LLM_ASSISTED }
+    public record Settings(Boolean autoExtraction,ExtractionMode extractionMode) {
+        public Settings(Boolean autoExtraction){this(autoExtraction,null);}
+        public ExtractionMode mode(){return extractionMode!=null?extractionMode:Boolean.TRUE.equals(autoExtraction)?ExtractionMode.RULE_BASED:ExtractionMode.OFF;}
+    }
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final ObjectMapper json;
-    public MemoryService(JdbcTemplate jdbc,Clock clock,ObjectMapper json) {this.jdbc=jdbc;this.clock=clock;this.json=json;}
+    private final org.springframework.context.ApplicationEventPublisher events;
+    public MemoryService(JdbcTemplate jdbc,Clock clock,ObjectMapper json,org.springframework.context.ApplicationEventPublisher events) {this.jdbc=jdbc;this.clock=clock;this.json=json;this.events=events;}
     public void requireCharacter(UUID id,boolean lock) {
         if(jdbc.queryForList("SELECT id FROM characters WHERE id=?"+(lock?" FOR UPDATE":""),id).isEmpty()) throw new ResourceNotFoundException("Character");
     }
@@ -33,13 +38,15 @@ public class MemoryService {
     }
     public Settings settings(UUID character) {
         requireCharacter(character,false);
-        var rows=jdbc.queryForList("SELECT auto_extraction FROM character_memory_settings WHERE character_id=?",character);
-        return new Settings(!rows.isEmpty() && Boolean.TRUE.equals(rows.getFirst().get("auto_extraction")));
+        var rows=jdbc.queryForList("SELECT auto_extraction,extraction_mode FROM character_memory_settings WHERE character_id=?",character);
+        return rows.isEmpty()?new Settings(false,ExtractionMode.OFF):new Settings((Boolean)rows.getFirst().get("auto_extraction"),ExtractionMode.valueOf((String)rows.getFirst().get("extraction_mode")));
     }
     @Transactional public Settings settings(UUID character,Settings input) {
         requireCharacter(character,true);
-        jdbc.update("INSERT INTO character_memory_settings(character_id,auto_extraction,enabled_at) VALUES (?,?,?) ON CONFLICT(character_id) DO UPDATE SET auto_extraction=excluded.auto_extraction,completed_turns=CASE WHEN NOT character_memory_settings.auto_extraction AND excluded.auto_extraction THEN 0 ELSE character_memory_settings.completed_turns END,enabled_at=CASE WHEN NOT character_memory_settings.auto_extraction AND excluded.auto_extraction THEN excluded.enabled_at ELSE character_memory_settings.enabled_at END",character,input.autoExtraction(),java.sql.Timestamp.from(clock.instant()));
-        return input;
+        if(input.autoExtraction()==null && input.extractionMode()==null) throw new InvalidReferenceException("Extraction mode is required.");
+        var mode=input.mode();boolean on=mode!=ExtractionMode.OFF;
+        jdbc.update("INSERT INTO character_memory_settings(character_id,auto_extraction,enabled_at,extraction_mode) VALUES (?,?,?,?) ON CONFLICT(character_id) DO UPDATE SET auto_extraction=excluded.auto_extraction,completed_turns=CASE WHEN character_memory_settings.extraction_mode<>excluded.extraction_mode THEN 0 ELSE character_memory_settings.completed_turns END,enabled_at=CASE WHEN character_memory_settings.extraction_mode<>excluded.extraction_mode THEN excluded.enabled_at ELSE character_memory_settings.enabled_at END,extraction_mode=excluded.extraction_mode",character,on,java.sql.Timestamp.from(clock.instant()),mode.name());
+        return new Settings(on,mode);
     }
     private void validate(Input input) {
         if(input.category()==null || input.content()==null || input.content().isBlank() || input.content().length()>1000 || input.content().indexOf(0)>=0 || MemoryRules.normalize(input.content()).isEmpty()) throw new InvalidReferenceException("Memory content or category is invalid.");
@@ -54,6 +61,7 @@ public class MemoryService {
         requireCharacter(character,true);validate(input);provenance(character,input.conversationId());capacity(character);
         UUID id=UUID.randomUUID();var at=java.sql.Timestamp.from(clock.instant());
         jdbc.update("INSERT INTO character_memories(id,character_id,conversation_id,category,content,normalized_content,source,created_at,updated_at) VALUES (?,?,?,?,?,?,'MANUAL',?,?)",id,character,input.conversationId(),input.category().name(),input.content().strip(),MemoryRules.normalize(input.content()),at,at);
+        events.publishEvent(new MemoryChanged(id));
         return get(character,id);
     }
     private Memory get(UUID character,UUID id) {
@@ -64,6 +72,7 @@ public class MemoryService {
         requireCharacter(character,true);validate(input);provenance(character,input.conversationId());var old=get(character,id);
         exclude(character,old.content());
         jdbc.update("UPDATE character_memories SET category=?,content=?,normalized_content=?,conversation_id=?,updated_at=GREATEST(?,updated_at+interval '1 microsecond') WHERE character_id=? AND id=?",input.category().name(),input.content().strip(),MemoryRules.normalize(input.content()),input.conversationId(),java.sql.Timestamp.from(clock.instant()),character,id);
+        events.publishEvent(new MemoryChanged(id));
         return get(character,id);
     }
     private String fingerprint(String content) {
@@ -72,6 +81,15 @@ public class MemoryService {
     }
     private void exclude(UUID character,String content) {jdbc.update("INSERT INTO memory_exclusions VALUES (?,?) ON CONFLICT DO NOTHING",character,fingerprint(content));}
     @Transactional public void delete(UUID character,UUID id) {requireCharacter(character,true);exclude(character,get(character,id).content());jdbc.update("DELETE FROM character_memories WHERE character_id=? AND id=?",character,id);}
+    // Called inside the extraction job's transaction and character lock.
+    public boolean addExtracted(UUID character,UUID conversation,Category category,String text) {
+        if(jdbc.queryForObject("SELECT count(*) FROM character_memories WHERE character_id=?",Integer.class,character)>=200) return false;
+        if(jdbc.queryForObject("SELECT count(*) FROM memory_exclusions WHERE character_id=? AND content_hash=?",Integer.class,character,fingerprint(text))>0) return false;
+        if(list(character).stream().anyMatch(m->MemoryCandidates.overlaps(m.content(),text))) return false;
+        UUID id=UUID.randomUUID();var at=java.sql.Timestamp.from(clock.instant());
+        int saved=jdbc.update("INSERT INTO character_memories(id,character_id,conversation_id,category,content,normalized_content,source,created_at,updated_at) VALUES (?,?,?,?,?,?,'AUTO',?,?) ON CONFLICT(character_id,normalized_content) DO NOTHING",id,character,conversation,category.name(),text,MemoryRules.normalize(text),at,at);
+        if(saved>0) events.publishEvent(new MemoryChanged(id));return saved>0;
+    }
     // Small indexed query, newest updated first; no provider-specific retrieval.
     public String context(UUID character) {
         var rows=jdbc.query("SELECT * FROM character_memories WHERE character_id=? ORDER BY updated_at DESC,id DESC LIMIT 8",this::map,character);
@@ -89,7 +107,7 @@ public class MemoryService {
         if(rows.isEmpty() || rows.getFirst().get("character_id")==null) return;
         UUID character=(UUID)rows.getFirst().get("character_id");
         if(jdbc.queryForList("SELECT id FROM characters WHERE id=? FOR UPDATE",character).isEmpty()) return;
-        var enabled=jdbc.queryForList("SELECT enabled_at FROM character_memory_settings WHERE character_id=? AND auto_extraction=true",character);
+        var enabled=jdbc.queryForList("SELECT enabled_at FROM character_memory_settings WHERE character_id=? AND auto_extraction=true AND extraction_mode='RULE_BASED'",character);
         if(enabled.isEmpty()) return;
         var since=enabled.getFirst().get("enabled_at");
         if(((java.sql.Timestamp)rows.getFirst().get("user_created_at")).before((java.sql.Timestamp)since)) return;
@@ -104,6 +122,7 @@ public class MemoryService {
             if(jdbc.queryForObject("SELECT count(*) FROM memory_exclusions WHERE character_id=? AND content_hash=?",Integer.class,character,fingerprint(text))>0) continue;
             var at=java.sql.Timestamp.from(clock.instant());
             jdbc.update("INSERT INTO character_memories(id,character_id,conversation_id,category,content,normalized_content,source,created_at,updated_at) VALUES (?,?,?,'USER_PREFERENCE',?,?,'AUTO',?,?) ON CONFLICT(character_id,normalized_content) DO NOTHING",UUID.randomUUID(),character,turn.get("conversation_id"),text,normalized,at,at);
+            jdbc.query("SELECT id FROM character_memories WHERE character_id=? AND normalized_content=?",(rs,n)->rs.getObject(1,UUID.class),character,normalized).forEach(id->events.publishEvent(new MemoryChanged(id)));
         }
     }
 }

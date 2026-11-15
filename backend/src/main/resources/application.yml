@@ -33,6 +33,17 @@ server:
   port: ${APP_PORT:8080}
 
 mortis:
+  memory:
+    semantic-enabled: ${MEMORY_SEMANTIC_ENABLED:false}
+    similarity-threshold: ${MEMORY_SIMILARITY_THRESHOLD:0.35}
+    llm-min-turns: ${MEMORY_LLM_MIN_TURNS:5}
+  embedding:
+    provider: ${EMBEDDING_PROVIDER:openai}
+    api-key: ${EMBEDDING_API_KEY:}
+    model: ${EMBEDDING_MODEL:text-embedding-3-small}
+    dimensions: ${EMBEDDING_DIMENSIONS:1536}
+    base-url: ${EMBEDDING_BASE_URL:https://api.openai.com/v1}
+    timeout-seconds: ${EMBEDDING_TIMEOUT_SECONDS:3}
   llm:
     provider: ${LLM_PROVIDER:openai}
   xai:

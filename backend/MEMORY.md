@@ -1,5 +1,9 @@
 # Step 9: character personality and long-term memory
 
+**Current behavior:** [Step 10](SEMANTIC_MEMORY.md) adds opt-in semantic retrieval,
+explicit LLM extraction, V5 and extraction modes. The Step 9 notes/results below
+remain historical; local rules and the legacy settings API are preserved.
+
 Character identity uses the existing name, description, personality and system
 prompt fields. No redundant personality columns were added. Memory is separate,
 mutable contextual data; recent message history remains the existing bounded

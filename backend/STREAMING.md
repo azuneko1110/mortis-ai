@@ -5,6 +5,11 @@ context builder. The SSE contract, receipts, cancellation and provider adapters
 remain unchanged. Optional extraction runs after commit; its failure cannot
 invalidate a completed response.
 
+Step 10 runs optional query embeddings after the generation-start transaction,
+under the existing deadline/cancellation chain, with recency fallback. Paid
+extraction is a separate explicit action. See [SEMANTIC_MEMORY.md](SEMANTIC_MEMORY.md).
+The public SSE protocol remains unchanged.
+
 ## Local setup
 
 Use Java 25 LTS, Spring Boot 4.1.2, PostgreSQL 17, Node 24, and the existing pnpm

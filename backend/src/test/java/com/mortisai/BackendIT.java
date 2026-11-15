@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class BackendIT {
     @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
@@ -52,7 +52,7 @@ class BackendIT {
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
-    void cleanData() { jdbc.execute("TRUNCATE memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations, messages, conversations, characters"); }
+    void cleanData() { jdbc.execute("TRUNCATE memory_llm_turns,memory_llm_jobs,memory_embeddings,memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations, messages, conversations, characters"); }
 
     @Test
     void characterCrudPersistsAndDetachesMultipleConversationsWithoutChangingHistory() {

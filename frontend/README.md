@@ -8,6 +8,10 @@ Character details link to a memory management page for persistent manual memorie
 and per-character extraction settings. Memory uses server loaders/actions, with
 no LocalStorage copy. See the [memory guide](../backend/MEMORY.md).
 
+The memory page also provides extraction modes, explicit paid extraction,
+global semantic status and bounded backfill controls. See the
+[Step 10 guide](../backend/SEMANTIC_MEMORY.md) for privacy and API cost controls.
+
 ## Setup
 
 Run frontend commands from this directory (`mortis-ai/frontend`). Use Node.js 24

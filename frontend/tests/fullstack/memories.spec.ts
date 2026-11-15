@@ -39,8 +39,8 @@ test("character memories cross chats through shared provider context and remain 
     }),
   ).toBeVisible();
   await page
-    .getByLabel("Enable automatic memory extraction", { exact: true })
-    .check();
+    .getByLabel("Memory extraction mode", { exact: true })
+    .selectOption("RULE_BASED");
   await page
     .getByRole("button", { name: "Save memory settings", exact: true })
     .click();
@@ -58,8 +58,8 @@ test("character memories cross chats through shared provider context and remain 
     .toBe(true);
   await page.reload();
   await expect(
-    page.getByLabel("Enable automatic memory extraction", { exact: true }),
-  ).toBeChecked();
+    page.getByLabel("Memory extraction mode", { exact: true }),
+  ).toHaveValue("RULE_BASED");
   const newChat = async (id: string) =>
     await (
       await request.post(`${api}/conversations`, {

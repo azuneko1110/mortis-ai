@@ -197,7 +197,7 @@
     "empty": "暂无记忆。",
     "loading": "正在更新记忆…",
     "autoExtraction": "启用自动记忆提取",
-    "autoDescription": "默认关闭。启用后的第一轮及每第五轮成功对话后，本地规则仅保存明确表达的受支持的中英文兴趣。不会额外调用 AI。关闭后保留已保存的记忆，不提取敏感或私密细节。",
+    "autoDescription": "关闭后保留已保存记忆。本地规则在成功对话后运行。LLM 辅助需要单独手动触发，默认需启用后新增五轮成功对话。不会自动进行付费提取。",
     "saveSettings": "保存记忆设置",
     "categories": {
       "USER_FACT": "用户事实",
@@ -209,6 +209,26 @@
     "sources": {
       "MANUAL": "手动添加",
       "AUTO": "自动提取"
+    },
+    "extractionMode": "记忆提取模式",
+    "modes": {
+      "OFF": "关闭",
+      "RULE_BASED": "自动本地规则（不额外调用 AI）",
+      "LLM_ASSISTED": "LLM 辅助（手动运行，产生 API 费用）"
+    },
+    "semanticTitle": "语义记忆状态",
+    "semanticOn": "语义检索由后端全局启用。当前消息及索引的记忆文本会发送至配置的嵌入服务。",
+    "semanticOff": "语义检索已全局关闭。继续按最近更新检索，不发送嵌入请求。",
+    "indexStatus": "嵌入索引就绪：{{indexed}} / {{total}}",
+    "backfill": "索引接下来的 10 条记忆",
+    "costNotice": "索引会将记忆内容发送至嵌入服务，可能产生费用。立即提取会通过一次额外付费请求，将最多五条符合条件且经过过滤的用户消息发送至所选聊天服务。敏感内容过滤并不保证隐私，请检查分享内容。",
+    "extractNow": "立即提取记忆",
+    "refreshStatus": "刷新状态",
+    "jobs": {
+      "queued": "提取已排队。",
+      "running": "正在提取。",
+      "completed": "提取完成：已保存 {{count}} 条记忆。",
+      "failed": "提取失败或中断，不会自动重试已预留的对话。"
     }
   }
 }
