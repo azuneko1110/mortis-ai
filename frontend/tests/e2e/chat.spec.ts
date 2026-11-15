@@ -7,17 +7,65 @@ import {
   finishReply,
 } from "./fixtures";
 
-test("renders the welcome screen and named composer", async ({ page }) => {
+test("renders the companion card and named composer", async ({ page }) => {
   await expect(
-    page.getByRole("heading", { name: "Welcome to Mortis AI" }),
+    page.getByRole("heading", { name: "Find your companion" }),
   ).toBeVisible();
   await expect(
     page.getByRole("form", { name: "Message composer" }),
   ).toBeVisible();
+  await expect(
+    page.getByText("Choose a character to start chatting.", { exact: true }),
+  ).toBeVisible();
+  for (const text of [
+    "YOUR SPACE, YOUR PACE",
+    "Welcome to Mortis AI",
+    "A little space for connection, curiosity, and conversations that matter.",
+    "Every connection starts somewhere",
+    "Create and choose a companion from your character library.",
+    "Enter to send · Shift + Enter for a new line",
+    "AI responses may be inaccurate.",
+  ])
+    await expect(page.getByText(text, { exact: true })).toHaveCount(0);
   await expect(input(page)).toBeEditable();
   await expect(
     page.getByRole("button", { name: "Send message" }),
   ).toBeDisabled();
+});
+
+test("compact companion card and composer fit mobile in both languages", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const language of ["en", "zh-CN"]) {
+    await page.getByRole("combobox").selectOption(language);
+    const card = page.getByRole("region", {
+      name: language === "en" ? "Find your companion" : "寻找你的伙伴",
+      exact: true,
+    });
+    const composer = page.getByRole("form", {
+      name: language === "en" ? "Message composer" : "消息输入区",
+      exact: true,
+    });
+    await expect(card).toBeInViewport();
+    await expect(composer).toBeInViewport();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    const bounds = await card.boundingBox(),
+      inputBounds = await composer.boundingBox();
+    expect(bounds!.height).toBeLessThan(220);
+    expect(inputBounds!.y - (bounds!.y + bounds!.height)).toBeLessThanOrEqual(
+      32,
+    );
+    await expect(composer).not.toContainText(
+      /Enter|Shift|AI responses|AI 回复/,
+    );
+  }
+  await page.getByRole("link", { name: "选择伙伴", exact: true }).click();
+  await expect(page).toHaveURL(/\/characters$/);
 });
 
 test("click saves a message, clears input, and shows exactly one delayed reply", async ({
@@ -45,6 +93,12 @@ test("click saves a message, clears input, and shows exactly one delayed reply",
   await expect(
     page.getByRole("button", { name: "Send message" }),
   ).toBeEnabled();
+  await page.reload();
+  await expect(
+    page.getByRole("form", { name: "Message composer" }),
+  ).not.toContainText(
+    /Enter to send|Shift \+ Enter|AI responses may be inaccurate/,
+  );
 });
 
 test("empty and whitespace messages cannot be sent with Enter or the button", async ({

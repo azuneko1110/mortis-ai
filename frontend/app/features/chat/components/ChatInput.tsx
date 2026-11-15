@@ -98,17 +98,10 @@ export function ChatInput({
           maxLength={16000}
           readOnly={saving || loading}
           rows={1}
-          aria-describedby="chat-input-hint"
           placeholder={t("chat.placeholder")}
           className="block max-h-40 min-h-12 w-full resize-none overflow-y-auto bg-transparent px-1 py-1 text-sm leading-6 text-ink outline-none placeholder:text-muted"
         />
-        <div className="mt-2 flex items-center justify-between gap-3">
-          <p
-            id="chat-input-hint"
-            className="text-[10px] leading-4 text-muted sm:text-xs"
-          >
-            {t(isResponding ? "chat.waitHint" : "chat.inputHint")}
-          </p>
+        <div className="mt-2 flex items-center justify-end gap-3">
           {canStop && (
             <button
               type="button"
@@ -128,9 +121,6 @@ export function ChatInput({
           </button>
         </div>
       </div>
-      <p className="mt-2 text-center text-[10px] leading-5 text-muted sm:text-xs">
-        {t("chat.mockStatus")}
-      </p>
     </form>
   );
 }

@@ -1,3 +1,5 @@
+import { ArrowUpRight } from "lucide-react";
+import { defaultPortraitUrl } from "~/features/portraits/model";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useCharacters } from "~/features/characters/CharacterProvider";
@@ -26,25 +28,44 @@ export default function Characters() {
           </p>
         </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {manager.characters.map((character) => (
             <li
               key={character.id}
-              className="flex min-w-0 flex-col rounded-panel border border-line bg-surface-raised p-5"
+              className="flex min-w-0 flex-col rounded-panel border border-line bg-surface-raised p-4"
             >
-              <CharacterAvatar avatar={character.avatar} large />
-              <h2 className="mt-4 break-words text-lg font-semibold">
-                <Link
-                  className="rounded-sm text-ink underline-offset-4 hover:underline"
-                  to={`/characters/${encodeURIComponent(character.id)}`}
-                >
-                  {character.name}
-                </Link>
-              </h2>
-              <p className="mt-2 flex-1 whitespace-pre-wrap break-words text-sm leading-6 text-muted">
-                {character.description || t("characters.noDescription")}
-              </p>
-              <div className="mt-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <CharacterAvatar
+                  avatar={character.avatar}
+                  size="card"
+                  portrait={{
+                    sources: [defaultPortraitUrl(character.id)],
+                    alt: t("portraits.avatarAlt", { name: character.name }),
+                  }}
+                />
+                <h2 className="min-w-0 text-base font-semibold leading-6">
+                  <Link
+                    className="inline-flex max-w-full cursor-pointer items-start gap-1 rounded-sm text-ink underline-offset-4 hover:underline"
+                    title={character.name}
+                    to={`/characters/${encodeURIComponent(character.id)}`}
+                  >
+                    <span className="min-w-0 line-clamp-2 [overflow-wrap:anywhere]">
+                      {character.name}
+                    </span>
+                    <ArrowUpRight
+                      size={14}
+                      className="mt-1 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </h2>
+              </div>
+              {character.description && (
+                <p className="mt-3 line-clamp-3 whitespace-pre-wrap break-words text-sm leading-6 text-muted">
+                  {character.description}
+                </p>
+              )}
+              <div className="mt-4">
                 <StartCharacterChat character={character} />
               </div>
             </li>

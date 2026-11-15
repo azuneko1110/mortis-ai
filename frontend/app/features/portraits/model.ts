@@ -82,6 +82,11 @@ export function portraitView(v: unknown): PortraitView {
 export function portraitUrl(portrait: Portrait) {
   return `/resources/portraits/${encodeURIComponent(portrait.characterId)}/${portrait.expression}?v=${encodeURIComponent(portrait.id)}`;
 }
+// Stable logical image route: revalidates via ETag without selecting an emotion.
+export function defaultPortraitUrl(characterId: string) {
+  if (!isId(characterId)) throw new Error("Invalid character ID");
+  return `/resources/portraits/${encodeURIComponent(characterId)}/DEFAULT`;
+}
 export function portraitSources(
   view: PortraitView | null | undefined,
   defaultOnly = false,

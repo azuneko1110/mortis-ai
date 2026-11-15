@@ -53,7 +53,7 @@ test("cancel preserves data; confirming deletion selects the remaining conversat
   const last = await openDelete(page, "Keep");
   await last.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Welcome to Mortis AI" }),
+    page.getByRole("heading", { name: "Find your companion" }),
   ).toBeVisible();
   await expect(userMessages(page)).toHaveCount(0);
 });

@@ -8,23 +8,28 @@ const icons = { sparkles: Sparkles, moon: Moon, flower: Flower2, leaf: Leaf };
 export function CharacterAvatar({
   avatar,
   large = false,
+  size,
   portrait,
 }: {
   avatar: AvatarPreset | null;
   large?: boolean;
+  size?: "small" | "large" | "card";
   portrait?: PortraitAvatar;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const source = portrait?.sources.find((src) => !failed.includes(src));
+  const displaySize = size ?? (large ? "large" : "small");
+  const sizes = { small: "size-8", large: "size-14", card: "size-20" };
   const Icon = icons[avatar ?? "sparkles"];
   return (
     <span
       aria-hidden={source ? undefined : true}
-      className={`flex shrink-0 items-center justify-center rounded-control border border-line bg-surface text-ink ${large ? "size-14" : "size-8"}`}
+      className={`flex shrink-0 items-center justify-center rounded-control border border-line bg-surface text-ink ${sizes[displaySize]}`}
     >
       {source ? (
         <img
           src={source}
+          loading={displaySize === "card" ? "lazy" : undefined}
           ref={(image) => {
             if (image?.complete && image.naturalWidth === 0)
               setFailed((items) =>
@@ -40,7 +45,7 @@ export function CharacterAvatar({
           }
         />
       ) : (
-        <Icon size={large ? 26 : 17} strokeWidth={1.5} />
+        <Icon size={displaySize === "small" ? 17 : 26} strokeWidth={1.5} />
       )}
     </span>
   );

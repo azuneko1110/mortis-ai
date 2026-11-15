@@ -7,7 +7,7 @@
 2. Open Mortis AI using the **same browser profile and exact site origin** that
    saved the old data. `localhost:5173`, `127.0.0.1:5173`, and another port have
    separate storage; the application cannot read another origin's data.
-3. Choose **Import browser data** in the sidebar (or visit `/import`).
+3. Visit `/import` directly; it is no longer listed in the sidebar.
 4. Click **Preview browser data**. Review the character, conversation, and message
    counts and timestamp policy. Opening the page alone never reads legacy data.
 5. Check the confirmation box, then choose **Import confirmed data**. A successful
@@ -151,4 +151,4 @@ No dependency versions, Java/Spring Boot versions, lockfile, Compose configurati
 or applied V1 migration changed. No commit or Step 8 implementation was created.
 
 Restart the development backend to apply the additive V2 migration and serve the
-new import endpoint. Then open **Import browser data** in the frontend sidebar.
+new import endpoint. Then visit `/import` directly in the frontend.

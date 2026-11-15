@@ -27,12 +27,8 @@
     "settings": "设置"
   },
   "welcome": {
-    "eyebrow": "你的空间，你的节奏",
-    "title": "欢迎来到 Mortis AI",
-    "description": "在这里，安心交流，探索好奇，让每一次对话都有温度。",
     "characterLabel": "寻找你的伙伴",
-    "characterTitle": "每一份连接，都有一个开始",
-    "characterDescription": "在角色库中创建并选择你的伙伴。",
+    "characterDescription": "选择一个角色开始聊天。",
     "chooseCharacter": "选择伙伴",
     "comingSoon": "即将推出"
   },
@@ -40,10 +36,7 @@
     "label": "你的消息",
     "placeholder": "此刻，你在想些什么？",
     "send": "发送消息",
-    "inputHint": "按 Enter 发送 · 按 Shift + Enter 换行",
-    "waitHint": "正在生成回复，你可以起草下一条消息。",
     "composer": "消息输入区",
-    "mockStatus": "AI 回复可能不准确。",
     "empty": "暂无对话",
     "typing": "助手正在输入…",
     "history": "对话记录",
@@ -178,7 +171,6 @@
     "loreConflict": "此设定条目已更改。请重新加载后再保存或删除。"
   },
   "legacyImport": {
-    "navigation": "导入浏览器数据",
     "title": "导入旧版浏览器数据",
     "description": "预览旧版 Mortis AI 保存在此浏览器中的角色和聊天记录。只有确认后才会导入。",
     "preservation": "数据将添加到本地后端。现有后端记录和原始浏览器数据都会保留。重复导入同一份快照不会产生副本。",
