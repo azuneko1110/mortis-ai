@@ -54,7 +54,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           onFallbackFocus={() => newChatButton.current?.focus()}
         />
       </div>
-      <div className="mt-6 shrink-0 border-t border-line pt-4">
+      <div className="mt-6 shrink-0">
         <NavLink
           to="/settings"
           onClick={onNavigate}

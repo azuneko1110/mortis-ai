@@ -5,7 +5,6 @@ import { WelcomeScreen } from "~/components/chat/WelcomeScreen";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessageList } from "./components/ChatMessageList";
 import { useChat } from "./hooks/useChat";
-import { CharacterAvatar } from "../characters/components/CharacterAvatar";
 
 export function ChatPanel() {
   const { t } = useTranslation();
@@ -32,25 +31,6 @@ export function ChatPanel() {
   } = useChat();
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {conversationId && (
-        <Link
-          to={`/conversations/${conversationId}/summary`}
-          className="shrink-0 self-end px-4 py-2 text-sm text-focus underline"
-        >
-          {t("summaries.title")}
-        </Link>
-      )}
-      {character && (
-        <section
-          aria-label={t("characters.chatHeader")}
-          className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 sm:px-8"
-        >
-          <CharacterAvatar avatar={character.avatar} portrait={portrait} />
-          <p className="min-w-0 truncate text-sm font-medium">
-            {character.name}
-          </p>
-        </section>
-      )}
       {conversationId && (hasOlder || hasNewer || browsing) && (
         <nav
           aria-label={t("chat.history")}

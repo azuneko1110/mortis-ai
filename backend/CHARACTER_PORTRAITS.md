@@ -104,7 +104,9 @@ Historical assistant bubbles intentionally use the character's **current** portr
 not the emotion or image at the original timestamp. Nothing is added to message
 records for portrait history. User message styling is unchanged. Portraits remain
 32-pixel chat avatars and a small character detail avatar; the editor provides a
-larger bounded preview. The default image remains the detail-page identity image.
+larger bounded preview. The default image remains the detail-page and compact chat-header identity image;
+message bubbles and the typing indicator continue to use the current optional
+expression portrait.
 
 ## Editor and frontend state
 

@@ -50,6 +50,7 @@ test("rolling summaries advance complete-turn coverage and preserve older highli
   ])
     await send(page, request, c.id, text);
   expect(await calls(request)).toHaveLength(before);
+  await page.getByRole("banner").locator("summary").click();
   await page
     .getByRole("link", { name: "Conversation summary", exact: true })
     .click();

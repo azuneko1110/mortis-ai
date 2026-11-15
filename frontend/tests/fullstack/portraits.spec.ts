@@ -72,7 +72,7 @@ test("portraits stay outside provider payloads while real upload, mood, SSE and 
     page
       .getByRole("region", { name: "Chat character", exact: true })
       .getByRole("img"),
-  ).toHaveAttribute("src", /\/HAPPY\?/);
+  ).toHaveAttribute("src", /\/DEFAULT\?/);
   const calls = async () =>
     await (await request.get("http://127.0.0.1:4198")).json();
   const before = (await calls()).length;
