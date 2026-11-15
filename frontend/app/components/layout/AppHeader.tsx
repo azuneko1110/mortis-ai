@@ -1,6 +1,5 @@
 import { PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { LanguageSwitcher } from "../common/LanguageSwitcher";
 
 interface AppHeaderProps {
   sidebarOpen: boolean;
@@ -62,9 +61,6 @@ export function AppHeader({
             {t("app.name")}
           </span>
         </div>
-      </div>
-      <div className="flex items-center gap-1 sm:gap-3">
-        <LanguageSwitcher />
       </div>
     </header>
   );

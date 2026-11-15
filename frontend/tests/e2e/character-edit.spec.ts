@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, setLanguage } from "./fixtures";
 import { readFileSync } from "node:fs";
 const api = "http://127.0.0.1:4199/api/v1";
 const png = readFileSync("../backend/src/test/resources/portraits/static.png");
@@ -122,9 +122,7 @@ for (const appearance of ["light", "dark"] as const) {
         exact: true,
       }),
     ).toBeChecked();
-    await page
-      .getByRole("combobox", { name: "Interface language" })
-      .selectOption("zh-CN");
+    await setLanguage(page, "zh-CN");
     await expect(
       page.getByRole("combobox", { name: "表达风格", exact: true }),
     ).toHaveValue("ROLEPLAY");

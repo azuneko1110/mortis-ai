@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 async function openState(page: Page) {
   const c = await (
@@ -63,9 +63,7 @@ test("manual relationship and mood persist while evaluation needs explicit opt-i
     page.getByRole("button", { name: "Evaluate completed turns", exact: true }),
   ).toBeEnabled();
   await expect(page.getByText(/One additional paid request/)).toBeVisible();
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await expect(
     page.getByRole("heading", { name: "关系与情绪", exact: true }),
   ).toBeVisible();

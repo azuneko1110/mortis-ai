@@ -5,6 +5,7 @@ import {
   userMessages,
   assistantMessages,
   finishReply,
+  setLanguage,
 } from "./fixtures";
 
 test("renders the companion card and named composer", async ({ page }) => {
@@ -38,7 +39,7 @@ test("compact companion card and composer fit mobile in both languages", async (
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const language of ["en", "zh-CN"]) {
-    await page.getByRole("combobox").selectOption(language);
+    await setLanguage(page, language as "en" | "zh-CN");
     const card = page.getByRole("region", {
       name: language === "en" ? "Find your companion" : "寻找你的伙伴",
       exact: true,

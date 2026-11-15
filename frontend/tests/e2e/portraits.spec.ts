@@ -1,4 +1,4 @@
-import { test, expect, send } from "./fixtures";
+import { test, expect, send, setLanguage } from "./fixtures";
 import { readFileSync } from "node:fs";
 const api = "http://127.0.0.1:4199";
 const png = readFileSync("../backend/src/test/resources/portraits/static.png");
@@ -76,9 +76,7 @@ test("default portrait previews, uploads, replaces, removes with keyboard confir
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   const chinese = page.getByRole("region", { name: "角色立绘", exact: true });
   await chinese
     .getByRole("region", { name: "默认立绘", exact: true })

@@ -8,6 +8,7 @@ import {
   assistantMessages,
   userMessages,
   finishReply,
+  setLanguage,
 } from "./fixtures";
 import type { Page } from "@playwright/test";
 const api = "http://127.0.0.1:4199";
@@ -28,9 +29,10 @@ test("backend unavailable is translated, preserves legacy data, and safe retry r
   await expect(
     page.getByRole("button", { name: "New chat", exact: true }).first(),
   ).toBeDisabled();
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
+  // Settings navigation may recover the earlier read; exercise a fresh failure in Chinese.
+  await fault(page, { method: "GET", path: "/characters", status: 503 });
+  await page.reload();
   await expect(page.getByRole("alert")).toContainText("无法连接后端");
   await page.getByRole("button", { name: "重试", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { test, expect, navigation, actions } from "./fixtures";
+import { test, expect, navigation, actions, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 const api = "http://127.0.0.1:4199/api/v1";
 const capture = process.env.THEME_REVIEW_PHASE;
@@ -209,9 +209,7 @@ for (const appearance of ["light", "dark"] as const) {
           ),
         ).toBe(true);
       }
-      await page
-        .getByRole("combobox", { name: "Interface language" })
-        .selectOption("zh-CN");
+      await setLanguage(page, "zh-CN");
       await screenshot(page, `${appearance}-mobile`);
     }
   });

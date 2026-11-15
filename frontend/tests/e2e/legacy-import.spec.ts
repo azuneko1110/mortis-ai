@@ -4,6 +4,7 @@ import {
   navigation,
   userMessages,
   assistantMessages,
+  setLanguage,
 } from "./fixtures";
 import { legacyData } from "../support/legacy-data.ts";
 import type { Page } from "@playwright/test";
@@ -188,9 +189,7 @@ test("Chinese preview and confirmation work on mobile with retained language pre
 }) => {
   await seed(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await page.goto("/import");
   await expect(
     page.getByRole("heading", { name: "导入旧版浏览器数据", exact: true }),
@@ -210,9 +209,9 @@ test("Chinese preview and confirmation work on mobile with retained language pre
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  expect(
-    await page.evaluate(() => localStorage.getItem("mortis-ai.ui-language")),
-  ).toBe("zh-CN");
+  expect(await page.evaluate(() => document.cookie)).toContain(
+    "mortis-ai.ui-language=SIMPLIFIED_CHINESE",
+  );
 });
 
 test("backend validation identifies rejected fields and leaves the preview available for retry", async ({

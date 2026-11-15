@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 async function openSummary(page: Page) {
   const conversation = await (
@@ -106,9 +106,7 @@ test("generation is explicit, modes control availability and Chinese translation
   await expect(
     page.getByRole("button", { name: "Generate summary now", exact: true }),
   ).toBeDisabled();
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await expect(
     page.getByRole("heading", { name: "对话摘要", exact: true }),
   ).toBeVisible();

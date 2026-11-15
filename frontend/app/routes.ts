@@ -16,6 +16,7 @@ export default [
   route("resources/mutations", "routes/mutations.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/home.tsx"),
+    route("settings", "routes/settings.tsx"),
     route(
       "conversations/:conversationId/summary",
       "routes/conversation-summary.tsx",
