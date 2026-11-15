@@ -146,7 +146,8 @@
     "quotaExceeded": "AI provider credits or quota are exhausted. Check billing and usage limits for the API account, then retry.",
     "modelUnavailable": "The configured model is unavailable to this API account. Check the selected provider’s model setting and model access.",
     "permissionDenied": "The AI provider denied access to this request. Check account permissions and regional or organization restrictions.",
-    "providerRequest": "The AI provider rejected the generation request. Check backend model configuration and request compatibility."
+    "providerRequest": "The AI provider rejected the generation request. Check backend model configuration and request compatibility.",
+    "stateConflict": "Character state changed while you were editing. Refresh before saving again."
   },
   "legacyImport": {
     "navigation": "Import browser data",
@@ -229,6 +230,57 @@
       "running": "Extraction running.",
       "completed": "Extraction completed: {{count}} memories saved.",
       "failed": "Extraction failed or was interrupted. Reserved turns are not automatically retried."
+    }
+  },
+  "characterState": {
+    "title": "Relationship and mood",
+    "back": "Back to character",
+    "description": "These controls shape fictional roleplay presentation. Stable personality remains authoritative. This is not consciousness or a psychological assessment. Closeness never implies romance, exclusivity, sexual consent, or obligations.",
+    "relationship": "Relationship",
+    "stage": "Relationship stage",
+    "familiarity": "Familiarity",
+    "trust": "Trust",
+    "emotion": "Emotional presentation",
+    "mood": "Current mood",
+    "intensity": "Mood intensity",
+    "evaluation": "Optional evaluation",
+    "mode": "State evaluation mode",
+    "save": "Save character state",
+    "loading": "Updating character state…",
+    "refresh": "Refresh state",
+    "evaluate": "Evaluate completed turns",
+    "reset": "Reset character state",
+    "resetTitle": "Reset relationship and mood?",
+    "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained.",
+    "confirmReset": "Confirm reset",
+    "stageHelp": "Stages change one step at a time by explicit selection. Promotion minimums (familiarity/trust): acquaintance 10/10, familiar 35/25, close 70/60. Scores alone never promote a stage.",
+    "decayHelp": "Neutral requires intensity 0; other moods require 1–100. Intensity decreases by 10 for each elapsed 30 minutes, calculated on reads with no background timer. Refresh to see the current value.",
+    "costHelp": "Manual is the default. LLM assisted requires saving this mode and separately triggering an evaluation after three new completed turns. One additional paid request sends stable personality, current state, and up to three filtered user/assistant excerpts (700 characters each per side) to the selected chat provider. No automatic paid evaluation or retries.",
+    "stages": {
+      "STRANGER": "Stranger",
+      "ACQUAINTANCE": "Acquaintance",
+      "FAMILIAR": "Familiar",
+      "CLOSE": "Close"
+    },
+    "moods": {
+      "NEUTRAL": "Neutral",
+      "HAPPY": "Happy",
+      "SAD": "Sad",
+      "WORRIED": "Worried",
+      "FRUSTRATED": "Frustrated",
+      "CALM": "Calm"
+    },
+    "modes": {
+      "OFF": "Off (no evaluation)",
+      "MANUAL": "Manual",
+      "LLM_ASSISTED": "LLM assisted (explicit paid action)"
+    },
+    "jobs": {
+      "queued": "State evaluation queued.",
+      "running": "State evaluation running.",
+      "completed": "State evaluation completed. Relationship stage requires manual selection.",
+      "stale": "Evaluation discarded because state, personality, mode or source messages changed.",
+      "failed": "Evaluation failed or was interrupted. Reserved turns are not automatically retried."
     }
   }
 }

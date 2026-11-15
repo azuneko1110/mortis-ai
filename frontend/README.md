@@ -12,6 +12,10 @@ The memory page also provides extraction modes, explicit paid extraction,
 global semantic status and bounded backfill controls. See the
 [Step 10 guide](../backend/SEMANTIC_MEMORY.md) for privacy and API cost controls.
 
+Character details now link to **Relationship and mood** for independent fictional
+state controls, reset confirmation and optional explicit evaluation. See the
+[character state guide](../backend/CHARACTER_STATE.md).
+
 ## Setup
 
 Run frontend commands from this directory (`mortis-ai/frontend`). Use Node.js 24

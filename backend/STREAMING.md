@@ -1,5 +1,9 @@
 # LLM generation and SSE streaming
 
+Step 11 adds independent [character relationship and mood](CHARACTER_STATE.md)
+context beneath stable personality. Memory limits, extraction/embedding opt-ins
+and the public SSE contract are preserved.
+
 Step 9 adds [character memory](MEMORY.md) before recent history in the shared
 context builder. The SSE contract, receipts, cancellation and provider adapters
 remain unchanged. Optional extraction runs after commit; its failure cannot

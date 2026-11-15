@@ -1,5 +1,9 @@
 # Step 10: semantic memory and optional extraction
 
+Step 11 adds independent [character relationship and mood](CHARACTER_STATE.md)
+context beneath stable personality. Memory limits, extraction/embedding opt-ins
+and the public SSE contract are preserved.
+
 Step 10 adds independent embedding retrieval and LLM-assisted extraction. Both
 are opt-in. Character personality, manual memory CRUD, local rules, receipts,
 Stop/Retry and the four browser SSE events retain their existing responsibilities.
