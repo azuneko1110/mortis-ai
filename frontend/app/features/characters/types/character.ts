@@ -4,7 +4,16 @@ export type AvatarPreset = (typeof avatarPresets)[number];
 export const initiativeLevels = ["LOW", "MEDIUM", "HIGH"] as const;
 export type InitiativeLevel = (typeof initiativeLevels)[number];
 
+export const expressionStyles = [
+  "DIALOGUE",
+  "ROLEPLAY",
+  "LIGHT_NOVEL",
+] as const;
+export const responseLengths = ["SHORT", "MEDIUM", "DETAILED"] as const;
 export interface Character {
+  expressionStyle?: (typeof expressionStyles)[number];
+  responseLength?: (typeof responseLengths)[number];
+  internalMonologueEnabled?: boolean;
   initiative?: InitiativeLevel;
   id: string;
   name: string;
@@ -24,6 +33,9 @@ export type CharacterInput = Pick<
   | "personality"
   | "systemPrompt"
   | "initiative"
+  | "expressionStyle"
+  | "responseLength"
+  | "internalMonologueEnabled"
 >;
 export const characterLimits = {
   name: 80,

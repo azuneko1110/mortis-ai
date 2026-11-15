@@ -54,7 +54,8 @@
     "responseError": "The response could not be completed. Retry this turn or send a new message.",
     "stop": "Stop generating",
     "retryResponse": "Retry response",
-    "streamingResponse": "Assistant is generating"
+    "streamingResponse": "Assistant is generating",
+    "fictionalThought": "Fictional thought:"
   },
   "errors": {
     "title": "Something went wrong",
@@ -127,6 +128,24 @@
       "MEDIUM": "Medium — occasional relevant follow-ups",
       "HIGH": "High — more active observations and topic continuity",
       "hint": "Personality and your boundaries come first. No level requires longer replies or a question every time."
+    },
+    "expression": {
+      "title": "Character Expression",
+      "style": "Expression Style",
+      "length": "Response Length",
+      "styles": {
+        "DIALOGUE": "Dialogue — minimal narration",
+        "ROLEPLAY": "Roleplay — dialogue and concise actions",
+        "LIGHT_NOVEL": "Light novel — relevant descriptive prose"
+      },
+      "lengths": {
+        "SHORT": "Short — brief replies",
+        "MEDIUM": "Medium — balanced description",
+        "DETAILED": "Detailed — additional relevant detail"
+      },
+      "monologue": "Fictional Internal Monologue",
+      "monologueHint": "Optional fictional character thoughts, distinct from speech. This never exposes the AI model’s private reasoning.",
+      "hint": "Presentation follows personality and your requests. Detailed narration never requires long dialogue or overrides concise or dialogue-only requests."
     }
   },
   "api": {

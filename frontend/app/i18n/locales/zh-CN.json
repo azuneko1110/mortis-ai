@@ -54,7 +54,8 @@
     "responseError": "回复未能完成，请重试本轮对话或发送新消息。",
     "stop": "停止生成",
     "retryResponse": "重试回复",
-    "streamingResponse": "助手正在生成"
+    "streamingResponse": "助手正在生成",
+    "fictionalThought": "虚构想法："
   },
   "errors": {
     "title": "出了点问题",
@@ -127,6 +128,24 @@
       "MEDIUM": "中 — 偶尔提出相关的后续话题",
       "HIGH": "高 — 更主动地分享观察并延续相关话题",
       "hint": "角色个性和你的边界始终优先。任何级别都不要求更长的回复或每次都提问。"
+    },
+    "expression": {
+      "title": "角色表达",
+      "style": "表达风格",
+      "length": "回复长度",
+      "styles": {
+        "DIALOGUE": "对话 — 尽量减少叙述",
+        "ROLEPLAY": "角色扮演 — 对话与简短动作",
+        "LIGHT_NOVEL": "轻小说 — 相关的描述性文字"
+      },
+      "lengths": {
+        "SHORT": "简短 — 精炼回复",
+        "MEDIUM": "适中 — 平衡对话与描述",
+        "DETAILED": "详细 — 更多相关细节"
+      },
+      "monologue": "虚构内心独白",
+      "monologueHint": "可选的虚构角色想法，与说话内容区分。这绝不会显示 AI 模型的私密推理。",
+      "hint": "表达方式遵循角色个性和你的要求。详细叙述不会强制冗长对话，也不会覆盖简短或仅对话的要求。"
     }
   },
   "api": {

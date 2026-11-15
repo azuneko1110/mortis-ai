@@ -1,0 +1,170 @@
+import { test, expect } from "@playwright/test";
+const api = "http://127.0.0.1:8089/api/v1";
+test("structured expression streams split tags, survives refresh and settings changes, and replays without inference", async ({
+  page,
+  request,
+}) => {
+  const character = await (
+    await request.post(`${api}/characters`, {
+      data: {
+        name: "Expression companion",
+        personality: "Quiet and reserved",
+        expressionStyle: "LIGHT_NOVEL",
+        responseLength: "DETAILED",
+        internalMonologueEnabled: true,
+      },
+    })
+  ).json();
+  const conv = await (
+    await request.post(`${api}/conversations`, {
+      data: { title: "Expression scene", characterId: character.id },
+    })
+  ).json();
+  await page.goto(`/?conversation=${conv.id}`);
+  const calls = async () =>
+    await (await request.get("http://127.0.0.1:4198")).json();
+  const before = (await calls()).length;
+  const input = page.getByRole("textbox", {
+    name: "Your message",
+    exact: true,
+  });
+  await input.fill("Continue this scene [expression-check]");
+  const generated = page.waitForRequest(
+    (req) =>
+      req.url().endsWith("/resources/generate") && req.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const receipt = (await generated).postDataJSON();
+  const streaming = page.getByRole("article", {
+    name: "Assistant is generating",
+    exact: true,
+  });
+  await expect(streaming.locator('[data-expression="action"]')).toContainText(
+    "轻轻",
+  );
+  const assistant = page.getByRole("article", {
+    name: "Assistant message",
+    exact: true,
+  });
+  await expect(assistant).toHaveCount(1);
+  for (const [type, text] of [
+    ["dialogue", "你好"],
+    ["action", "轻轻放下吉他"],
+    ["thought", "有点高兴"],
+    ["narration", "灯光柔和"],
+  ])
+    await expect(
+      assistant.locator(`[data-expression="${type}"]`).first(),
+    ).toContainText(text);
+  await expect(assistant.locator("img,script,a")).toHaveCount(0);
+  await expect(assistant).not.toContainText("PRIVATE_REASONING_NOT_VISIBLE");
+  const selected = await assistant.evaluate((node) => {
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(node);
+    return selection.toString();
+  });
+  expect(selected).toContain("轻轻放下吉他");
+  expect(selected).not.toContain("[action]");
+  const history = await (
+    await request.get(`${api}/conversations/${conv.id}/messages`)
+  ).json();
+  expect(history).toHaveLength(2);
+  expect(history[1].content).toContain("[[mortis-expression:v1]]\n");
+  expect(history[1].content).toContain("[thought]有点高兴。[/thought]");
+  expect(history[1].content).not.toContain("PRIVATE_REASONING_NOT_VISIBLE");
+  expect(await calls()).toHaveLength(before + 1);
+  const payload = (await calls()).at(-1);
+  expect(JSON.stringify(payload.input)).toContain(
+    "style=LIGHT_NOVEL; length=DETAILED; fictional internal monologue=ON",
+  );
+  expect(JSON.stringify(payload.input)).toContain("Quiet and reserved");
+  const replay = await request.post(
+    `${api}/conversations/${conv.id}/generate`,
+    { data: { requestId: receipt.requestId, content: receipt.content } },
+  );
+  expect(replay.status()).toBe(200);
+  expect(await replay.text()).toContain("event:completed");
+  expect(await calls()).toHaveLength(before + 1);
+  expect(
+    await (
+      await request.get(`${api}/conversations/${conv.id}/messages`)
+    ).json(),
+  ).toEqual(history);
+  await request.put(`${api}/characters/${character.id}`, {
+    data: {
+      name: character.name,
+      expressionStyle: "DIALOGUE",
+      responseLength: "SHORT",
+      internalMonologueEnabled: false,
+    },
+  });
+  await page.reload();
+  await expect(assistant.locator('[data-expression="thought"]')).toContainText(
+    "有点高兴",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("Stop discards partial expression; Retry resets parsing and saves one assistant without thought when disabled", async ({
+  page,
+  request,
+}) => {
+  const c = await (
+    await request.post(`${api}/characters`, {
+      data: {
+        name: "Quiet roleplay",
+        expressionStyle: "ROLEPLAY",
+        responseLength: "SHORT",
+        internalMonologueEnabled: false,
+      },
+    })
+  ).json();
+  const conv = await (
+    await request.post(`${api}/conversations`, {
+      data: { title: "Stop roleplay", characterId: c.id },
+    })
+  ).json();
+  await page.goto(`/?conversation=${conv.id}`);
+  await page
+    .getByRole("textbox", { name: "Your message", exact: true })
+    .fill("A brief action [expression-check]");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(
+    page
+      .getByRole("article", { name: "Assistant is generating", exact: true })
+      .locator('[data-expression="dialogue"]'),
+  ).toContainText("你好");
+  await page
+    .getByRole("button", { name: "Stop generating", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Retry response", exact: true }),
+  ).toBeVisible();
+  expect(
+    await (
+      await request.get(`${api}/conversations/${conv.id}/messages`)
+    ).json(),
+  ).toHaveLength(1);
+  await page
+    .getByRole("button", { name: "Retry response", exact: true })
+    .click();
+  const assistant = page.getByRole("article", {
+    name: "Assistant message",
+    exact: true,
+  });
+  await expect(assistant).toHaveCount(1);
+  await expect(assistant.locator('[data-expression="action"]')).toContainText(
+    "轻轻放下吉他",
+  );
+  await expect(assistant.locator('[data-expression="thought"]')).toHaveCount(0);
+  expect(
+    await (
+      await request.get(`${api}/conversations/${conv.id}/messages`)
+    ).json(),
+  ).toHaveLength(2);
+});

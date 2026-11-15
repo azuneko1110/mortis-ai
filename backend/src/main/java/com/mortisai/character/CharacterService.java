@@ -32,6 +32,9 @@ public class CharacterService {
         var character = new Character(request.name(), request.description(), request.avatar(), request.personality(),
                 request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
         if (request.initiative() != null) character.setInitiative(request.initiative());
+        if (request.expressionStyle() != null) character.setExpressionStyle(request.expressionStyle());
+        if (request.responseLength() != null) character.setResponseLength(request.responseLength());
+        if (request.internalMonologueEnabled() != null) character.setInternalMonologueEnabled(request.internalMonologueEnabled());
         return CharacterResponse.from(repository.save(character));
     }
 
@@ -41,6 +44,9 @@ public class CharacterService {
         character.update(request.name(), request.description(), request.avatar(), request.personality(),
                 request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
         if (request.initiative() != null) character.setInitiative(request.initiative());
+        if (request.expressionStyle() != null) character.setExpressionStyle(request.expressionStyle());
+        if (request.responseLength() != null) character.setResponseLength(request.responseLength());
+        if (request.internalMonologueEnabled() != null) character.setInternalMonologueEnabled(request.internalMonologueEnabled());
         return CharacterResponse.from(character);
     }
 

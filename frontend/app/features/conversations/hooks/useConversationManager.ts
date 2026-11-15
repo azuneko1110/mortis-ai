@@ -1,3 +1,8 @@
+import {
+  ExpressionParser,
+  appendSegments,
+  type ExpressionSegment,
+} from "../../chat/expression/parser";
 import { useEffect, useRef, useState } from "react";
 import {
   useNavigate,
@@ -43,6 +48,7 @@ export function useConversationManager(
       {
         requestId: string;
         text: string;
+        segments?: ExpressionSegment[];
         user?: ChatMessage;
         assistant?: ChatMessage;
       }
@@ -159,6 +165,8 @@ export function useConversationManager(
       id = result.value.id;
       welcome.current = id;
     }
+    const parser = new ExpressionParser();
+    let committedSegments: ExpressionSegment[] = [];
     const target = id;
     pending.current.set(target, controller);
     const previous = tokens.current.get(target);
@@ -218,16 +226,25 @@ export function useConversationManager(
                   await navigate(`/?conversation=${target}`);
                 else await revalidator.revalidate();
                 welcome.current = null;
-              } else if (event.event === "delta")
+              } else if (event.event === "delta") {
+                committedSegments = appendSegments(
+                  committedSegments,
+                  parser.push(event.text),
+                );
+                const segments = appendSegments(
+                  committedSegments,
+                  parser.preview(),
+                );
                 setStreams((items) => ({
                   ...items,
                   [target]: {
                     ...items[target],
                     requestId: token.requestId,
                     text: (items[target]?.text ?? "") + event.text,
+                    segments,
                   },
                 }));
-              else if (event.event === "completed") {
+              } else if (event.event === "completed") {
                 setStreams((items) => ({
                   ...items,
                   [target]: {

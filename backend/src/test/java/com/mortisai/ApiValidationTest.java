@@ -100,6 +100,16 @@ class ApiValidationTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.initiative").value(level));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\"expressionStyle\":\"INVALID\"", "\"expressionStyle\":0", "\"expressionStyle\":\"roleplay\"",
+        "\"responseLength\":\"LONG\"", "\"responseLength\":0", "\"internalMonologueEnabled\":\"invalid\""})
+    void unsupportedExpressionValuesAreRejected(String field) throws Exception {
+        mvc.perform(post("/api/v1/characters").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Quiet\","+field+"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("invalid_request"));
+        verifyNoInteractions(characters);
+    }
+
     @Test
     void blankMessageContentAndMissingRoleAreValidationErrors() throws Exception {
         mvc.perform(post("/api/v1/conversations/" + ID + "/messages").contentType(MediaType.APPLICATION_JSON)

@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import {
   avatarPresets,
   initiativeLevels,
+  expressionStyles,
+  responseLengths,
   characterLimits,
   type CharacterInput,
 } from "../types/character";
@@ -19,6 +21,9 @@ export const emptyCharacterInput: CharacterInput = {
   personality: "",
   systemPrompt: "",
   initiative: "MEDIUM",
+  expressionStyle: "DIALOGUE",
+  responseLength: "MEDIUM",
+  internalMonologueEnabled: false,
 };
 
 export function CharacterForm({
@@ -184,6 +189,101 @@ export function CharacterForm({
           {t("characters.initiative.hint")}
         </p>
       </div>
+      <fieldset
+        disabled={disabled || submitted}
+        className="space-y-4 rounded-panel border border-line p-4 disabled:opacity-60"
+      >
+        <legend className="px-1 text-sm font-medium">
+          {t("characters.expression.title")}
+        </legend>
+        <div>
+          <label
+            htmlFor={`${prefix}-expressionStyle`}
+            className="text-sm font-medium"
+          >
+            {t("characters.expression.style")}
+          </label>
+          <select
+            id={`${prefix}-expressionStyle`}
+            name="expressionStyle"
+            value={input.expressionStyle ?? "DIALOGUE"}
+            aria-describedby={`${prefix}-expression-hint`}
+            className="mt-2 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink"
+            onChange={(event) =>
+              setInput({
+                ...input,
+                expressionStyle:
+                  expressionStyles.find(
+                    (style) => style === event.target.value,
+                  ) ?? "DIALOGUE",
+              })
+            }
+          >
+            {expressionStyles.map((style) => (
+              <option key={style} value={style}>
+                {t(`characters.expression.styles.${style}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label
+            htmlFor={`${prefix}-responseLength`}
+            className="text-sm font-medium"
+          >
+            {t("characters.expression.length")}
+          </label>
+          <select
+            id={`${prefix}-responseLength`}
+            name="responseLength"
+            value={input.responseLength ?? "MEDIUM"}
+            aria-describedby={`${prefix}-expression-hint`}
+            className="mt-2 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink"
+            onChange={(event) =>
+              setInput({
+                ...input,
+                responseLength:
+                  responseLengths.find(
+                    (length) => length === event.target.value,
+                  ) ?? "MEDIUM",
+              })
+            }
+          >
+            {responseLengths.map((length) => (
+              <option key={length} value={length}>
+                {t(`characters.expression.lengths.${length}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="internalMonologueEnabled"
+            checked={input.internalMonologueEnabled ?? false}
+            aria-describedby={`${prefix}-monologue-hint`}
+            onChange={(event) =>
+              setInput({
+                ...input,
+                internalMonologueEnabled: event.target.checked,
+              })
+            }
+          />
+          {t("characters.expression.monologue")}
+        </label>
+        <p
+          id={`${prefix}-monologue-hint`}
+          className="text-xs leading-5 text-muted"
+        >
+          {t("characters.expression.monologueHint")}
+        </p>
+        <p
+          id={`${prefix}-expression-hint`}
+          className="text-xs leading-5 text-muted"
+        >
+          {t("characters.expression.hint")}
+        </p>
+      </fieldset>
       <div className="flex flex-wrap items-center gap-3 pb-4">
         <button
           type="submit"
