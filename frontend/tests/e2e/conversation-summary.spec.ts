@@ -7,6 +7,7 @@ async function openSummary(page: Page) {
     })
   ).json();
   await page.goto(`/?conversation=${conversation.id}`);
+  await page.getByRole("banner").locator("summary").click();
   await page
     .getByRole("link", { name: "Conversation summary", exact: true })
     .click();

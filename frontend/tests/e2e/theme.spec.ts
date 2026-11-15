@@ -175,10 +175,8 @@ for (const appearance of ["light", "dark"] as const) {
         name: "Search chats",
         exact: true,
       });
-      await dialog.getByLabel("Search text").fill("calm");
-      await dialog
-        .getByRole("button", { name: "Search chats", exact: true })
-        .click();
+      await dialog.getByLabel("Search messages").fill("calm");
+      await dialog.getByRole("button", { name: "Search", exact: true }).click();
       await expect(dialog.getByRole("link")).toHaveCount(1);
       await screenshot(page, `${appearance}-search`);
       await page.keyboard.press("Escape");

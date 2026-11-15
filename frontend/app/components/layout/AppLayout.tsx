@@ -40,7 +40,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         id="desktop-sidebar"
         className={`${sidebarOpen ? "hidden md:flex" : "hidden"} w-64 shrink-0 flex-col border-r border-line bg-sidebar lg:w-72`}
       >
-        <div className="flex h-18 shrink-0 items-center gap-3 border-b border-line px-6">
+        <div className="flex h-16 shrink-0 items-center gap-3 px-6">
           <span className="flex size-9 items-center justify-center text-ink">
             <img
               src="/mortis.png"
@@ -107,9 +107,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
           )
             event.currentTarget.close();
         }}
-        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-line bg-sidebar p-0 text-ink backdrop:bg-overlay/50 open:flex open:flex-col"
+        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-sidebar p-0 text-ink backdrop:bg-overlay/50 open:flex open:flex-col"
       >
-        <div className="flex h-18 shrink-0 items-center justify-between border-b border-line px-6">
+        <div className="flex h-16 shrink-0 items-center justify-between px-6">
           <span className="font-semibold">{t("app.name")}</span>
           <button
             type="button"

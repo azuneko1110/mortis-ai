@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { ConversationExportButtons } from "~/features/chat-archive/ConversationExportButtons";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useEffect, useId, useRef, useState } from "react";
@@ -7,6 +8,7 @@ import { useConversations } from "../ConversationProvider";
 
 interface ConversationListProps {
   onNavigate?: () => void;
+  actionsFor?: string | null;
   onFallbackFocus: () => void;
 }
 interface Operation {
@@ -18,9 +20,14 @@ interface Operation {
 export function ConversationList({
   onNavigate,
   onFallbackFocus,
+  actionsFor,
 }: ConversationListProps) {
   const { t } = useTranslation();
   const manager = useConversations();
+  const actionsOnly = actionsFor !== undefined;
+  const conversations = actionsOnly
+    ? manager.conversations.filter((c) => c.id === actionsFor)
+    : manager.conversations;
   const [operation, setOperation] = useState<Operation | null>(null);
   const [draft, setDraft] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -28,6 +35,8 @@ export function ConversationList({
   const cancel = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const menuGroup = useId();
+  const Container = actionsOnly ? "div" : "ul";
+  const Item = actionsOnly ? "div" : "li";
   const headingId = useId();
   const descriptionId = useId();
   const inputId = useId();
@@ -55,104 +64,123 @@ export function ConversationList({
 
   return (
     <>
-      {manager.isReady && manager.conversations.length === 0 && (
+      {!actionsOnly && manager.isReady && conversations.length === 0 && (
         <p className="mt-4 px-2 text-sm leading-6 text-muted">
           {t(manager.isReady ? "conversations.empty" : "conversations.loading")}
         </p>
       )}
-      <ul className="mt-3 space-y-1">
-        {manager.conversations.map((conversation) => (
-          <li
-            key={conversation.id}
-            className="flex min-w-0 items-center gap-1 rounded-control border border-transparent data-[selected=true]:border-line data-[selected=true]:bg-active"
-            data-selected={conversation.id === manager.activeConversationId}
-          >
-            <button
-              type="button"
-              aria-current={
-                conversation.id === manager.activeConversationId
-                  ? "true"
-                  : undefined
+      {(!actionsOnly || conversations.length > 0) && (
+        <Container className={actionsOnly ? "" : "mt-3 space-y-1"}>
+          {conversations.map((conversation) => (
+            <Item
+              key={conversation.id}
+              className={
+                actionsOnly
+                  ? ""
+                  : "flex min-w-0 items-center gap-1 rounded-control border border-transparent data-[selected=true]:border-line data-[selected=true]:bg-active"
               }
-              title={conversation.title}
-              onClick={() => {
-                manager.selectConversation(conversation.id);
-                onNavigate?.();
-              }}
-              className="conversation-item min-w-0 flex-1"
+              data-selected={conversation.id === manager.activeConversationId}
             >
-              <MessageSquare
-                size={16}
-                className="shrink-0"
-                aria-hidden="true"
-              />
-              <span className="truncate">{conversation.title}</span>
-            </button>
-            <details
-              name={menuGroup}
-              className="relative mr-1 shrink-0"
-              onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
-                event.stopPropagation();
-                event.currentTarget.open = false;
-                event.currentTarget.querySelector("summary")?.focus();
-              }}
-            >
-              <summary
-                aria-label={t("conversations.actions", {
-                  title: conversation.title,
-                })}
-                className="icon-button cursor-pointer list-none [&::-webkit-details-marker]:hidden"
-              >
-                <MoreHorizontal size={18} aria-hidden="true" />
-              </summary>
-              <div
-                role="group"
-                aria-label={t("conversations.actions", {
-                  title: conversation.title,
-                })}
-                className="absolute right-0 top-full z-10 mt-1 w-40 rounded-control border border-line bg-surface-raised p-1 shadow-soft"
-              >
+              {!actionsOnly && (
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
-                  onClick={(event) => {
-                    const details = event.currentTarget.closest("details");
-                    if (details)
-                      openOperation(
-                        "rename",
-                        conversation.id,
-                        conversation.title,
-                        details,
-                      );
+                  aria-current={
+                    conversation.id === manager.activeConversationId
+                      ? "true"
+                      : undefined
+                  }
+                  title={conversation.title}
+                  onClick={() => {
+                    manager.selectConversation(conversation.id);
+                    onNavigate?.();
                   }}
+                  className="conversation-item min-w-0 flex-1"
                 >
-                  <Pencil size={14} aria-hidden="true" />
-                  {t("conversations.rename")}
+                  <MessageSquare
+                    size={16}
+                    className="shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{conversation.title}</span>
                 </button>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
-                  onClick={(event) => {
-                    const details = event.currentTarget.closest("details");
-                    if (details)
-                      openOperation(
-                        "delete",
-                        conversation.id,
-                        conversation.title,
-                        details,
-                      );
-                  }}
+              )}
+              <details
+                name={menuGroup}
+                className="relative mr-1 shrink-0"
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return;
+                  event.stopPropagation();
+                  event.currentTarget.open = false;
+                  event.currentTarget.querySelector("summary")?.focus();
+                }}
+              >
+                <summary
+                  aria-label={t("conversations.actions", {
+                    title: conversation.title,
+                  })}
+                  className="icon-button cursor-pointer list-none [&::-webkit-details-marker]:hidden"
                 >
-                  <Trash2 size={14} aria-hidden="true" />
-                  {t("conversations.delete")}
-                </button>
-                <ConversationExportButtons id={conversation.id} />
-              </div>
-            </details>
-          </li>
-        ))}
-      </ul>
+                  <MoreHorizontal size={18} aria-hidden="true" />
+                </summary>
+                <div
+                  role="group"
+                  aria-label={t("conversations.actions", {
+                    title: conversation.title,
+                  })}
+                  className="absolute right-0 top-full z-10 mt-1 w-48 rounded-control border border-line bg-surface-raised p-1 shadow-soft"
+                >
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
+                    onClick={(event) => {
+                      const details = event.currentTarget.closest("details");
+                      if (details)
+                        openOperation(
+                          "rename",
+                          conversation.id,
+                          conversation.title,
+                          details,
+                        );
+                    }}
+                  >
+                    <Pencil size={14} aria-hidden="true" />
+                    {t("conversations.rename")}
+                  </button>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
+                    onClick={(event) => {
+                      const details = event.currentTarget.closest("details");
+                      if (details)
+                        openOperation(
+                          "delete",
+                          conversation.id,
+                          conversation.title,
+                          details,
+                        );
+                    }}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    {t("conversations.delete")}
+                  </button>
+                  <Link
+                    to={`/conversations/${conversation.id}/summary`}
+                    className="block rounded-control px-3 py-2 text-sm hover:bg-hover"
+                    onClick={(event) => {
+                      const details = event.currentTarget.closest("details");
+                      if (details) details.open = false;
+                      onNavigate?.();
+                    }}
+                  >
+                    {t("summaries.title")}
+                  </Link>
+                  <ConversationExportButtons id={conversation.id} />
+                </div>
+              </details>
+            </Item>
+          ))}
+        </Container>
+      )}
       <dialog
         ref={dialog}
         aria-labelledby={headingId}

@@ -1,5 +1,13 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useRef } from "react";
+import { useRouteLoaderData } from "react-router";
 import { useTranslation } from "react-i18next";
+import type { loader } from "~/routes/home";
+import { useCharacters } from "~/features/characters/CharacterProvider";
+import { useConversations } from "~/features/conversations/ConversationProvider";
+import { ConversationList } from "~/features/conversations/components/ConversationList";
+import { CharacterAvatar } from "~/features/characters/components/CharacterAvatar";
+import { portraitSources } from "~/features/portraits/model";
 
 interface AppHeaderProps {
   sidebarOpen: boolean;
@@ -15,10 +23,22 @@ export function AppHeader({
   onOpenMobile,
 }: AppHeaderProps) {
   const { t } = useTranslation();
+  const history = useRouteLoaderData<typeof loader>("routes/home");
+  const manager = useConversations(),
+    characters = useCharacters();
+  const conversation = manager.conversations.find(
+    (c) => c.id === history?.conversationId,
+  );
+  const character = conversation?.characterId
+    ? characters.getCharacter(conversation.characterId)
+    : undefined;
+  const desktopToggle = useRef<HTMLButtonElement>(null),
+    mobileToggle = useRef<HTMLButtonElement>(null);
   return (
-    <header className="flex h-18 shrink-0 items-center justify-between gap-2 border-b border-line bg-canvas px-3 sm:px-6">
-      <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+    <header className="flex h-16 shrink-0 items-center justify-between gap-3 bg-canvas px-3 sm:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
+          ref={desktopToggle}
           type="button"
           className="icon-button hidden md:flex"
           onClick={onToggleSidebar}
@@ -35,6 +55,7 @@ export function AppHeader({
           )}
         </button>
         <button
+          ref={mobileToggle}
           type="button"
           className="icon-button md:hidden"
           onClick={onOpenMobile}
@@ -44,26 +65,54 @@ export function AppHeader({
         >
           <PanelLeftOpen size={19} aria-hidden="true" />
         </button>
-        {sidebarOpen && (
-          <span className="hidden text-sm font-medium text-muted md:block">
-            {t("chat.messages")}
-          </span>
+        {character ? (
+          <section
+            aria-label={t("characters.chatHeader")}
+            className="flex min-w-0 items-center gap-3"
+          >
+            <CharacterAvatar
+              avatar={character.avatar}
+              portrait={{
+                sources: portraitSources(history?.portraits, true),
+                alt: t("portraits.avatarAlt", { name: character.name }),
+              }}
+            />
+            <p className="truncate text-sm font-medium" title={character.name}>
+              {character.name}
+            </p>
+          </section>
+        ) : conversation ? (
+          <p
+            className="min-w-0 truncate text-sm font-medium"
+            title={conversation.title}
+          >
+            {conversation.title}
+          </p>
+        ) : (
+          <div
+            className={`flex items-center gap-2.5 ${sidebarOpen ? "md:hidden" : ""}`}
+          >
+            <img
+              src="/mortis.png"
+              alt=""
+              width={32}
+              height={32}
+              className="hidden size-8 shrink-0 object-contain min-[380px]:block"
+            />
+            <span className="whitespace-nowrap text-sm font-semibold tracking-tight sm:text-base">
+              {t("app.name")}
+            </span>
+          </div>
         )}
-        <div
-          className={`flex items-center gap-2.5 ${sidebarOpen ? "md:hidden" : ""}`}
-        >
-          <img
-            src="/mortis.png"
-            alt=""
-            width={32}
-            height={32}
-            className="hidden size-8 shrink-0 object-contain min-[380px]:block"
-          />
-          <span className="whitespace-nowrap text-sm font-semibold tracking-tight sm:text-base">
-            {t("app.name")}
-          </span>
-        </div>
       </div>
+      <ConversationList
+        actionsFor={history?.conversationId ?? null}
+        onFallbackFocus={() =>
+          [desktopToggle.current, mobileToggle.current]
+            .find((button) => button?.getClientRects().length)
+            ?.focus()
+        }
+      />
     </header>
   );
 }

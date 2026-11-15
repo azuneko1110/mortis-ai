@@ -82,6 +82,22 @@ the image control. Expression settings use a labelled section, responsive contro
 grid and compact monologue row; the helper distinguishes fictional thoughts from
 private model reasoning. No setting values or prompt behavior are changed.
 
+### Minimal chat shell
+
+The desktop sidebar's subtle right border is the only persistent structural
+separator. Sidebar/header/footer and mobile drawer headers use spacing instead of
+horizontal rules; controls, cards, dialogs and menus keep their functional borders.
+The mobile drawer does not carry the desktop divider.
+
+The single 64px shell header combines the sidebar toggle, DEFAULT character
+portrait/name (or generic conversation title), and the existing conversation menu.
+`ConversationList` supports an actions-only header rendering, reusing the same
+rename/delete dialogs, focus restoration and export controls as the sidebar.
+Conversation summary is available inside both conversation action menus, without
+a separate link or character bar above the messages. Message bubbles and typing
+status continue using optional current expression portraits; header identity uses
+DEFAULT with the existing preset fallback. The compact composer is unchanged.
+
 ## Typography, accessibility and responsiveness
 
 The local system sans-serif stack includes fallbacks for English, Simplified Chinese

@@ -167,7 +167,7 @@ test("optional variants persist while disabled and current mood chooses the smal
   });
   await expect(
     header.getByRole("img", { name: "Portrait of Portrait companion" }),
-  ).toHaveAttribute("src", /\/HAPPY\?/);
+  ).toHaveAttribute("src", /\/DEFAULT\?/);
   await send(page, "Hello");
   await expect(page.getByRole("log").getByRole("img")).toHaveAttribute(
     "src",
@@ -178,6 +178,10 @@ test("optional variants persist while disabled and current mood chooses the smal
   );
   await page.reload();
   await expect(header.getByRole("img")).toHaveAttribute("src", /\/DEFAULT\?/);
+  await expect(page.getByRole("log").getByRole("img")).toHaveAttribute(
+    "src",
+    /\/DEFAULT\?/,
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
