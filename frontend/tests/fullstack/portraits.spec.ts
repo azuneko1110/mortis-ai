@@ -25,7 +25,9 @@ test("portraits stay outside provider payloads while real upload, mood, SSE and 
   await slot
     .getByRole("button", { name: "Upload portrait", exact: true })
     .click();
-  await expect(panel.getByRole("status")).toHaveText("1 portrait stored");
+  await expect(
+    panel.getByRole("status").filter({ hasText: /^\d+ portraits? stored$/ }),
+  ).toHaveText("1 portrait stored");
   const uploaded = await request.post(
     `${api}/characters/${c.id}/portraits/HAPPY`,
     {

@@ -38,7 +38,9 @@ test("default portrait previews, uploads, replaces, removes with keyboard confir
   await defaultSlot
     .getByRole("button", { name: "Upload portrait", exact: true })
     .click();
-  await expect(panel.getByRole("status")).toHaveText("1 portrait stored");
+  await expect(
+    panel.getByRole("status").filter({ hasText: /^\d+ portraits? stored$/ }),
+  ).toHaveText("1 portrait stored");
   await expect(defaultSlot.getByRole("img")).toHaveAttribute(
     "src",
     /resources\/portraits/,
@@ -86,7 +88,9 @@ test("default portrait previews, uploads, replaces, removes with keyboard confir
     .getByRole("dialog", { name: "移除此立绘？" })
     .getByRole("button", { name: "确认移除", exact: true })
     .click();
-  await expect(chinese.getByRole("status")).toHaveText("已保存 0 张立绘");
+  await expect(
+    chinese.getByRole("status").filter({ hasText: /^已保存 \d+ 张立绘$/ }),
+  ).toHaveText("已保存 0 张立绘");
   expect(
     (
       await (
@@ -212,12 +216,17 @@ test("upload failure and byte validation preserve selection and allow safe retry
     .getByRole("button", { name: "Upload portrait", exact: true })
     .click();
   await expect(slot.getByRole("alert")).toContainText("backend is unavailable");
+  // Keep the saved status visible beside the old count during revalidation.
+  await page.request.post(`${api}/__fault`, {
+    data: { method: "GET", path: "/portraits", delay: 1200 },
+  });
   await slot
     .getByRole("button", { name: "Upload portrait", exact: true })
     .click();
   await expect(
     page
       .getByRole("region", { name: "Character Portraits", exact: true })
-      .getByRole("status"),
+      .getByRole("status")
+      .filter({ hasText: /^\d+ portraits? stored$/ }),
   ).toHaveText("1 portrait stored");
 });
