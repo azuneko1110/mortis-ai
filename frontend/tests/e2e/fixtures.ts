@@ -88,3 +88,34 @@ export async function openDelete(page: Page, title: string) {
     exact: true,
   });
 }
+
+// Exercise the actual Settings UI, then return through client navigation to the prior screen.
+export async function setLanguage(
+  page: Page,
+  language: "en" | "zh-CN" | "AUTO",
+) {
+  const previous = page.url();
+  if (new URL(previous).pathname !== "/settings") {
+    const settings = page.getByRole("link", { name: /^(Settings|设置)$/ });
+    if (!(await settings.isVisible()))
+      await page
+        .getByRole("button", { name: /^(Open navigation|打开导航)$/ })
+        .click();
+    await settings.click();
+  }
+  await page
+    .getByRole("combobox", { name: /^(Language|语言)$/ })
+    .selectOption(
+      language === "en"
+        ? "ENGLISH"
+        : language === "zh-CN"
+          ? "SIMPLIFIED_CHINESE"
+          : "AUTO",
+    );
+  if (language !== "AUTO")
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+  if (new URL(previous).pathname !== "/settings") {
+    await page.goBack();
+    await expect(page).toHaveURL(previous);
+  }
+}

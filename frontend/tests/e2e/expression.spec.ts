@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, setLanguage } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 test("expression settings persist with keyboard controls, Chinese labels, pending state and recoverable errors", async ({
   page,
@@ -47,9 +47,7 @@ test("expression settings persist with keyboard controls, Chinese labels, pendin
   await page.reload();
   await expect(length).toHaveValue("DETAILED");
   await expect(monologue).toBeChecked();
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await expect(page.getByRole("region", { name: "角色表达" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "表达风格" })).toHaveValue(
     "LIGHT_NOVEL",

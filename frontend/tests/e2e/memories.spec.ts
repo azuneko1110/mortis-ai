@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 async function openMemory(page: Page) {
   const character = await (
@@ -150,9 +150,7 @@ test("memory controls support Chinese and keyboard confirmation with Escape and 
   await expect(
     page.getByRole("button", { name: "Delete memory", exact: true }),
   ).toBeFocused();
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await expect(
     page.getByRole("heading", { name: "角色记忆", exact: true }),
   ).toBeVisible();
@@ -186,9 +184,7 @@ test("paid extraction mode requires an explicit action and semantic controls ref
     page.getByRole("button", { name: "Extract memories now", exact: true }),
   ).toBeEnabled();
   await expect(page.getByText(/one additional paid request/)).toBeVisible();
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await expect(page.getByLabel("记忆提取模式")).toHaveValue("LLM_ASSISTED");
   await expect(
     page.getByRole("button", { name: "立即提取记忆", exact: true }),

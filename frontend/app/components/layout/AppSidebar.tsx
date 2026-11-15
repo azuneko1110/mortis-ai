@@ -55,15 +55,14 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         />
       </div>
       <div className="mt-6 shrink-0 border-t border-line pt-4">
-        <button
-          type="button"
-          disabled
-          title={t("header.settings")}
-          className="mb-2 flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm text-muted disabled:cursor-not-allowed"
+        <NavLink
+          to="/settings"
+          onClick={onNavigate}
+          className="mb-2 flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm text-muted hover:bg-hover aria-[current=page]:bg-active aria-[current=page]:text-ink"
         >
           <Settings size={17} aria-hidden="true" />
           {t("sidebar.settings")}
-        </button>
+        </NavLink>
         <button
           type="button"
           disabled

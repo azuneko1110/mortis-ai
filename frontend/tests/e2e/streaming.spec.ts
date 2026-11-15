@@ -7,6 +7,7 @@ import {
   finishReply,
   conversation,
   rename,
+  setLanguage,
 } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 test("Unicode text renders incrementally and becomes one confirmed assistant message", async ({
@@ -137,9 +138,7 @@ test("missing API configuration keeps unsent text and is translated", async ({
   );
   await expect(input(page)).toHaveValue("Keep my draft");
   await expect(userMessages(page)).toHaveCount(0);
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await expect(page.getByRole("alert")).toContainText("尚未配置 AI 服务");
 });
 
@@ -178,8 +177,6 @@ test("provider quota failures identify OpenAI billing instead of claiming the ba
   );
   await expect(userMessages(page)).toHaveCount(1);
   await expect(assistantMessages(page)).toHaveCount(0);
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await expect(page.getByRole("alert")).toContainText("AI 服务额度已耗尽");
 });

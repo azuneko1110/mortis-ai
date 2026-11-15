@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, setLanguage } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 test("initiative has accessible keyboard controls, translations and persisted settings", async ({
   page,
@@ -32,9 +32,7 @@ test("initiative has accessible keyboard controls, translations and persisted se
   await expect(selector).toHaveValue("HIGH");
   await page.reload();
   await expect(selector).toHaveValue("HIGH");
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   const chinese = page.getByRole("combobox", { name: "角色主动性" });
   await expect(chinese).toHaveValue("HIGH");
   await expect(chinese.getByRole("option", { name: /低/ })).toBeAttached();

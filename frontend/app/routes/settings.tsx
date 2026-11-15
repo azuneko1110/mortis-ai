@@ -1,0 +1,31 @@
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { LanguageSwitcher } from "~/components/common/LanguageSwitcher";
+export default function Settings() {
+  const { t } = useTranslation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <section
+      aria-labelledby="settings-title"
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8"
+    >
+      <div className="mx-auto w-full max-w-2xl">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          id="settings-title"
+          className="mb-6 text-2xl font-semibold tracking-tight outline-none"
+        >
+          {t("sidebar.settings")}
+        </h1>
+        <h2 className="border-b border-line pb-3 text-sm font-semibold">
+          {t("settings.general")}
+        </h2>
+        <LanguageSwitcher />
+      </div>
+    </section>
+  );
+}

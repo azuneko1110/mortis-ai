@@ -35,9 +35,9 @@ requested dark mode; baseline dark screenshots deliberately show that old behavi
 
 Use existing utilities (`bg-canvas`, `text-muted`, `border-input-line`, etc.).
 The old `accent-surface` token has been removed; use `hover` for hover and `active`
-for selected/pressed states. Do not add hexadecimal colors to components. The SVG
-favicon is the only separate color declaration: it adapts to system appearance
-because it is a standalone document and cannot inherit app variables.
+for selected/pressed states. Do not add hexadecimal colors to components. The
+favicon uses the custom transparent character image at `public/mortis.png`, served
+unchanged in both appearances.
 
 ## Component conventions
 

@@ -1,27 +1,40 @@
-import { Select } from "~/components/common/Select";
-import { Languages } from "lucide-react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { isUILanguage, supportedLanguages } from "~/i18n/config";
-
+import { Select } from "./Select";
+import { useLanguagePreference } from "~/i18n/I18nProvider";
+import { isLanguagePreference } from "~/i18n/preferences";
 export function LanguageSwitcher() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation(),
+    { preference, setPreference } = useLanguagePreference();
+  const id = useId();
   return (
-    <label className="flex min-w-0 items-center gap-2 text-sm text-ink">
-      <Languages size={16} aria-hidden="true" className="shrink-0 text-muted" />
-      <span className="sr-only">{t("language.label")}</span>
+    <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-sm font-medium">
+          {t("language.label")}
+        </label>
+        <p id={`${id}-hint`} className="mt-1 text-sm leading-6 text-muted">
+          {t("settings.languageDescription")}
+        </p>
+      </div>
       <Select
-        value={i18n.resolvedLanguage ?? "en"}
+        id={id}
+        aria-describedby={`${id}-hint`}
+        value={preference}
         onChange={(event) => {
-          if (isUILanguage(event.target.value))
-            void i18n.changeLanguage(event.target.value);
+          if (isLanguagePreference(event.target.value))
+            setPreference(event.target.value);
         }}
+        className="w-full shrink-0 sm:w-48"
       >
-        {supportedLanguages.map((language) => (
-          <option key={language} value={language} lang={language}>
-            {t(`language.${language}`)}
-          </option>
-        ))}
+        <option value="AUTO">{t("language.auto")}</option>
+        <option value="ENGLISH" lang="en">
+          {t("language.en")}
+        </option>
+        <option value="SIMPLIFIED_CHINESE" lang="zh-CN">
+          {t("language.zh-CN")}
+        </option>
       </Select>
-    </label>
+    </div>
   );
 }

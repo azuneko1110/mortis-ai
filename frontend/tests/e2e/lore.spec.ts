@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, setLanguage } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 async function open(page: import("@playwright/test").Page) {
   const c = await (
@@ -101,9 +101,7 @@ test("Lorebook CRUD, preview, toggles, translated controls and keyboard deletion
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await expect(
     page.getByRole("heading", { name: "角色设定集", exact: true }),
   ).toBeVisible();

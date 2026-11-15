@@ -166,7 +166,7 @@ test.describe("mobile navigation", () => {
     await expect(close).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(
-      drawer.getByRole("link", { name: "Characters", exact: true }),
+      drawer.getByRole("link", { name: "Settings", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(close).toBeFocused();

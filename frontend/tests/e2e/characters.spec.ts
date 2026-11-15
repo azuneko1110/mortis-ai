@@ -11,6 +11,7 @@ import {
   userMessages,
   assistantMessages,
   conversation,
+  setLanguage,
 } from "./fixtures";
 
 async function library(page: Page) {
@@ -363,9 +364,7 @@ test("Chinese forms and library preserve all user-created content", async ({
   page,
 }) => {
   await library(page);
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await expect(
     page.getByRole("heading", { name: "角色库", exact: true }),
   ).toBeVisible();
@@ -383,7 +382,7 @@ test("Chinese forms and library preserve all user-created content", async ({
   await expect(
     page.getByRole("heading", { name: "Luna / 星光", exact: true }),
   ).toBeVisible();
-  await page.getByRole("combobox", { name: "界面语言" }).selectOption("en");
+  await setLanguage(page, "en");
   await expect(
     page.getByText("User text stays original", { exact: true }),
   ).toBeVisible();

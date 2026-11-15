@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   isRouteErrorResponse,
+  data,
+  useRouteLoaderData,
   Links,
   Meta,
   Outlet,
@@ -12,10 +14,30 @@ import {
 import type { Route } from "./+types/root";
 import { I18nProvider } from "./i18n/I18nProvider";
 import "./app.css";
+import { initialLanguage } from "./i18n/preferences";
+export function loader({ request }: Route.LoaderArgs) {
+  return data(
+    initialLanguage(
+      request.headers.get("Cookie"),
+      request.headers.get("Accept-Language"),
+    ),
+    {
+      headers: {
+        "Cache-Control": "private, no-store",
+        Vary: "Cookie, Accept-Language",
+      },
+    },
+  );
+}
+export function headers({ loaderHeaders }: Route.HeadersArgs) {
+  return loaderHeaders;
+}
 
 export function Layout({ children }: { children: ReactNode }) {
+  const initial =
+    useRouteLoaderData<typeof loader>("root") ?? initialLanguage(null, null);
   return (
-    <I18nProvider>
+    <I18nProvider initial={initial}>
       <Document>{children}</Document>
     </I18nProvider>
   );
@@ -28,7 +50,7 @@ function Document({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="icon" type="image/png" href="/mortis.png" />
         <meta name="description" content={t("app.description")} />
         <title>{t("app.name")}</title>
         <Meta />

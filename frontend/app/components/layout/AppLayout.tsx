@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Sparkles, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AppHeader } from "./AppHeader";
 import { AppSidebar } from "./AppSidebar";
@@ -42,7 +42,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
       >
         <div className="flex h-18 shrink-0 items-center gap-3 border-b border-line px-6">
           <span className="flex size-9 items-center justify-center text-ink">
-            <Sparkles size={20} aria-hidden="true" />
+            <img
+              src="/mortis.png"
+              alt=""
+              width={32}
+              height={32}
+              className="size-8 object-contain"
+            />
           </span>
           <span className="text-lg font-semibold tracking-tight">
             {t("app.name")}

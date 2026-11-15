@@ -270,42 +270,72 @@ browser regressions run in both appearances; representative
 New runtime dependencies: `i18next`, `react-i18next`, and `lucide-react` (icons).
 No language detector, global state library, or component library is needed.
 
-The document layout owns an i18next instance through `I18nextProvider`, following
-the [react-i18next SSR guidance](https://react.i18next.com/latest/ssr).
-Each server render gets its own instance. Both JSON resources are bundled and
-initialized synchronously in English, which is also the fallback language.
-The server and first browser render match; after hydration an effect reads
-`mortis-ai.ui-language` from localStorage, or detects the first supported browser
-language. A brief English render before the preferred language is expected.
+The **Settings / 设置** sidebar link opens `/settings`. A single General section
+contains the existing native Select component, with three preferences:
 
-English regional variants map to `en`. Chinese, Simplified Chinese script tags,
-China, and Singapore variants map to `zh-CN`; unsupported languages fall back to
-English. Traditional Chinese is not silently mapped to Simplified Chinese.
-Manual changes persist to localStorage. Invalid saved values are ignored, and
-blocked storage does not prevent switching for the current visit.
+- **Auto (System) / 自动（系统）** (`AUTO`, default for new users)
+- **English** (`ENGLISH`)
+- **简体中文** (`SIMPLIFIED_CHINESE`)
+
+The header no longer contains a language selector. The Settings row stacks on
+mobile and uses the same monochrome light/dark tokens and keyboard focus as other
+controls. Changing the selected preference applies immediately in Settings without
+navigation or a document reload; it does not change chat content or model behavior.
+
+The root loader resolves one initial language from a preference cookie and the
+request's `Accept-Language`. Each server render owns an i18next instance with bundled
+resources, and hydration initializes that instance with the same resolved language.
+HTML `lang`, translated copy and metadata therefore agree on the first render.
+Documents are private/no-store and vary on Cookie/Accept-Language.
+
+AUTO respects `navigator.languages` order, with `navigator.language` as a fallback,
+and chooses the first supported entry. English regional variants (en-US/en-CA)
+resolve to English. All Chinese variants, including zh-CN, zh-SG, zh-TW and zh-HK,
+use the available Simplified Chinese UI; Traditional Chinese resources are not
+provided. Unsupported lists resolve to English. The server respects Accept-Language
+quality weights; after hydration, browser preferences reconcile only if necessary.
+The browser's `languagechange` event updates AUTO without overriding a manual choice.
+There are no external detection services, geolocation or extra permissions.
+
+The single authoritative preference is the persistent `mortis-ai.ui-language`
+cookie, scoped to `/`, SameSite=Lax, with a one-year lifetime and Secure on HTTPS.
+Manual values override detection; choosing AUTO replaces the manual value instead
+of storing the detected language as a new manual override. Preferences survive
+reloads and browser restarts when cookies are retained. Browsers may block/clear
+cookies; switching still works for the current visit, but persistence then cannot
+be guaranteed. Existing tabs adopt another tab's cookie on their next full reload.
+
+When there is no cookie, a valid legacy LocalStorage value (`en` or `zh-CN`) is
+migrated once to an explicit cookie choice, then that legacy key is removed. A
+cookie always wins over stale legacy storage; no second preference source is kept.
+The old implementation did not distinguish automatically saved languages from
+manual choices, so migration conservatively preserves every valid stored value.
+Choose AUTO in Settings to follow the browser again. Because the server cannot read
+legacy LocalStorage, that first migration can change language once after hydration;
+normal cookie-based visits render the correct language immediately.
 
 Components use typed translation keys through `useTranslation`. Add UI copy to
 both JSON files, preserving matching keys. Visible copy, accessible labels,
 placeholders, error states, the document language, and page metadata are localized.
 Language names retain their native labels. This preference applies only to UI:
-changing language preserves the draft and all message contents. Mock replies are
+language updates preserve mounted form drafts and all message contents. Mock replies are
 fixed conversation text, separate from UI resources. Only UI copy and timestamp
 formatting follow the interface language; it does not set conversation languages
 or define character personalities.
 
 ## Manual browser checks
 
-- Use the header selector to switch between English and 简体中文, then refresh
-  and confirm the selection persists. Clear `mortis-ai.ui-language` to test browser
-  language detection on a fresh visit.
+- Open Settings from the sidebar and test AUTO, English and 简体中文. Refresh to
+  confirm persistence. Clear the `mortis-ai.ui-language` cookie and any legacy key
+  to test a genuinely new visit.
 - Check the browser console for hydration errors, including with Chinese saved
-  before refresh. A raw server response still starts in English by design.
+  before refresh. The raw server response should use the cookie/header-resolved language.
 - At 768px and wider, collapse and expand the sidebar. Below 768px, open the
   navigation drawer; use Tab / Shift+Tab, Escape, the close button, and backdrop.
   Focus returns to the opener when closed; resizing to desktop closes the drawer.
 - Inspect widths of 320, 390, 768, 1024, and 1440px for horizontal overflow.
-  Use the keyboard to reach the skip link, navigation toggle, language selector,
-  and message input. Future feature placeholders are disabled.
+  Use the keyboard to reach the skip link, navigation toggle, language selector
+  (inside Settings), and message input. Unimplemented profile controls remain disabled.
 - Send by clicking Send and pressing Enter. Use Shift+Enter for a new line and
   confirm empty/whitespace input stays disabled. Check Chinese IME confirmation
   does not send a message prematurely.
@@ -314,9 +344,11 @@ or define character personalities.
 - Send long multiline text and an unbroken string. Scroll up before a reply
   arrives and confirm it does not pull you to the bottom; send again to return to
   the latest message. The composer must stay visible at mobile and desktop sizes.
-- Switch languages with a draft and message history present: both must remain
-  unchanged. Refresh to confirm the UI preference, conversations, and active
-  history are restored.
+- With AUTO selected, change browser language preferences while a form draft is
+  mounted; its fields and URL should remain unchanged. Manual selection applies
+  inside Settings without reloading that page. Navigating away from another form
+  still follows the existing route/draft behavior. Refresh to confirm the UI
+  preference, conversations, and active history are restored.
   Visit an unknown URL to check the translated error boundary.
 
 - Create several conversations, switch between them during replies, and confirm

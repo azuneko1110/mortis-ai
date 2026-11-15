@@ -5,16 +5,16 @@
     "skipToContent": "Skip to content"
   },
   "language": {
-    "label": "Interface language",
+    "label": "Language",
     "en": "English",
-    "zh-CN": "简体中文"
+    "zh-CN": "简体中文",
+    "auto": "Auto (System)"
   },
   "header": {
     "openSidebar": "Open navigation",
     "closeSidebar": "Close navigation",
     "collapseSidebar": "Collapse sidebar",
-    "expandSidebar": "Expand sidebar",
-    "settings": "Settings — coming soon"
+    "expandSidebar": "Expand sidebar"
   },
   "sidebar": {
     "navigation": "Main navigation",
@@ -440,5 +440,9 @@
     "newer": "Newer messages",
     "latest": "Latest messages",
     "target": "Matching message"
+  },
+  "settings": {
+    "general": "General",
+    "languageDescription": "Follow your browser language or choose a language for this app."
   }
 }

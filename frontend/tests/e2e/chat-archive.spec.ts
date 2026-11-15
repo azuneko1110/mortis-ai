@@ -1,4 +1,4 @@
-import { test, expect, navigation, actions } from "./fixtures";
+import { test, expect, navigation, actions, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 const api = "http://127.0.0.1:4199/api/v1";
@@ -165,9 +165,7 @@ test("conversation menus download complete Markdown and JSON, show errors and su
   await expect(navigation(page).getByRole("alert")).toContainText(
     "Export failed",
   );
-  await page
-    .getByRole("combobox", { name: "Interface language" })
-    .selectOption("zh-CN");
+  await setLanguage(page, "zh-CN");
   await page.setViewportSize({ width: 390, height: 844 });
   const menu = page.getByRole("button", {
     name: "打开导航",
