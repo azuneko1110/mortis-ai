@@ -40,7 +40,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <NavLink
         to="/characters"
         onClick={onNavigate}
-        className="mt-3 flex items-center gap-3 rounded-control px-3 py-2.5 text-sm text-muted hover:bg-accent-surface aria-[current=page]:bg-accent-surface aria-[current=page]:text-ink motion-safe:transition-colors"
+        className="mt-3 flex items-center gap-3 rounded-control px-3 py-2.5 text-sm text-muted hover:bg-hover aria-[current=page]:bg-active aria-[current=page]:text-ink motion-safe:transition-colors"
       >
         <UsersRound size={17} aria-hidden="true" />
         {t("characters.navigation")}
@@ -48,7 +48,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <NavLink
         to="/import"
         onClick={onNavigate}
-        className="mt-2 rounded-control px-3 py-2.5 text-sm text-muted hover:bg-accent-surface aria-[current=page]:text-ink"
+        className="mt-2 rounded-control px-3 py-2.5 text-sm text-muted hover:bg-hover aria-[current=page]:text-ink"
       >
         {t("legacyImport.navigation")}
       </NavLink>
@@ -77,7 +77,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           title={t("sidebar.profileHint")}
           className="flex w-full items-center gap-3 rounded-control p-2 text-left disabled:cursor-not-allowed"
         >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-accent-surface text-muted">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-control text-muted">
             <UserRound size={17} aria-hidden="true" />
           </span>
           <span>

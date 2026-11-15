@@ -254,15 +254,16 @@ workflow, limits, transactional receipts, ordering, and retry behavior, and
 
 ## Visual theme
 
-The Modern Lavender theme uses Tailwind v4 `@theme` tokens in `app/app.css`:
-`canvas` (#FAF8FF), `surface` (#F2EDFC), `accent-surface` (#E9DDFB),
-`primary` (#8861B5), and `ink` (#261B43). Assistant bubbles and raised surfaces
-are white; user bubbles are soft lavender. Complementary tokens cover muted text,
-borders, keyboard focus, and contrasting white button labels. Control and panel
-radii are 12px and 16px. Shadows are minimal and color transitions respect reduced
-motion. Branding appears at the top of the sidebar, with profile and disabled
-settings navigation near the bottom. The active conversation has a lavender
-highlight, with titles truncated in the sidebar and accessible action controls.
+The [modern monochrome design system](THEME.md) uses centralized Tailwind v4
+semantic tokens in `app/app.css`, with neutral light/dark palettes following system
+appearance. Primary actions, active navigation, form controls, dialogs and small
+chat avatars share consistent borders, radii and keyboard focus. User messages use
+subtle gray bubbles; assistant text sits directly on the chat canvas.
+
+No theme library, external fonts or new theme settings are introduced. The system
+font stack includes English, Chinese and Japanese fallbacks. Contrast checks and
+browser regressions run in both appearances; representative
+[before/after screenshots](docs/theme-review/README.md) record the visual review.
 
 ## UI internationalization
 

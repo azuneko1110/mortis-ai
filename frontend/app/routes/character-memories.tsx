@@ -168,7 +168,7 @@ function MemoryItem({
       <dialog
         ref={dialog}
         aria-labelledby={`delete-${item.id}`}
-        className="m-auto max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-ink/25"
+        className="m-auto max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-overlay/50"
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key !== "Tab") return;

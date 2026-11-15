@@ -64,7 +64,7 @@ export function ConversationList({
         {manager.conversations.map((conversation) => (
           <li
             key={conversation.id}
-            className="flex min-w-0 items-center gap-1 rounded-control border border-transparent data-[selected=true]:border-line data-[selected=true]:bg-accent-surface"
+            className="flex min-w-0 items-center gap-1 rounded-control border border-transparent data-[selected=true]:border-line data-[selected=true]:bg-active"
             data-selected={conversation.id === manager.activeConversationId}
           >
             <button
@@ -115,7 +115,7 @@ export function ConversationList({
               >
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-surface motion-safe:transition-colors"
+                  className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
                   onClick={(event) => {
                     const details = event.currentTarget.closest("details");
                     if (details)
@@ -132,7 +132,7 @@ export function ConversationList({
                 </button>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-surface motion-safe:transition-colors"
+                  className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
                   onClick={(event) => {
                     const details = event.currentTarget.closest("details");
                     if (details)
@@ -191,7 +191,7 @@ export function ConversationList({
           if (opener.current?.isConnected) opener.current.focus();
           else onFallbackFocus();
         }}
-        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-ink/25"
+        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-overlay/50"
       >
         <form
           onSubmit={async (event) => {
@@ -240,7 +240,7 @@ export function ConversationList({
             <button
               ref={cancel}
               type="button"
-              className="rounded-control border border-line px-4 py-2 text-sm hover:bg-surface motion-safe:transition-colors"
+              className="rounded-control border border-line px-4 py-2 text-sm hover:bg-hover motion-safe:transition-colors"
               onClick={() => dialog.current?.close()}
             >
               {t("conversations.cancel")}

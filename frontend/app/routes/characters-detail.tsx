@@ -46,7 +46,7 @@ export default function CharacterDetails({ loaderData }: Route.ComponentProps) {
       >
         {t("characters.backToLibrary")}
       </Link>
-      <div className="mt-6 max-w-3xl rounded-panel border border-line bg-surface-raised p-5 shadow-soft sm:p-6">
+      <div className="mt-6 max-w-3xl rounded-panel border border-line bg-surface-raised p-5 sm:p-6">
         <CharacterAvatar
           avatar={character.avatar}
           large

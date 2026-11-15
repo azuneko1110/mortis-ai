@@ -254,7 +254,7 @@ export default function ConversationSummary({
             ref={dialog}
             aria-labelledby="clear-summary-title"
             aria-describedby="clear-summary-help"
-            className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-ink/25"
+            className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-overlay/50"
             onClose={() => {
               if (trigger.current && !trigger.current.disabled)
                 trigger.current.focus();

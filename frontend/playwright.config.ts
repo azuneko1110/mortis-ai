@@ -12,6 +12,7 @@ export default defineConfig({
   use: {
     baseURL,
     locale: "en-US",
+    colorScheme: process.env.E2E_COLOR_SCHEME === "dark" ? "dark" : "light",
     headless: true,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",

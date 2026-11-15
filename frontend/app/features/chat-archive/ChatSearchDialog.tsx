@@ -83,7 +83,7 @@ export function ChatSearchDialog({
       <button
         ref={opener}
         type="button"
-        className="mt-2 rounded-control px-3 py-2.5 text-left text-sm text-muted hover:bg-accent-surface"
+        className="mt-2 rounded-control px-3 py-2.5 text-left text-sm text-muted hover:bg-hover"
         onClick={() => dialog.current?.showModal()}
       >
         {t("archive.search")}
@@ -95,7 +95,7 @@ export function ChatSearchDialog({
           pending.current?.abort();
           opener.current?.focus();
         }}
-        className="m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-xl overflow-y-auto rounded-panel border border-line bg-surface-raised p-5 text-ink backdrop:bg-ink/25"
+        className="m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-xl overflow-y-auto rounded-panel border border-line bg-surface-raised p-5 text-ink backdrop:bg-overlay/50"
       >
         <h2 className="text-lg font-semibold">{t("archive.search")}</h2>
         <form
@@ -126,7 +126,7 @@ export function ChatSearchDialog({
                 reset();
                 setScope(event.target.value as SearchScope);
               }}
-              className="ml-2 max-w-full rounded-control border border-line bg-canvas p-2"
+              className="ml-2 max-w-full rounded-control border border-input-line bg-canvas p-2"
             >
               <option value="ALL_CONVERSATIONS">{t("archive.all")}</option>
               <option value="CURRENT_CONVERSATION" disabled={!conversationId}>
@@ -167,7 +167,7 @@ export function ChatSearchDialog({
                   dialog.current?.close();
                   onNavigate?.();
                 }}
-                className="block rounded-control border border-line p-3 text-sm hover:bg-accent-surface [overflow-wrap:anywhere]"
+                className="block rounded-control border border-line p-3 text-sm hover:bg-hover [overflow-wrap:anywhere]"
               >
                 <span className="block font-medium">
                   {hit.conversationTitle} ·{" "}

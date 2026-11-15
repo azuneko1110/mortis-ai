@@ -443,7 +443,7 @@ export default function CharacterLore({
                 first?.focus();
               }
             }}
-            className="rounded-panel border border-line bg-surface-raised p-6 text-ink backdrop:bg-black/30"
+            className="rounded-panel border border-line bg-surface-raised p-6 text-ink backdrop:bg-overlay/50"
             aria-labelledby="lore-delete-title"
           >
             <ApiFeedback error={actionData?.error} retry />

@@ -43,7 +43,7 @@ export function ChatMessage({
         className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${isUser ? "text-right" : "text-left"}`}
       >
         <div
-          className={`rounded-panel border border-line px-4 py-3 text-left text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] ${isUser ? "bg-user-bubble" : "bg-assistant-bubble"}`}
+          className={`rounded-panel px-4 py-3 text-left text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] ${isUser ? "bg-user-bubble" : "bg-assistant-bubble"}`}
         >
           {isUser ? (
             message.content

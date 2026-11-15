@@ -163,7 +163,7 @@ function SlotEditor({
         ref={dialog}
         aria-label={t("portraits.confirmTitle")}
         onClose={() => opener.current?.focus()}
-        className="m-auto rounded-panel border border-line bg-surface-raised p-6 text-ink backdrop:bg-ink/25"
+        className="m-auto rounded-panel border border-line bg-surface-raised p-6 text-ink backdrop:bg-overlay/50"
       >
         <ApiFeedback error={remove.data?.error} />
         <p className="mb-4">{t("portraits.confirmTitle")}</p>
