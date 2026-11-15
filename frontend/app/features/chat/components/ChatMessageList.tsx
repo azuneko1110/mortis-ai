@@ -1,3 +1,4 @@
+import type { PortraitAvatar } from "../../portraits/model";
 import { ExpressionRenderer } from "../expression/ExpressionRenderer";
 import type { ExpressionSegment } from "../expression/parser";
 import { useLayoutEffect, useRef } from "react";
@@ -13,12 +14,14 @@ interface ChatMessageListProps {
   streamingText: string;
   streamingSegments: ExpressionSegment[];
   avatar?: AvatarPreset | null;
+  portrait?: PortraitAvatar;
 }
 
 export function ChatMessageList({
   messages,
   isResponding,
   avatar,
+  portrait,
   streamingText,
   streamingSegments,
 }: ChatMessageListProps) {
@@ -73,7 +76,12 @@ export function ChatMessageList({
           className="space-y-6"
         >
           {messages.map((message) => (
-            <ChatMessage key={message.id} message={message} avatar={avatar} />
+            <ChatMessage
+              key={message.id}
+              message={message}
+              avatar={avatar}
+              portrait={portrait}
+            />
           ))}
           {streamingText && (
             <li className="flex justify-start">
@@ -88,7 +96,9 @@ export function ChatMessageList({
             </li>
           )}
         </ol>
-        {isResponding && <TypingIndicator avatar={avatar} />}
+        {isResponding && (
+          <TypingIndicator avatar={avatar} portrait={portrait} />
+        )}
       </div>
     </div>
   );

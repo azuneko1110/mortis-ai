@@ -1,3 +1,5 @@
+import { optionalPortraits } from "~/lib/api/portraits.server";
+import { portraitSources } from "~/features/portraits/model";
 import { charactersApi } from "~/lib/api/characters.server";
 import { ApiError, safeError } from "~/lib/api/client.server";
 import { isId } from "~/lib/api/models";
@@ -18,16 +20,17 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     if (!isId(params.characterId)) throw new ApiError("notFound", 404);
     return {
       character: await charactersApi.get(params.characterId, request.signal),
+      portraits: await optionalPortraits(params.characterId, request.signal),
       error: null,
     };
   } catch (error) {
-    return { character: null, error: safeError(error) };
+    return { character: null, portraits: null, error: safeError(error) };
   }
 }
 
 export default function CharacterDetails({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const { character, error } = loaderData;
+  const { character, portraits, error } = loaderData;
   if (error?.kind === "notFound") return <CharacterNotFound />;
   if (!character)
     return (
@@ -44,7 +47,14 @@ export default function CharacterDetails({ loaderData }: Route.ComponentProps) {
         {t("characters.backToLibrary")}
       </Link>
       <div className="mt-6 max-w-3xl rounded-panel border border-line bg-surface-raised p-5 shadow-soft sm:p-6">
-        <CharacterAvatar avatar={character.avatar} large />
+        <CharacterAvatar
+          avatar={character.avatar}
+          large
+          portrait={{
+            sources: portraitSources(portraits, true),
+            alt: t("portraits.avatarAlt", { name: character.name }),
+          }}
+        />
         <p className="mt-4 text-sm leading-6 text-muted">
           {t("characters.demoNotice")}
         </p>

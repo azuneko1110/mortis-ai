@@ -133,3 +133,7 @@ lockfile are preserved by this restructuring.
 Step 15 adds [character Lorebooks](backend/LOREBOOK.md): authored fictional knowledge,
 deterministic keyword/ALWAYS activation and a server-side preview, without extra
 chat or embedding calls.
+
+Step 16 adds optional [character portraits](backend/CHARACTER_PORTRAITS.md) and
+opt-in mood variants in the existing small avatars. Private local storage and
+server-validated uploads require no AI requests.

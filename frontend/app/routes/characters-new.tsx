@@ -22,6 +22,10 @@ export default function NewCharacter() {
           return true;
         }}
       />
+      <section className="mt-6 max-w-2xl text-sm text-muted">
+        <h2>{t("portraits.title")}</h2>
+        <p>{t("portraits.afterCreate")}</p>
+      </section>
     </CharacterPage>
   );
 }

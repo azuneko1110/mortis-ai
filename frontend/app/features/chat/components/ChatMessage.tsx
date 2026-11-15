@@ -1,3 +1,4 @@
+import type { PortraitAvatar } from "../../portraits/model";
 import { useMemo } from "react";
 import { ExpressionRenderer } from "../expression/ExpressionRenderer";
 import { parseExpression } from "../expression/parser";
@@ -9,9 +10,11 @@ import type { AvatarPreset } from "../../characters/types/character";
 export function ChatMessage({
   message,
   avatar,
+  portrait,
 }: {
   message: Message;
   avatar?: AvatarPreset | null;
+  portrait?: PortraitAvatar;
 }) {
   const { t, i18n } = useTranslation();
   const isUser = message.role === "user";
@@ -28,7 +31,7 @@ export function ChatMessage({
     <li
       className={`flex min-w-0 items-start gap-2.5 ${isUser ? "justify-end" : "justify-start"}`}
     >
-      {!isUser && <ChatAvatar avatar={avatar} />}
+      {!isUser && <ChatAvatar avatar={avatar} portrait={portrait} />}
       <article
         aria-label={t(isUser ? "chat.userMessage" : "chat.assistantMessage")}
         className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${isUser ? "text-right" : "text-left"}`}

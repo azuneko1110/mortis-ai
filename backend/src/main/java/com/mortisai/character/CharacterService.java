@@ -15,8 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class CharacterService {
     private final CharacterRepository repository;
     private final Clock clock;
+    private final com.mortisai.portrait.PortraitStore portraits;
 
-    public CharacterService(CharacterRepository repository, Clock clock) {
+    public CharacterService(CharacterRepository repository, Clock clock, com.mortisai.portrait.PortraitStore portraits) {
+        this.portraits=portraits;
         this.repository = repository;
         this.clock = clock;
     }
@@ -53,7 +55,9 @@ public class CharacterService {
     @Transactional
     public void delete(UUID id) {
         // The FK detaches conversations atomically without touching their metadata or messages.
-        repository.delete(find(id));
+        var character=find(id);
+        portraits.deletingCharacter(id);
+        repository.delete(character);
     }
 
     private Character find(UUID id) {

@@ -17,3 +17,6 @@ target/
 *.log
 .idea/
 *.iml
+
+# Private local portrait storage
+.mortis-ai/

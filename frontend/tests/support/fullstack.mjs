@@ -1,8 +1,12 @@
 // Owns a disposable PostgreSQL container and Spring Boot process. No .env is read.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 const backendDir = fileURLToPath(new URL("../../../backend/", import.meta.url));
+const portraitDirectory = mkdtempSync(join(tmpdir(), "mortis-portraits-e2e-"));
 const name = `mortis-e2e-${randomUUID()}`;
 const password = randomUUID();
 const provider = process.env.E2E_LLM_PROVIDER ?? "openai";
@@ -14,6 +18,7 @@ function cleanup(code = 0) {
   stopping = true;
   backend?.kill("SIGTERM");
   if (owned) spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+  rmSync(portraitDirectory, { recursive: true, force: true });
   process.exit(code);
 }
 process.on("SIGTERM", () => cleanup());
@@ -83,6 +88,7 @@ try {
         DB_NAME: "mortis_e2e",
         DB_USER: "mortis_e2e",
         DB_PASSWORD: password,
+        PORTRAIT_STORAGE_DIR: portraitDirectory,
         APP_HOST: "127.0.0.1",
         APP_PORT: "8089",
         SUMMARY_RECENT_TURNS: "2",

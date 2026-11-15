@@ -35,6 +35,8 @@ public class Character {
     private ResponseLength responseLength = ResponseLength.MEDIUM;
     @Column(name = "internal_monologue_enabled", nullable = false)
     private boolean internalMonologueEnabled;
+    @Column(name = "expression_variants_enabled", nullable = false)
+    private boolean expressionVariantsEnabled;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)

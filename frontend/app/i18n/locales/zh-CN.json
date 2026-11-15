@@ -402,5 +402,36 @@
       "BUDGET": "超出预算",
       "ENTRY_LIMIT": "超出条目数量"
     }
+  },
+  "portraits": {
+    "title": "角色立绘",
+    "hint": "可选的静态 PNG、JPEG 或 WebP，最大 5 MiB，尺寸不超过 4096 × 4096。图片在本地统一保存为 PNG。",
+    "afterCreate": "保存角色后，打开“编辑角色”上传立绘。",
+    "choose": "选择立绘图片",
+    "upload": "上传立绘",
+    "replace": "替换立绘",
+    "remove": "移除立绘",
+    "confirmTitle": "移除此立绘？",
+    "confirm": "确认移除",
+    "enabled": "启用表情差分",
+    "fallback": "根据当前心情选择差分，缺少时使用默认立绘，再回退至现有头像。停用不会删除差分。",
+    "uploading": "正在上传…",
+    "invalid": "请选择不超过 5 MiB 的非空图片。",
+    "saved": "立绘已保存。",
+    "unavailable": "立绘设置暂时不可用，请重新加载重试。",
+    "none": "尚未上传立绘。",
+    "previewAlt": "{{expression}}立绘预览",
+    "avatarAlt": "{{name}}的立绘",
+    "count_one": "已保存 {{count}} 张立绘",
+    "count_other": "已保存 {{count}} 张立绘",
+    "slots": {
+      "DEFAULT": "默认立绘",
+      "NEUTRAL": "平静",
+      "HAPPY": "开心",
+      "SAD": "难过",
+      "WORRIED": "担忧",
+      "FRUSTRATED": "沮丧",
+      "CALM": "安宁"
+    }
   }
 }

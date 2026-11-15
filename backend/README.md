@@ -375,3 +375,9 @@ roleplay text, incremental rendering, persistence and reasoning boundaries.
 
 [Lorebooks](LOREBOOK.md) documents V10 character-scoped authored knowledge, versioned
 CRUD, literal activation, budget headroom and preview.
+
+[Character portraits](CHARACTER_PORTRAITS.md) documents V11, local file storage,
+validated PNG/JPEG/WebP uploads, cleanup recovery and backup requirements.
+
+[Step 16 verification](STEP_16_VERIFICATION.md) records test results, file inventory
+and deployment limitations.

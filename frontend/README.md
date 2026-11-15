@@ -346,3 +346,7 @@ escaped React rendering. See [the expression guide](../backend/CHARACTER_EXPRESS
 Each character detail page links to a bilingual Lorebook editor and activation
 preview. Lore remains separate from memories and uses backend persistence. See
 [the Lorebook guide](../backend/LOREBOOK.md).
+
+The existing character editor now manages optional default portraits and mood
+variants. Chat uses small current-state avatars with default/icon fallbacks, with
+no polling or image generation. See [the portrait guide](../backend/CHARACTER_PORTRAITS.md).
