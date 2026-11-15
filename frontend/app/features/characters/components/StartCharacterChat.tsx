@@ -15,7 +15,7 @@ export function StartCharacterChat({ character }: { character: Character }) {
     <>
       <button
         type="button"
-        className="primary-button px-4 py-2 text-sm"
+        className="primary-button min-h-11 px-4 py-2 text-sm"
         disabled={
           !characters.isReady || !conversations.isReady || conversations.busy
         }

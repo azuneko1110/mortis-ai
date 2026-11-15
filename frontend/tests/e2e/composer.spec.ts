@@ -1,0 +1,112 @@
+import { test, expect, input, userMessages, finishReply } from "./fixtures";
+const capture = process.env.COMPOSER_REVIEW;
+for (const appearance of ["light", "dark"] as const) {
+  test(`compact ${appearance} composer resizes, scrolls and scopes focus`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: appearance });
+    const composer = page.getByRole("form", {
+      name: "Message composer",
+      exact: true,
+    });
+    await input(page).focus();
+    if (capture)
+      await composer.screenshot({
+        path: `/tmp/composer-${capture}-${appearance}.png`,
+        animations: "disabled",
+      });
+    if (capture === "before") return;
+    const shell = composer.locator(".chat-composer");
+    expect((await shell.boundingBox())!.height).toBeGreaterThanOrEqual(88);
+    expect((await shell.boundingBox())!.height).toBeLessThanOrEqual(104);
+    const styles = await input(page).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        border: s.borderTopWidth,
+        outline: s.outlineStyle,
+        shadow: s.boxShadow,
+        background: s.backgroundColor,
+        font: s.fontSize,
+      };
+    });
+    expect(styles).toEqual({
+      border: "0px",
+      outline: "none",
+      shadow: "none",
+      background: "rgba(0, 0, 0, 0)",
+      font: "16px",
+    });
+    expect(
+      await shell.evaluate((el) => getComputedStyle(el).boxShadow),
+    ).not.toBe("none");
+    const send = page.getByRole("button", {
+      name: "Send message",
+      exact: true,
+    });
+    expect((await send.boundingBox())!.width).toBe(36);
+    expect(
+      await send.evaluate((el) =>
+        parseFloat(getComputedStyle(el).borderRadius),
+      ),
+    ).toBeGreaterThanOrEqual(18);
+    await input(page).fill("One\nTwo\nThree");
+    expect((await input(page).boundingBox())!.height).toBeGreaterThan(24);
+    await input(page).fill(
+      Array(30).fill("Long multiline message 中文 日本語").join("\n"),
+    );
+    expect((await input(page).boundingBox())!.height).toBeLessThanOrEqual(160);
+    expect(
+      await input(page).evaluate((el) => el.scrollHeight > el.clientHeight),
+    ).toBe(true);
+    for (const width of [1280, 768, 390]) {
+      await page.setViewportSize({ width, height: 600 });
+      await expect(send).toBeInViewport();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+    }
+    await input(page).fill("");
+    expect((await input(page).boundingBox())!.height).toBe(24);
+    await page.goto("/characters/new");
+    const other = page.getByRole("textbox", {
+      name: "Description",
+      exact: true,
+    });
+    await other.focus();
+    expect(
+      await other.evaluate((el) => getComputedStyle(el).outlineStyle),
+    ).not.toBe("none");
+  });
+}
+test("IME Enter does not send Chinese/Japanese drafts, while ordinary Enter still sends", async ({
+  page,
+}) => {
+  for (const text of ["中文输入", "日本語入力"]) {
+    await input(page).fill(text);
+    await input(page).dispatchEvent("keydown", {
+      key: "Enter",
+      code: "Enter",
+      keyCode: 13,
+      isComposing: true,
+    });
+    await expect(userMessages(page)).toHaveCount(0);
+    await expect(input(page)).toHaveValue(text);
+    await input(page).dispatchEvent("keydown", {
+      key: "Enter",
+      code: "Enter",
+      keyCode: 229,
+    });
+    await expect(userMessages(page)).toHaveCount(0);
+  }
+  await input(page).press("Enter");
+  await expect(userMessages(page)).toContainText("日本語入力");
+  await finishReply(page);
+  await page.reload();
+  await expect(
+    page
+      .getByRole("form", { name: "Message composer" })
+      .locator(".chat-composer"),
+  ).toBeVisible();
+});

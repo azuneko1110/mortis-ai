@@ -3,7 +3,8 @@
 Portraits are optional, static identity images for the existing text-first chatbot.
 There are no large sprites, animation, voice, image generation, visual-novel mode,
 new model providers or portrait-related AI requests. Existing preset avatars remain
-the fallback and the character library keeps its lightweight preset icons.
+the fallback. Character library cards display the DEFAULT image, with preset icons
+as their fallback.
 
 ## Storage and V11
 
@@ -216,8 +217,9 @@ prompt/output budgets are unchanged. There are no additional paid API calls.
 
 Existing emotion state controls which avatar is displayed only when enabled. Normal
 route revalidation, not polling, refreshes the displayed selection. Mood changes
-outside the current page become visible on an existing refresh/navigation. The
-character library retains preset icons to avoid image metadata requests per card.
+outside the current page become visible on an existing refresh/navigation. Character
+library cards request DEFAULT images through revalidating logical URLs, without
+per-card metadata requests or emotional-state selection.
 
 Unsupported filesystems fail closed for portrait operations while text chat remains
 usable. Advanced/unusual images that cannot be decoded safely, produce corruption

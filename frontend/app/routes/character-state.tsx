@@ -1,3 +1,4 @@
+import { Select } from "~/components/common/Select";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -190,18 +191,18 @@ export default function CharacterStatePage({
               <label className="block" htmlFor="stage">
                 {t("characterState.stage")}
               </label>
-              <select
+              <Select
                 id="stage"
                 name="stage"
                 defaultValue={state.relationship.stage}
-                className="rounded-control border border-input-line bg-surface p-2"
+                className=""
               >
                 {stages.map((stage) => (
                   <option key={stage} value={stage}>
                     {t(`characterState.stages.${stage}`)}
                   </option>
                 ))}
-              </select>
+              </Select>
               {(["familiarity", "trust"] as const).map((field) => (
                 <div key={field}>
                   <label className="block mb-2" htmlFor={field}>
@@ -231,18 +232,18 @@ export default function CharacterStatePage({
               <label className="block" htmlFor="mood">
                 {t("characterState.mood")}
               </label>
-              <select
+              <Select
                 id="mood"
                 name="mood"
                 defaultValue={state.emotion.mood}
-                className="rounded-control border border-input-line bg-surface p-2"
+                className=""
               >
                 {moods.map((mood) => (
                   <option key={mood} value={mood}>
                     {t(`characterState.moods.${mood}`)}
                   </option>
                 ))}
-              </select>
+              </Select>
               <label className="block" htmlFor="intensity">
                 {t("characterState.intensity")}
               </label>
@@ -268,18 +269,18 @@ export default function CharacterStatePage({
               <label className="block" htmlFor="evaluation-mode">
                 {t("characterState.mode")}
               </label>
-              <select
+              <Select
                 id="evaluation-mode"
                 name="mode"
                 defaultValue={state.settings.mode}
-                className="rounded-control border border-input-line bg-surface p-2"
+                className=""
               >
                 {stateModes.map((mode) => (
                   <option key={mode} value={mode}>
                     {t(`characterState.modes.${mode}`)}
                   </option>
                 ))}
-              </select>
+              </Select>
               <p className="text-sm text-muted">
                 {t("characterState.costHelp")}
               </p>

@@ -41,7 +41,8 @@ because it is a standalone document and cannot inherit app variables.
 
 ## Component conventions
 
-- Controls use 8px radii; panels and bubbles use 12px. Existing Tailwind spacing and
+- Controls use 8px radii by default; shared selects and character text fields use
+  10px. Panels and bubbles use 12px. Existing Tailwind spacing and
   content widths remain intact. Menus/dialogs keep a restrained neutral shadow;
   composer and character cards use borders without floating-card shadows.
 - `.primary-button`, `.secondary-button`, `.icon-button`, `.conversation-item`
@@ -64,6 +65,22 @@ because it is a standalone document and cannot inherit app variables.
 - Character forms, memories, state, lore, summaries, portrait management, search and
   export use the same tokens/controls. No new sections, collapsible forms, text,
   translation keys, data models or rendering behavior are introduced.
+
+### Native dropdowns and character settings
+
+Use `components/common/Select.tsx` for dropdowns. It forwards native select props,
+labels, values and keyboard semantics, while a noninteractive 16px chevron sits
+16px from the right edge. The select reserves 44px right padding, is 40px high,
+and uses a restrained visible keyboard outline. Its `className` controls wrapper
+layout; native control styling stays centralized. Native popup rendering remains
+browser/OS controlled.
+
+Character create/edit forms hide the legacy avatar selector while retaining the
+existing avatar value in form state/API submissions for fallback compatibility.
+New characters use the existing null default. Existing portrait management remains
+the image control. Expression settings use a labelled section, responsive control
+grid and compact monologue row; the helper distinguishes fictional thoughts from
+private model reasoning. No setting values or prompt behavior are changed.
 
 ## Typography, accessibility and responsiveness
 

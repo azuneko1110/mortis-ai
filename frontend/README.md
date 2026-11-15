@@ -245,8 +245,8 @@ instructions. No browser-supplied persona is sent to the generation endpoint.
 See [STREAMING.md](../backend/STREAMING.md) for the event protocol and limits.
 
 LocalStorage is no longer read or written for active characters, conversations,
-or messages. Existing snapshots are preserved. **Import browser data** in the sidebar opens
-`/import`, where an explicit preview and confirmation can import a version-1
+or messages. Existing snapshots are preserved. The legacy `/import` page remains
+available by direct URL, where an explicit preview and confirmation can import a version-1
 snapshot once. Original browser data is always kept. UI language preferences still
 use browser storage. See [LEGACY_IMPORT.md](LEGACY_IMPORT.md) for the Step 7.1
 workflow, limits, transactional receipts, ordering, and retry behavior, and
@@ -356,3 +356,8 @@ Search chats in the existing sidebar to find saved messages and jump to historic
 results. Conversation menus export complete Markdown/JSON files, independently of
 the displayed message window. Both controls support English and Simplified Chinese.
 See [the search/export guide](../backend/CHAT_SEARCH_EXPORT.md).
+
+Character library cards use 80px DEFAULT portraits with preset-avatar fallback,
+three-line description previews, and separate name/detail links and Start Chat buttons.
+Portrait images use the existing revalidating logical resource URLs without mood
+selection or per-card metadata queries.

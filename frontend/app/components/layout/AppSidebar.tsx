@@ -45,14 +45,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <UsersRound size={17} aria-hidden="true" />
         {t("characters.navigation")}
       </NavLink>
-      <NavLink
-        to="/import"
-        onClick={onNavigate}
-        className="mt-2 rounded-control px-3 py-2.5 text-sm text-muted hover:bg-hover aria-[current=page]:text-ink"
-      >
-        {t("legacyImport.navigation")}
-      </NavLink>
-      <div className="mt-8 min-h-0 flex-1 overflow-y-auto">
+      <div className="mt-6 min-h-0 flex-1 overflow-y-auto">
         <h2 className="px-2 text-xs font-medium text-muted">
           {t("sidebar.recent")}
         </h2>

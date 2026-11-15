@@ -1,3 +1,4 @@
+import { Select } from "~/components/common/Select";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -167,18 +168,18 @@ export default function ConversationSummary({
             <label className="block" htmlFor="summary-mode">
               {t("summaries.mode")}
             </label>
-            <select
+            <Select
               id="summary-mode"
               name="mode"
               defaultValue={summary.mode}
-              className="rounded-control border border-input-line bg-surface p-2"
+              className=""
             >
               {summaryModes.map((mode) => (
                 <option key={mode} value={mode}>
                   {t(`summaries.modes.${mode}`)}
                 </option>
               ))}
-            </select>
+            </Select>
             <button disabled={busy} className="secondary-button ml-3">
               {t("summaries.saveMode")}
             </button>

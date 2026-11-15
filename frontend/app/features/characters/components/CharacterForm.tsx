@@ -1,8 +1,8 @@
+import { Select } from "~/components/common/Select";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
-  avatarPresets,
   initiativeLevels,
   expressionStyles,
   responseLengths,
@@ -75,7 +75,7 @@ export function CharacterForm({
       onSubmit={submit}
       noValidate
       aria-label={t("characters.formLabel")}
-      className="max-w-2xl space-y-6"
+      className="character-form max-w-2xl space-y-4"
     >
       <p className="text-sm leading-6 text-muted">
         {t("characters.demoNotice")}
@@ -95,7 +95,7 @@ export function CharacterForm({
             event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
           ) => setInput({ ...input, [field]: event.target.value }),
           className:
-            "mt-2 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink",
+            "mt-1 block w-full rounded-[10px] border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink",
         };
         return (
           <div key={field}>
@@ -108,9 +108,19 @@ export function CharacterForm({
               )}
             </label>
             {field === "name" ? (
-              <input {...props} type="text" autoComplete="off" />
+              <input
+                {...props}
+                className={`${props.className} h-10`}
+                type="text"
+                autoComplete="off"
+              />
             ) : (
-              <textarea {...props} rows={field === "systemPrompt" ? 5 : 3} />
+              <textarea
+                {...props}
+                rows={
+                  field === "description" ? 2 : field === "systemPrompt" ? 4 : 3
+                }
+              />
             )}
             <p id={`${id}-hint`} className="mt-1 text-xs text-muted">
               {t("characters.limitHint", { count: characterLimits[field] })}
@@ -130,42 +140,16 @@ export function CharacterForm({
         );
       })}
       <div>
-        <label htmlFor={`${prefix}-avatar`} className="text-sm font-medium">
-          {t("characters.chooseAvatar")}
-        </label>
-        <select
-          id={`${prefix}-avatar`}
-          name="avatar"
-          value={input.avatar ?? ""}
-          className="mt-2 block rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm"
-          onChange={(event) =>
-            setInput({
-              ...input,
-              avatar:
-                avatarPresets.find((preset) => preset === event.target.value) ??
-                null,
-            })
-          }
-        >
-          <option value="">{t("characters.defaultAvatar")}</option>
-          {avatarPresets.map((preset) => (
-            <option key={preset} value={preset}>
-              {t(`characters.avatars.${preset}`)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div>
         <label htmlFor={`${prefix}-initiative`} className="text-sm font-medium">
           {t("characters.initiative.label")}
         </label>
-        <select
+        <Select
           id={`${prefix}-initiative`}
           name="initiative"
           value={input.initiative ?? "LOW"}
           disabled={disabled || submitted}
           aria-describedby={`${prefix}-initiative-hint`}
-          className="mt-2 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink disabled:opacity-60"
+          className="mt-1 w-full"
           onChange={(event) =>
             setInput({
               ...input,
@@ -181,7 +165,7 @@ export function CharacterForm({
               {t(`characters.initiative.${level}`)}
             </option>
           ))}
-        </select>
+        </Select>
         <p
           id={`${prefix}-initiative-hint`}
           className="mt-1 text-xs leading-5 text-muted"
@@ -189,76 +173,102 @@ export function CharacterForm({
           {t("characters.initiative.hint")}
         </p>
       </div>
-      <fieldset
-        disabled={disabled || submitted}
-        className="space-y-4 rounded-panel border border-line p-4 disabled:opacity-60"
+      <section
+        aria-labelledby={`${prefix}-expression-title`}
+        className="space-y-3 border-t border-line pt-4"
       >
-        <legend className="px-1 text-sm font-medium">
+        <h2 id={`${prefix}-expression-title`} className="text-sm font-semibold">
           {t("characters.expression.title")}
-        </legend>
-        <div>
-          <label
-            htmlFor={`${prefix}-expressionStyle`}
-            className="text-sm font-medium"
-          >
-            {t("characters.expression.style")}
-          </label>
-          <select
-            id={`${prefix}-expressionStyle`}
-            name="expressionStyle"
-            value={input.expressionStyle ?? "DIALOGUE"}
-            aria-describedby={`${prefix}-expression-hint`}
-            className="mt-2 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink"
-            onChange={(event) =>
-              setInput({
-                ...input,
-                expressionStyle:
-                  expressionStyles.find(
-                    (style) => style === event.target.value,
-                  ) ?? "DIALOGUE",
-              })
-            }
-          >
-            {expressionStyles.map((style) => (
-              <option key={style} value={style}>
-                {t(`characters.expression.styles.${style}`)}
-              </option>
-            ))}
-          </select>
+        </h2>
+        <p
+          id={`${prefix}-expression-hint`}
+          className="text-xs leading-5 text-muted"
+        >
+          {t("characters.expression.hint")}
+        </p>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div>
+            <label
+              htmlFor={`${prefix}-expressionStyle`}
+              className="text-sm font-medium"
+            >
+              {t("characters.expression.style")}
+            </label>
+            <Select
+              id={`${prefix}-expressionStyle`}
+              name="expressionStyle"
+              disabled={disabled || submitted}
+              value={input.expressionStyle ?? "DIALOGUE"}
+              aria-describedby={`${prefix}-expression-hint`}
+              className="mt-1 w-full"
+              onChange={(event) =>
+                setInput({
+                  ...input,
+                  expressionStyle:
+                    expressionStyles.find(
+                      (style) => style === event.target.value,
+                    ) ?? "DIALOGUE",
+                })
+              }
+            >
+              {expressionStyles.map((style) => (
+                <option key={style} value={style}>
+                  {t(`characters.expression.styles.${style}`)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <label
+              htmlFor={`${prefix}-responseLength`}
+              className="text-sm font-medium"
+            >
+              {t("characters.expression.length")}
+            </label>
+            <Select
+              id={`${prefix}-responseLength`}
+              name="responseLength"
+              disabled={disabled || submitted}
+              value={input.responseLength ?? "MEDIUM"}
+              aria-describedby={`${prefix}-expression-hint`}
+              className="mt-1 w-full"
+              onChange={(event) =>
+                setInput({
+                  ...input,
+                  responseLength:
+                    responseLengths.find(
+                      (length) => length === event.target.value,
+                    ) ?? "MEDIUM",
+                })
+              }
+            >
+              {responseLengths.map((length) => (
+                <option key={length} value={length}>
+                  {t(`characters.expression.lengths.${length}`)}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
-        <div>
-          <label
-            htmlFor={`${prefix}-responseLength`}
-            className="text-sm font-medium"
-          >
-            {t("characters.expression.length")}
-          </label>
-          <select
-            id={`${prefix}-responseLength`}
-            name="responseLength"
-            value={input.responseLength ?? "MEDIUM"}
-            aria-describedby={`${prefix}-expression-hint`}
-            className="mt-2 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink"
-            onChange={(event) =>
-              setInput({
-                ...input,
-                responseLength:
-                  responseLengths.find(
-                    (length) => length === event.target.value,
-                  ) ?? "MEDIUM",
-              })
-            }
-          >
-            {responseLengths.map((length) => (
-              <option key={length} value={length}>
-                {t(`characters.expression.lengths.${length}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <label className="flex items-center gap-2 text-sm">
+        <div className="flex items-center justify-between gap-4 border-t border-line py-3">
+          <div className="min-w-0">
+            <label
+              htmlFor={`${prefix}-monologue`}
+              className="text-sm font-medium"
+            >
+              {t("characters.expression.monologue")}
+            </label>
+            <p
+              id={`${prefix}-monologue-hint`}
+              className="mt-1 text-xs leading-5 text-muted"
+            >
+              {t("characters.expression.monologueHint")}
+            </p>
+          </div>
           <input
             type="checkbox"
+            id={`${prefix}-monologue`}
+            disabled={disabled || submitted}
             name="internalMonologueEnabled"
             checked={input.internalMonologueEnabled ?? false}
             aria-describedby={`${prefix}-monologue-hint`}
@@ -269,21 +279,8 @@ export function CharacterForm({
               })
             }
           />
-          {t("characters.expression.monologue")}
-        </label>
-        <p
-          id={`${prefix}-monologue-hint`}
-          className="text-xs leading-5 text-muted"
-        >
-          {t("characters.expression.monologueHint")}
-        </p>
-        <p
-          id={`${prefix}-expression-hint`}
-          className="text-xs leading-5 text-muted"
-        >
-          {t("characters.expression.hint")}
-        </p>
-      </fieldset>
+        </div>
+      </section>
       <div className="flex flex-wrap items-center gap-3 pb-4">
         <button
           type="submit"

@@ -42,9 +42,13 @@ test("preview requires confirmation, preserves original storage, imports relatio
   page,
 }) => {
   const source = await seed(page);
-  await navigation(page)
-    .getByRole("link", { name: "Import browser data", exact: true })
-    .click();
+  await expect(
+    navigation(page).getByRole("link", {
+      name: "Import browser data",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page.goto("/import");
   expect(await counts(page)).toHaveLength(0);
   await page
     .getByRole("button", { name: "Preview browser data", exact: true })

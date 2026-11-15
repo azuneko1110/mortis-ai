@@ -27,12 +27,8 @@
     "settings": "设置"
   },
   "welcome": {
-    "eyebrow": "你的空间，你的节奏",
-    "title": "欢迎来到 Mortis AI",
-    "description": "在这里，安心交流，探索好奇，让每一次对话都有温度。",
     "characterLabel": "寻找你的伙伴",
-    "characterTitle": "每一份连接，都有一个开始",
-    "characterDescription": "在角色库中创建并选择你的伙伴。",
+    "characterDescription": "选择一个角色开始聊天。",
     "chooseCharacter": "选择伙伴",
     "comingSoon": "即将推出"
   },
@@ -40,10 +36,7 @@
     "label": "你的消息",
     "placeholder": "此刻，你在想些什么？",
     "send": "发送消息",
-    "inputHint": "按 Enter 发送 · 按 Shift + Enter 换行",
-    "waitHint": "正在生成回复，你可以起草下一条消息。",
     "composer": "消息输入区",
-    "mockStatus": "AI 回复可能不准确。",
     "empty": "暂无对话",
     "typing": "助手正在输入…",
     "history": "对话记录",
@@ -89,14 +82,6 @@
     "description": "角色简介",
     "personality": "性格",
     "systemPrompt": "系统提示词",
-    "chooseAvatar": "选择头像",
-    "defaultAvatar": "默认",
-    "avatars": {
-      "sparkles": "星光",
-      "moon": "月亮",
-      "flower": "花朵",
-      "leaf": "树叶"
-    },
     "startChat": "开始对话",
     "save": "保存",
     "cancel": "取消",
@@ -124,10 +109,10 @@
     },
     "initiative": {
       "label": "角色主动性",
-      "LOW": "低 — 专注于你当前的消息",
-      "MEDIUM": "中 — 偶尔提出相关的后续话题",
-      "HIGH": "高 — 更主动地分享观察并延续相关话题",
-      "hint": "角色个性和你的边界始终优先。任何级别都不要求更长的回复或每次都提问。"
+      "LOW": "低 — 以回应为主",
+      "MEDIUM": "中 — 平衡互动",
+      "HIGH": "高 — 更主动交流",
+      "hint": "角色个性和你的边界优先；调整对话中的主动程度。"
     },
     "expression": {
       "title": "角色表达",
@@ -144,8 +129,8 @@
         "DETAILED": "详细 — 更多相关细节"
       },
       "monologue": "虚构内心独白",
-      "monologueHint": "可选的虚构角色想法，与说话内容区分。这绝不会显示 AI 模型的私密推理。",
-      "hint": "表达方式遵循角色个性和你的要求。详细叙述不会强制冗长对话，也不会覆盖简短或仅对话的要求。"
+      "monologueHint": "仅为虚构角色想法，不会显示模型的私密推理。",
+      "hint": "表达风格与长度遵循你的要求和角色个性。"
     }
   },
   "api": {
@@ -178,7 +163,6 @@
     "loreConflict": "此设定条目已更改。请重新加载后再保存或删除。"
   },
   "legacyImport": {
-    "navigation": "导入浏览器数据",
     "title": "导入旧版浏览器数据",
     "description": "预览旧版 Mortis AI 保存在此浏览器中的角色和聊天记录。只有确认后才会导入。",
     "preservation": "数据将添加到本地后端。现有后端记录和原始浏览器数据都会保留。重复导入同一份快照不会产生副本。",

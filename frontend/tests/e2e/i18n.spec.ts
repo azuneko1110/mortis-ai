@@ -4,7 +4,7 @@ test("English labels switch to Chinese and the preference survives refresh", asy
   page,
 }) => {
   await expect(
-    page.getByRole("heading", { name: "Welcome to Mortis AI" }),
+    page.getByRole("heading", { name: "Find your companion" }),
   ).toBeVisible();
   await expect(
     page.getByRole("textbox", { name: "Your message", exact: true }),
@@ -13,7 +13,7 @@ test("English labels switch to Chinese and the preference survives refresh", asy
     .getByRole("combobox", { name: "Interface language" })
     .selectOption("zh-CN");
   await expect(
-    page.getByRole("heading", { name: "欢迎来到 Mortis AI" }),
+    page.getByRole("heading", { name: "寻找你的伙伴" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "新建对话", exact: true }),
@@ -83,7 +83,7 @@ test("switching and hydrating a saved Chinese locale produce no hydration failur
     .getByRole("combobox", { name: "Interface language" })
     .selectOption("zh-CN");
   await expect(
-    page.getByRole("heading", { name: "欢迎来到 Mortis AI" }),
+    page.getByRole("heading", { name: "寻找你的伙伴" }),
   ).toBeVisible();
   await page.reload();
   await expect(page.getByRole("combobox", { name: "界面语言" })).toHaveValue(
