@@ -1,5 +1,6 @@
 import { Select } from "~/components/common/Select";
 import { useEffect, useRef, useState } from "react";
+import { Search } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
@@ -84,9 +85,10 @@ export function ChatSearchDialog({
       <button
         ref={opener}
         type="button"
-        className="mt-2 rounded-control px-3 py-2.5 text-left text-sm text-muted hover:bg-hover"
+        className="sidebar-action mt-1"
         onClick={() => dialog.current?.showModal()}
       >
+        <Search size={17} aria-hidden="true" />
         {t("archive.search")}
       </button>
       <dialog

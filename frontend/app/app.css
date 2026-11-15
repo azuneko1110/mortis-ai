@@ -141,6 +141,16 @@ textarea:focus-visible {
 }
 
 @layer components {
+  .sidebar-action {
+    @apply flex min-h-11 w-full shrink-0 items-center gap-3 rounded-control border-0 bg-transparent px-3 py-2.5 text-left text-sm text-ink shadow-none motion-safe:transition-colors disabled:cursor-not-allowed disabled:text-muted disabled:opacity-60;
+  }
+  .sidebar-action:not(:disabled):hover {
+    background-color: var(--color-hover);
+  }
+  .sidebar-action:not(:disabled):active,
+  .sidebar-action[aria-current="page"] {
+    background-color: var(--color-active);
+  }
   .secondary-button {
     @apply inline-flex items-center justify-center rounded-control border border-input-line px-4 py-2 text-sm text-ink disabled:cursor-not-allowed disabled:border-line disabled:text-muted motion-safe:transition-colors;
   }
@@ -161,6 +171,11 @@ textarea:focus-visible {
   .conversation-item {
     @apply flex w-full items-center gap-3 rounded-control border border-transparent px-3 py-3 text-left text-sm text-muted motion-safe:transition-colors hover:bg-hover disabled:cursor-not-allowed aria-[current=true]:font-medium aria-[current=true]:text-ink;
   }
+}
+
+.sidebar-action:focus-visible {
+  outline: 1px solid var(--color-input-line);
+  outline-offset: 2px;
 }
 
 ::selection {

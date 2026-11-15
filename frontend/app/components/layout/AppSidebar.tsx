@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { NavLink } from "react-router";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { ConversationList } from "~/features/conversations/components/ConversationList";
-import { Plus, Settings, UserRound, UsersRound } from "lucide-react";
+import { SquarePen, Settings, UserRound, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -27,9 +27,9 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
             onNavigate?.();
           }
         }}
-        className="primary-button flex w-full items-center justify-center gap-2 px-4 py-3 text-sm"
+        className="sidebar-action font-medium"
       >
-        <Plus size={17} aria-hidden="true" />
+        <SquarePen size={17} aria-hidden="true" />
         {t("sidebar.newChat")}
       </button>
       <ApiFeedback error={manager.error} />
@@ -40,7 +40,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <NavLink
         to="/characters"
         onClick={onNavigate}
-        className="mt-3 flex items-center gap-3 rounded-control px-3 py-2.5 text-sm text-muted hover:bg-hover aria-[current=page]:bg-active aria-[current=page]:text-ink motion-safe:transition-colors"
+        className="sidebar-action mt-1"
       >
         <UsersRound size={17} aria-hidden="true" />
         {t("characters.navigation")}
