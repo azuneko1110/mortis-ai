@@ -2,6 +2,7 @@
 import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
 let memories = [];
+let loreEntries = [];
 const memorySettings = new Map();
 const summaryRows = new Map(),
   summaryJobRows = new Map(),
@@ -84,6 +85,7 @@ createServer(async (req, res) => {
       generations.clear();
       characters = [];
       memories = [];
+      loreEntries = [];
       memorySettings.clear();
       summaryRows.clear();
       summaryJobRows.clear();
@@ -274,6 +276,135 @@ createServer(async (req, res) => {
       };
       characterStates.set(id, saved);
       return reply(200, saved);
+    }
+    const loreRoute = path.match(
+      /^\/api\/v1\/characters\/([^/]+)\/lore(?:\/([^/]+))?$/,
+    );
+    if (loreRoute) {
+      const [, characterId, entryId] = loreRoute;
+      if (!characters.some((c) => c.id === characterId)) return fail();
+      const entries = loreEntries
+        .filter((e) => e.characterId === characterId)
+        .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
+      if (entryId === "preview" && req.method === "POST") {
+        // UI-only fixture; real activation is verified against Spring Boot in full-stack tests.
+        const query = body.message
+          .normalize("NFKC")
+          .toLowerCase()
+          .replace(/\s+/gu, " ");
+        let used = 0;
+        const included = [],
+          excluded = [],
+          selected = [];
+        for (const entry of entries) {
+          if (
+            !entry.enabled ||
+            !(
+              entry.activationMode === "ALWAYS" ||
+              entry.keywords.some((k) =>
+                query.includes(k.normalize("NFKC").toLowerCase()),
+              )
+            )
+          )
+            continue;
+          const item = {
+            name: entry.name,
+            content: entry.content,
+            category: entry.category,
+            canonType: entry.canonType,
+          };
+          const size = JSON.stringify([...selected, item]).length + 500;
+          const exclusion =
+            included.length >= 5
+              ? "ENTRY_LIMIT"
+              : size > 3000
+                ? "BUDGET"
+                : null;
+          const row = {
+            id: entry.id,
+            name: entry.name,
+            reason: entry.activationMode,
+            priority: entry.priority,
+            characters: JSON.stringify(item).length,
+            exclusion,
+          };
+          if (exclusion) excluded.push(row);
+          else {
+            included.push(row);
+            selected.push(item);
+            used = size;
+          }
+        }
+        return reply(200, {
+          json: selected.length ? JSON.stringify(selected) : null,
+          used,
+          budget: 3000,
+          included,
+          excluded,
+        });
+      }
+      const entry = entries.find((e) => e.id === entryId);
+      if (req.method === "GET")
+        return entryId
+          ? entry
+            ? reply(200, entry)
+            : fail()
+          : reply(200, entries);
+      if (entryId && !entry) return fail();
+      if (req.method === "DELETE") {
+        if (
+          Number(
+            new URL(req.url, "http://localhost").searchParams.get("version"),
+          ) !== entry.version
+        )
+          return fail(409, "lore_conflict");
+        loreEntries = loreEntries.filter((e) => e.id !== entryId);
+        return reply(204);
+      }
+      if (!["POST", "PUT"].includes(req.method)) return fail(405);
+      if (entry && body.version !== entry.version)
+        return fail(409, "lore_conflict");
+      const keywords = [
+        ...new Map(
+          (body.keywords ?? []).map((k) => [
+            k.trim().replace(/\s+/gu, " ").normalize("NFKC").toLowerCase(),
+            k.trim().replace(/\s+/gu, " "),
+          ]),
+        ).values(),
+      ];
+      const fields = {
+        name: trim(body.name),
+        content: trim(body.content),
+        keywords,
+        category: body.category ?? "OTHER",
+        canonType: body.canonType ?? "CANON",
+        activationMode: body.activationMode ?? "KEYWORD",
+        priority: body.priority ?? 50,
+        enabled: body.enabled ?? true,
+      };
+      if (
+        !fields.name ||
+        !fields.content ||
+        (fields.activationMode === "KEYWORD" && !keywords.length)
+      )
+        return fail(400);
+      if (entry) {
+        Object.assign(entry, fields, {
+          version: entry.version + 1,
+          updatedAt: now(),
+        });
+        return reply(200, entry);
+      }
+      const created = {
+        ...fields,
+        id: randomUUID(),
+        characterId,
+        version: 0,
+        createdAt: now(),
+        updatedAt: now(),
+      };
+      loreEntries.push(created);
+      return reply(201, created);
     }
     const memoryRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/(memories|memory-settings|memory-capabilities|memory-extractions)(?:\/([^/]+))?$/,
@@ -534,6 +665,8 @@ createServer(async (req, res) => {
       );
     if (req.method === "DELETE") {
       collection.splice(collection.indexOf(item), 1);
+      if (resource === "characters")
+        loreEntries = loreEntries.filter((e) => e.characterId !== id);
       if (resource === "characters")
         conversations.forEach((c) => {
           if (c.characterId === id) c.characterId = null;

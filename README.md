@@ -129,3 +129,7 @@ keep both servers on loopback.
 
 The repository has one Git root. Frontend dependency versions and the existing
 lockfile are preserved by this restructuring.
+
+Step 15 adds [character Lorebooks](backend/LOREBOOK.md): authored fictional knowledge,
+deterministic keyword/ALWAYS activation and a server-side preview, without extra
+chat or embedding calls.

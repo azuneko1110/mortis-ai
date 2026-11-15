@@ -477,3 +477,10 @@ ordinary visible output deltas. Raw text and SSE started/delta/completed/error a
 unchanged; the frontend parses new chunks incrementally and completed history
 with the same scanner. Provider reasoning remains excluded. Token limits and
 cancellation/receipt persistence rules are unchanged, with no formatting call.
+
+## Step 15: optional Lorebook context
+
+[Lorebooks](LOREBOOK.md) add one bounded, lower-trust user-role JSON section after
+summary/memory enrichment. Current-message keyword and ALWAYS activation use unused
+history-budget space, with no extra provider calls. Completed receipts bypass
+activation; errors use the original context. SSE and Stop/Retry remain unchanged.

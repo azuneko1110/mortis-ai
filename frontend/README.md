@@ -342,3 +342,7 @@ levels, persistence, migration defaults and model behavior limitations.
 Character Expression adds style/length preferences and optional fictional monologue
 to the existing editor. Assistant output uses a bounded incremental parser and
 escaped React rendering. See [the expression guide](../backend/CHARACTER_EXPRESSION.md).
+
+Each character detail page links to a bilingual Lorebook editor and activation
+preview. Lore remains separate from memories and uses backend persistence. See
+[the Lorebook guide](../backend/LOREBOOK.md).

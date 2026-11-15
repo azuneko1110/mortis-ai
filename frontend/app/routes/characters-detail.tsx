@@ -82,6 +82,12 @@ export default function CharacterDetails({ loaderData }: Route.ComponentProps) {
           >
             {t("characterState.title")}
           </Link>
+          <Link
+            to={`/characters/${character.id}/lore`}
+            className="secondary-button"
+          >
+            {t("lore.title")}
+          </Link>
           <DeleteCharacterDialog character={character} />
         </div>
       </div>
