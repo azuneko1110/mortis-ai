@@ -9,10 +9,12 @@ import type { AvatarPreset } from "../../characters/types/character";
 
 export function ChatMessage({
   message,
+  targeted,
   avatar,
   portrait,
 }: {
   message: Message;
+  targeted?: boolean;
   avatar?: AvatarPreset | null;
   portrait?: PortraitAvatar;
 }) {
@@ -29,7 +31,11 @@ export function ChatMessage({
 
   return (
     <li
-      className={`flex min-w-0 items-start gap-2.5 ${isUser ? "justify-end" : "justify-start"}`}
+      data-message-id={message.id}
+      data-targeted={targeted || undefined}
+      tabIndex={targeted ? -1 : undefined}
+      aria-label={targeted ? t("archive.target") : undefined}
+      className={`message-row flex min-w-0 items-start gap-2.5 ${isUser ? "justify-end" : "justify-start"}`}
     >
       {!isUser && <ChatAvatar avatar={avatar} portrait={portrait} />}
       <article

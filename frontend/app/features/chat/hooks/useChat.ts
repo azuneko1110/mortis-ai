@@ -1,11 +1,12 @@
 import { portraitSources } from "../../portraits/model";
 import { useTranslation } from "react-i18next";
-import { useRouteLoaderData, useNavigation } from "react-router";
+import { useRouteLoaderData, useNavigation, useNavigate } from "react-router";
 import type { loader } from "~/routes/home";
 import { useConversations } from "../../conversations/ConversationProvider";
 import { useCharacters } from "../../characters/CharacterProvider";
 export function useChat() {
   const navigation = useNavigation();
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const manager = useConversations();
   const history = useRouteLoaderData<typeof loader>("routes/home");
@@ -21,6 +22,10 @@ export function useChat() {
       messages.push(confirmed);
   return {
     conversationId: id,
+    targetMessage: history?.target,
+    browsing: history?.browsing ?? false,
+    hasOlder: history?.hasOlder ?? false,
+    hasNewer: history?.hasNewer ?? false,
     character: characterId ? characters.getCharacter(characterId) : undefined,
     portrait: {
       sources: portraitSources(history?.portraits),
@@ -46,7 +51,9 @@ export function useChat() {
     error: history?.error ?? manager.errors[id ?? "welcome"],
     loading: navigation.state !== "idle" || manager.busy,
     historyError: history?.error,
-    sendMessage: (content: string) =>
-      manager.sendMessage(content, t("conversations.defaultTitle")),
+    sendMessage: async (content: string) => {
+      if (id && history?.browsing) await navigate(`/?conversation=${id}`);
+      return manager.sendMessage(content, t("conversations.defaultTitle"));
+    },
   };
 }

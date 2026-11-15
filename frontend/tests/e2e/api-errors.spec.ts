@@ -206,7 +206,11 @@ test("history loading announces progress before confirmed messages render", asyn
   await send(page, "Load this history");
   const id = new URL(page.url()).searchParams.get("conversation")!;
   await page.getByRole("link", { name: "Characters", exact: true }).click();
-  await fault(page, { method: "GET", path: `/${id}/messages`, delay: 600 });
+  await fault(page, {
+    method: "GET",
+    path: `/${id}/messages/window`,
+    delay: 600,
+  });
   await conversation(page, "New chat").click();
   await expect(page.getByRole("status")).toContainText("Loading");
   await expect(userMessages(page)).toContainText("Load this history");

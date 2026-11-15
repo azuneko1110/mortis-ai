@@ -79,6 +79,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(ex.getStatus()).body(body);
     }
 
+    @ExceptionHandler(com.mortisai.chatarchive.ExportFailure.class)
+    ResponseEntity<Object> exportFailure(com.mortisai.chatarchive.ExportFailure ex,WebRequest request){return problem(ex.tooLarge()?HttpStatus.PAYLOAD_TOO_LARGE:HttpStatus.SERVICE_UNAVAILABLE,"export_unavailable",ex.getMessage(),request);}
+
     @ExceptionHandler(ResourceNotFoundException.class)
     ResponseEntity<Object> notFound(ResourceNotFoundException ex, WebRequest request) {
         return problem(HttpStatus.NOT_FOUND, "resource_not_found", ex.getMessage(), request);

@@ -11,6 +11,10 @@ export function ChatPanel() {
   const { t } = useTranslation();
   const {
     conversationId,
+    targetMessage,
+    browsing,
+    hasOlder,
+    hasNewer,
     character,
     portrait,
     messages,
@@ -47,6 +51,32 @@ export function ChatPanel() {
           </p>
         </section>
       )}
+      {conversationId && (hasOlder || hasNewer || browsing) && (
+        <nav
+          aria-label={t("chat.history")}
+          className="flex flex-wrap justify-center gap-4 px-4 py-2 text-sm text-focus"
+        >
+          {hasOlder && messages[0] && (
+            <Link
+              to={`/?conversation=${conversationId}&before=${messages[0].id}`}
+            >
+              {t("archive.older")}
+            </Link>
+          )}
+          {hasNewer && messages.at(-1) && (
+            <Link
+              to={`/?conversation=${conversationId}&after=${messages.at(-1)!.id}`}
+            >
+              {t("archive.newer")}
+            </Link>
+          )}
+          {browsing && (
+            <Link to={`/?conversation=${conversationId}`}>
+              {t("archive.latest")}
+            </Link>
+          )}
+        </nav>
+      )}
       {messages.length === 0 ? (
         <div
           role="region"
@@ -59,6 +89,8 @@ export function ChatPanel() {
         <ChatMessageList
           key={conversationId}
           messages={messages}
+          targetMessage={targetMessage}
+          browsing={browsing}
           isResponding={isGenerating}
           avatar={character?.avatar}
           portrait={portrait}

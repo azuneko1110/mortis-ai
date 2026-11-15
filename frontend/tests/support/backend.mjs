@@ -66,7 +66,8 @@ function finishStreams(partial = false) {
 const now = () => new Date(Date.now() + tick++).toISOString();
 const trim = (s) => (typeof s === "string" ? s.trim() : "");
 createServer(async (req, res) => {
-  const path = new URL(req.url, "http://localhost").pathname;
+  const url = new URL(req.url, "http://localhost");
+  const path = url.pathname;
   const reply = (status, value) => {
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(value === undefined ? undefined : JSON.stringify(value));
@@ -152,6 +153,194 @@ createServer(async (req, res) => {
       if (fault.delay) await new Promise((r) => setTimeout(r, fault.delay));
       if (fault.afterCommit) lateFault = fault;
       else if (fault.status) return fail(fault.status, fault.code);
+    }
+    const orderedMessages = (conversationId) =>
+      messages
+        .filter((m) => m.conversationId === conversationId)
+        .sort(
+          (a, b) =>
+            a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+        );
+    const windowRoute = path.match(
+      /^\/api\/v1\/conversations\/([^/]+)\/messages\/window$/,
+    );
+    if (windowRoute && req.method === "GET") {
+      const conversationId = windowRoute[1];
+      if (!conversations.some((c) => c.id === conversationId)) return fail();
+      const rows = orderedMessages(conversationId),
+        target = url.searchParams.get("target"),
+        before = url.searchParams.get("before"),
+        after = url.searchParams.get("after");
+      if ([target, before, after].filter(Boolean).length > 1) return fail(400);
+      const anchor = target ?? before ?? after,
+        index = anchor ? rows.findIndex((m) => m.id === anchor) : -1;
+      if (anchor && index < 0) return fail();
+      const start = target
+        ? Math.max(0, index - 50)
+        : before
+          ? Math.max(0, index - 100)
+          : after
+            ? index + 1
+            : Math.max(0, rows.length - 100);
+      const end = target
+        ? index + 50
+        : before
+          ? index
+          : Math.min(rows.length, start + 100);
+      return reply(200, {
+        messages: rows.slice(start, end),
+        hasOlder: start > 0,
+        hasNewer: end < rows.length,
+      });
+    }
+    if (path === "/api/v1/messages/search" && req.method === "GET") {
+      const q = (url.searchParams.get("q") ?? "").trim(),
+        scope = url.searchParams.get("scope") ?? "ALL_CONVERSATIONS",
+        conversationId = url.searchParams.get("conversationId"),
+        limit = Number(url.searchParams.get("limit") ?? 20);
+      if (
+        !q ||
+        [...q].length > 200 ||
+        !["CURRENT_CONVERSATION", "ALL_CONVERSATIONS"].includes(scope) ||
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > 50 ||
+        (scope === "CURRENT_CONVERSATION" && !conversationId) ||
+        (scope === "ALL_CONVERSATIONS" && conversationId)
+      )
+        return fail(400);
+      if (conversationId && !conversations.some((c) => c.id === conversationId))
+        return fail();
+      const identity = JSON.stringify([q, scope, conversationId]);
+      let position = null;
+      try {
+        if (url.searchParams.has("cursor")) {
+          const cursor = JSON.parse(
+            Buffer.from(url.searchParams.get("cursor"), "base64url").toString(),
+          );
+          if (cursor.identity !== identity) throw Error();
+          position = cursor.position;
+        }
+      } catch {
+        return fail(400);
+      }
+      const matching = messages
+        .filter(
+          (m) =>
+            (!conversationId || m.conversationId === conversationId) &&
+            conversations.some((c) => c.id === m.conversationId) &&
+            m.content.toLowerCase().includes(q.toLowerCase()),
+        )
+        .sort(
+          (a, b) =>
+            b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
+        )
+        .filter(
+          (m) =>
+            !position ||
+            m.createdAt < position.at ||
+            (m.createdAt === position.at && m.id < position.id),
+        );
+      const selected = matching.slice(0, limit),
+        last = selected.at(-1);
+      return reply(200, {
+        results: selected.map((m) => {
+          const c = conversations.find((c) => c.id === m.conversationId),
+            ch = characters.find((ch) => ch.id === c.characterId),
+            start = Math.max(
+              0,
+              [
+                ...m.content.slice(
+                  0,
+                  m.content.toLowerCase().indexOf(q.toLowerCase()),
+                ),
+              ].length - 10,
+            );
+          return {
+            messageId: m.id,
+            conversationId: c.id,
+            conversationTitle: c.title,
+            characterId: c.characterId,
+            characterName: ch?.name ?? null,
+            messageRole: m.role,
+            createdAt: m.createdAt,
+            previewText: [...m.content].slice(start, start + 220).join(""),
+          };
+        }),
+        nextCursor:
+          matching.length > limit
+            ? Buffer.from(
+                JSON.stringify({
+                  identity,
+                  position: { at: last.createdAt, id: last.id },
+                }),
+              ).toString("base64url")
+            : null,
+      });
+    }
+    const exportRoute = path.match(
+      /^\/api\/v1\/conversations\/([^/]+)\/export$/,
+    );
+    if (exportRoute && req.method === "GET") {
+      const c = conversations.find((c) => c.id === exportRoute[1]);
+      if (!c) return fail();
+      const format = url.searchParams.get("format") ?? "markdown";
+      if (!["json", "markdown"].includes(format)) return fail(400);
+      const ch = characters.find((ch) => ch.id === c.characterId),
+        rows = orderedMessages(c.id);
+      const fence = (text) => {
+        const delimiter = "`".repeat(
+          Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)),
+        );
+        return delimiter + "text\n" + text + "\n" + delimiter + "\n";
+      };
+      const text =
+        format === "json"
+          ? JSON.stringify({
+              format: "mortis-conversation",
+              version: 1,
+              exportedAt: now(),
+              conversation: {
+                id: c.id,
+                title: c.title,
+                character: { id: c.characterId, name: ch?.name ?? null },
+              },
+              messages: rows.map(({ id, role, content, createdAt }) => ({
+                id,
+                role,
+                content,
+                createdAt,
+              })),
+            })
+          : "# Mortis AI Conversation\n\n## Title\n\n" +
+            fence(c.title) +
+            "\n## Character\n\n" +
+            fence(ch?.name ?? "No character") +
+            "\nExported at: " +
+            now() +
+            "\n\n" +
+            rows
+              .map(
+                (m) =>
+                  "## " +
+                  m.role +
+                  " — " +
+                  m.createdAt +
+                  "\n\n" +
+                  fence(m.content),
+              )
+              .join("\n");
+      res.writeHead(200, {
+        "Content-Type":
+          format === "json"
+            ? "application/json;charset=UTF-8"
+            : "text/markdown;charset=UTF-8",
+        "Content-Length": Buffer.byteLength(text),
+        "Cache-Control": "no-store",
+        "Content-Disposition": `attachment; filename="mortis-conversation-${c.id}.${format === "json" ? "json" : "md"}"`,
+      });
+      res.end(text);
+      return;
     }
     const summaryRoute = path.match(
       /^\/api\/v1\/conversations\/([^/]+)\/(summary|summary-settings|summary-generations)$/,

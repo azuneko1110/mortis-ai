@@ -350,3 +350,8 @@ preview. Lore remains separate from memories and uses backend persistence. See
 The existing character editor now manages optional default portraits and mood
 variants. Chat uses small current-state avatars with default/icon fallbacks, with
 no polling or image generation. See [the portrait guide](../backend/CHARACTER_PORTRAITS.md).
+
+Search chats in the existing sidebar to find saved messages and jump to historical
+results. Conversation menus export complete Markdown/JSON files, independently of
+the displayed message window. Both controls support English and Simplified Chinese.
+See [the search/export guide](../backend/CHAT_SEARCH_EXPORT.md).
