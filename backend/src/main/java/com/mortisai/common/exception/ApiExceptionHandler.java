@@ -52,6 +52,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return new ResponseEntity<>(response, headers, status);
     }
 
+    @ExceptionHandler(com.mortisai.portrait.PortraitStorageException.class)
+    ResponseEntity<Object> portraitStorage(com.mortisai.portrait.PortraitStorageException ex,WebRequest request){return problem(HttpStatus.SERVICE_UNAVAILABLE,"portrait_storage_unavailable","Portrait storage is unavailable.",request);}
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(org.springframework.web.multipart.MaxUploadSizeExceededException ex,HttpHeaders headers,HttpStatusCode status,WebRequest request){return problem(HttpStatus.PAYLOAD_TOO_LARGE,"portrait_too_large","Portrait upload exceeds the size limit.",request);}
+
     @ExceptionHandler(com.mortisai.lore.LoreConflict.class)
     ResponseEntity<Object> loreConflict(com.mortisai.lore.LoreConflict ex,WebRequest request){return problem(HttpStatus.CONFLICT,"lore_conflict",ex.getMessage(),request);}
 

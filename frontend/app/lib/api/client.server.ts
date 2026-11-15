@@ -23,6 +23,7 @@ export async function apiRequest<T>(
   options: {
     method?: string;
     body?: unknown;
+    form?: FormData;
     signal?: AbortSignal;
     timeout?: number;
     baseURL?: string;
@@ -49,7 +50,8 @@ export async function apiRequest<T>(
           : { "Content-Type": "application/json" }),
       },
       body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
+        options.form ??
+        (options.body === undefined ? undefined : JSON.stringify(options.body)),
     });
     if (!response.ok) {
       const problem: unknown = await response.json().catch(() => null);

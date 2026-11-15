@@ -17,7 +17,7 @@ import static org.mockito.Mockito.*;
 class CharacterServiceTest {
     private final CharacterRepository repository = mock(CharacterRepository.class);
     private final Instant at = Instant.parse("2026-11-13T12:00:00Z");
-    private final CharacterService service = new CharacterService(repository, Clock.fixed(at, ZoneOffset.UTC));
+    private final CharacterService service = new CharacterService(repository, Clock.fixed(at, ZoneOffset.UTC), mock(com.mortisai.portrait.PortraitStore.class));
     private final CharacterRequest request = new CharacterRequest(" Luna ", " Calm ", " moon ", " Kind ", " Configuration only ");
 
     @BeforeEach

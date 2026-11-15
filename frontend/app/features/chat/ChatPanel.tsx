@@ -12,6 +12,7 @@ export function ChatPanel() {
   const {
     conversationId,
     character,
+    portrait,
     messages,
     isResponding,
     error,
@@ -40,7 +41,7 @@ export function ChatPanel() {
           aria-label={t("characters.chatHeader")}
           className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 sm:px-8"
         >
-          <CharacterAvatar avatar={character.avatar} />
+          <CharacterAvatar avatar={character.avatar} portrait={portrait} />
           <p className="min-w-0 truncate text-sm font-medium">
             {character.name}
           </p>
@@ -60,6 +61,7 @@ export function ChatPanel() {
           messages={messages}
           isResponding={isGenerating}
           avatar={character?.avatar}
+          portrait={portrait}
           streamingText={streamingText}
           streamingSegments={streamingSegments}
         />

@@ -23,6 +23,7 @@ class ExpressionMigrationIT {
         var oldMessages=jdbc.queryForList("SELECT * FROM messages");
         Flyway.configure().dataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()).load().migrate();
         var after=jdbc.queryForMap("SELECT * FROM characters WHERE id=?",id);
+        after.remove("expression_variants_enabled");
         assertThat(after.remove("expression_style")).isEqualTo("DIALOGUE");
         assertThat(after.remove("response_length")).isEqualTo("MEDIUM");
         assertThat(after.remove("internal_monologue_enabled")).isEqualTo(false);

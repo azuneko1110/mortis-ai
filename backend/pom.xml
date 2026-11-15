@@ -17,6 +17,12 @@
         <java.version>25</java.version>
     </properties>
     <dependencies>
+        <!-- Small ImageIO reader; PNG/JPEG decoding and normalized PNG encoding use the JDK. -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>3.15.3</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>

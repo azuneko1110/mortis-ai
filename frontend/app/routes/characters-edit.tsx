@@ -1,3 +1,4 @@
+import { PortraitEditor } from "~/features/portraits/PortraitEditor";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 export { loader } from "./characters-detail";
 import { useNavigate } from "react-router";
@@ -14,7 +15,7 @@ export default function EditCharacter({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const manager = useCharacters();
   const navigate = useNavigate();
-  const { character, error } = loaderData;
+  const { character, portraits, error } = loaderData;
   if (error?.kind === "notFound") return <CharacterNotFound />;
   if (!character)
     return (
@@ -38,6 +39,7 @@ export default function EditCharacter({ loaderData }: Route.ComponentProps) {
           return true;
         }}
       />
+      <PortraitEditor id={character.id} view={portraits} />
     </CharacterPage>
   );
 }

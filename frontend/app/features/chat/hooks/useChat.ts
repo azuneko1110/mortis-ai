@@ -1,3 +1,4 @@
+import { portraitSources } from "../../portraits/model";
 import { useTranslation } from "react-i18next";
 import { useRouteLoaderData, useNavigation } from "react-router";
 import type { loader } from "~/routes/home";
@@ -21,6 +22,14 @@ export function useChat() {
   return {
     conversationId: id,
     character: characterId ? characters.getCharacter(characterId) : undefined,
+    portrait: {
+      sources: portraitSources(history?.portraits),
+      alt: t("portraits.avatarAlt", {
+        name: characterId
+          ? (characters.getCharacter(characterId)?.name ?? "")
+          : t("app.name"),
+      }),
+    },
     messages,
     isGenerating: Boolean(id && manager.responding.includes(id)),
     canRetry: Boolean(id && manager.retryable.includes(id)),

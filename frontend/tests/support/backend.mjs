@@ -2,6 +2,9 @@
 import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
 let memories = [];
+const portraitRows = new Map(),
+  portraitObjects = new Map(),
+  portraitSettings = new Map();
 let loreEntries = [];
 const memorySettings = new Map();
 const summaryRows = new Map(),
@@ -76,15 +79,30 @@ createServer(async (req, res) => {
       errors: status === 400 ? { name: "invalid" } : undefined,
     });
   try {
-    let raw = "";
-    for await (const chunk of req) raw += chunk;
-    const body = raw ? JSON.parse(raw) : {};
+    const rawChunks = [];
+    for await (const chunk of req) rawChunks.push(chunk);
+    const rawBytes = Buffer.concat(rawChunks),
+      raw = rawBytes.toString("utf8");
+    const multipart = req.headers["content-type"]?.startsWith(
+      "multipart/form-data",
+    );
+    const uploaded = multipart
+      ? (
+          await new Response(rawBytes, {
+            headers: { "Content-Type": req.headers["content-type"] },
+          }).formData()
+        ).get("file")
+      : null;
+    const body = multipart ? {} : raw ? JSON.parse(raw) : {};
     if (path === "/__reset" && req.method === "POST") {
       for (const s of pendingStreams.values()) s.res.end();
       pendingStreams.clear();
       generations.clear();
       characters = [];
       memories = [];
+      portraitRows.clear();
+      portraitObjects.clear();
+      portraitSettings.clear();
       loreEntries = [];
       memorySettings.clear();
       summaryRows.clear();
@@ -206,6 +224,95 @@ createServer(async (req, res) => {
       }
       summaryRows.set(id, saved);
       return reply(200, saved);
+    }
+    const portraitRoute = path.match(
+      /^\/api\/v1\/characters\/([^/]+)\/(portraits|portrait-settings)(?:\/([^/]+))?$/,
+    );
+    if (portraitRoute) {
+      const [, characterId, resource, expression] = portraitRoute;
+      if (!characters.some((c) => c.id === characterId)) return fail();
+      const key = characterId + ":" + expression;
+      if (resource === "portrait-settings" && req.method === "PUT")
+        portraitSettings.set(characterId, body.expressionVariantsEnabled);
+      if (resource === "portraits" && expression) {
+        if (
+          ![
+            "DEFAULT",
+            "NEUTRAL",
+            "HAPPY",
+            "SAD",
+            "WORRIED",
+            "FRUSTRATED",
+            "CALM",
+          ].includes(expression)
+        )
+          return fail(400);
+        if (req.method === "POST") {
+          if (!uploaded || uploaded.size < 1 || uploaded.size > 5 * 1024 * 1024)
+            return fail(400);
+          const bytes = Buffer.from(await uploaded.arrayBuffer());
+          if (
+            !bytes
+              .subarray(0, 8)
+              .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+          )
+            return fail(400);
+          const at = now();
+          const row = {
+            id: randomUUID(),
+            characterId,
+            expression,
+            originalFilename: uploaded.name.split(/[\\/]/).at(-1),
+            contentType: "image/png",
+            fileSize: bytes.length,
+            width: bytes.readUInt32BE(16),
+            height: bytes.readUInt32BE(20),
+            createdAt: at,
+            updatedAt: at,
+          };
+          portraitRows.set(key, row);
+          portraitObjects.set(key, bytes);
+          return reply(200, row);
+        }
+        if (!portraitRows.has(key)) return fail();
+        if (req.method === "DELETE") {
+          portraitRows.delete(key);
+          portraitObjects.delete(key);
+          return reply(204);
+        }
+        if (req.method === "GET") {
+          const etag = '"' + portraitRows.get(key).id + '"';
+          res.writeHead(req.headers["if-none-match"] === etag ? 304 : 200, {
+            "Content-Type": "image/png",
+            "Cache-Control": "no-cache, must-revalidate",
+            "X-Content-Type-Options": "nosniff",
+            ETag: etag,
+          });
+          res.end(
+            req.headers["if-none-match"] === etag
+              ? undefined
+              : portraitObjects.get(key),
+          );
+          return;
+        }
+      }
+      const portraits = [...portraitRows.values()].filter(
+        (p) => p.characterId === characterId,
+      );
+      const enabled = portraitSettings.get(characterId) ?? false;
+      const mood = enabled
+        ? (characterStates.get(characterId)?.emotion.mood ?? "NEUTRAL")
+        : "DEFAULT";
+      const selectedExpression = portraits.some((p) => p.expression === mood)
+        ? mood
+        : portraits.some((p) => p.expression === "DEFAULT")
+          ? "DEFAULT"
+          : null;
+      return reply(200, {
+        portraits,
+        expressionVariantsEnabled: enabled,
+        selectedExpression,
+      });
     }
     const stateRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations))?$/,
@@ -665,6 +772,14 @@ createServer(async (req, res) => {
       );
     if (req.method === "DELETE") {
       collection.splice(collection.indexOf(item), 1);
+      if (resource === "characters") {
+        for (const [key, row] of portraitRows)
+          if (row.characterId === id) {
+            portraitRows.delete(key);
+            portraitObjects.delete(key);
+          }
+        portraitSettings.delete(id);
+      }
       if (resource === "characters")
         loreEntries = loreEntries.filter((e) => e.characterId !== id);
       if (resource === "characters")

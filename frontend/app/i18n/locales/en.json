@@ -402,5 +402,36 @@
       "BUDGET": "Excluded by budget",
       "ENTRY_LIMIT": "Excluded by entry limit"
     }
+  },
+  "portraits": {
+    "title": "Character Portraits",
+    "hint": "Optional static PNG, JPEG or WebP, up to 5 MiB and 4096 × 4096 pixels. Images are stored locally as normalized PNG.",
+    "afterCreate": "Save the character, then open Edit Character to upload portraits.",
+    "choose": "Choose portrait image",
+    "upload": "Upload portrait",
+    "replace": "Replace portrait",
+    "remove": "Remove portrait",
+    "confirmTitle": "Remove this portrait?",
+    "confirm": "Confirm removal",
+    "enabled": "Enable Expression Variants",
+    "fallback": "Variants use the current mood, then the default portrait, then the existing avatar. Disabling keeps uploaded variants.",
+    "uploading": "Uploading…",
+    "invalid": "Choose a nonempty image no larger than 5 MiB.",
+    "saved": "Portrait saved.",
+    "unavailable": "Portrait controls are unavailable. Reload to retry.",
+    "none": "No portrait uploaded.",
+    "previewAlt": "{{expression}} portrait preview",
+    "avatarAlt": "Portrait of {{name}}",
+    "count_one": "{{count}} portrait stored",
+    "count_other": "{{count}} portraits stored",
+    "slots": {
+      "DEFAULT": "Default portrait",
+      "NEUTRAL": "Neutral",
+      "HAPPY": "Happy",
+      "SAD": "Sad",
+      "WORRIED": "Worried",
+      "FRUSTRATED": "Frustrated",
+      "CALM": "Calm"
+    }
   }
 }

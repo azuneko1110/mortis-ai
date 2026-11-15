@@ -1,4 +1,9 @@
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+      file-size-threshold: 0
   application:
     name: mortis-ai-backend
   datasource:
@@ -33,6 +38,8 @@ server:
   port: ${APP_PORT:8080}
 
 mortis:
+  portraits:
+    directory: ${PORTRAIT_STORAGE_DIR:./.mortis-ai/portraits}
   summary:
     recent-turns: ${SUMMARY_RECENT_TURNS:9}
     min-turns: ${SUMMARY_MIN_TURNS:4}
