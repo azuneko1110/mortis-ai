@@ -1,10 +1,15 @@
+import type { ApiClient } from "./client.server";
 import { apiRequest } from "./client.server";
 import { conversation, list, empty } from "./models";
 export const conversationsApi = {
-  list: (signal?: AbortSignal) =>
-    apiRequest("/api/v1/conversations", list(conversation), { signal }),
-  get: (id: string, signal?: AbortSignal) =>
-    apiRequest(
+  list: (signal?: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(
+      "/api/v1/conversations",
+      list(conversation),
+      { signal },
+    ),
+  get: (id: string, signal?: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(
       `/api/v1/conversations/${encodeURIComponent(id)}`,
       conversation,
       { signal },

@@ -6,6 +6,7 @@ import {
 } from "@react-router/dev/routes";
 
 export default [
+  route("login", "routes/login.tsx"),
   route("auth/csrf", "routes/auth-csrf.ts"),
   route("auth/login", "routes/auth-login.ts"),
   route("auth/me", "routes/auth-me.ts"),

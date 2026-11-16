@@ -1,3 +1,5 @@
+import { protectedLoader } from "~/lib/auth/guard.server";
+export { authHeaders as headers } from "~/lib/auth/headers";
 import { Select } from "~/components/common/Select";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { useEffect, useRef } from "react";
@@ -19,29 +21,31 @@ import { CharacterPage } from "~/features/characters/components/CharacterPage";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import type { Route } from "./+types/character-state";
 export async function loader({ params, request }: Route.LoaderArgs) {
-  try {
-    if (!isId(params.characterId)) throw new ApiError("notFound", 404);
-    const [character, state, jobs] = await Promise.all([
-      charactersApi.get(params.characterId, request.signal),
-      stateApi.get(params.characterId, request.signal),
-      stateApi.jobs(params.characterId, request.signal),
-    ]);
-    return {
-      character,
-      state,
-      jobs,
-      requestId: crypto.randomUUID(),
-      error: null,
-    };
-  } catch (error) {
-    return {
-      character: null,
-      state: null,
-      jobs: [],
-      requestId: crypto.randomUUID(),
-      error: safeError(error),
-    };
-  }
+  return protectedLoader(request, async (client) => {
+    try {
+      if (!isId(params.characterId)) throw new ApiError("notFound", 404);
+      const [character, state, jobs] = await Promise.all([
+        charactersApi.get(params.characterId, request.signal, client),
+        stateApi.get(params.characterId, request.signal, client),
+        stateApi.jobs(params.characterId, request.signal, client),
+      ]);
+      return {
+        character,
+        state,
+        jobs,
+        requestId: crypto.randomUUID(),
+        error: null,
+      };
+    } catch (error) {
+      return {
+        character: null,
+        state: null,
+        jobs: [],
+        requestId: crypto.randomUUID(),
+        error: safeError(error),
+      };
+    }
+  });
 }
 export async function action({ params, request }: Route.ActionArgs) {
   try {

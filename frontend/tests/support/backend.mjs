@@ -21,6 +21,14 @@ let receipts = new Map(),
   importedIds = new Set();
 const generations = new Map();
 const pendingStreams = new Map();
+const authSessions = new Map();
+const fixtureAccount = {
+  id: "12345678-1234-1234-1234-123456789012",
+  email: "member@example.test",
+  displayName: "Fixture Member",
+  role: "MEMBER",
+  status: "ACTIVE",
+};
 const fixtureReply =
   "This is a local demo response. Your messages are saved by the test backend.";
 function finishStreams(partial = false) {
@@ -96,6 +104,7 @@ createServer(async (req, res) => {
       : null;
     const body = multipart ? {} : raw ? JSON.parse(raw) : {};
     if (path === "/__reset" && req.method === "POST") {
+      authSessions.clear();
       for (const s of pendingStreams.values()) s.res.end();
       pendingStreams.clear();
       generations.clear();
@@ -127,6 +136,13 @@ createServer(async (req, res) => {
       faults.push(body);
       return reply(200, {});
     }
+    if (path === "/__auth/revoke" && req.method === "POST") {
+      for (const session of authSessions.values()) {
+        session.authenticated = false;
+        session.disabled = body.reason === "disabled";
+      }
+      return reply(200, {});
+    }
     if (path === "/__advance") {
       finishStreams();
       return reply(200, {});
@@ -153,6 +169,71 @@ createServer(async (req, res) => {
       if (fault.delay) await new Promise((r) => setTimeout(r, fault.delay));
       if (fault.afterCommit) lateFault = fault;
       else if (fault.status) return fail(fault.status, fault.code);
+    }
+    if (path.startsWith("/api/auth/")) {
+      const id = (req.headers.cookie ?? "").match(
+        /(?:^|;\s*)MORTIS_SESSION=([^;]+)/,
+      )?.[1];
+      let session = authSessions.get(id);
+      const setSession = (key) =>
+        res.setHeader(
+          "Set-Cookie",
+          `MORTIS_SESSION=${key}; Path=/; HttpOnly; SameSite=Lax`,
+        );
+      if (path === "/api/auth/csrf" && req.method === "GET") {
+        if (!session) {
+          const key = randomUUID();
+          session = {
+            token: randomUUID(),
+            authenticated: false,
+            disabled: false,
+          };
+          authSessions.set(key, session);
+          setSession(key);
+        }
+        return reply(200, {
+          token: session.token,
+          headerName: "X-CSRF-TOKEN",
+          parameterName: "_csrf",
+        });
+      }
+      if (
+        req.method === "POST" &&
+        (!session || session.token !== req.headers["x-csrf-token"])
+      )
+        return fail(403, "csrf_invalid");
+      if (path === "/api/auth/login" && req.method === "POST") {
+        if (
+          body.email !== fixtureAccount.email ||
+          body.password !== "fixture-password" ||
+          session.disabled
+        )
+          return fail(401, "invalid_credentials");
+        authSessions.delete(id);
+        const key = randomUUID();
+        session = { token: randomUUID(), authenticated: true, disabled: false };
+        authSessions.set(key, session);
+        setSession(key);
+        return reply(200, fixtureAccount);
+      }
+      if (!session?.authenticated || session.disabled) {
+        res.setHeader(
+          "Set-Cookie",
+          "MORTIS_SESSION=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+        );
+        return fail(401, "unauthenticated");
+      }
+      if (path === "/api/auth/me" && req.method === "GET")
+        return reply(200, fixtureAccount);
+      if (path === "/api/auth/logout" && req.method === "POST") {
+        authSessions.delete(id);
+        res.setHeader(
+          "Set-Cookie",
+          "MORTIS_SESSION=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+        );
+        return reply(204);
+      }
+      return fail(405);
     }
     const orderedMessages = (conversationId) =>
       messages

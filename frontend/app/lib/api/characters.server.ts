@@ -1,3 +1,4 @@
+import type { ApiClient } from "./client.server";
 import { apiRequest } from "./client.server.ts";
 import { character, list, empty } from "./models.ts";
 import type { CharacterInput } from "../../features/characters/types/character";
@@ -24,12 +25,18 @@ const requestBody = ({
   internalMonologueEnabled,
 });
 export const charactersApi = {
-  list: (signal?: AbortSignal) =>
-    apiRequest("/api/v1/characters", list(character), { signal }),
-  get: (id: string, signal?: AbortSignal) =>
-    apiRequest(`/api/v1/characters/${encodeURIComponent(id)}`, character, {
+  list: (signal?: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)("/api/v1/characters", list(character), {
       signal,
     }),
+  get: (id: string, signal?: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(
+      `/api/v1/characters/${encodeURIComponent(id)}`,
+      character,
+      {
+        signal,
+      },
+    ),
   create: (input: CharacterInput, signal?: AbortSignal) =>
     apiRequest("/api/v1/characters", character, {
       method: "POST",

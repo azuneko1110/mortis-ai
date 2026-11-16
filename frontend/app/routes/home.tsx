@@ -1,64 +1,75 @@
+import { protectedLoader } from "~/lib/auth/guard.server";
+export { authHeaders as headers } from "~/lib/auth/headers";
 import { conversationsApi } from "~/lib/api/conversations.server";
 import { optionalPortraits } from "~/lib/api/portraits.server";
 import type { PortraitView } from "~/features/portraits/model";
 import type { Route } from "./+types/home";
 import { ChatPanel } from "~/features/chat/ChatPanel";
 import { archiveApi } from "~/lib/api/chat-archive.server";
-import { ApiError, safeError } from "~/lib/api/client.server";
+import { ApiAuthError, ApiError, safeError } from "~/lib/api/client.server";
 import { isId } from "~/lib/api/models";
 import type { ChatMessage } from "~/features/chat/types/chat";
 import type { UiError } from "~/lib/api/types";
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const params = new URL(request.url).searchParams;
-  const id = params.get("conversation");
-  const target = params.get("message");
-  const windowParams = new URLSearchParams();
-  for (const [key, value] of [
-    ["target", target],
-    ["before", params.get("before")],
-    ["after", params.get("after")],
-  ])
-    if (value) windowParams.set(key!, value);
-  if (!id)
-    return {
-      conversationId: null,
-      target: null,
-      hasOlder: false,
-      hasNewer: false,
-      browsing: false,
-      portraits: null as PortraitView | null,
-      messages: [] as ChatMessage[],
-      error: null as UiError | null,
-    };
-  try {
-    if (!isId(id)) throw new ApiError("notFound", 404);
-    const [window, conversation] = await Promise.all([
-      archiveApi.window(id, windowParams, request.signal),
-      conversationsApi.get(id, request.signal).catch(() => null),
-    ]);
-    return {
-      conversationId: id,
-      portraits: conversation?.characterId
-        ? await optionalPortraits(conversation.characterId, request.signal)
-        : null,
-      ...window,
-      target,
-      browsing: windowParams.size > 0,
-      error: null as UiError | null,
-    };
-  } catch (error) {
-    return {
-      conversationId: id,
-      target,
-      hasOlder: false,
-      hasNewer: false,
-      browsing: false,
-      messages: [] as ChatMessage[],
-      portraits: null as PortraitView | null,
-      error: safeError(error),
-    };
-  }
+  return protectedLoader(request, async (client) => {
+    const params = new URL(request.url).searchParams;
+    const id = params.get("conversation");
+    const target = params.get("message");
+    const windowParams = new URLSearchParams();
+    for (const [key, value] of [
+      ["target", target],
+      ["before", params.get("before")],
+      ["after", params.get("after")],
+    ])
+      if (value) windowParams.set(key!, value);
+    if (!id)
+      return {
+        conversationId: null,
+        target: null,
+        hasOlder: false,
+        hasNewer: false,
+        browsing: false,
+        portraits: null as PortraitView | null,
+        messages: [] as ChatMessage[],
+        error: null as UiError | null,
+      };
+    try {
+      if (!isId(id)) throw new ApiError("notFound", 404);
+      const [window, conversation] = await Promise.all([
+        archiveApi.window(id, windowParams, request.signal, client),
+        conversationsApi.get(id, request.signal, client).catch((error) => {
+          if (error instanceof ApiAuthError) throw error;
+          return null;
+        }),
+      ]);
+      return {
+        conversationId: id,
+        portraits: conversation?.characterId
+          ? await optionalPortraits(
+              conversation.characterId,
+              request.signal,
+              client,
+            )
+          : null,
+        ...window,
+        target,
+        browsing: windowParams.size > 0,
+        error: null as UiError | null,
+      };
+    } catch (error) {
+      return {
+        conversationId: id,
+        target,
+        hasOlder: false,
+        hasNewer: false,
+        browsing: false,
+        messages: [] as ChatMessage[],
+        portraits: null as PortraitView | null,
+        error: safeError(error),
+      };
+    }
+  });
 }
 export default function Home() {
   return <ChatPanel />;

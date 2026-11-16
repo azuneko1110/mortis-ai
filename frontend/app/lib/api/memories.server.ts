@@ -1,3 +1,4 @@
+import type { ApiClient } from "./client.server";
 import { ApiError, apiRequest } from "./client.server";
 import { empty, list } from "./models";
 import {
@@ -9,8 +10,12 @@ import {
 } from "~/features/memories/model";
 const base = (id: string) => `/api/v1/characters/${encodeURIComponent(id)}`;
 export const memoriesApi = {
-  capabilities: (id: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/memory-capabilities`, capabilities, { signal }),
+  capabilities: (id: string, signal: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(
+      `${base(id)}/memory-capabilities`,
+      capabilities,
+      { signal },
+    ),
   backfill: async (id: string, signal: AbortSignal) => {
     const accepted = await apiRequest(
       `${base(id)}/memory-embeddings/backfill`,
@@ -35,10 +40,14 @@ export const memoriesApi = {
       body: { requestId },
       signal,
     }),
-  list: (id: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/memories`, list(memory), { signal }),
-  settings: (id: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/memory-settings`, settings, { signal }),
+  list: (id: string, signal: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(`${base(id)}/memories`, list(memory), {
+      signal,
+    }),
+  settings: (id: string, signal: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(`${base(id)}/memory-settings`, settings, {
+      signal,
+    }),
   setSettings: (
     id: string,
     extractionMode: ExtractionMode,

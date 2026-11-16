@@ -448,5 +448,26 @@
   "settings": {
     "general": "常规",
     "languageDescription": "跟随浏览器语言，或为此应用指定语言。"
+  },
+  "auth": {
+    "login": "登录",
+    "email": "电子邮箱",
+    "password": "密码",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "signingIn": "正在登录…",
+    "initializing": "正在准备安全登录…",
+    "retry": "重新初始化",
+    "requiresJavaScript": "登录需要启用 JavaScript。",
+    "account": "当前账户",
+    "signedIn": "已登录",
+    "errors": {
+      "invalid_request": "请输入有效的电子邮箱和密码。",
+      "invalid_credentials": "电子邮箱或密码不正确。",
+      "login_rate_limited": "登录尝试次数过多，请稍后重试。",
+      "csrf_invalid": "登录会话已过期，请重新初始化后再试。",
+      "forbidden": "不允许登录。",
+      "backend_unavailable": "无法连接到 Mortis AI，请稍后重试。"
+    }
   }
 }

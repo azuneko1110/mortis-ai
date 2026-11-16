@@ -448,5 +448,26 @@
   "settings": {
     "general": "General",
     "languageDescription": "Follow your browser language or choose a language for this app."
+  },
+  "auth": {
+    "login": "Sign in",
+    "email": "Email",
+    "password": "Password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signingIn": "Signing in…",
+    "initializing": "Preparing secure sign-in…",
+    "retry": "Try initialization again",
+    "requiresJavaScript": "JavaScript is required to sign in.",
+    "account": "Signed-in account",
+    "signedIn": "Signed in",
+    "errors": {
+      "invalid_request": "Enter a valid email address and password.",
+      "invalid_credentials": "The email or password is incorrect.",
+      "login_rate_limited": "Too many sign-in attempts. Please wait before trying again.",
+      "csrf_invalid": "Your sign-in session expired. Initialize it again before retrying.",
+      "forbidden": "Sign-in is not permitted.",
+      "backend_unavailable": "Unable to connect to Mortis AI. Please try again later."
+    }
   }
 }

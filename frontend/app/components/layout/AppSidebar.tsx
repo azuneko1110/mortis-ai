@@ -1,3 +1,4 @@
+import type { AuthUser } from "~/lib/auth/resources.server";
 import { ChatSearchDialog } from "~/features/chat-archive/ChatSearchDialog";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useRef } from "react";
@@ -7,7 +8,13 @@ import { ConversationList } from "~/features/conversations/components/Conversati
 import { SquarePen, Settings, UserRound, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function AppSidebar({
+  onNavigate,
+  user,
+}: {
+  onNavigate?: () => void;
+  user: AuthUser;
+}) {
   const { t } = useTranslation();
   const manager = useConversations();
   const newChatButton = useRef<HTMLButtonElement>(null);
@@ -63,24 +70,22 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           <Settings size={17} aria-hidden="true" />
           {t("sidebar.settings")}
         </NavLink>
-        <button
-          type="button"
-          disabled
-          title={t("sidebar.profileHint")}
-          className="flex w-full items-center gap-3 rounded-control p-2 text-left disabled:cursor-not-allowed"
+        <div
+          className="flex w-full min-w-0 items-center gap-3 rounded-control p-2 text-left"
+          aria-label={t("auth.account")}
         >
           <span className="flex size-9 shrink-0 items-center justify-center rounded-control text-muted">
             <UserRound size={17} aria-hidden="true" />
           </span>
-          <span>
-            <span className="block text-sm text-ink">
-              {t("sidebar.profile")}
+          <span className="min-w-0">
+            <span className="block truncate text-sm text-ink">
+              {user.displayName || user.email}
             </span>
             <span className="mt-0.5 block text-xs text-muted">
-              {t("sidebar.guest")}
+              {t("auth.signedIn")}
             </span>
           </span>
-        </button>
+        </div>
         <p className="mt-4 px-2 text-[11px] text-muted">
           {t("sidebar.footer")}
         </p>

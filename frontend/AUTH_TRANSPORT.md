@@ -1,8 +1,9 @@
 # Phase 2C: authentication transport and resource routes
 
 Step 2 provides request-scoped transport. Step 3 adds the four same-origin auth
-resource routes below. Login/logout UI, route guards, feature caller migration,
-SSE integration and backend/database changes remain out of scope.
+resource routes below. Step 4 adds the login page, independent SSR page guards,
+authenticated page reads and an account indicator. Mutation/resource integration,
+logout UI, SSE integration and backend/database changes remain out of scope.
 
 ## API
 
@@ -83,7 +84,7 @@ tokens go to Spring Security for validation. No handler silently fetches tokens.
 Cookies on backend failures still reach the browser. No CORS policy or production
 cookie attributes are changed.
 
-Browser flow for later UI integration:
+Browser flow used by the login page:
 
 1. GET `/auth/csrf` using same-origin credentials. Let the browser apply Set-Cookie.
 2. POST JSON to `/auth/login` with the returned token in `X-CSRF-TOKEN` and the
@@ -95,8 +96,88 @@ Browser flow for later UI integration:
 Each call is a new incoming request scope; there is no server cookie jar. Browser
 callers should use same-origin fetch credentials (the fetch default). A future SSR
 caller must also relay the resource response cookies before a subsequent scope.
-These resources alone do not authenticate existing feature loaders/actions or
-SSE, and do not implement session-expiration UI or navigation.
+The resource routes alone do not protect feature entry points; the independent
+page guards below provide page protection. Actions and SSE still need integration.
+
+## Login and page guards (Step 4)
+
+`/login` is a public, SSR-rendered English/Chinese page outside the application
+layout. It uses the existing theme, labels, autocomplete, password visibility,
+focusable error alerts and loading/duplicate-submit protection. JavaScript is
+required for the JSON resource flow. CSRF initialization happens in the browser
+through `/auth/csrf`, allowing the browser to apply its HttpOnly session cookie
+before submitting `/auth/login`. No server-side cookie jar is introduced.
+
+`lib/auth/login.client.ts` performs login once, then explicitly refreshes CSRF and
+fetches `/auth/me`. Successful login navigates with a fresh document so old account
+providers/caches are discarded and the destination reloads its SSR identity/data.
+Email/password and CSRF values remain transient component/request memory. Password
+fields clear after attempts. Failed login is never automatically retried; an
+expired CSRF token requires explicit initialization by the user. Rate limits,
+invalid credentials, forbidden and backend failures show localized messages.
+
+`lib/auth/return-to.ts` validates destinations in both the login loader and browser
+navigation. It rejects external/protocol-relative URLs, backslashes, controls,
+encoded escape variants, and auth/resource/login destinations. Invalid values
+fall back to `/`. Login itself has no guard and no automatic redirect, avoiding
+login/guard loops when the backend is unavailable or a session has been revoked.
+
+`lib/auth/guard.server.ts` exports `protectedLoader(request, callback)`:
+
+1. Construct a new transport and verify `/api/auth/me` before invoking page reads.
+2. Supply the same scoped client and validated safe user to the callback. Read
+   helpers accept the client as their final optional argument; CRUD contracts and
+   mutation behavior are unchanged.
+3. Track and await all backend reads, even after an early parallel failure. Session
+   failures from optional-data catches still fail the guard, and every collected
+   cookie is finalized before a response is returned or thrown.
+4. Redirect application-session 401 to `/login` with a sanitized `returnTo`.
+   Disabled identities are rejected as unauthenticated. Backend connection,
+   availability and timeout failures return 503 without a login redirect. Provider
+   credential errors remain separate; unrelated page errors retain their handling.
+
+There is no global auth state, cookie jar, request cache or shared headers. Layout
+and child checks may run in parallel, each with its own request scope. Each child
+loader is protected independently, including routes previously without loaders.
+`lib/auth/headers.ts` composes root language/Vary headers, no-store and separate
+cookies from loader/action/error headers in document responses. The root itself
+remains public for login/resources and displays a localized backend-unavailable
+message for guard 503 errors.
+
+The layout receives the SSR user's display name/email and replaces the disabled
+Guest Workspace control with an account indicator in both sidebars. On window
+focus/pageshow it revalidates read loaders. A guard 401 removes protected content
+by navigating to login; it never retries a mutation or generation. This is not a
+global interception of resource, mutation or SSE errors, and active streams are
+unchanged. There is no logout UI or account-management UI in this step.
+
+### Entry-point inventory
+
+| Entry point                                                                                                        | Step 4 protection                                                                   |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| Application layout                                                                                                 | Independent `/me` check; scoped character/conversation list reads                   |
+| `/` (including conversation/message query deep links)                                                              | Independent check; scoped message window, conversation and optional portrait reads  |
+| `/characters`, `/characters/new`, `/settings`, `/import`                                                           | Independent page loader check, including client navigation/revalidation             |
+| `/characters/:characterId`, `/characters/:characterId/edit`                                                        | Independent check (edit reuses detail loader); scoped detail/portrait reads         |
+| `/characters/:characterId/memories`                                                                                | Independent loader check; scoped character, memory, settings and capabilities reads |
+| `/characters/:characterId/lore`                                                                                    | Independent loader check; scoped character/lore reads                               |
+| `/characters/:characterId/state`                                                                                   | Independent loader check; scoped character/state/job reads                          |
+| `/conversations/:conversationId/summary`                                                                           | Independent loader check; scoped conversation/summary/job reads                     |
+| `/login`, root language loader, static assets                                                                      | Intentionally public                                                                |
+| `/auth/*`                                                                                                          | Dedicated Step 3 auth contracts; backend checks session/CSRF as appropriate         |
+| Actions on memories/lore/state/summary pages                                                                       | **Not migrated or guarded in Step 4**; loaders do not protect actions               |
+| `/resources/mutations`, `/resources/chat-search`                                                                   | **Not migrated or guarded in Step 4**                                               |
+| `/resources/portraits/:characterId/:expression` (loader/action), `/resources/conversations/:conversationId/export` | **Not migrated or guarded in Step 4**                                               |
+| `/resources/generate`, including cancellation/Stop                                                                 | **Unchanged and not integrated in Step 4**                                          |
+
+"Not migrated" means no frontend guard/scoped credentials have been added. Spring
+Security still protects the underlying backend endpoints. Existing legacy calls
+do not forward a browser session, so successful page login does **not** make those
+feature operations work yet. This is an explicit integration boundary for the
+next step, not reliance on the layout guard. Browser mutation CSRF submission,
+resource-expiry handling, portraits/export/search, active SSE revocation and logout
+remain separate work. Full-stack browser tests need frontend auth integration in
+their own harness before they can run against a secured real backend.
 
 ## General resource-route example (illustrative)
 
@@ -174,23 +255,25 @@ session Set-Cookie headers.
 
 ## Remaining migration inventory
 
-All feature modules still call legacy `apiRequest` and must receive a scoped
-`ApiClient` during the later integration step:
+Page read methods in the following modules now accept a scoped `ApiClient` as the
+last optional argument. Mutating methods and other callers still use legacy
+`apiRequest` and need explicit integration:
 
 - `app/lib/api/characters.server.ts`
 - `app/lib/api/conversations.server.ts`
-- `app/lib/api/messages.server.ts`
-- `app/lib/api/portraits.server.ts` (including `optionalPortraits`' broad catch)
+- `app/lib/api/portraits.server.ts` (`optionalPortraits` now rethrows auth failures)
 - `app/lib/api/chat-archive.server.ts`
 - `app/lib/api/memories.server.ts`
 - `app/lib/api/character-state.server.ts`
 - `app/lib/api/summaries.server.ts`
 - `app/lib/api/lore.server.ts`
-- `app/lib/api/imports.server.ts`
 
-Route integration must cover `app-layout.tsx`, `home.tsx`, `mutations.ts`,
-`characters-detail.tsx`, `character-memories.tsx`, `character-state.tsx`,
-`character-lore.tsx`, `conversation-summary.tsx`, and `chat-search.ts` in
+`app/lib/api/messages.server.ts` and `app/lib/api/imports.server.ts` remain entirely
+legacy and unchanged in Step 4.
+
+The page loaders listed above are integrated. Remaining route integration covers
+`mutations.ts`, `chat-search.ts` and the actions in `character-memories.tsx`,
+`character-state.tsx`, `character-lore.tsx` and `conversation-summary.tsx` in
 `app/routes/`. Preserve auth failures through catches rather than converting them
 to empty data, HTTP 400, or a success-shaped response.
 
@@ -204,10 +287,9 @@ Browser mutation submission in `lib/api/mutation.client.ts`,
 `lib/api/useActionMutation.ts`, feature forms/fetchers and
 `features/chat/streaming/generation.ts` still needs CSRF submission and auth-aware
 error handling. Search/export callers also need session-expiration handling.
-`root.tsx`/layout response-header composition must preserve language headers and
-backend cookies. Application providers/sidebar, protected routes, and login/logout
-UI remain later work. The auth resource handlers above are implemented separately
-without migrating feature callers or changing UI.
+Page/root header composition, SSR account display, guards and login UI are now
+integrated. Logout UI, resource header composition and the remaining feature
+callers still need integration.
 
 ## Verification
 
@@ -231,3 +313,30 @@ fetch only. It covers CSRF initialization, credential validation, safe responses
 cookie rotation/deletion, explicit post-login CSRF initialization, error cookies,
 401/403/429/502/503, Retry-After, no-store, method restrictions, malformed backend
 contracts, HEAD and concurrent session isolation. No PostgreSQL is used.
+
+`tests/auth-guards.test.mjs` mocks backend/resource fetches to cover safe return
+paths, independent guards, disabled accounts, session expiry, parallel isolation,
+late failure cookies, provider-error separation, header composition and the browser
+login sequence/errors. `tests/e2e/auth.spec.ts` runs the production frontend against
+the in-memory backend fixture for rendering, localization/accessibility, cookie
+rotation, deep links, refresh, expiry/revocation, duplicate submits and failures.
+Existing browser fixtures explicitly sign in through the auth resources; this is
+test-only and does not weaken production guards. Fixture `/api/v1` mutations retain
+their existing behavior and do not verify the pending real-backend integration.
+
+## Step 4 changed-file inventory
+
+- Auth helpers: `app/lib/auth/guard.server.ts`, `headers.ts`, `login.client.ts`,
+  `return-to.ts`, and `resources.server.ts` (exported safe user adapter/type).
+- Routing/document: `app/routes.ts`, `app/root.tsx`, and `app/routes/login.tsx`.
+- Page guards: `app/routes/app-layout.tsx`, `home.tsx`, `characters.tsx`,
+  `characters-new.tsx`, `characters-detail.tsx`, `characters-edit.tsx`,
+  `character-memories.tsx`, `character-lore.tsx`, `character-state.tsx`,
+  `conversation-summary.tsx`, `settings.tsx`, and `legacy-import.tsx`.
+- Scoped read helpers: the eight API modules in the migration inventory above.
+- Layout: `app/components/layout/AppLayout.tsx` and `AppSidebar.tsx`.
+- Translations: `app/i18n/locales/en.json` and `zh-CN.json`.
+- Tests/fixtures: `tests/auth-guards.test.mjs`, `tests/e2e/auth.spec.ts`,
+  `tests/e2e/fixtures.ts`, `tests/e2e/settings.spec.ts`, and
+  `tests/support/backend.mjs`.
+- Documentation: `AUTH_TRANSPORT.md`.

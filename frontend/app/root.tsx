@@ -78,7 +78,13 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         {t(notFound ? "errors.notFound" : "errors.title")}
       </h1>
       <p className="mt-3 text-muted">
-        {t(notFound ? "errors.notFoundDescription" : "errors.description")}
+        {t(
+          notFound
+            ? "errors.notFoundDescription"
+            : isRouteErrorResponse(error) && error.status === 503
+              ? "auth.errors.backend_unavailable"
+              : "errors.description",
+        )}
       </p>
       <Link
         to="/"
