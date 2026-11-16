@@ -6,11 +6,15 @@ import { LanguageSwitcher } from "~/components/common/LanguageSwitcher";
 export default function Settings() {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
+  const section = useRef<HTMLElement>(null);
   useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
+    // SSR controls can receive focus before hydration runs this effect.
+    if (!section.current?.contains(document.activeElement))
+      heading.current?.focus({ preventScroll: true });
   }, []);
   return (
     <section
+      ref={section}
       aria-labelledby="settings-title"
       className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8"
     >

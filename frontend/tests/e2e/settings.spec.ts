@@ -6,6 +6,30 @@ test.beforeEach(async ({ page }) => {
   await page.request.post(`${api}/__reset`);
   await authenticate(page);
 });
+test("late hydration preserves focus already placed on the language selector", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const hydrated = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/assets/entry.client-*.js", async (route) => {
+    await hydrated;
+    await route.continue();
+  });
+  await page.goto("/settings", { waitUntil: "commit" });
+  const select = page.getByRole("combobox");
+  await select.focus();
+  release();
+  // Logout enables only after hydration and CSRF initialization have completed.
+  await expect(
+    page.getByRole("button", { name: "Log out", exact: true }),
+  ).toBeEnabled();
+  await expect(select).toBeFocused();
+  await select.selectOption("SIMPLIFIED_CHINESE");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(select).toBeFocused();
+});
 for (const [locale, language] of [
   ["en-CA", "en"],
   ["en-US", "en"],

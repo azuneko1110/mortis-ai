@@ -1,7 +1,7 @@
-import { Link } from "react-router";
+import { Link, useNavigation } from "react-router";
 import { ConversationExportButtons } from "~/features/chat-archive/ConversationExportButtons";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useConversations } from "../ConversationProvider";
@@ -24,6 +24,7 @@ export function ConversationList({
 }: ConversationListProps) {
   const { t } = useTranslation();
   const manager = useConversations();
+  const navigation = useNavigation();
   const actionsOnly = actionsFor !== undefined;
   const conversations = actionsOnly
     ? manager.conversations.filter((c) => c.id === actionsFor)
@@ -34,6 +35,9 @@ export function ConversationList({
   const titleInput = useRef<HTMLInputElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const deleted = useRef(false);
+  const restoreDeleteFocus = useRef(false);
+  const [closedRevision, setClosedRevision] = useState(0);
   const menuGroup = useId();
   const Container = actionsOnly ? "div" : "ul";
   const Item = actionsOnly ? "div" : "li";
@@ -50,12 +54,32 @@ export function ConversationList({
     } else cancel.current?.focus();
   }, [operation]);
 
+  useLayoutEffect(() => {
+    if (
+      !restoreDeleteFocus.current ||
+      manager.busy ||
+      navigation.state !== "idle"
+    )
+      return;
+    restoreDeleteFocus.current = false;
+    const active = document.activeElement;
+    // Wait for the commit that enables fallback controls and removes the opener.
+    // Preserve focus if the user deliberately moved elsewhere after closing.
+    if (
+      active === document.body ||
+      active === opener.current ||
+      dialog.current?.contains(active)
+    )
+      onFallbackFocus();
+  }, [closedRevision, manager.busy, navigation.state, onFallbackFocus]);
+
   function openOperation(
     kind: Operation["kind"],
     id: string,
     title: string,
     details: HTMLDetailsElement,
   ) {
+    deleted.current = false;
     opener.current = details.querySelector("summary");
     details.open = false;
     setDraft(title);
@@ -213,10 +237,14 @@ export function ConversationList({
           if (
             active &&
             active !== document.body &&
-            !dialog.current?.contains(active)
+            !dialog.current?.contains(active) &&
+            active !== opener.current
           )
             return;
-          if (opener.current?.isConnected) opener.current.focus();
+          if (deleted.current) {
+            restoreDeleteFocus.current = true;
+            setClosedRevision((revision) => revision + 1);
+          } else if (opener.current?.isConnected) opener.current.focus();
           else onFallbackFocus();
         }}
         className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-panel border border-line bg-surface-raised p-6 text-ink shadow-soft backdrop:bg-overlay/50"
@@ -230,7 +258,10 @@ export function ConversationList({
               if (!draft.trim()) return;
               saved = await manager.renameConversation(operation.id, draft);
             } else saved = await manager.deleteConversation(operation.id);
-            if (saved) dialog.current?.close();
+            if (saved) {
+              deleted.current = operation.kind === "delete";
+              dialog.current?.close();
+            }
           }}
         >
           <h2 id={headingId} className="text-lg font-semibold">
