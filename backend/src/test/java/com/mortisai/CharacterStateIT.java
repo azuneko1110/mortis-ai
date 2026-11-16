@@ -23,6 +23,10 @@ import static org.assertj.core.api.Assertions.*;
 
 @Testcontainers
 @AutoConfigureTestRestTemplate
+@org.springframework.context.annotation.Import(AuthTestConfiguration.class)
+@org.springframework.test.context.TestPropertySource(properties="mortis.security.cookie-secure=false")
+@org.springframework.test.context.TestExecutionListeners(listeners=AuthenticatedFixture.class,mergeMode=org.springframework.test.context.TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
 class CharacterStateIT {
     @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));
@@ -70,8 +74,8 @@ class CharacterStateIT {
         for(boolean cancelled:List.of(true,false)){UUID conv=conversations.create(new CreateConversationRequest("Failed",c)).id(),id=UUID.randomUUID();generations.begin(conv,id,"We completed a poem together.");generations.fail(conv,id,cancelled);}
         UUID request=completed(c,"We completed a poem together.");UUID conv=jdbc.queryForObject("SELECT conversation_id FROM chat_generations WHERE request_id=?",UUID.class,request);assertThat(generations.begin(conv,request,"We completed a poem together.").assistant()).isNotNull();assertThatThrownBy(()->jobs.prepare(c,UUID.randomUUID())).isInstanceOf(com.mortisai.common.exception.InvalidReferenceException.class);assertThat(states.get(c).relationship().familiarity()).isZero();}
     @Test void concurrentSavesAndEvaluationsCannotLoseUpdatesOrDuplicateCalls() throws Exception {UUID c=character();var initial=states.get(c);var value=input(initial,10,10,Stage.ACQUAINTANCE,Mood.NEUTRAL,0,Mode.LLM_ASSISTED);
-        try(var executor=Executors.newVirtualThreadPerTaskExecutor()){var results=new ArrayList<Future<Boolean>>();for(int i=0;i<4;i++)results.add(executor.submit(()->{try{states.update(c,value);return true;}catch(StateConflict e){return false;}}));int successes=0;for(var result:results)if(result.get())successes++;assertThat(successes).isEqualTo(1);
-            batch(c);results.clear();for(int i=0;i<4;i++)results.add(executor.submit(()->{try{jobs.prepare(c,UUID.randomUUID());return true;}catch(StateConflict e){return false;}}));successes=0;for(var result:results)if(result.get())successes++;assertThat(successes).isEqualTo(1);}
+        try(var executor=Executors.newVirtualThreadPerTaskExecutor()){var results=new ArrayList<Future<Boolean>>();for(int i=0;i<4;i++)results.add(executor.submit(com.mortisai.security.CurrentUser.callable(()->{try{states.update(c,value);return true;}catch(StateConflict e){return false;}})));int successes=0;for(var result:results)if(result.get())successes++;assertThat(successes).isEqualTo(1);
+            batch(c);results.clear();for(int i=0;i<4;i++)results.add(executor.submit(com.mortisai.security.CurrentUser.callable(()->{try{jobs.prepare(c,UUID.randomUUID());return true;}catch(StateConflict e){return false;}})));successes=0;for(var result:results)if(result.get())successes++;assertThat(successes).isEqualTo(1);}
         assertThat(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluation_turns",Integer.class)).isEqualTo(3);}
     @Test void deletedSourcesAndRecoveredJobsCannotCommitAndCrossCharacterJobAccessFails(){UUID c=character(),other=character();optIn(c);batch(c);UUID id=UUID.randomUUID();jobs.prepare(c,id);var batch=jobs.start(c,id);assertThatThrownBy(()->jobs.get(other,id)).isInstanceOf(com.mortisai.common.exception.ResourceNotFoundException.class);
         UUID conv=jdbc.queryForObject("SELECT conversation_id FROM chat_generations WHERE request_id=?",UUID.class,batch.turns().getFirst().requestId());conversations.delete(conv);jobs.complete(c,id,positive(batch));assertThat(jobs.get(c,id).status()).isEqualTo("stale");assertThat(states.get(c).relationship().familiarity()).isZero();

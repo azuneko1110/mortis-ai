@@ -15,13 +15,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(PortraitController.class)
-@Import(ApiExceptionHandler.class)
+@Import({ApiExceptionHandler.class, com.mortisai.security.SecurityConfiguration.class, com.mortisai.security.MvcIdentityConfiguration.class})
 class PortraitMvcTest {
     @Autowired MockMvc mvc;@MockitoBean PortraitService service;
     final UUID c=UUID.randomUUID();final String base="/api/v1/characters/"+c;
     @Test void imagesHaveVerifiedTypeNosniffAndRevalidatingCache()throws Exception{
         var metadata=new Portraits.Metadata(UUID.randomUUID(),c,"DEFAULT","test.png","image/png",3,1,1,Instant.EPOCH,Instant.EPOCH);when(service.content(c,"DEFAULT")).thenReturn(new PortraitService.Content(metadata,new byte[]{1,2,3}));
-        mvc.perform(get(base+"/portraits/DEFAULT")).andExpect(status().isOk()).andExpect(content().contentType("image/png")).andExpect(header().string("X-Content-Type-Options","nosniff")).andExpect(header().string("Cache-Control","no-cache, must-revalidate")).andExpect(header().string("ETag","\""+metadata.id()+"\""));
+        mvc.perform(get(base+"/portraits/DEFAULT")).andExpect(status().isOk()).andExpect(content().contentType("image/png")).andExpect(header().string("X-Content-Type-Options","nosniff")).andExpect(header().string("Cache-Control","no-cache, must-revalidate, private")).andExpect(header().string("ETag","\""+metadata.id()+"\""));
         mvc.perform(get(base+"/portraits/DEFAULT").header("If-None-Match","\""+metadata.id()+"\"")).andExpect(status().isNotModified()).andExpect(content().bytes(new byte[0]));
     }
     @Test void invalidSettingsAndStorageErrorsExposeSafeProblems()throws Exception{

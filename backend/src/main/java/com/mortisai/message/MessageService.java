@@ -25,13 +25,13 @@ public class MessageService {
     }
 
     public List<MessageResponse> list(UUID conversationId) {
-        if (!conversations.existsById(conversationId)) throw new ResourceNotFoundException("Conversation");
+        if (!conversations.existsByIdAndOwnerId(conversationId,com.mortisai.security.CurrentUser.id())) throw new ResourceNotFoundException("Conversation");
         return repository.findAllByConversationIdOrderByCreatedAtAscIdAsc(conversationId).stream().map(MessageResponse::from).toList();
     }
 
     @Transactional
     public MessageResponse create(UUID conversationId, MessageRequest request) {
-        var conversation = conversations.findLockedById(conversationId)
+        var conversation = conversations.findLockedByIdAndOwnerId(conversationId,com.mortisai.security.CurrentUser.id())
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation"));
         var at = clock.instant().truncatedTo(ChronoUnit.MICROS);
         // A lock serializes appends and parent timestamp updates, including a

@@ -14,6 +14,7 @@ public class MemoryRetrievalService {
     public MemoryRetrievalService(SemanticSettings settings,EmbeddingProvider provider,JdbcTemplate jdbc,ObjectMapper json){this.settings=settings;this.provider=provider;this.jdbc=jdbc;this.json=json;}
     public ConversationContextBuilder.Context retrieve(UUID character,String query,ConversationContextBuilder.Context fallback,Cancellation cancellation) {
         if(!settings.enabled || character==null || query==null || query.isBlank() || query.length()>16000 || cancellation.isCancelled()) return fallback;
+        com.mortisai.security.OwnerAccess.character(jdbc,character,false);
         try {
             if(jdbc.queryForObject("SELECT count(*) FROM memory_embeddings e JOIN character_memories m ON m.id=e.memory_id WHERE m.character_id=? AND e.embedding_model=? AND e.embedding_dimension=?",Integer.class,character,provider.model(),provider.dimensions())==0) return fallback;
             // 2,000 UTF-16 characters bounds even non-English token usage; one query per generation.

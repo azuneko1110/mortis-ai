@@ -15,8 +15,8 @@ public class StateEvaluationStore {
     public record Batch(View state,String personality,List<StateEvidence.Turn> turns) {}
     private final JdbcTemplate jdbc;private final CharacterStateService states;private final ObjectMapper json;
     public StateEvaluationStore(JdbcTemplate jdbc,CharacterStateService states,ObjectMapper json){this.jdbc=jdbc;this.states=states;this.json=json;}
-    public List<Job> latest(UUID character){return jdbc.query("SELECT id,status FROM character_state_evaluations WHERE character_id=? ORDER BY created_at DESC,id DESC LIMIT 1",(rs,n)->new Job(rs.getObject(1,UUID.class),rs.getString(2)),character);}
-    public Job get(UUID character,UUID id){var rows=jdbc.query("SELECT id,status FROM character_state_evaluations WHERE character_id=? AND id=?",(rs,n)->new Job(rs.getObject(1,UUID.class),rs.getString(2)),character,id);if(rows.isEmpty())throw new ResourceNotFoundException("Evaluation");return rows.getFirst();}
+    public List<Job> latest(UUID character){states.require(character,false);return jdbc.query("SELECT id,status FROM character_state_evaluations WHERE character_id=? ORDER BY created_at DESC,id DESC LIMIT 1",(rs,n)->new Job(rs.getObject(1,UUID.class),rs.getString(2)),character);}
+    public Job get(UUID character,UUID id){states.require(character,false);var rows=jdbc.query("SELECT id,status FROM character_state_evaluations WHERE character_id=? AND id=?",(rs,n)->new Job(rs.getObject(1,UUID.class),rs.getString(2)),character,id);if(rows.isEmpty())throw new ResourceNotFoundException("Evaluation");return rows.getFirst();}
     @Transactional public Job prepare(UUID character,UUID id){
         states.require(character,true);states.ensure(character);var before=states.get(character);
         if(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluations WHERE id=?",Integer.class,id)>0)return get(character,id);
@@ -34,7 +34,7 @@ public class StateEvaluationStore {
         return current.settings().mode()==Mode.LLM_ASSISTED && ((Number)job.get("relationship_version")).longValue()==current.relationship().version() && ((Number)job.get("emotion_version")).longValue()==current.emotion().version() && ((Number)job.get("settings_version")).longValue()==current.settings().version() && updated.equals(job.get("personality_updated_at"));
     }
     private static String clip(String text){int end=Math.min(700,text.length());if(end>0 && Character.isHighSurrogate(text.charAt(end-1)))end--;return text.substring(0,end);}
-    public List<StateEvidence.Turn> sources(UUID character,UUID id){
+    public List<StateEvidence.Turn> sources(UUID character,UUID id){states.require(character,false);
         return jdbc.query("SELECT g.request_id,u.id,a.id,u.content,a.content FROM character_state_evaluation_turns t JOIN character_state_evaluations e ON e.id=t.evaluation_id JOIN chat_generations g ON g.request_id=t.request_id JOIN conversations c ON c.id=g.conversation_id JOIN messages u ON u.id=g.user_message_id JOIN messages a ON a.id=g.assistant_message_id WHERE t.evaluation_id=? AND e.character_id=? AND c.character_id=? AND g.status='completed' ORDER BY g.created_at,g.request_id",(rs,n)->new StateEvidence.Turn(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),clip(rs.getString(4)),clip(rs.getString(5))),id,character,character).stream().filter(t->StateEvidence.safeExcerpt(t.user()) && StateEvidence.safeExcerpt(t.assistant())).toList();
     }
     @Transactional public Batch start(UUID character,UUID id){

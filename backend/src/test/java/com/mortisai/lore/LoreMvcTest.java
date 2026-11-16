@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(LoreController.class)
-@Import({ApiExceptionHandler.class,LoreBodyLimit.class})
+@Import({ApiExceptionHandler.class,LoreBodyLimit.class, com.mortisai.security.SecurityConfiguration.class, com.mortisai.security.MvcIdentityConfiguration.class})
 class LoreMvcTest {
     @Autowired MockMvc mvc;@MockitoBean LoreService service;@MockitoBean LoreContextBuilder context;
     final String base="/api/v1/characters/"+UUID.randomUUID()+"/lore";

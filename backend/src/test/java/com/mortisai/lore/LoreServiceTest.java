@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
+@org.junit.jupiter.api.extension.ExtendWith(com.mortisai.security.UnitIdentity.class)
 class LoreServiceTest {
     @Test void normalizationDeduplicatesCaseUnicodeAndWhitespaceAndDefaults(){
         var normalized=LoreService.normalize(new Input(" Band "," Background ",List.of("  CRYCHIC ","crychic","ＣＲＹＣＨＩＣ","quiet   library"),null,null,null,null,null,null));

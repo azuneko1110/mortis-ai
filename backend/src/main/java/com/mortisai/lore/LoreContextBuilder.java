@@ -13,6 +13,7 @@ public class LoreContextBuilder {
     public Lore.Selection preview(UUID character,String message){return matcher.select(service.list(character),message,settings.contextCharacters-message.length());}
     public ConversationContextBuilder.Context enrich(UUID character,String message,ConversationContextBuilder.Context fallback,Cancellation cancellation){
         if(character==null || cancellation.isCancelled())return fallback;
+        service.authorize(character);
         try{
             var selection=matcher.select(service.list(character),message,settings.contextCharacters-fallback.historyCharacters());
             log.debug("Lore context: included={}, excluded={}, characters={}, budget={}",selection.included().size(),selection.excluded().size(),selection.used(),selection.budget());

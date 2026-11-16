@@ -36,6 +36,10 @@ import static org.assertj.core.api.Assertions.*;
 // when its PostgreSQL precondition is unavailable, rather than silently pass.
 @Testcontainers
 @AutoConfigureTestRestTemplate
+@org.springframework.context.annotation.Import(AuthTestConfiguration.class)
+@org.springframework.test.context.TestPropertySource(properties="mortis.security.cookie-secure=false")
+@org.springframework.test.context.TestExecutionListeners(listeners=AuthenticatedFixture.class,mergeMode=org.springframework.test.context.TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class BackendIT {
     @Container
@@ -119,7 +123,7 @@ class BackendIT {
         assertThat(result.getBody()).contains("invalid_reference");
         assertThat(http.postForEntity(messagesPath(missing), new MessageRequest(MessageRole.USER, "Hello"), String.class).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
-        assertThatThrownBy(() -> jdbc.update("INSERT INTO conversations(id, title, character_id, created_at, updated_at) VALUES (?, 'Invalid', ?, now(), now())",
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO conversations(owner_id,id, title, character_id, created_at, updated_at) VALUES ((SELECT initial_admin_id FROM installation_state WHERE singleton),?, 'Invalid', ?, now(), now())",
                 UUID.randomUUID(), missing)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
 
@@ -141,7 +145,7 @@ class BackendIT {
         var high = UUID.fromString("00000000-0000-0000-0000-000000000002");
         var at = Timestamp.from(Instant.parse("2026-11-13T12:00:00Z"));
         for (var id : new UUID[]{low, high}) {
-            jdbc.update("INSERT INTO conversations(id, title, created_at, updated_at) VALUES (?, 'Tied', ?, ?)", id, at, at);
+            jdbc.update("INSERT INTO conversations(owner_id,id, title, created_at, updated_at) VALUES ((SELECT initial_admin_id FROM installation_state WHERE singleton),?, 'Tied', ?, ?)", id, at, at);
         }
         var conversations = http.getForObject("/api/v1/conversations", ConversationResponse[].class);
         assertThat(conversations).extracting(ConversationResponse::id).containsExactly(high, low);
@@ -159,7 +163,7 @@ class BackendIT {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var jobs = IntStream.range(0, 6).mapToObj(index -> (Callable<MessageResponse>) () ->
                     createMessage(conversation.id(), MessageRole.USER, "Concurrent " + index)).toList();
-            for (var result : executor.invokeAll(jobs)) assertThat(result.get(30, TimeUnit.SECONDS)).isNotNull();
+            for (var result : executor.invokeAll(jobs.stream().map(com.mortisai.security.CurrentUser::callable).toList())) assertThat(result.get(30, TimeUnit.SECONDS)).isNotNull();
         }
         var messages = http.getForObject(messagesPath(conversation.id()), MessageResponse[].class);
         assertThat(messages).hasSize(6);

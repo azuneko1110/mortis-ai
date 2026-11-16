@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+@org.junit.jupiter.api.extension.ExtendWith(com.mortisai.security.UnitIdentity.class)
 class MessageServiceTest {
     private final MessageRepository repository = mock(MessageRepository.class);
     private final ConversationRepository conversations = mock(ConversationRepository.class);
@@ -27,7 +28,7 @@ class MessageServiceTest {
     @EnumSource(MessageRole.class)
     void createsEitherRoleAndUpdatesParentAtomically(MessageRole role) {
         var conversation = new Conversation("Chat", null, at.minusSeconds(1));
-        when(conversations.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
+        when(conversations.findLockedByIdAndOwnerId(conversation.getId(),com.mortisai.security.UnitIdentity.OWNER)).thenReturn(Optional.of(conversation));
         when(repository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
         var message = service.create(conversation.getId(), new MessageRequest(role, " Hello\n中文 "));
         assertThat(message.role()).isEqualTo(role);
@@ -40,7 +41,7 @@ class MessageServiceTest {
     @Test
     void repeatedMessagesHaveMonotonicTimesEvenUnderAnUnchangingClock() {
         var conversation = new Conversation("Chat", null, at);
-        when(conversations.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
+        when(conversations.findLockedByIdAndOwnerId(conversation.getId(),com.mortisai.security.UnitIdentity.OWNER)).thenReturn(Optional.of(conversation));
         when(repository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
         var first = service.create(conversation.getId(), new MessageRequest(MessageRole.USER, "First"));
         var second = service.create(conversation.getId(), new MessageRequest(MessageRole.ASSISTANT, "Second"));
@@ -53,7 +54,7 @@ class MessageServiceTest {
         var id = UUID.randomUUID();
         var user = new Message(id, MessageRole.USER, "Hello", at);
         var reply = new Message(id, MessageRole.ASSISTANT, "Demo", at.plusSeconds(1));
-        when(conversations.existsById(id)).thenReturn(true);
+        when(conversations.existsByIdAndOwnerId(id,com.mortisai.security.UnitIdentity.OWNER)).thenReturn(true);
         when(repository.findAllByConversationIdOrderByCreatedAtAscIdAsc(id)).thenReturn(List.of(user, reply));
         assertThat(service.list(id)).extracting(item -> item.role()).containsExactly(MessageRole.USER, MessageRole.ASSISTANT);
     }

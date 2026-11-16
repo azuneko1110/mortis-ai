@@ -18,7 +18,7 @@ public class MessageWindow {
     private final JdbcTemplate jdbc;
     public MessageWindow(JdbcTemplate jdbc){this.jdbc=jdbc;}
     private static final RowMapper<MessageResponse> MAP=(rs,n)->new MessageResponse(rs.getObject("id",UUID.class),rs.getObject("conversation_id",UUID.class),MessageRole.valueOf(rs.getString("role")),rs.getString("content"),rs.getTimestamp("created_at").toInstant());
-    public Window get(UUID conversation,UUID target,UUID before,UUID after){
+    public Window get(UUID conversation,UUID target,UUID before,UUID after){com.mortisai.security.OwnerAccess.conversation(jdbc,conversation,false);
         if((target==null?0:1)+(before==null?0:1)+(after==null?0:1)>1)throw new InvalidReferenceException("Choose one message window anchor.");
         if(jdbc.queryForObject("SELECT count(*) FROM conversations WHERE id=?",Integer.class,conversation)==0)throw new ResourceNotFoundException("Conversation");
         UUID anchor=target!=null?target:before!=null?before:after;

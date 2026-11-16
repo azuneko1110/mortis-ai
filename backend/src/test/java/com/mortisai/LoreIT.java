@@ -17,6 +17,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.assertj.core.api.Assertions.*;
 
 @Testcontainers
+@org.springframework.context.annotation.Import(AuthTestConfiguration.class)
+@org.springframework.test.context.TestPropertySource(properties="mortis.security.cookie-secure=false")
+@org.springframework.test.context.TestExecutionListeners(listeners=AuthenticatedFixture.class,mergeMode=org.springframework.test.context.TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest
 class LoreIT {
     @Container static final PostgreSQLContainer postgres = new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));
@@ -48,7 +52,7 @@ class LoreIT {
         var c=character();var entry=lore.create(c,input("Band","Background",java.util.List.of(),Mode.ALWAYS,null));
         try(var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()){
             var results=new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
-            for(int i=0;i<4;i++)results.add(executor.submit(()->{try{lore.update(c,entry.id(),input("Edit","New background",java.util.List.of(),Mode.ALWAYS,0L));return true;}catch(com.mortisai.lore.LoreConflict conflict){return false;}}));
+            for(int i=0;i<4;i++)results.add(executor.submit(com.mortisai.security.CurrentUser.callable(()->{try{lore.update(c,entry.id(),input("Edit","New background",java.util.List.of(),Mode.ALWAYS,0L));return true;}catch(com.mortisai.lore.LoreConflict conflict){return false;}})));
             int accepted=0;for(var result:results)if(result.get())accepted++;assertThat(accepted).isEqualTo(1);
         }catch(Exception error){throw new RuntimeException(error);}
         assertThat(lore.get(c,entry.id()).version()).isEqualTo(1);

@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest({CharacterController.class, ConversationController.class, MessageController.class})
-@Import(ApiExceptionHandler.class)
+@Import({ApiExceptionHandler.class, com.mortisai.security.SecurityConfiguration.class, com.mortisai.security.MvcIdentityConfiguration.class})
 class ApiValidationTest {
     @Autowired MockMvc mvc;
     @MockitoBean CharacterService characters;

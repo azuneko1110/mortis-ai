@@ -13,9 +13,11 @@ import org.springframework.transaction.*;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import tools.jackson.databind.ObjectMapper;
 
+@org.junit.jupiter.api.extension.ExtendWith(com.mortisai.security.UnitIdentity.class)
 class ConversationExportTest {
     JdbcTemplate jdbc=mock(JdbcTemplate.class);PlatformTransactionManager transactions=mock(PlatformTransactionManager.class);UUID id=UUID.randomUUID();
     ConversationExport service(){
+        when(jdbc.queryForList(startsWith("SELECT id FROM conversations"),eq(id),eq(com.mortisai.security.UnitIdentity.OWNER))).thenReturn(List.of(Map.of("id",id)));
         when(transactions.getTransaction(any())).thenAnswer(call->new SimpleTransactionStatus());
         when(jdbc.queryForList(startsWith("SELECT c.id"),eq(id))).thenReturn(List.of(Map.of("title","Title","character_id",UUID.randomUUID(),"name","Name")));
         when(jdbc.queryForList(startsWith("SELECT id,role"),eq(id))).thenReturn(List.of());

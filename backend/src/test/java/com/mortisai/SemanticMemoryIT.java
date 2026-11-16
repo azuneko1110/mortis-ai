@@ -21,6 +21,10 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.*;
 
 @Testcontainers
+@org.springframework.context.annotation.Import(AuthTestConfiguration.class)
+@org.springframework.test.context.TestPropertySource(properties="mortis.security.cookie-secure=false")
+@org.springframework.test.context.TestExecutionListeners(listeners=AuthenticatedFixture.class,mergeMode=org.springframework.test.context.TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(properties={"mortis.memory.semantic-enabled=false","mortis.memory.llm-min-turns=1"})
 class SemanticMemoryIT {
     @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));
@@ -64,7 +68,7 @@ class SemanticMemoryIT {
     }
     @Test void boundedBackfillIsRestartableIdempotentAndModelChangesNeedReindex() throws Exception {
         UUID c=character();for(int i=0;i<12;i++) create(c,"coffee "+i);
-        var indexer=new MemoryEmbeddingIndexer(enabled(),provider,embeddings);
+        var indexer=new MemoryEmbeddingIndexer(enabled(),provider,embeddings,new com.mortisai.security.AccountSessions(jdbc));
         try {assertThat(indexer.backfill(c)).isTrue();awaitCount(10);assertThat(provider.calls).hasValue(10);indexer.backfill(c);awaitCount(12);indexer.backfill(c);Thread.sleep(80);assertThat(provider.calls).hasValue(12);
             provider.model="openai/text-embedding-3-large";assertThat(embeddings.pending(c,provider.model(),3)).hasSize(10);indexer.backfill(c);
             long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(4);while(jdbc.queryForObject("SELECT count(*) FROM memory_embeddings WHERE embedding_model=?",Integer.class,provider.model())<10 && System.nanoTime()<until)Thread.sleep(10);
@@ -88,7 +92,7 @@ class SemanticMemoryIT {
     }
     @Test void concurrentRequestsReserveOnlyOneBatchAndFailedOrCancelledTurnsAreIneligible() throws Exception {
         UUID c=character();memories.settings(c,new Settings(true,ExtractionMode.LLM_ASSISTED));UUID conv=conversations.create(new CreateConversationRequest("Cancelled",c)).id(),failed=UUID.randomUUID();generations.begin(conv,failed,"I enjoy painting.");generations.fail(conv,failed,true);assertThatThrownBy(()->jobs.prepare(c,UUID.randomUUID())).isInstanceOf(com.mortisai.common.exception.InvalidReferenceException.class);
-        complete(c,"I enjoy painting.");try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var futures=new ArrayList<Future<Boolean>>();for(int i=0;i<4;i++)futures.add(pool.submit(()->{try{jobs.prepare(c,UUID.randomUUID());return true;}catch(com.mortisai.common.exception.InvalidReferenceException e){return false;}}));int accepted=0;for(var future:futures)if(future.get())accepted++;assertThat(accepted).isEqualTo(1);}
+        complete(c,"I enjoy painting.");try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var futures=new ArrayList<Future<Boolean>>();for(int i=0;i<4;i++)futures.add(pool.submit(com.mortisai.security.CurrentUser.callable(()->{try{jobs.prepare(c,UUID.randomUUID());return true;}catch(com.mortisai.common.exception.InvalidReferenceException e){return false;}})));int accepted=0;for(var future:futures)if(future.get())accepted++;assertThat(accepted).isEqualTo(1);}
         assertThat(jdbc.queryForObject("SELECT count(*) FROM memory_llm_turns",Integer.class)).isEqualTo(1);
     }
 }

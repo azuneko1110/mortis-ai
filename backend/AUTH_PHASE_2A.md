@@ -1,5 +1,9 @@
 # Authentication Phase 2A: database ownership foundations
 
+> Historical Phase 2A guide. Phase 2B replaces its maintenance-only runtime gate
+> with authenticated, validated startup after V14. See [AUTH_PHASE_2B.md](AUTH_PHASE_2B.md)
+> for the current startup and upgrade contract; the ownership workflow below remains explicit.
+
 This release is **maintenance-only**. It does not implement authentication,
 sessions, invitations, authorization, quotas or frontend account UI. Normal
 `java -jar` / `spring-boot:run` startup exits with status 2 **before connecting to

@@ -15,8 +15,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** No application context: no web server, scheduled work, AI providers or cleanup. */
 public final class InstallationCommand {
-    private static final Set<String> COMMANDS = Set.of("prepare","bootstrap","backfill","finalize","verify","status");
-    private static final String[] LOCATIONS = {"classpath:db/migration", "classpath:db/ownership-finalization"};
+    private static final Set<String> COMMANDS = Set.of("prepare","bootstrap","backfill","finalize","verify","status","upgrade-security","verify-security");
+    private static final String[] LOCATIONS = {"classpath:db/migration", "classpath:db/ownership-finalization", "classpath:db/authentication"};
     private InstallationCommand() {}
 
     public static int run(String[] arguments, Console console, PrintStream output) {
@@ -24,10 +24,10 @@ public final class InstallationCommand {
             var options = options(arguments);
             String command = options.get("installation-command");
             if (!COMMANDS.contains(command == null ? "" : command)) {
-                output.println("Phase 2A is maintenance-only. API startup is disabled until authentication and authorization are implemented. See backend/AUTH_PHASE_2A.md.");
+                output.println("A supported installation command is required. See backend/AUTH_PHASE_2B.md.");
                 return 2;
             }
-            if (!Set.of("status","verify").contains(command) && !"true".equals(options.get("acknowledge-backup")))
+            if (!Set.of("status","verify","verify-security").contains(command) && !"true".equals(options.get("acknowledge-backup")))
                 throw new IllegalArgumentException("Confirm a verified backup with --acknowledge-backup=true.");
             if (options.containsKey("bootstrap-file") && !command.equals("bootstrap"))
                 throw new IllegalArgumentException("Secret input is accepted only by bootstrap.");
@@ -57,6 +57,11 @@ public final class InstallationCommand {
                 case "verify" -> {
                     flyway(dataSource, "13").validate();
                     service.validate(true);
+                }
+                case "upgrade-security" -> {service.validate(true);flyway(dataSource,"14").migrate();}
+                case "verify-security" -> {
+                    flyway(dataSource,"14").validate();service.validate(true);
+                    if(new org.springframework.jdbc.core.JdbcTemplate(dataSource).queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version='14' AND success",Long.class)!=1)throw new IllegalStateException("Security schema upgrade required.");
                 }
                 case "status" -> { /* Only report the journal, never claim constraint verification. */ }
                 default -> throw new IllegalArgumentException("Unsupported maintenance command.");

@@ -7,9 +7,11 @@ import org.springframework.context.annotation.Bean;
 @SpringBootApplication
 public class MortisAiApplication {
     public static void main(String[] args) {
-        // A deliberate maintenance-only release. Refuse normal startup BEFORE
-        // Flyway, the HTTP server, recovery listeners or optional workers run.
-        System.exit(com.mortisai.installation.InstallationCommand.run(args, System.console(), System.out));
+        if (java.util.Arrays.stream(args).anyMatch(a -> a.startsWith("--installation-") || a.startsWith("--confirm-database") || a.startsWith("--bootstrap-file") || a.startsWith("--acknowledge-backup") || a.startsWith("--password"))) {
+            System.exit(com.mortisai.installation.InstallationCommand.run(args, System.console(), System.out));
+        } else {
+            org.springframework.boot.SpringApplication.run(MortisAiApplication.class,args);
+        }
     }
 
     @Bean

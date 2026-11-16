@@ -33,8 +33,11 @@ import static org.assertj.core.api.Assertions.*;
 
 @Testcontainers
 @AutoConfigureTestRestTemplate
+@org.springframework.test.context.TestPropertySource(properties="mortis.security.cookie-secure=false")
+@org.springframework.test.context.TestExecutionListeners(listeners=AuthenticatedFixture.class,mergeMode=org.springframework.test.context.TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties="mortis.openai.timeout-seconds=5")
-@Import(GenerationIT.Fakes.class)
+@Import({GenerationIT.Fakes.class, AuthTestConfiguration.class})
 class GenerationIT {
     @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));
     @DynamicPropertySource static void database(DynamicPropertyRegistry p) {p.add("spring.datasource.url",postgres::getJdbcUrl);p.add("spring.datasource.username",postgres::getUsername);p.add("spring.datasource.password",postgres::getPassword);}
@@ -68,7 +71,7 @@ class GenerationIT {
         var saved=messages.list(conversation);assertThat(saved).hasSize(2);assertThat(saved).extracting(m->m.role()).containsExactly(MessageRole.USER,MessageRole.ASSISTANT);
         assertThat(saved.get(1).createdAt()).isAfter(saved.get(0).createdAt());
         var retry=send(conversation,request,"Hello");assertThat(retry.getBody()).contains(saved.get(1).id().toString());assertThat(messages.list(conversation)).isEqualTo(saved);
-        assertThat(jdbc.queryForObject("SELECT status FROM chat_generations WHERE request_id=?",String.class,request)).isEqualTo("completed");
+        assertThat(jdbc.queryForObject("SELECT status FROM chat_generations WHERE conversation_id=?",String.class,conversation)).isEqualTo("completed");
     }
     @Test void providerFailureRetainsUserAndRetryReusesIt() {
         UUID conversation=conversation(),request=UUID.randomUUID();provider.mode="fail";
@@ -92,7 +95,7 @@ class GenerationIT {
             http.delete("/api/v1/conversations/"+conversation+"/generations/"+request);
             assertThat(new String(response.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).contains("cancelled");
         }
-        assertThat(messages.list(conversation)).hasSize(1);assertThat(jdbc.queryForObject("SELECT status FROM chat_generations WHERE request_id=?",String.class,request)).isEqualTo("cancelled");
+        assertThat(messages.list(conversation)).hasSize(1);assertThat(jdbc.queryForObject("SELECT status FROM chat_generations WHERE conversation_id=?",String.class,conversation)).isEqualTo("cancelled");
         provider.mode="success";
         // Wait for the cancelled provider to release its bounded worker/session.
         for(int i=0;i<100&&!provider.cancelled.get();i++) Thread.sleep(5);
@@ -110,7 +113,7 @@ class GenerationIT {
         UUID conversation=conversation(),request=UUID.randomUUID();provider.mode="wait";
         assertThat(send(conversation,request,"Deadline").getBody()).contains("timeout");
         assertThat(messages.list(conversation)).hasSize(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM chat_generations WHERE request_id=?",String.class,request)).isEqualTo("failed");
+        assertThat(jdbc.queryForObject("SELECT status FROM chat_generations WHERE conversation_id=?",String.class,conversation)).isEqualTo("failed");
     }
     @Test void retryCannotChangeContentOrReorderAnOlderFailedTurn() {
         UUID conversation=conversation(),request=UUID.randomUUID();provider.mode="fail";send(conversation,request,"Original");
@@ -121,6 +124,6 @@ class GenerationIT {
     private UUID conversation() {return conversations.create(new CreateConversationRequest("Test",null)).id();}
     private ResponseEntity<String> send(UUID conversation,UUID request,String content) {return http.postForEntity("/api/v1/conversations/"+conversation+"/generate",new GenerationController.Request(request,content),String.class);}
     private HttpResponse<java.io.InputStream> stream(UUID conversation,UUID request) throws Exception {
-        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/conversations/"+conversation+"/generate")).timeout(Duration.ofSeconds(10)).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString("{\"requestId\":\""+request+"\",\"content\":\"Hello\"}")).build(),HttpResponse.BodyHandlers.ofInputStream());
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/conversations/"+conversation+"/generate")).timeout(Duration.ofSeconds(10)).header("Cookie",AuthenticatedFixture.cookie()).header("X-CSRF-TOKEN",AuthenticatedFixture.csrf()).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString("{\"requestId\":\""+request+"\",\"content\":\"Hello\"}")).build(),HttpResponse.BodyHandlers.ofInputStream());
     }
 }
