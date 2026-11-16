@@ -5,7 +5,7 @@ const servers = Array.isArray(base.webServer)
   : base.webServer
     ? [base.webServer]
     : [];
-// Same isolated Step 8A readiness test, with the local xAI-compatible fixture.
+// Same isolated feature/security suite, with the local xAI-compatible fixture.
 export default defineConfig({
   ...base,
   webServer: servers.map((server) => ({

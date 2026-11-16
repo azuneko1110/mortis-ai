@@ -1,16 +1,14 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, api, provider } from "./fixtures";
 test("persisted provider replies are searchable and exportable without extra inference or changed receipts", async ({
   page,
   request,
 }) => {
-  const api = "http://127.0.0.1:8089/api/v1";
   const c = await (
     await request.post(`${api}/conversations`, {
       data: { title: "Archive provider chat" },
     })
   ).json();
-  const calls = async () =>
-    await (await request.get("http://127.0.0.1:4198")).json();
+  const calls = async () => await (await request.get(provider)).json();
   const before = (await calls()).length;
   await page.goto(`/?conversation=${c.id}`);
   await page
@@ -52,6 +50,25 @@ test("persisted provider replies are searchable and exportable without extra inf
       `${api}/conversations/${c.id}/export?format=${format}`,
     );
     expect(file.ok()).toBe(true);
+    const relay = await request.get(
+      `/resources/conversations/${c.id}/export?format=${format}`,
+    );
+    expect(relay.status()).toBe(200);
+    expect(relay.headers()["content-disposition"]).toContain("attachment");
+    expect(relay.headers()["cache-control"]).toContain("no-store");
+    const relayText = await relay.text();
+    if (format === "json") {
+      const relayed = JSON.parse(relayText),
+        direct = await file.json();
+      expect(typeof relayed.exportedAt).toBe("string");
+      expect({ ...relayed, exportedAt: null }).toEqual({
+        ...direct,
+        exportedAt: null,
+      });
+    } else {
+      expect(relayText).toContain(assistant.content);
+      expect(relayText).toContain("Archive this 中文 日本語");
+    }
     expect(file.headers()["cache-control"]).toBe("no-store");
     const text = await file.text();
     expect(text).toContain("Archive this 中文 日本語");

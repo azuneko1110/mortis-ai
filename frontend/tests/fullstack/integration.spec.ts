@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, api } from "./fixtures";
 
 test("character CRUD and independent chats persist through the BFF and PostgreSQL", async ({
   page,
@@ -8,10 +8,9 @@ test("character CRUD and independent chats persist through the BFF and PostgreSQ
   page.on("pageerror", (error) => errors.push(error.message));
   const browserBackendRequests: string[] = [];
   page.on("request", (req) => {
-    if (new URL(req.url()).port === "8089")
+    if (new URL(req.url()).port === new URL(api).port)
       browserBackendRequests.push(req.url());
   });
-  const api = "http://127.0.0.1:8089/api/v1";
   await page.goto("/characters/new");
   await page
     .getByRole("textbox", { name: /Character Name/ })

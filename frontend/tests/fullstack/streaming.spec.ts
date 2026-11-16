@@ -1,10 +1,9 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, api, provider } from "./fixtures";
 
 test("real SSE relay uses stored persona, streams incrementally, stops, and retries one persisted turn", async ({
   page,
   request,
 }) => {
-  const api = "http://127.0.0.1:8089/api/v1";
   const character = await (
     await request.post(`${api}/characters`, {
       data: {
@@ -34,7 +33,7 @@ test("real SSE relay uses stored persona, streams incrementally, stops, and retr
   await expect(page.locator("body")).not.toContainText(
     "PRIVATE_REASONING_NOT_VISIBLE",
   );
-  const payloads = await (await request.get("http://127.0.0.1:4198")).json();
+  const payloads = await (await request.get(provider)).json();
   const payload = payloads.at(-1);
   expect(payload.stream).toBe(true);
   expect(payload.store).toBe(false);

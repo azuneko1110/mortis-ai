@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test";
-const api = "http://127.0.0.1:8089/api/v1";
+import { test, expect, api, provider } from "./fixtures";
 test("structured expression streams split tags, survives refresh and settings changes, and replays without inference", async ({
   page,
   request,
@@ -21,8 +20,7 @@ test("structured expression streams split tags, survives refresh and settings ch
     })
   ).json();
   await page.goto(`/?conversation=${conv.id}`);
-  const calls = async () =>
-    await (await request.get("http://127.0.0.1:4198")).json();
+  const calls = async () => await (await request.get(provider)).json();
   const before = (await calls()).length;
   const input = page.getByRole("textbox", {
     name: "Your message",

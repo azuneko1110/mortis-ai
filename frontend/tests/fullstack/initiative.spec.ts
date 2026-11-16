@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test";
-const api = "http://127.0.0.1:8089/api/v1";
+import { test, expect, api, provider } from "./fixtures";
 test("initiative persists in the editor and reaches the provider once per turn at every level", async ({
   page,
   request,
@@ -15,7 +14,7 @@ test("initiative persists in the editor and reaches the provider once per turn a
   const character = await created.json();
   expect(character.initiative).toBe("MEDIUM");
   const calls = async () =>
-    (await (await request.get("http://127.0.0.1:4198")).json()) as {
+    (await (await request.get(provider)).json()) as {
       input: { role: string; content: string }[];
     }[];
   for (const level of ["LOW", "MEDIUM", "HIGH"]) {
