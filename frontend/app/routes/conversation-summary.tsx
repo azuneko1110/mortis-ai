@@ -1,7 +1,9 @@
+import { CsrfForm as Form } from "~/lib/auth/CsrfForm";
+import { featureRoute } from "~/lib/auth/feature.server";
 import { protectedLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { Select } from "~/components/common/Select";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { Link, redirect, useNavigation } from "react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { conversationsApi } from "~/lib/api/conversations.server";
@@ -43,74 +45,88 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   });
 }
 export async function action({ params, request }: Route.ActionArgs) {
-  try {
-    if (!isId(params.conversationId)) throw new ApiError("validation", 400);
-    const reader = request.body?.getReader();
-    if (!reader) throw new ApiError("validation", 400);
-    let length = 0;
-    const chunks: Uint8Array[] = [];
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        length += value.length;
-        if (length > 40000) {
-          await reader.cancel();
-          throw new ApiError("validation", 413);
+  return featureRoute(
+    request,
+    async (client, csrf) => {
+      if (!isId(params.conversationId)) throw new ApiError("validation", 400);
+      const reader = request.body?.getReader();
+      if (!reader) throw new ApiError("validation", 400);
+      let length = 0;
+      const chunks: Uint8Array[] = [];
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          length += value.length;
+          if (length > 40000) {
+            await reader.cancel();
+            throw new ApiError("validation", 413);
+          }
+          chunks.push(value);
         }
-        chunks.push(value);
+      } finally {
+        reader.releaseLock();
       }
-    } finally {
-      reader.releaseLock();
-    }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
-    const form = new URLSearchParams(new TextDecoder().decode(bytes)),
-      intent = form.get("intent");
-    if (intent === "generate") {
-      const id = form.get("requestId");
-      if (!isId(id)) throw new ApiError("validation", 400);
-      await summariesApi.generate(params.conversationId, id, request.signal);
-    } else {
-      const raw = form.get("version");
-      if (raw === null || !/^\d+$/.test(raw))
-        throw new ApiError("validation", 400);
-      const version = Number(raw);
-      if (!Number.isSafeInteger(version)) throw new ApiError("validation", 400);
-      if (intent === "clear")
-        await summariesApi.clear(
+      const bytes = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.length;
+      }
+      const form = new URLSearchParams(new TextDecoder().decode(bytes)),
+        intent = form.get("intent");
+      csrf(form.get("_csrf"));
+      if (intent === "generate") {
+        const id = form.get("requestId");
+        if (!isId(id)) throw new ApiError("validation", 400);
+        await summariesApi.generate(
           params.conversationId,
-          version,
+          id,
           request.signal,
+          client,
         );
-      else if (intent === "mode") {
-        const mode = form.get("mode") as SummaryMode;
-        if (!summaryModes.includes(mode)) throw new ApiError("validation", 400);
-        await summariesApi.mode(
-          params.conversationId,
-          version,
-          mode,
-          request.signal,
-        );
-      } else if (intent === "edit") {
-        const text = form.get("text")?.trim();
-        if (!text || text.length > 3000) throw new ApiError("validation", 400);
-        await summariesApi.edit(
-          params.conversationId,
-          version,
-          text,
-          request.signal,
-        );
-      } else throw new ApiError("validation", 400);
-    }
-    return redirect(`/conversations/${params.conversationId}/summary`);
-  } catch (error) {
-    return { error: safeError(error) };
-  }
+      } else {
+        const raw = form.get("version");
+        if (raw === null || !/^\d+$/.test(raw))
+          throw new ApiError("validation", 400);
+        const version = Number(raw);
+        if (!Number.isSafeInteger(version))
+          throw new ApiError("validation", 400);
+        if (intent === "clear")
+          await summariesApi.clear(
+            params.conversationId,
+            version,
+            request.signal,
+            client,
+          );
+        else if (intent === "mode") {
+          const mode = form.get("mode") as SummaryMode;
+          if (!summaryModes.includes(mode))
+            throw new ApiError("validation", 400);
+          await summariesApi.mode(
+            params.conversationId,
+            version,
+            mode,
+            request.signal,
+            client,
+          );
+        } else if (intent === "edit") {
+          const text = form.get("text")?.trim();
+          if (!text || text.length > 3000)
+            throw new ApiError("validation", 400);
+          await summariesApi.edit(
+            params.conversationId,
+            version,
+            text,
+            request.signal,
+            client,
+          );
+        } else throw new ApiError("validation", 400);
+      }
+      return redirect(`/conversations/${params.conversationId}/summary`);
+    },
+    (error) => ({ error }),
+  );
 }
 export default function ConversationSummary({
   loaderData,

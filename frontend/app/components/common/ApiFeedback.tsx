@@ -1,5 +1,7 @@
 import { useRevalidator } from "react-router";
 import { useTranslation } from "react-i18next";
+import { useEffect } from "react";
+import { authExpired, csrfInvalidEvent } from "~/lib/auth/response.client";
 import type { UiError } from "~/lib/api/types";
 export function ApiFeedback({
   error,
@@ -10,6 +12,11 @@ export function ApiFeedback({
 }) {
   const { t } = useTranslation();
   const revalidator = useRevalidator();
+  useEffect(() => {
+    if (error?.kind === "unauthenticated") authExpired();
+    if (error?.kind === "csrfInvalid")
+      window.dispatchEvent(new Event(csrfInvalidEvent));
+  }, [error?.kind]);
   if (!error || error.kind === "cancelled") return null;
   return (
     <div

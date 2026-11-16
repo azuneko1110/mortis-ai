@@ -2,7 +2,7 @@ import { test, expect, setLanguage } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 async function open(page: import("@playwright/test").Page) {
   const c = await (
-    await page.request.post(`${api}/api/v1/characters`, {
+    await page.request.post(`${api}/__seed/api/v1/characters`, {
       data: { name: "Lore companion" },
     })
   ).json();
@@ -82,7 +82,7 @@ test("Lorebook CRUD, preview, toggles, translated controls and keyboard deletion
   expect(
     (
       await (
-        await page.request.get(`${api}/api/v1/characters/${c.id}/lore`)
+        await page.request.get(`${api}/__seed/api/v1/characters/${c.id}/lore`)
       ).json()
     )[0],
   ).toMatchObject({
@@ -167,12 +167,15 @@ test("Lorebook validation, inert content, loading/errors and stale saves preserv
   await edit.getByLabel("Lore content").fill("Unsent draft");
   const entry = (
     await (
-      await page.request.get(`${api}/api/v1/characters/${c.id}/lore`)
+      await page.request.get(`${api}/__seed/api/v1/characters/${c.id}/lore`)
     ).json()
   )[0];
-  await page.request.put(`${api}/api/v1/characters/${c.id}/lore/${entry.id}`, {
-    data: { ...entry, content: "Changed by another editor" },
-  });
+  await page.request.put(
+    `${api}/__seed/api/v1/characters/${c.id}/lore/${entry.id}`,
+    {
+      data: { ...entry, content: "Changed by another editor" },
+    },
+  );
   await edit.getByRole("button", { name: "Save lore entry" }).click();
   await expect(page.getByRole("alert")).toContainText("Reload before");
   await expect(edit.getByLabel("Lore content")).toHaveValue("Unsent draft");

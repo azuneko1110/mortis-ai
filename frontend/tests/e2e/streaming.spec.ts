@@ -56,7 +56,7 @@ test("Stop discards partial output and Retry reuses the saved user message", asy
         (
           await (
             await page.request.get(
-              `${api}/api/v1/conversations/${new URL(page.url()).searchParams.get("conversation")}/messages`,
+              `${api}/__seed/api/v1/conversations/${new URL(page.url()).searchParams.get("conversation")}/messages`,
             )
           ).json()
         ).length,

@@ -1,7 +1,9 @@
+import { CsrfForm as Form } from "~/lib/auth/CsrfForm";
+import { featureRoute } from "~/lib/auth/feature.server";
 import { protectedLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { Select } from "~/components/common/Select";
-import { Form, Link, useFetcher, useNavigation } from "react-router";
+import { Link, useFetcher, useNavigation } from "react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { charactersApi } from "~/lib/api/characters.server";
@@ -60,55 +62,68 @@ async function readForm(request: Request) {
   return new URLSearchParams(new TextDecoder().decode(bytes));
 }
 export async function action({ params, request }: Route.ActionArgs) {
-  try {
-    if (!isId(params.characterId)) throw new ApiError("validation", 400);
-    const form = await readForm(request),
-      intent = form.get("intent"),
-      id = form.get("entryId");
-    if (intent === "preview") {
-      const message = form.get("message") ?? "";
-      if (!message.trim() || message.length > 16000)
-        throw new ApiError("validation", 400);
-      return {
-        preview: await loreApi.preview(
-          params.characterId,
-          message,
-          request.signal,
-        ),
-        saved: null,
-        error: null,
-      };
-    }
-    if (id && !isId(id)) throw new ApiError("validation", 400);
-    if (intent === "save") {
-      let input;
-      try {
-        input = readLoreInput(form);
-      } catch {
-        throw new ApiError("validation", 400);
+  return featureRoute(
+    request,
+    async (client, csrf) => {
+      if (!isId(params.characterId)) throw new ApiError("validation", 400);
+      const form = await readForm(request),
+        intent = form.get("intent"),
+        id = form.get("entryId");
+      csrf(form.get("_csrf"));
+      if (intent === "preview") {
+        const message = form.get("message") ?? "";
+        if (!message.trim() || message.length > 16000)
+          throw new ApiError("validation", 400);
+        return {
+          preview: await loreApi.preview(
+            params.characterId,
+            message,
+            request.signal,
+            client,
+          ),
+          saved: null,
+          error: null,
+        };
       }
-      await loreApi.save(params.characterId, id, input, request.signal);
-    } else if ((intent === "delete" || intent === "toggle") && id) {
-      const version = Number(form.get("version"));
-      if (!form.has("version") || !Number.isSafeInteger(version) || version < 0)
-        throw new ApiError("validation", 400);
-      if (intent === "delete")
-        await loreApi.delete(params.characterId, id, version, request.signal);
-      else {
-        const entry = await loreApi.get(params.characterId, id, request.signal);
-        const {
-          name,
-          content,
-          keywords,
-          category,
-          canonType,
-          activationMode,
-          priority,
-        } = entry;
+      if (id && !isId(id)) throw new ApiError("validation", 400);
+      if (intent === "save") {
+        let input;
+        try {
+          input = readLoreInput(form);
+        } catch {
+          throw new ApiError("validation", 400);
+        }
         await loreApi.save(
           params.characterId,
           id,
-          {
+          input,
+          request.signal,
+          client,
+        );
+      } else if ((intent === "delete" || intent === "toggle") && id) {
+        const version = Number(form.get("version"));
+        if (
+          !form.has("version") ||
+          !Number.isSafeInteger(version) ||
+          version < 0
+        )
+          throw new ApiError("validation", 400);
+        if (intent === "delete")
+          await loreApi.delete(
+            params.characterId,
+            id,
+            version,
+            request.signal,
+            client,
+          );
+        else {
+          const entry = await loreApi.get(
+            params.characterId,
+            id,
+            request.signal,
+            client,
+          );
+          const {
             name,
             content,
             keywords,
@@ -116,17 +131,30 @@ export async function action({ params, request }: Route.ActionArgs) {
             canonType,
             activationMode,
             priority,
-            enabled: form.get("enabled") === "true",
-            version,
-          },
-          request.signal,
-        );
-      }
-    } else throw new ApiError("validation", 400);
-    return { saved: crypto.randomUUID(), preview: null, error: null };
-  } catch (error) {
-    return { saved: null, preview: null, error: safeError(error) };
-  }
+          } = entry;
+          await loreApi.save(
+            params.characterId,
+            id,
+            {
+              name,
+              content,
+              keywords,
+              category,
+              canonType,
+              activationMode,
+              priority,
+              enabled: form.get("enabled") === "true",
+              version,
+            },
+            request.signal,
+            client,
+          );
+        }
+      } else throw new ApiError("validation", 400);
+      return { saved: crypto.randomUUID(), preview: null, error: null };
+    },
+    (error) => ({ saved: null, preview: null, error }),
+  );
 }
 const control =
   "mt-2 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2 text-sm text-ink";
@@ -381,7 +409,7 @@ export default function CharacterLore({
           <section aria-label={t("lore.preview")} className="space-y-3 pb-6">
             <h2 className="text-lg font-medium">{t("lore.preview")}</h2>
             <p className="text-sm text-muted">{t("lore.previewHint")}</p>
-            <preview.Form method="post">
+            <Form fetcher={preview} method="post">
               <input type="hidden" name="intent" value="preview" />
               <label className="block text-sm">
                 {t("lore.sample")}
@@ -399,7 +427,7 @@ export default function CharacterLore({
               >
                 {t("lore.test")}
               </button>
-            </preview.Form>
+            </Form>
             <ApiFeedback error={preview.data?.error} />
             {preview.data?.preview && (
               <div role="status">

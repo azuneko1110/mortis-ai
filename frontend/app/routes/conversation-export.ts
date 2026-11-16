@@ -1,54 +1,44 @@
 import type { Route } from "./+types/conversation-export";
 import { isId } from "~/lib/api/models";
+import { ApiError } from "~/lib/api/client.server";
+import { featureRoute } from "~/lib/auth/feature.server";
+import { binaryHeaders } from "~/lib/auth/binary.server";
 export async function loader({ request, params }: Route.LoaderArgs) {
-  const format = new URL(request.url).searchParams.get("format");
-  const headers = {
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-  };
-  if (
-    !isId(params.conversationId) ||
-    !["markdown", "json"].includes(format ?? "")
-  )
-    return new Response(null, { status: 400, headers });
-  try {
-    const base = process.env.BACKEND_API_URL ?? "http://127.0.0.1:8080";
-    const response = await fetch(
-      new URL(
+  return featureRoute(
+    request,
+    async (client) => {
+      const format = new URL(request.url).searchParams.get("format");
+      if (
+        !isId(params.conversationId) ||
+        !["markdown", "json"].includes(format ?? "")
+      )
+        throw new ApiError("validation", 400);
+      const response = await client.raw(
         `/api/v1/conversations/${params.conversationId}/export?format=${format}`,
-        base,
-      ),
-      {
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(60000)]),
-        redirect: "error",
-        headers: { "Accept-Encoding": "identity" },
-      },
-    );
-    if (!response.ok) {
-      await response.body?.cancel();
-      return new Response(null, { status: response.status, headers });
-    }
-    const expected = format === "json" ? "application/json" : "text/markdown";
-    const length = Number(response.headers.get("content-length"));
-    if (
-      response.headers.get("content-type")?.split(";")[0] !== expected ||
-      !Number.isSafeInteger(length) ||
-      length < 1 ||
-      length > 64 * 1024 * 1024
-    ) {
-      await response.body?.cancel();
-      return new Response(null, { status: 502, headers });
-    }
-    return new Response(response.body, {
-      headers: {
-        ...headers,
-        "Content-Type": `${expected};charset=UTF-8`,
-        "Content-Length": String(length),
-        "X-Export-Bytes": String(length),
-        "Content-Disposition": `attachment; filename="mortis-conversation-${params.conversationId}.${format === "json" ? "json" : "md"}"`,
-      },
-    });
-  } catch {
-    return new Response(null, { status: 503, headers });
-  }
+        { timeout: 60000, headers: { "Accept-Encoding": "identity" } },
+      );
+      const expected = format === "json" ? "application/json" : "text/markdown";
+      const length = Number(response.headers.get("Content-Length"));
+      if (
+        response.headers.get("Content-Type")?.split(";")[0] !== expected ||
+        !Number.isSafeInteger(length) ||
+        length < 1 ||
+        length > 64 * 1024 * 1024 ||
+        response.status !== 200
+      ) {
+        await response.body?.cancel();
+        throw new ApiError("unexpected", 502);
+      }
+      const headers = binaryHeaders(response, "no-store");
+      headers.set("Cache-Control", "no-store");
+      headers.set("X-Export-Bytes", String(length));
+      if (!headers.has("Content-Disposition"))
+        headers.set(
+          "Content-Disposition",
+          `attachment; filename="mortis-conversation-${params.conversationId}.${format === "json" ? "json" : "md"}"`,
+        );
+      return new Response(response.body, { headers });
+    },
+    (error) => ({ error }),
+  );
 }

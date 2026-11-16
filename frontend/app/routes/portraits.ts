@@ -1,7 +1,9 @@
+import { binaryHeaders } from "~/lib/auth/binary.server";
+import { featureRoute } from "~/lib/auth/feature.server";
 import type { Route } from "./+types/portraits";
 import { isId } from "~/lib/api/models";
 import { portraitsApi } from "~/lib/api/portraits.server";
-import { ApiError, safeError } from "~/lib/api/client.server";
+import { ApiError } from "~/lib/api/client.server";
 import {
   portraitSlots,
   validUpload,
@@ -16,51 +18,32 @@ function identifiers(params: Route.LoaderArgs["params"]) {
   return { id: params.characterId, slot: params.expression as PortraitSlot };
 }
 export async function loader({ params, request }: Route.LoaderArgs) {
-  try {
-    const { id, slot } = identifiers(params),
-      base = process.env.BACKEND_API_URL ?? "http://127.0.0.1:8080";
-    const response = await fetch(
-      new URL(`/api/v1/characters/${id}/portraits/${slot}`, base),
-      {
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(10000)]),
-        redirect: "error",
-        headers: request.headers.has("If-None-Match")
-          ? { "If-None-Match": request.headers.get("If-None-Match")! }
-          : {},
-      },
-    );
-    if (response.status === 304)
-      return new Response(null, {
-        status: 304,
-        headers: {
-          ETag: response.headers.get("etag") ?? "",
-          "Cache-Control": "no-cache, must-revalidate",
+  return featureRoute(
+    request,
+    async (client) => {
+      const { id, slot } = identifiers(params);
+      const response = await client.raw(
+        `/api/v1/characters/${id}/portraits/${slot}`,
+        {
+          headers: request.headers.has("If-None-Match")
+            ? { "If-None-Match": request.headers.get("If-None-Match")! }
+            : {},
         },
-      });
-    if (
-      !response.ok ||
-      response.headers.get("content-type")?.split(";")[0] !== "image/png"
-    ) {
-      await response.body?.cancel();
-      return new Response(null, {
-        status: 404,
-        headers: { "Cache-Control": "no-store" },
-      });
-    }
-    return new Response(response.body, {
-      headers: {
-        "Content-Type": "image/png",
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "no-cache, must-revalidate",
-        ETag: response.headers.get("etag") ?? "",
-      },
-    });
-  } catch {
-    return new Response(null, {
-      status: 404,
-      headers: { "Cache-Control": "no-store" },
-    });
-  }
+      );
+      const headers = binaryHeaders(
+        response,
+        "private, no-cache, must-revalidate",
+      );
+      if (response.status === 304)
+        return new Response(null, { status: 304, headers });
+      if (response.headers.get("Content-Type")?.split(";")[0] !== "image/png") {
+        await response.body?.cancel();
+        throw new ApiError("unexpected", 502);
+      }
+      return new Response(response.body, { status: response.status, headers });
+    },
+    (error) => ({ error }),
+  );
 }
 async function uploadForm(request: Request, limit = 5 * 1024 * 1024 + 65536) {
   const reader = request.body?.getReader();
@@ -92,34 +75,39 @@ async function uploadForm(request: Request, limit = 5 * 1024 * 1024 + 65536) {
   }).formData();
 }
 export async function action({ params, request }: Route.ActionArgs) {
-  try {
-    const { id, slot } = identifiers(params);
-    if (request.method !== "POST") throw new ApiError("validation", 405);
-    if (
-      request.headers.get("content-type")?.startsWith("multipart/form-data")
-    ) {
-      const form = await uploadForm(request);
-      const file = form.get("file");
-      if (!(file instanceof File) || !validUpload(file))
-        throw new ApiError("validation", 400);
-      await portraitsApi.upload(id, slot, file, request.signal);
-    } else {
-      const form = await uploadForm(request, 256);
-      if (form.get("intent") === "delete")
-        await portraitsApi.delete(id, slot, request.signal);
-      else if (
-        form.get("intent") === "settings" &&
-        ["true", "false"].includes(String(form.get("enabled") ?? ""))
-      )
-        await portraitsApi.settings(
-          id,
-          form.get("enabled") === "true",
-          request.signal,
-        );
-      else throw new ApiError("validation", 400);
-    }
-    return { ok: true as const, error: null, revision: crypto.randomUUID() };
-  } catch (error) {
-    return { ok: false as const, error: safeError(error), revision: null };
-  }
+  return featureRoute(
+    request,
+    async (client, csrf) => {
+      const { id, slot } = identifiers(params);
+      if (request.method !== "POST") throw new ApiError("validation", 405);
+      if (
+        request.headers.get("content-type")?.startsWith("multipart/form-data")
+      ) {
+        const form = await uploadForm(request);
+        csrf(form.get("_csrf"));
+        const file = form.get("file");
+        if (!(file instanceof File) || !validUpload(file))
+          throw new ApiError("validation", 400);
+        await portraitsApi.upload(id, slot, file, request.signal, client);
+      } else {
+        const form = await uploadForm(request, 512);
+        csrf(form.get("_csrf"));
+        if (form.get("intent") === "delete")
+          await portraitsApi.delete(id, slot, request.signal, client);
+        else if (
+          form.get("intent") === "settings" &&
+          ["true", "false"].includes(String(form.get("enabled") ?? ""))
+        )
+          await portraitsApi.settings(
+            id,
+            form.get("enabled") === "true",
+            request.signal,
+            client,
+          );
+        else throw new ApiError("validation", 400);
+      }
+      return { ok: true as const, error: null, revision: crypto.randomUUID() };
+    },
+    (error) => ({ ok: false as const, error, revision: null }),
+  );
 }

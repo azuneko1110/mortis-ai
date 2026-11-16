@@ -2,7 +2,7 @@ import { test, expect, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 async function openState(page: Page) {
   const c = await (
-    await page.request.post("http://127.0.0.1:4199/api/v1/characters", {
+    await page.request.post("http://127.0.0.1:4199/__seed/api/v1/characters", {
       data: {
         name: "State companion",
         description: "Quiet",
@@ -46,7 +46,7 @@ test("manual relationship and mood persist while evaluation needs explicit opt-i
         (
           await (
             await page.request.get(
-              `http://127.0.0.1:4199/api/v1/characters/${id}/state`,
+              `http://127.0.0.1:4199/__seed/api/v1/characters/${id}/state`,
             )
           ).json()
         ).settings.mode,

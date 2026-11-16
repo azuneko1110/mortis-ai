@@ -11,29 +11,45 @@ const base = (id: string) =>
 export const loreApi = {
   list: (id: string, signal: AbortSignal, client?: ApiClient) =>
     (client?.request ?? apiRequest)(base(id), list(loreEntry), { signal }),
-  get: (id: string, entry: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/${encodeURIComponent(entry)}`, loreEntry, {
-      signal,
-    }),
+  get: (id: string, entry: string, signal: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(
+      `${base(id)}/${encodeURIComponent(entry)}`,
+      loreEntry,
+      {
+        signal,
+      },
+    ),
   save: (
     id: string,
     entry: string | null,
     input: LoreInput,
     signal: AbortSignal,
+    client?: ApiClient,
   ) =>
-    apiRequest(
+    (client?.request ?? apiRequest)(
       `${base(id)}${entry ? `/${encodeURIComponent(entry)}` : ""}`,
       loreEntry,
       { method: entry ? "PUT" : "POST", body: input, signal },
     ),
-  delete: (id: string, entry: string, version: number, signal: AbortSignal) =>
-    apiRequest(
+  delete: (
+    id: string,
+    entry: string,
+    version: number,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(
       `${base(id)}/${encodeURIComponent(entry)}?version=${version}`,
       empty,
       { method: "DELETE", signal },
     ),
-  preview: (id: string, message: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/preview`, preview, {
+  preview: (
+    id: string,
+    message: string,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(`${base(id)}/preview`, preview, {
       method: "POST",
       body: { message },
       signal,

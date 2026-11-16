@@ -1,6 +1,6 @@
 import { test, expect, navigation, actions, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
-const api = "http://127.0.0.1:4199/api/v1";
+const api = "http://127.0.0.1:4199/__seed/api/v1";
 const capture = process.env.THEME_REVIEW_PHASE;
 function hex(value: string) {
   return value.length === 4

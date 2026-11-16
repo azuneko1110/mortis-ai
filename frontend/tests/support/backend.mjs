@@ -75,7 +75,9 @@ const now = () => new Date(Date.now() + tick++).toISOString();
 const trim = (s) => (typeof s === "string" ? s.trim() : "");
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
-  const path = url.pathname;
+  // Explicit test-data setup namespace; never exposed by the application backend.
+  const seed = url.pathname.startsWith("/__seed/api/v1/");
+  const path = seed ? url.pathname.slice("/__seed".length) : url.pathname;
   const reply = (status, value) => {
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(value === undefined ? undefined : JSON.stringify(value));
@@ -234,6 +236,24 @@ createServer(async (req, res) => {
         return reply(204);
       }
       return fail(405);
+    }
+    if (
+      path.startsWith("/api/v1/") &&
+      !seed &&
+      !path.endsWith("/generate") &&
+      !path.includes("/generations/")
+    ) {
+      const id = (req.headers.cookie ?? "").match(
+        /(?:^|;\s*)MORTIS_SESSION=([^;]+)/,
+      )?.[1];
+      const session = authSessions.get(id);
+      if (!session?.authenticated || session.disabled)
+        return fail(401, "unauthenticated");
+      if (
+        !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+        session.token !== req.headers["x-csrf-token"]
+      )
+        return fail(403, "csrf_invalid");
     }
     const orderedMessages = (conversationId) =>
       messages

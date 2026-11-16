@@ -1,6 +1,6 @@
 import { test, expect, navigation } from "./fixtures";
 import { readFileSync } from "node:fs";
-const api = "http://127.0.0.1:4199/api/v1";
+const api = "http://127.0.0.1:4199/__seed/api/v1";
 const portrait = readFileSync("public/mortis.png");
 for (const appearance of ["light", "dark"] as const) {
   test(`minimal ${appearance} chat has one shell divider and accessible conversation actions`, async ({

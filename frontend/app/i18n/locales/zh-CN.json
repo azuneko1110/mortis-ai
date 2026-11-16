@@ -160,7 +160,10 @@
     "providerRequest": "AI 服务拒绝了生成请求。请检查后端模型配置及请求兼容性。",
     "stateConflict": "角色状态已发生变化，请刷新后再保存。",
     "summaryConflict": "对话摘要已发生变化，请刷新后再保存。",
-    "loreConflict": "此设定条目已更改。请重新加载后再保存或删除。"
+    "loreConflict": "此设定条目已更改。请重新加载后再保存或删除。",
+    "unauthenticated": "会话已过期，请重新登录。",
+    "forbidden": "你没有执行此操作的权限。",
+    "csrfInvalid": "安全令牌无效或已过期。请刷新页面后重试。"
   },
   "legacyImport": {
     "title": "导入旧版浏览器数据",

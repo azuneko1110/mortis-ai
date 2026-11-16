@@ -37,21 +37,34 @@ export const charactersApi = {
         signal,
       },
     ),
-  create: (input: CharacterInput, signal?: AbortSignal) =>
-    apiRequest("/api/v1/characters", character, {
+  create: (input: CharacterInput, signal?: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)("/api/v1/characters", character, {
       method: "POST",
       body: requestBody(input),
       signal,
     }),
-  update: (id: string, input: CharacterInput, signal?: AbortSignal) =>
-    apiRequest(`/api/v1/characters/${encodeURIComponent(id)}`, character, {
-      method: "PUT",
-      body: requestBody(input),
-      signal,
-    }),
-  delete: (id: string, signal?: AbortSignal) =>
-    apiRequest(`/api/v1/characters/${encodeURIComponent(id)}`, empty, {
-      method: "DELETE",
-      signal,
-    }),
+  update: (
+    id: string,
+    input: CharacterInput,
+    signal?: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(
+      `/api/v1/characters/${encodeURIComponent(id)}`,
+      character,
+      {
+        method: "PUT",
+        body: requestBody(input),
+        signal,
+      },
+    ),
+  delete: (id: string, signal?: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(
+      `/api/v1/characters/${encodeURIComponent(id)}`,
+      empty,
+      {
+        method: "DELETE",
+        signal,
+      },
+    ),
 };

@@ -1,7 +1,7 @@
 import { test, expect, navigation, actions, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-const api = "http://127.0.0.1:4199/api/v1";
+const api = "http://127.0.0.1:4199/__seed/api/v1";
 async function seed(page: Page, title: string, count = 1) {
   const c = await (
     await page.request.post(`${api}/conversations`, { data: { title } })
