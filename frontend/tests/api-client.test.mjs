@@ -871,3 +871,32 @@ test("multipart scope preserves FormData and lets fetch create its boundary", as
       ),
   );
 });
+
+test("expected success status is checked before parsing and preserves collected cookies", async () => {
+  await withFetch(
+    async () =>
+      new Response("null", {
+        headers: {
+          "Content-Type": "application/json",
+          "Set-Cookie": "MORTIS_SESSION=rotated; Path=/; HttpOnly",
+        },
+      }),
+    async () => {
+      const client = scoped();
+      await assert.rejects(
+        client.request(
+          "/example",
+          () => assert.fail("Unexpected success status must not be parsed"),
+          {
+            method: "POST",
+            expectedStatus: 204,
+          },
+        ),
+        expectKind("unexpected"),
+      );
+      assert.deepEqual(client.responseHeaders().getSetCookie(), [
+        "MORTIS_SESSION=rotated; Path=/; HttpOnly",
+      ]);
+    },
+  );
+});

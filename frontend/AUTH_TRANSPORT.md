@@ -1,8 +1,8 @@
-# Phase 2C Step 2: request-scoped authentication transport
+# Phase 2C: authentication transport and resource routes
 
-This step provides transport only. It adds no auth endpoints, login/logout UI,
-route guards, SSE integration or backend/database changes. Existing callers still
-need migration; the application is not yet frontend-auth integrated.
+Step 2 provides request-scoped transport. Step 3 adds the four same-origin auth
+resource routes below. Login/logout UI, route guards, feature caller migration,
+SSE integration and backend/database changes remain out of scope.
 
 ## API
 
@@ -10,10 +10,11 @@ need migration; the application is not yet frontend-auth integrated.
 
 - `createApiClient(incomingRequest, { baseURL?, timeout? })`: create inside each
   React Router loader/action/resource handler. Never cache it globally.
-- `client.request(path, parse, { method?, body?, form?, signal?, timeout?, csrfToken? })`:
+- `client.request(path, parse, { method?, body?, form?, signal?, timeout?, csrfToken?, expectedStatus? })`:
   retains the JSON/204 parsing, runtime adapters, deadlines and cancellation of
   the existing API client. `body` is JSON; `form` is FormData whose boundary is
-  supplied by fetch. Do not provide both.
+  supplied by fetch. Do not provide both. Optional `expectedStatus` rejects an
+  unexpected success status before parsing, while retaining response cookies.
 - `client.responseHeaders(existingHeaders?)`: copy existing route headers and
   append every collected backend Set-Cookie individually. Existing Cache-Control,
   Content-Type, Content-Language, Vary, Location and existing cookies are retained.
@@ -40,7 +41,64 @@ response, not applied to a hidden cookie jar. Obtain the initial CSRF response,
 relay its cookie to the browser, then handle the next browser request with a new
 scope. Login/logout cookie security attributes are passed through unchanged.
 
-## Resource-route example (illustrative, not wired into routes)
+## Same-origin authentication resources (Step 3)
+
+Registered in `app/routes.ts` outside the application layout; no UI or guards run:
+
+| URL            | Method | Request                                                    | Success                                                        |
+| -------------- | ------ | ---------------------------------------------------------- | -------------------------------------------------------------- |
+| `/auth/csrf`   | GET    | Existing session cookie, if any                            | 200 `{ token, headerName, parameterName }` plus session cookie |
+| `/auth/login`  | POST   | JSON `{ email, password }`, `X-CSRF-TOKEN`, session cookie | 200 safe user fields plus rotated session cookie               |
+| `/auth/me`     | GET    | Session cookie                                             | 200 safe user fields                                           |
+| `/auth/logout` | POST   | `X-CSRF-TOKEN`, session cookie                             | 204, empty body, backend cookie deletion                       |
+
+`app/lib/auth/resources.server.ts` shares validation and error handling. Each route
+creates one `createApiClient(request)` and finalizes every response through
+`client.respond`, including failures. Every response uses `Cache-Control: no-store`.
+GET resources support HEAD with no body. Other methods return 405 with `Allow`.
+These are JSON resource routes, not navigable pages. No `returnTo` or redirects
+are supported; supplied return destinations are ignored.
+
+Login accepts `application/json` (including charset parameters). It validates
+email/password types, basic email syntax and backend length limits, trims only
+email, preserves password whitespace, and drops extra input fields. Form-encoded
+input is not supported yet. Responses allowlist only `id`, `email`, `displayName`,
+`role`, and `status`; credentials and session internals are never returned. CSRF
+responses allowlist the three backend contract fields. Invalid backend contracts
+or unexpected success statuses produce a safe 502 response.
+
+Failures return only `{ code }`, never raw backend errors or rejected values:
+
+| Status | Code                                                                                     |
+| ------ | ---------------------------------------------------------------------------------------- |
+| 400    | `invalid_request`                                                                        |
+| 401    | `invalid_credentials` for login; `unauthenticated` otherwise                             |
+| 403    | `csrf_invalid` or `forbidden`                                                            |
+| 429    | `login_rate_limited` for login; `rate_limited` otherwise; backend `Retry-After` retained |
+| 502    | `backend_unavailable` for invalid backend contracts or unexpected backend failures       |
+| 503    | `backend_unavailable` for connection failures, timeouts or backend unavailability        |
+
+Missing caller CSRF headers on login/logout are rejected locally with 403. Invalid
+tokens go to Spring Security for validation. No handler silently fetches tokens.
+Cookies on backend failures still reach the browser. No CORS policy or production
+cookie attributes are changed.
+
+Browser flow for later UI integration:
+
+1. GET `/auth/csrf` using same-origin credentials. Let the browser apply Set-Cookie.
+2. POST JSON to `/auth/login` with the returned token in `X-CSRF-TOKEN` and the
+   browser session cookie. Let the browser apply the rotated cookie.
+3. GET `/auth/csrf` again after login: Spring Security resets CSRF on login.
+4. Use the refreshed token for logout and subsequent mutations. GET `/auth/me`
+   checks the current session without requiring a CSRF token.
+
+Each call is a new incoming request scope; there is no server cookie jar. Browser
+callers should use same-origin fetch credentials (the fetch default). A future SSR
+caller must also relay the resource response cookies before a subsequent scope.
+These resources alone do not authenticate existing feature loaders/actions or
+SSE, and do not implement session-expiration UI or navigation.
+
+## General resource-route example (illustrative)
 
 ```ts
 import {
@@ -147,8 +205,9 @@ Browser mutation submission in `lib/api/mutation.client.ts`,
 `features/chat/streaming/generation.ts` still needs CSRF submission and auth-aware
 error handling. Search/export callers also need session-expiration handling.
 `root.tsx`/layout response-header composition must preserve language headers and
-backend cookies. Application providers/sidebar, protected routes, login/logout and
-auth resource handlers remain later work, with no UI changes in this step.
+backend cookies. Application providers/sidebar, protected routes, and login/logout
+UI remain later work. The auth resource handlers above are implemented separately
+without migrating feature callers or changing UI.
 
 ## Verification
 
@@ -157,6 +216,7 @@ pnpm --dir frontend test
 pnpm --dir frontend typecheck
 pnpm --dir frontend lint
 pnpm --dir frontend format:check
+pnpm --dir frontend build
 git diff --check
 ```
 
@@ -165,3 +225,9 @@ cookies/Expires values, rotations/deletions, error cookies, CSRF, status handlin
 header composition and response finalization. No running backend, PostgreSQL,
 installation command or paid provider is used. Node 24 is required by the project
 and provides `Headers.getSetCookie()`.
+
+`tests/auth-resources.test.mjs` imports the actual route handlers and mocks backend
+fetch only. It covers CSRF initialization, credential validation, safe responses,
+cookie rotation/deletion, explicit post-login CSRF initialization, error cookies,
+401/403/429/502/503, Retry-After, no-store, method restrictions, malformed backend
+contracts, HEAD and concurrent session isolation. No PostgreSQL is used.

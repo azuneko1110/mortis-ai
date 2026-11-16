@@ -6,6 +6,10 @@ import {
 } from "@react-router/dev/routes";
 
 export default [
+  route("auth/csrf", "routes/auth-csrf.ts"),
+  route("auth/login", "routes/auth-login.ts"),
+  route("auth/me", "routes/auth-me.ts"),
+  route("auth/logout", "routes/auth-logout.ts"),
   route("resources/chat-search", "routes/chat-search.ts"),
   route(
     "resources/conversations/:conversationId/export",
