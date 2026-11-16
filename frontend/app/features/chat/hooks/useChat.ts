@@ -37,7 +37,12 @@ export function useChat() {
     },
     messages,
     isGenerating: Boolean(id && manager.responding.includes(id)),
-    canRetry: Boolean(id && manager.retryable.includes(id)),
+    cancellation: id ? manager.cancellations[id] : undefined,
+    canRetry: Boolean(
+      id &&
+      manager.retryable.includes(id) &&
+      manager.cancellations[id] !== "pending",
+    ),
     streamingText: stream?.text ?? "",
     streamingSegments: stream?.segments ?? [],
     stopGeneration: () => {

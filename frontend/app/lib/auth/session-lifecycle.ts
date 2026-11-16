@@ -2,8 +2,25 @@
 export function createSessionLifecycle() {
   const controller = new AbortController();
   const cleanups = new Set<() => void>();
+  const streamCleanups = new Set<() => void>();
   return {
     signal: controller.signal,
+    registerStreamCleanup(cleanup: () => void) {
+      if (controller.signal.aborted) cleanup();
+      else streamCleanups.add(cleanup);
+      return () => {
+        streamCleanups.delete(cleanup);
+      };
+    },
+    quiesceStreams() {
+      for (const cleanup of streamCleanups) {
+        try {
+          cleanup();
+        } catch {
+          /* Local cleanup never claims remote cancellation. */
+        }
+      }
+    },
     register(cleanup: () => void) {
       if (controller.signal.aborted) cleanup();
       else cleanups.add(cleanup);
@@ -22,6 +39,7 @@ export function createSessionLifecycle() {
         }
       }
       cleanups.clear();
+      streamCleanups.clear();
     },
   };
 }

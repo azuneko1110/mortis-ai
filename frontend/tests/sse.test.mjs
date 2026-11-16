@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { consumeSse } from "../app/features/chat/streaming/sse.ts";
 import {
-  generate,
+  generate as requestGeneration,
   GenerationError,
 } from "../app/features/chat/streaming/generation.ts";
+const generate = (...args) => requestGeneration(...args, "fixture-token");
 const encoder = new TextEncoder();
 function stream(text, size = 1) {
   const bytes = encoder.encode(text);

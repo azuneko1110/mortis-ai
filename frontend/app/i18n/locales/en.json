@@ -48,7 +48,12 @@
     "stop": "Stop generating",
     "retryResponse": "Retry response",
     "streamingResponse": "Assistant is generating",
-    "fictionalThought": "Fictional thought:"
+    "fictionalThought": "Fictional thought:",
+    "cancellation": {
+      "pending": "Stream stopped locally. Waiting for cancellation acknowledgement…",
+      "acknowledged": "Cancellation request acknowledged.",
+      "failed": "Stream stopped locally. Remote cancellation was not acknowledged."
+    }
   },
   "errors": {
     "title": "Something went wrong",

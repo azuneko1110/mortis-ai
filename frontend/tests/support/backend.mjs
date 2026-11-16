@@ -19,6 +19,9 @@ let characters = [],
   tick = 0;
 let receipts = new Map(),
   importedIds = new Set();
+const owners = new Map();
+let generationStarts = 0,
+  generationStops = 0;
 const generations = new Map();
 const pendingStreams = new Map();
 const authSessions = new Map();
@@ -44,6 +47,19 @@ function finishStreams(partial = false) {
       res.write(
         `event: ${event}\ndata: ${JSON.stringify({ conversationId: conversation.id, requestId, ...data })}\n\n`,
       );
+    if (
+      !authSessions.get(session.sessionId)?.authenticated ||
+      authSessions.get(session.sessionId)?.disabled
+    ) {
+      send("error", {
+        code: "cancelled",
+        userPersisted: true,
+        userMessageId: user.id,
+      });
+      pendingStreams.delete(id);
+      res.end();
+      continue;
+    }
     if (partial) {
       send("delta", { text: "Hello / 你好 🌙" });
       continue;
@@ -113,6 +129,9 @@ createServer(async (req, res) => {
     const body = multipart ? {} : raw ? JSON.parse(raw) : {};
     if (path === "/__reset" && req.method === "POST") {
       authSessions.clear();
+      generationStarts = 0;
+      generationStops = 0;
+      owners.clear();
       for (const s of pendingStreams.values()) s.res.end();
       pendingStreams.clear();
       generations.clear();
@@ -144,11 +163,23 @@ createServer(async (req, res) => {
       faults.push(body);
       return reply(200, {});
     }
+    if (path === "/__generation-stats")
+      return reply(200, {
+        starts: generationStarts,
+        stops: generationStops,
+        active: pendingStreams.size,
+      });
+    if (path === "/__disconnect") {
+      for (const stream of pendingStreams.values()) stream.res.destroy();
+      pendingStreams.clear();
+      return reply(200, {});
+    }
     if (path === "/__auth/revoke" && req.method === "POST") {
       for (const session of authSessions.values()) {
         session.authenticated = false;
         session.disabled = body.reason === "disabled";
       }
+      finishStreams();
       return reply(200, {});
     }
     if (path === "/__advance") {
@@ -251,12 +282,7 @@ createServer(async (req, res) => {
       }
       return fail(405);
     }
-    if (
-      path.startsWith("/api/v1/") &&
-      !seed &&
-      !path.endsWith("/generate") &&
-      !path.includes("/generations/")
-    ) {
+    if (path.startsWith("/api/v1/") && !seed) {
       const id = (req.headers.cookie ?? "").match(
         /(?:^|;\s*)MORTIS_SESSION=([^;]+)/,
       )?.[1];
@@ -269,6 +295,20 @@ createServer(async (req, res) => {
       )
         return fail(403, "csrf_invalid");
     }
+    const sessionId = (req.headers.cookie ?? "").match(
+      /(?:^|;\s*)MORTIS_SESSION=([^;]+)/,
+    )?.[1];
+    const actor = authSessions.get(sessionId)?.account?.id ?? fixtureAccount.id;
+    const parentId = path.match(
+      /^\/api\/v1\/(?:characters|conversations)\/([^/]+)/,
+    )?.[1];
+    if (
+      !seed &&
+      parentId &&
+      owners.has(parentId) &&
+      owners.get(parentId) !== actor
+    )
+      return fail(404);
     const orderedMessages = (conversationId) =>
       messages
         .filter((m) => m.conversationId === conversationId)
@@ -985,6 +1025,7 @@ createServer(async (req, res) => {
     const item = collection.find((x) => x.id === id);
     if (id && !item) return fail();
     if (child === "generations" && req.method === "DELETE") {
+      generationStops++;
       const session = pendingStreams.get(id);
       if (session && session.requestId === parts[3]) {
         pendingStreams.delete(id);
@@ -1031,11 +1072,13 @@ createServer(async (req, res) => {
         );
         return;
       }
+      generationStarts++;
       pendingStreams.set(id, {
         res,
         conversation: item,
         user,
         requestId: body.requestId,
+        sessionId,
       });
       res.on("close", () => {
         if (pendingStreams.get(id)?.res === res) pendingStreams.delete(id);
@@ -1068,11 +1111,16 @@ createServer(async (req, res) => {
         200,
         id
           ? item
-          : [...collection].sort(
-              (a, b) =>
-                b.updatedAt.localeCompare(a.updatedAt) ||
-                b.id.localeCompare(a.id),
-            ),
+          : collection
+              .filter(
+                (row) =>
+                  seed || (owners.get(row.id) ?? fixtureAccount.id) === actor,
+              )
+              .sort(
+                (a, b) =>
+                  b.updatedAt.localeCompare(a.updatedAt) ||
+                  b.id.localeCompare(a.id),
+              ),
       );
     if (req.method === "DELETE") {
       collection.splice(collection.indexOf(item), 1);
@@ -1148,6 +1196,7 @@ createServer(async (req, res) => {
         createdAt: timestamp,
         updatedAt: timestamp,
       };
+      owners.set(created.id, actor);
       collection.push(created);
       return reply(201, created);
     }

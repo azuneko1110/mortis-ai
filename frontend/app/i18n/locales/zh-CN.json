@@ -48,7 +48,12 @@
     "stop": "停止生成",
     "retryResponse": "重试回复",
     "streamingResponse": "助手正在生成",
-    "fictionalThought": "虚构想法："
+    "fictionalThought": "虚构想法：",
+    "cancellation": {
+      "pending": "已停止本地接收，正在等待取消确认…",
+      "acknowledged": "取消请求已获确认。",
+      "failed": "已停止本地接收，但远程取消未获确认。"
+    }
   },
   "errors": {
     "title": "出了点问题",

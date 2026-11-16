@@ -28,6 +28,7 @@ export function ChatPanel() {
     isGenerating,
     stopGeneration,
     retryGeneration,
+    cancellation,
   } = useChat();
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -79,6 +80,11 @@ export function ChatPanel() {
         />
       )}
       <ApiFeedback error={error} retry={Boolean(historyError)} />
+      {cancellation && (
+        <p role="status" className="mx-auto px-4 py-2 text-sm text-muted">
+          {t(`chat.cancellation.${cancellation}`)}
+        </p>
+      )}
       {canRetry && !isResponding && (
         <button
           type="button"

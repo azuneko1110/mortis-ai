@@ -13,13 +13,14 @@ export function inspectAuthResponse(response: Response) {
   return response;
 }
 export async function resourceFetch(path: string, options?: RequestInit) {
-  const response = inspectAuthResponse(
-    await fetch(path, {
-      ...options,
-      credentials: "same-origin",
-      redirect: "error",
-    }),
-  );
+  const response = await fetch(path, {
+    ...options,
+    credentials: "same-origin",
+    redirect: "error",
+  });
+  // A completed response can race account disposal; never signal the new account.
+  if (options?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  inspectAuthResponse(response);
   if (response.status === 403) {
     const value: unknown = await response
       .clone()
@@ -33,7 +34,8 @@ export async function resourceFetch(path: string, options?: RequestInit) {
       typeof value.error === "object" &&
       "kind" in value.error &&
       value.error.kind === "csrfInvalid" &&
-      typeof window !== "undefined"
+      typeof window !== "undefined" &&
+      !options?.signal?.aborted
     )
       window.dispatchEvent(new Event(csrfInvalidEvent));
   }
