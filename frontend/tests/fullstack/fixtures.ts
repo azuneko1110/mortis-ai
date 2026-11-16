@@ -1,0 +1,105 @@
+import { test as base, expect, type APIRequestContext } from "@playwright/test";
+import { readFileSync, lstatSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+export const api = `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_BACKEND_PORT ?? 58089}/api/v1`;
+export const provider = `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_PROVIDER_PORT ?? 54198}`;
+export type Account = { email: string; password: string; name: string };
+export async function login(request: APIRequestContext, account: Account) {
+  const initial = await (await request.get("/auth/csrf")).json();
+  const response = await request.post("/auth/login", {
+    headers: { "X-CSRF-TOKEN": initial.token },
+    data: { email: account.email, password: account.password },
+  });
+  expect(response.status()).toBe(200);
+  return (await (await request.get("/auth/csrf")).json()).token as string;
+}
+export const test = base.extend<{ accounts: Account[]; token: string }>({
+  accounts: async ({ context }, use) => {
+    const ready = await (
+      await context.request.get(
+        `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_READY_PORT ?? 54175}/ready`,
+      )
+    ).json();
+    const dir = ready.directory;
+    const stat = lstatSync(dir);
+    if (
+      !ready.ready ||
+      !stat.isDirectory() ||
+      stat.isSymbolicLink() ||
+      stat.uid !== process.getuid!() ||
+      stat.mode & 0o077
+    )
+      throw new Error("Unverified private fixture directory");
+    const pool: Account[][] = JSON.parse(
+      readFileSync(join(dir, "identities.json"), "utf8"),
+    ).pool;
+    for (let index = 0; index < pool.length; index++) {
+      try {
+        mkdirSync(join(dir, `claimed-${index}`));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+        throw error;
+      }
+      await use(pool[index]);
+      return;
+    }
+    throw new Error("Disposable identity pool exhausted");
+  },
+  token: async ({ context, accounts }, use) => {
+    await use(await login(context.request, accounts[0]));
+  },
+  request: async ({ context, token }, use) => {
+    // Positive feature tests explicitly use this authenticated client. Security tests
+    // use context.request directly to retain missing/invalid-token coverage.
+    const raw = context.request;
+    const proxy = new Proxy(raw, {
+      get(target, key) {
+        if (
+          ["get", "post", "put", "patch", "delete", "head", "fetch"].includes(
+            String(key),
+          )
+        )
+          return (url: string, options: Record<string, unknown> = {}) => {
+            const method =
+              key === "fetch"
+                ? String(options.method ?? "GET")
+                : String(key).toUpperCase();
+            const headers = !["GET", "HEAD"].includes(method)
+              ? {
+                  "X-CSRF-TOKEN": token,
+                  ...((options.headers as object) ?? {}),
+                }
+              : options.headers;
+            return target.fetch(url, {
+              ...options,
+              method,
+              headers,
+            } as Parameters<APIRequestContext["fetch"]>[1]);
+          };
+        return Reflect.get(target, key, target);
+      },
+    });
+    await use(proxy);
+  },
+  page: async ({ page, token }, use) => {
+    void token;
+    await use(page);
+  },
+});
+export { expect };
+
+export async function expire(request: APIRequestContext) {
+  const origin = `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_READY_PORT ?? 54175}`;
+  const { directory } = await (await request.get(`${origin}/ready`)).json();
+  const { controlKey } = JSON.parse(
+    readFileSync(join(directory, "identities.json"), "utf8"),
+  );
+  const { id } = await (await request.get("/auth/me")).json();
+  expect(
+    (
+      await request.post(`${origin}/expire/${id}`, {
+        headers: { "X-Fixture-Key": controlKey },
+      })
+    ).status(),
+  ).toBe(204);
+}

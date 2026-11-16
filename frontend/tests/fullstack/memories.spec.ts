@@ -1,10 +1,9 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, api, provider } from "./fixtures";
 
 test("character memories cross chats through shared provider context and remain editable with opt-in extraction", async ({
   page,
   request,
 }) => {
-  const api = "http://127.0.0.1:8089/api/v1";
   const character = await (
     await request.post(`${api}/characters`, {
       data: {
@@ -77,7 +76,7 @@ test("character memories cross chats through shared provider context and remain 
     await expect(
       page.getByRole("article", { name: "Assistant message", exact: true }),
     ).toHaveCount(1);
-    return (await (await request.get("http://127.0.0.1:4198")).json()).at(-1);
+    return (await (await request.get(provider)).json()).at(-1);
   };
   const first = await newChat(character.id);
   const payload = await send(first.id, "I like heavy metal.");

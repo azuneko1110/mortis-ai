@@ -209,12 +209,14 @@ const server = createServer(async (req, res) => {
       });
       res.end();
     },
-    expression
-      ? 1600
-      : (evaluation && last.includes("[state-delay]")) ||
-          last.includes("[summary-delay]")
-        ? 2000
-        : 700,
+    last.includes("[security-slow]")
+      ? 6000
+      : expression
+        ? 1600
+        : (evaluation && last.includes("[state-delay]")) ||
+            last.includes("[summary-delay]")
+          ? 2000
+          : 700,
   );
   res.on("close", () => {
     expressionTimers.forEach(clearTimeout);

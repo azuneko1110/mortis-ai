@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test";
-const api = "http://127.0.0.1:8089/api/v1";
+import { test, expect, api, provider } from "./fixtures";
 test("real lore keyword/ALWAYS activation respects labels, budget and scope, and replay skips provider requests", async ({
   page,
   request,
@@ -89,11 +88,10 @@ test("real lore keyword/ALWAYS activation respects labels, budget and scope, and
       data: { title: "Lore chat", characterId: c.id },
     })
   ).json();
-  const calls = async () =>
-    await (await request.get("http://127.0.0.1:4198")).json();
+  const calls = async () => await (await request.get(provider)).json();
   const before = (await calls()).length;
   const embeddingsBefore = (
-    await (await request.get("http://127.0.0.1:4198/__embeddings")).json()
+    await (await request.get(`${provider}/__embeddings`)).json()
   ).length;
   await page.goto(`/?conversation=${conv.id}`);
   await page
@@ -152,7 +150,7 @@ test("real lore keyword/ALWAYS activation respects labels, budget and scope, and
   expect(next).toContain("LORE_ALWAYS_FACT");
   expect(next).not.toContain("LORE_BAND_FACT");
   const embeddings = await (
-    await request.get("http://127.0.0.1:4198/__embeddings")
+    await request.get(`${provider}/__embeddings`)
   ).json();
   expect(embeddings).toHaveLength(embeddingsBefore);
   const history = await (

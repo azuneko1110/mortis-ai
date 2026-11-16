@@ -1,11 +1,10 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, api } from "./fixtures";
 import { legacyData } from "../support/legacy-data.ts";
 
 test("explicit legacy import persists ordered history and survives refresh/retry without duplicates", async ({
   page,
   request,
 }) => {
-  const api = "http://127.0.0.1:8089/api/v1";
   const beforeCharacters = await (
     await request.get(`${api}/characters`)
   ).json();
@@ -14,7 +13,7 @@ test("explicit legacy import persists ordered history and survives refresh/retry
   ).json();
   const directBackendRequests: string[] = [];
   page.on("request", (req) => {
-    if (new URL(req.url()).port === "8089")
+    if (new URL(req.url()).port === new URL(api).port)
       directBackendRequests.push(req.url());
   });
   const source = legacyData();

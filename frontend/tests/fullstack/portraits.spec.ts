@@ -1,6 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, api, provider } from "./fixtures";
 import { readFileSync } from "node:fs";
-const api = "http://127.0.0.1:8089/api/v1";
 const png = readFileSync("../backend/src/test/resources/portraits/static.png");
 test("portraits stay outside provider payloads while real upload, mood, SSE and receipt replay work", async ({
   page,
@@ -73,8 +72,7 @@ test("portraits stay outside provider payloads while real upload, mood, SSE and 
       .getByRole("region", { name: "Chat character", exact: true })
       .getByRole("img"),
   ).toHaveAttribute("src", /\/DEFAULT\?/);
-  const calls = async () =>
-    await (await request.get("http://127.0.0.1:4198")).json();
+  const calls = async () => await (await request.get(provider)).json();
   const before = (await calls()).length;
   await page
     .getByRole("textbox", { name: "Your message", exact: true })
@@ -115,6 +113,11 @@ test("portraits stay outside provider payloads while real upload, mood, SSE and 
   );
   expect(image.headers()["content-type"]).toContain("image/png");
   expect(image.headers()["x-content-type-options"]).toBe("nosniff");
+  const relay = await request.get(`/resources/portraits/${c.id}/DEFAULT`);
+  expect(relay.status()).toBe(200);
+  expect(relay.headers()["content-type"]).toContain("image/png");
+  expect(relay.headers()["cache-control"]).toContain("private");
+  expect(await relay.body()).toEqual(await image.body());
   await request.delete(`${api}/characters/${c.id}/portraits/HAPPY`);
   await page.reload();
   await expect(

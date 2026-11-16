@@ -80,6 +80,7 @@ async function main() {
     closing = false,
     readyServer,
     shutdownTask;
+  const controlKey = randomBytes(32).toString("hex");
   const password = randomBytes(32).toString("hex");
   const accounts = [
     {
@@ -93,6 +94,13 @@ async function main() {
       password: randomBytes(32).toString("base64url"),
     },
   ];
+  const pool = Array.from({ length: 80 }, (_, index) =>
+    ["a", "b"].map((role) => ({
+      email: `fullstack-${role}-${index}@example.test`,
+      name: `Fullstack ${role.toUpperCase()} ${index}`,
+      password: randomBytes(32).toString("base64url"),
+    })),
+  );
   const log = (name) => join(directory, `${name}.log`);
   async function command(
     program,
@@ -357,7 +365,9 @@ async function main() {
         MORTIS_FULLSTACK_RUN_ID: plan.id,
         MORTIS_FULLSTACK_FIXTURE_USERS: "jdbc",
       },
-      input: `${accounts[1].email}\n${accounts[1].name}\n${accounts[1].password}\n`,
+      input: [accounts[1], ...pool.flat()]
+        .map((a) => `${a.email}\n${a.name}\n${a.password}\n`)
+        .join(""),
       output: log("fixture-users"),
     });
     stage = "fake provider startup";
@@ -414,7 +424,7 @@ async function main() {
         join(frontend, "build/server/index.js"),
       ],
       frontendEnv,
-      directory,
+      frontend,
       "frontend",
     );
     await waitForReady(
@@ -426,10 +436,33 @@ async function main() {
     const fixtures = await verifyAccounts(plan, accounts);
     writeFileSync(
       join(directory, "identities.json"),
-      JSON.stringify({ accounts, fixtures }),
+      JSON.stringify({ accounts, fixtures, pool, controlKey }),
       { mode: 0o600 },
     );
-    readyServer = httpServer((request, response) => {
+    readyServer = httpServer(async (request, response) => {
+      if (request.method === "POST" && request.url?.startsWith("/expire/")) {
+        const user = request.url.slice(8);
+        if (
+          request.headers["x-fixture-key"] !== controlKey ||
+          !/^[a-f0-9-]{36}$/.test(user)
+        ) {
+          response.writeHead(403);
+          response.end();
+          return;
+        }
+        try {
+          await databaseProof();
+          await sql(
+            `UPDATE spring_session SET expiry_time=0,last_access_time=0 WHERE principal_name='${user}' AND EXISTS (SELECT 1 FROM app_users WHERE id='${user}'::uuid AND normalized_email LIKE 'fullstack-%@example.test')`,
+          );
+          response.writeHead(204);
+          response.end();
+        } catch {
+          response.writeHead(503);
+          response.end();
+        }
+        return;
+      }
       const healthy = [app, web, provider].every(
         (child) => child.exitCode === null && child.signalCode === null,
       );
@@ -438,7 +471,10 @@ async function main() {
         { "Content-Type": "application/json", "Cache-Control": "no-store" },
       );
       response.end(
-        JSON.stringify({ ready: request.url === "/ready" && healthy }),
+        JSON.stringify({
+          ready: request.url === "/ready" && healthy,
+          directory,
+        }),
       );
     });
     await new Promise((done, fail) => {

@@ -1,6 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, api, provider } from "./fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
-const api = "http://127.0.0.1:8089/api/v1";
 async function create(request: APIRequestContext) {
   return await (
     await request.post(`${api}/characters`, {
@@ -67,7 +66,7 @@ async function send(
   ).toHaveCount(count + 1);
 }
 const evaluationCalls = async (request: APIRequestContext) =>
-  (await (await request.get("http://127.0.0.1:4198")).json()).filter(
+  (await (await request.get(provider)).json()).filter(
     (r: {
       text?: {
         format?: { schema?: { properties?: { familiarityDelta?: unknown } } };
@@ -135,9 +134,7 @@ test("fictional state persists across chats, evaluates explicitly, decreases tru
   ).toBe(202);
   expect(await evaluationCalls(request)).toHaveLength(before + 1);
   await send(page, request, second.id, "Keep your reserved speaking style.");
-  const payload = (
-    await (await request.get("http://127.0.0.1:4198")).json()
-  ).at(-1);
+  const payload = (await (await request.get(provider)).json()).at(-1);
   expect(JSON.stringify(payload.input)).toContain("Reserved and thoughtful");
   expect(JSON.stringify(payload.input)).toContain("Mood: HAPPY");
   expect(JSON.stringify(payload.input)).toContain(

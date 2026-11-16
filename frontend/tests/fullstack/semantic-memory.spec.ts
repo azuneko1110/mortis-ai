@@ -1,10 +1,9 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, api, provider } from "./fixtures";
 
 test("semantic retrieval recalls older relevant memories, falls back on embedding outages and honors deletion", async ({
   page,
   request,
 }) => {
-  const api = "http://127.0.0.1:8089/api/v1";
   const character = await (
     await request.post(`${api}/characters`, {
       data: {
@@ -40,7 +39,7 @@ test("semantic retrieval recalls older relevant memories, falls back on embeddin
     )
     .toBe(11);
   const beforeBackfill = (
-    await (await request.get("http://127.0.0.1:4198/__embeddings")).json()
+    await (await request.get(`${provider}/__embeddings`)).json()
   ).length;
   await page.goto(`/characters/${character.id}/memories`);
   await page
@@ -51,8 +50,7 @@ test("semantic retrieval recalls older relevant memories, falls back on embeddin
   ).toBeEnabled();
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(
-    (await (await request.get("http://127.0.0.1:4198/__embeddings")).json())
-      .length,
+    (await (await request.get(`${provider}/__embeddings`)).json()).length,
   ).toBe(beforeBackfill);
   const chat = async (text: string) => {
     const conversation = await (
@@ -70,7 +68,7 @@ test("semantic retrieval recalls older relevant memories, falls back on embeddin
     await expect(
       page.getByRole("article", { name: "Assistant message", exact: true }),
     ).toHaveCount(1);
-    return (await (await request.get("http://127.0.0.1:4198")).json()).at(-1);
+    return (await (await request.get(provider)).json()).at(-1);
   };
   const relevant = await chat("What coffee should we brew?");
   expect(JSON.stringify(relevant.input)).toContain("OLD_COFFEE_MARKER");
@@ -90,7 +88,6 @@ test("LLM extraction is explicit, grounded, checkpointed and uses the selected c
   page,
   request,
 }) => {
-  const api = "http://127.0.0.1:8089/api/v1";
   const character = await (
     await request.post(`${api}/characters`, {
       data: {
@@ -117,9 +114,9 @@ test("LLM extraction is explicit, grounded, checkpointed and uses the selected c
           .extractionMode,
     )
     .toBe("LLM_ASSISTED");
-  const before = (
-    await (await request.get("http://127.0.0.1:4198")).json()
-  ).filter((r: { text?: unknown }) => r.text).length;
+  const before = (await (await request.get(provider)).json()).filter(
+    (r: { text?: unknown }) => r.text,
+  ).length;
   const conversation = await (
     await request.post(`${api}/conversations`, {
       data: { title: "Extract", characterId: character.id },
@@ -134,7 +131,7 @@ test("LLM extraction is explicit, grounded, checkpointed and uses the selected c
     page.getByRole("article", { name: "Assistant message", exact: true }),
   ).toHaveCount(1);
   expect(
-    (await (await request.get("http://127.0.0.1:4198")).json()).filter(
+    (await (await request.get(provider)).json()).filter(
       (r: { text?: unknown }) => r.text,
     ),
   ).toHaveLength(before);
@@ -176,9 +173,9 @@ test("LLM extraction is explicit, grounded, checkpointed and uses the selected c
       })
     ).status(),
   ).toBe(400);
-  const extractionCalls = (
-    await (await request.get("http://127.0.0.1:4198")).json()
-  ).filter((r: { text?: unknown }) => r.text);
+  const extractionCalls = (await (await request.get(provider)).json()).filter(
+    (r: { text?: unknown }) => r.text,
+  );
   expect(extractionCalls).toHaveLength(before + 1);
   expect(extractionCalls.at(-1).text.format.strict).toBe(true);
   expect(extractionCalls.at(-1).max_output_tokens).toBeLessThanOrEqual(768);

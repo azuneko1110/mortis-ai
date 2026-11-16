@@ -638,7 +638,7 @@ fallbacks remain available for compatibility and must not be used by new routes.
 See [FULLSTACK_TESTING.md](./FULLSTACK_TESTING.md) for the isolated PostgreSQL 17
 harness, supported installation sequence, admin/bootstrap and approved test-only
 MEMBER fixture, fake provider, safety checks, commands and cleanup behavior.
-The full-stack Playwright configurations now select only infrastructure readiness;
-legacy feature/security specs await authenticated fixture integration in Step 8B.
+Step 8B extends the full-stack Playwright configurations to authenticated feature
+and security tests using independent disposable identities.
 No development database, existing volume, production auth behavior or schema
 migration was changed by this infrastructure work.

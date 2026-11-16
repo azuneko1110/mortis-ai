@@ -22,12 +22,15 @@ public final class FixtureUsers {
             new InstallationService(source).validate(true);
             if (jdbc.queryForObject("SELECT count(*) FROM app_users", Long.class) != 1L) throw new IllegalStateException();
             var reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-            String email = reader.readLine(), name = reader.readLine();
-            char[] password = reader.readLine().toCharArray();
-            try {
-                if (!"fullstack-b@example.test".equals(email) || !"Fullstack B".equals(name) || password.length < 15 || password.length > 1024) throw new IllegalStateException();
-                jdbc.update("INSERT INTO app_users(id,email,normalized_email,password_hash,display_name,role,status) VALUES (?,?,?,?,?,'MEMBER','ACTIVE')", UUID.randomUUID(), email, email, InstallationPasswords.encoder().encode(new String(password)), name);
-            } finally { Arrays.fill(password, '\0'); }
+            String email;
+            while ((email = reader.readLine()) != null) {
+                String name = reader.readLine();
+                char[] password = reader.readLine().toCharArray();
+                try {
+                    if (!email.matches("fullstack-(b|[ab]-[0-9]+)@example\\.test") || name == null || password.length < 15 || password.length > 1024) throw new IllegalStateException();
+                    jdbc.update("INSERT INTO app_users(id,email,normalized_email,password_hash,display_name,role,status) VALUES (?,?,?,?,?,?,'ACTIVE')", UUID.randomUUID(), email, email, InstallationPasswords.encoder().encode(new String(password)), name, email.startsWith("fullstack-a-") ? "ADMIN" : "MEMBER");
+                } finally { Arrays.fill(password, '\0'); }
+            }
             new InstallationService(source).validate(true);
             System.out.println("Disposable fixture identity prepared.");
         } catch (Exception ignored) {

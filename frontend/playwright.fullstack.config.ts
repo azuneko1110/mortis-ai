@@ -3,11 +3,11 @@ const frontendPort = process.env.MORTIS_FULLSTACK_FRONTEND_PORT ?? "54174";
 const readyPort = process.env.MORTIS_FULLSTACK_READY_PORT ?? "54175";
 export default defineConfig({
   testDir: "./tests/fullstack",
-  // Step 8A prepares infrastructure only. Feature/security suites need Step 8B fixtures.
-  testMatch: "infrastructure.spec.ts",
+  // Every spec uses the guarded disposable backend; feature fixtures claim unique accounts.
+  testMatch: "*.spec.ts",
   workers: 1,
   retries: 0,
-  timeout: 60_000,
+  timeout: 90_000,
   use: {
     baseURL: `http://127.0.0.1:${frontendPort}`,
     ...devices["Desktop Chrome"],

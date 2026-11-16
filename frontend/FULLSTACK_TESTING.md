@@ -3,7 +3,7 @@
 This harness runs the actual PostgreSQL 17/pgvector, Spring Boot and React Router
 SSR application, plus a deterministic local OpenAI/xAI-compatible provider. It
 never loads development `.env` files, invokes Docker Compose, reuses database
-volumes, or calls paid providers. Step 8B's full security E2E suite is not enabled.
+volumes, or calls paid providers. Step 8B enables real feature and security E2E verification.
 
 ## Prerequisites and commands
 
@@ -31,7 +31,7 @@ env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
   MORTIS_FULLSTACK_DISPOSABLE=1 MORTIS_FULLSTACK_FIXTURE_USERS=jdbc \
   node frontend/tests/support/fullstack.mjs --serve
 
-# One browser infrastructure readiness test; NOT the full security E2E suite.
+# Full-stack browser feature and security tests.
 env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
   pnpm --dir frontend test:e2e:fullstack
 ```
@@ -106,8 +106,59 @@ input files and running services still use the normal guarded cleanup.
 The fake provider supports incremental deterministic SSE, `[provider-failure]`,
 `[stream-failure]`, cancellation via disconnect, and existing delay fixtures.
 The infrastructure smoke does not exercise generation, cancellation or the full
-security matrix. Legacy full-stack feature specs still require authenticated
-fixtures in Step 8B and are intentionally excluded by `testMatch`. This step
+security matrix. Legacy full-stack feature specs now use independent authenticated fixtures. This step
 preserves production security; only the isolated loopback HTTP backend uses
 non-Secure session cookies. Service readiness is bounded; slow image downloads
 or builds may need a second run once dependencies are available.
+
+## Phase 2C Step 8B security and feature verification
+
+The full-stack configurations now run all specs in `tests/fullstack`, including
+real authenticated feature regressions and security tests. The same commands and
+isolation preflight above apply. Run the xAI variant with `test:e2e:xai`.
+
+The fixture installer prepares a bounded pool of independent ADMIN/MEMBER pairs
+using the approved JDBC fixture and production password encoder. Each test claims
+a fresh pair through an atomic directory creation; retries and worker restarts
+cannot reuse claimed identities. Only synthetic test identities are created.
+Positive feature setup uses an explicitly authenticated request client; security
+tests use the raw browser request context to test absent/invalid CSRF tokens.
+
+The loopback readiness response exposes the private fixture directory path, not
+credentials. A random capability stored only in its 0600 manifest authorizes the
+harness's test-only session-expiry control. Before changing an expiry timestamp,
+the control rechecks container/database provenance and restricts the operation to
+a UUID belonging to a synthetic fixture account. It does not add any production
+backend endpoint. Production account/session/CSRF rules remain enabled.
+
+The SSR process runs from the frontend directory so the production server can
+serve its client assets. The infrastructure test verifies that the login submit
+button becomes enabled after hydration and CSRF initialization, in addition to
+checking SSR HTML and resource availability.
+
+Coverage includes UI login/logout/refresh, cookie rotation and invalidation,
+indirect-resource ownership and ADMIN isolation, all unsafe CSRF methods,
+character/conversation CRUD, messages, memory, state, lore, summaries, search,
+portraits, exports/imports, generation receipt replay, incremental SSE, Stop,
+explicit Retry, provider disconnect, logout and expiry during streaming. Character
+PATCH is unsupported: valid CSRF reaches 405, while absent/invalid tokens return 403. Stop 204 proves backend acknowledgement only, not provider computation ending.
+
+### Verification record
+
+Step 8B verified all 32 scenarios with the OpenAI fixture. The xAI run passed 31
+scenarios; its export comparison initially failed because separate exports carry
+different timestamps. After comparing stable export data, the focused xAI rerun
+passed, completing all 32 scenarios. No tests were skipped.
+
+The first real-browser run also found a harness startup defect: SSR HTML loaded
+while client assets were unavailable from the temporary working directory. Fixing
+the server working directory and checking login interactivity resolved the apparent
+CSRF/form failures. No production application or backend security changes were
+needed. The existing 272 unit tests, 151 browser regressions and static checks pass. Full-stack runs build
+the production frontend and package the backend, and guarded cleanup leaves no
+harness-labelled containers.
+
+Limitations: testing uses loopback HTTP, synthetic identities and fake providers;
+it does not verify production TLS/Secure-cookie deployment or actual provider
+computation cancellation. Expiration is deterministic fixture-driven JDBC expiry
+inside the proven disposable database, not a wall-clock session-timeout wait.

@@ -1,6 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, api, provider } from "./fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
-const api = "http://127.0.0.1:8089/api/v1";
 async function create(request: APIRequestContext) {
   return await (
     await request.post(`${api}/conversations`, {
@@ -25,10 +24,10 @@ async function send(
   await expect(
     page.getByRole("article", { name: "Assistant message", exact: true }),
   ).toHaveCount(count + 1);
-  return (await (await request.get("http://127.0.0.1:4198")).json()).at(-1);
+  return (await (await request.get(provider)).json()).at(-1);
 }
 const calls = async (request: APIRequestContext) =>
-  (await (await request.get("http://127.0.0.1:4198")).json()).filter(
+  (await (await request.get(provider)).json()).filter(
     (r: {
       text?: {
         format?: { schema?: { properties?: { highlights?: unknown } } };
