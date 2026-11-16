@@ -486,6 +486,8 @@
       "rateLimited": "Logout was not completed. Please wait before trying again.",
       "unavailable": "Unable to confirm logout. Your session may still be active. Please try again.",
       "unexpected": "Logout was not confirmed. Please try again."
-    }
+    },
+    "sessionInitializing": "Preparing secure controls…",
+    "sessionReload": "Reload to restore secure controls"
   }
 }

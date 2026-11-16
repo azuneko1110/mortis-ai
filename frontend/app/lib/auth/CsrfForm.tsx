@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useProtectedSession } from "./ProtectedSession";
 import {
   createContext,
@@ -12,41 +13,90 @@ import { csrfInvalidEvent } from "./response.client";
 import { ApiFeedback } from "../../components/common/ApiFeedback";
 import type { UiError } from "../api/types";
 
-const Context = createContext<{ token: string | null; error: UiError | null }>({
-  token: null,
-  error: null,
-});
+type CsrfState = {
+  status: "loading" | "ready" | "failed" | "disposed";
+  token: string | null;
+  error: UiError | null;
+};
+const loading: CsrfState = { status: "loading", token: null, error: null };
+const disposed: CsrfState = { status: "disposed", token: null, error: null };
+const Context = createContext<CsrfState>(loading);
 export const useCsrf = () => useContext(Context);
 /** One in-memory CSRF scope per mounted authenticated account, never browser storage. */
 export function CsrfProvider({ children }: { children: ReactNode }) {
   const sessionSignal = useProtectedSession()?.signal;
-  const [token, setToken] = useState<string | null>(null);
-  const [error, setError] = useState<UiError | null>(null);
+  const { t } = useTranslation();
+  const [result, setResult] = useState<{
+    owner?: AbortSignal;
+    state: CsrfState;
+  }>({ state: loading });
+  // A token from the previous lifecycle is never exposed during replacement.
+  const state = sessionSignal?.aborted
+    ? disposed
+    : result.owner === sessionSignal
+      ? result.state
+      : loading;
   useEffect(() => {
+    if (sessionSignal?.aborted) return;
     const controller = new AbortController();
-    const signal = sessionSignal
-      ? AbortSignal.any([controller.signal, sessionSignal])
-      : controller.signal;
+    const signal = AbortSignal.any([
+      controller.signal,
+      ...(sessionSignal ? [sessionSignal] : []),
+      AbortSignal.timeout(10000),
+    ]);
+    const active = () => !controller.signal.aborted && !sessionSignal?.aborted;
+    const publish = (state: CsrfState) => {
+      if (active()) setResult({ owner: sessionSignal, state });
+    };
+    const dispose = () => setResult({ owner: sessionSignal, state: disposed });
+    sessionSignal?.addEventListener("abort", dispose, { once: true });
     void initializeCsrf(signal)
-      .then((value) => {
-        if (!signal.aborted) setToken(value);
+      .then((token) => {
+        if (!signal.aborted) publish({ status: "ready", token, error: null });
       })
       .catch(() => {
-        if (!signal.aborted) setError({ kind: "unavailable" });
+        // A deadline is a visible failure; account/unmount cancellation is not.
+        publish({
+          status: "failed",
+          token: null,
+          error: { kind: "unavailable" },
+        });
       });
     const invalid = () => {
-      setToken(null);
-      setError({ kind: "csrfInvalid" });
+      controller.abort();
+      setResult({
+        owner: sessionSignal,
+        state: {
+          status: "failed",
+          token: null,
+          error: { kind: "csrfInvalid" },
+        },
+      });
     };
     window.addEventListener(csrfInvalidEvent, invalid);
     return () => {
+      sessionSignal?.removeEventListener("abort", dispose);
       controller.abort();
       window.removeEventListener(csrfInvalidEvent, invalid);
     };
   }, [sessionSignal]);
   return (
-    <Context value={{ token, error }}>
-      <ApiFeedback error={error} />
+    <Context value={state}>
+      {state.status === "loading" && (
+        <p role="status" className="px-4 py-2 text-sm text-muted">
+          {t("auth.sessionInitializing")}
+        </p>
+      )}
+      <ApiFeedback error={state.error} />
+      {state.status === "failed" && (
+        <button
+          type="button"
+          className="secondary-button mx-4 my-2"
+          onClick={() => window.location.reload()}
+        >
+          {t("auth.sessionReload")}
+        </button>
+      )}
       {children}
     </Context>
   );

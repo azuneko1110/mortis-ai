@@ -25,7 +25,8 @@
     "test:e2e:xai": "playwright test --config playwright.xai.config.ts",
     "fullstack:check": "node tests/support/fullstack.mjs --check",
     "fullstack:smoke": "node tests/support/fullstack.mjs --smoke",
-    "fullstack:serve": "node tests/support/fullstack.mjs --serve"
+    "fullstack:serve": "node tests/support/fullstack.mjs --serve",
+    "test:e2e:development": "playwright test --config playwright.development.config.ts"
   },
   "dependencies": {
     "@react-router/node": "^7.18.5",

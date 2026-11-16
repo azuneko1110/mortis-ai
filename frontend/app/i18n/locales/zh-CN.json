@@ -486,6 +486,8 @@
       "rateLimited": "未完成退出登录，请稍后重试。",
       "unavailable": "无法确认退出登录，会话可能仍然有效。请重试。",
       "unexpected": "无法确认退出登录，请重试。"
-    }
+    },
+    "sessionInitializing": "正在准备安全操作…",
+    "sessionReload": "重新加载以恢复安全操作"
   }
 }
