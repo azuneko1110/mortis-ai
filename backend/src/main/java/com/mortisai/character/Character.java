@@ -14,6 +14,8 @@ import java.util.UUID;
 public class Character {
     @Id
     private UUID id;
+    @Column(name = "owner_id", updatable = false)
+    private UUID ownerId;
     @Column(nullable = false, length = 80)
     private String name;
     @Column(nullable = false, length = 500)
@@ -49,6 +51,13 @@ public class Character {
         createdAt = at;
         update(name, description, avatar, personality, systemPrompt, at);
     }
+
+    public Character(UUID ownerId, String name, String description, String avatar, String personality, String systemPrompt, Instant at) {
+        this(name, description, avatar, personality, systemPrompt, at);
+        this.ownerId = java.util.Objects.requireNonNull(ownerId);
+    }
+
+    public UUID getOwnerId() { return ownerId; }
 
     public void update(String name, String description, String avatar, String personality, String systemPrompt, Instant at) {
         this.name = name;

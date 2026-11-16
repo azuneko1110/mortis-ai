@@ -17,6 +17,16 @@
         <java.version>25</java.version>
     </properties>
     <dependencies>
+        <!-- Password encoding only: no authentication filters or default login. -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.87</version>
+        </dependency>
         <!-- Small ImageIO reader; PNG/JPEG decoding and normalized PNG encoding use the JDK. -->
         <dependency>
             <groupId>com.twelvemonkeys.imageio</groupId>

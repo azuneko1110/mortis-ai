@@ -12,6 +12,8 @@ import java.util.UUID;
 public class Conversation {
     @Id
     private UUID id;
+    @Column(name = "owner_id", updatable = false)
+    private UUID ownerId;
     @Column(nullable = false, length = 160)
     private String title;
     @Column(name = "character_id")
@@ -30,6 +32,13 @@ public class Conversation {
         createdAt = at;
         updatedAt = at;
     }
+
+    public Conversation(UUID ownerId, String title, UUID characterId, Instant at) {
+        this(title, characterId, at);
+        this.ownerId = java.util.Objects.requireNonNull(ownerId);
+    }
+
+    public UUID getOwnerId() { return ownerId; }
 
     // Match frontend semantics: renaming does not reorder a conversation.
     public void rename(String title) { this.title = title; }

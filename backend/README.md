@@ -1,5 +1,10 @@
 # Mortis AI Backend
 
+> Authentication Phase 2A is a maintenance-only release. Normal API startup is
+> disabled until authentication/authorization are implemented. Follow
+> [AUTH_PHASE_2A.md](AUTH_PHASE_2A.md) for backups, explicit administrator bootstrap,
+> ownership backfill/finalization and recovery before using the older run commands below.
+
 Independent REST API foundation built with Java 25 LTS, Spring Boot 4.1.2, Maven,
 Spring MVC, JPA, Jakarta Validation, Flyway, and PostgreSQL 17. Library and test
 framework versions come from Boot's BOM; the wrapper pins Maven 3.9.11.
