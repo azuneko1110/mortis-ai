@@ -642,3 +642,37 @@ Step 8B extends the full-stack Playwright configurations to authenticated featur
 and security tests using independent disposable identities.
 No development database, existing volume, production auth behavior or schema
 migration was changed by this infrastructure work.
+
+## Development Strict Mode session lifecycle
+
+React Router's default development client uses Strict Mode, which replays effect
+setup/cleanup while retaining component state. A lifecycle created only once in
+state cannot be reused after cleanup permanently aborts it. This previously left
+CSRF initialization cancelled and the composer, New Chat and Logout disabled.
+
+`ProtectedSession` now gives each effect setup its own live scope, replacing an
+aborted initial scope. The setup publishes its scope through context in a guarded
+microtask; a disposed setup cannot publish later. Cleanup always disposes the
+scope owned by that setup. Expiration handlers use that same scope, and callbacks
+captured by an old context cannot end a replacement session. Logout, expiration,
+account-key changes and actual unmounts still cancel protected work immediately.
+
+`CsrfProvider` tracks loading, ready, failed and disposed states. Tokens belong to
+the lifecycle signal that initialized them; replacing the signal hides the old
+token immediately. Disposed scopes never start initialization, and results from
+cancelled requests are ignored. Initialization has a ten-second deadline. Genuine
+failures show a localized error and an explicit reload action. Neither failure nor
+reload replays a mutation or generation request, and tokens remain in memory.
+
+Run `pnpm test:e2e:development` for focused Chromium checks using the actual React
+development server on `127.0.0.1:54176` and the existing in-memory backend on
+`127.0.0.1:4199`. The configuration disables local environment-file loading and
+refuses to reuse existing servers. Run it separately from the ordinary browser
+suite, which uses the same mock-backend port. No PostgreSQL or AI provider is used.
+
+The development tests mount the real provider tree under Strict Mode and control
+CSRF completion to exercise replay, stale success/failure, account switching,
+unmount and expiration cleanup, and localized recovery. An SSR login/refresh/logout
+test verifies that typing, New Chat and Logout become available. This supplements
+the existing production-build browser coverage, which cannot reproduce development
+effect replay. The test-only provider harness is outside the application routes.
