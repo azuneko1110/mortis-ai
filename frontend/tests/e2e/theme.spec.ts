@@ -24,7 +24,7 @@ function contrast(a: string, b: string) {
 async function screenshot(page: Page, name: string) {
   if (capture)
     await page.screenshot({
-      path: `docs/theme-review/${capture}-${name}.png`,
+      path: test.info().outputPath(`${capture}-${name}.png`),
       animations: "disabled",
     });
 }

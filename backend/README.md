@@ -1,394 +1,575 @@
-# Mortis AI Backend
+# Mortis AI backend
 
-> Authentication Phase 2B requires completed ownership and JDBC session migrations
-> before API startup. Follow [AUTH_PHASE_2B.md](AUTH_PHASE_2B.md) for the explicit
-> upgrade and backend authentication contract. The frontend proxy/login integration
-> is deferred to Phase 2C; anonymous API access is no longer available.
+## Backend overview
 
-Independent REST API foundation built with Java 25 LTS, Spring Boot 4.1.2, Maven,
-Spring MVC, JPA, Jakarta Validation, Flyway, and PostgreSQL 17. Library and test
-framework versions come from Boot's BOM; the wrapper pins Maven 3.9.11.
+The backend owns private character/conversation data, session authentication, AI
+context construction, generation receipts, and completed-message persistence.
+The React Router SSR frontend calls it through request-scoped server transport and
+same-origin resource routes. See [frontend authentication transport](../frontend/README.md#authentication-and-security)
+and [isolated full-stack testing](../frontend/README.md#disposable-full-stack-environment).
 
-The React Router frontend connects through server loaders/actions and a server-only
-API client. The dedicated generation endpoint saves user messages, streams text from the configured OpenAI or xAI provider, and
-persists completed assistant replies. See [frontend integration notes](../frontend/INTEGRATION.md). Existing browser
-snapshots are preserved. Step 7.1 adds a confirmed, atomic legacy import with
-durable receipts; see [the import guide](../frontend/LEGACY_IMPORT.md). See [STREAMING.md](STREAMING.md) for backend-only API key configuration, SSE,
-cancellation, retries, costs, and limits. CRUD/import work without an API key.
+Java and PostgreSQL should remain private behind the browser-facing application.
+Authentication is implemented; registration, invitations, password reset, account
+management, usage quotas, and distributed cost controls are not. Passing tests is
+not a declaration that a public deployment is ready. Use one backend replica:
+stream coordination, login limits, and optional workers are process-local.
 
-Step 9 adds persistent character memory and opt-in local extraction. See
-[MEMORY.md](MEMORY.md) for the V4 schema, REST endpoints, retrieval budgets,
-privacy controls, and extraction limitations.
+## Technology stack and requirements
 
-See [Step 10 semantic memory](SEMANTIC_MEMORY.md) before starting this version:
-PostgreSQL needs the pgvector-enabled PG17 image for Flyway V5. The existing volume
-is preserved; embeddings remain off until explicitly configured.
+- Java 25, Spring Boot 4.1.2, Spring MVC, JPA/JDBC, Jakarta Validation, Jackson 3.
+- PostgreSQL 17 with pgvector; Compose pins `pgvector/pgvector:0.8.7-pg17-trixie`.
+- Flyway owns schema changes; Hibernate uses `ddl-auto=validate`.
+- Spring Security, Argon2id passwords, and Spring Session JDBC.
+- Maven Wrapper 3.9.11 (`./mvnw`, or `mvnw.cmd` on Windows).
+- Docker for local PostgreSQL and isolated integration tests; Node 24/pnpm 10 for
+  frontend and full-stack tests. Initial dependency/image downloads need network access.
 
-[Character state](CHARACTER_STATE.md) documents V6 relationship/emotion records,
-manual controls, lazy decay and explicit version-checked evaluation.
+Check `java -version` and `./mvnw -version` from `backend/`. On macOS, select Java
+with `export JAVA_HOME="$(/usr/libexec/java_home -v 25)"`. A `.java-version` file
+alone does not change the active shell. Use an operator-supported PostgreSQL
+client for backup/restore; a PG17 `pg_dump` can dump this PG17 server.
 
-[Conversation summaries](CONVERSATION_SUMMARIES.md) documents V7 completion-order
-metadata, bounded rolling coverage, manual controls and explicit provider jobs.
+## Local development setup
 
-## Select an AI provider
-
-Set `LLM_PROVIDER=openai` (the default) with `OPENAI_API_KEY`, or
-`LLM_PROVIDER=xai` with `XAI_API_KEY`, in the root `.env`. Obtain an xAI key
-and configure API credits in the [xAI console](https://console.x.ai/).
-Export the environment and restart Spring Boot after switching providers.
-Only the selected key is required. There is no automatic fallback or frontend
-provider selector. Unknown provider names prevent startup; missing selected
-credentials produce a safe configuration error when generating a reply.
-
-xAI defaults to `grok-4.7` through `POST https://api.x.ai/v1/responses`.
-See [the streaming guide](STREAMING.md) for all settings, compatibility,
-billing, cancellation/retry semantics, and verification limitations.
-Automated full-stack checks use fake HTTP providers and a disposable database:
-run `pnpm --dir frontend test:e2e:fullstack` for OpenAI, then
-`pnpm --dir frontend test:e2e:xai` for xAI. Run them sequentially; both use
-ports 4174, 4198, and 8089. They make no paid provider requests.
-
-## Prerequisites
-
-- JDK 25 LTS; verify `java -version` and `./mvnw -version` use the intended JDK.
-- Docker with Compose v2 for the development database and PostgreSQL integration
-  tests. Docker Desktop must be running, not merely installed.
-- Internet access on the first Maven build and PostgreSQL image pull.
-
-The checked-in `.java-version` declares Java 25. Set `JAVA_HOME` with your usual
-JDK manager if needed. No system Maven installation is required: use `./mvnw`
-(or `mvnw.cmd` on Windows). The official script-only wrapper downloads Maven on
-first use; no wrapper JAR needs to be committed.
-
-Use an installed JDK 25 LTS distribution, such as Eclipse Temurin. On macOS,
-select it for your current shell before running Maven:
+Run from the repository root. Create `.env` from [.env.example](../.env.example)
+only if it does not already exist; set a private `DB_PASSWORD`. Never overwrite an
+existing environment file or commit secrets. Compose loads the root `.env`;
+Spring Boot and the installation CLI do not. Export only a trusted shell-compatible file:
 
 ```sh
-export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
-export PATH="$JAVA_HOME/bin:$PATH"
-java -version
-./mvnw -version
-```
-
-Both commands should report Java 25. A version file alone does not change an
-already running shell's `JAVA_HOME`. Maven compiles for Java 25, and backend CI
-uses Temurin 25; older JDKs can no longer compile or run the resulting artifact.
-
-## Start PostgreSQL and the API
-
-From the repository root:
-
-```sh
-cp .env.example .env
-```
-
-Edit `.env` and set your own `DB_PASSWORD`. For example, generate a local value
-with `openssl rand -hex 24` and paste it into the file. The empty example value
-is intentional: Compose refuses to start without a password. Do not commit `.env`.
-Use shell-compatible values; a generated hexadecimal password works for both
-Compose and the following shell commands.
-
-```sh
-# From the repository root, export this trusted local file into your shell.
 set -a
 . ./.env
 set +a
-
-docker compose up -d --wait postgres
-cd backend
-./mvnw spring-boot:run
+# Local HTTP only; production retains the Secure-cookie default.
+export APP_HOST=127.0.0.1
+export SESSION_COOKIE_SECURE=false
 ```
 
-Compose reads the root `.env` automatically. Spring Boot does not: export its
-variables before running the application. On Windows, set the equivalent process
-environment variables in your shell and run `mvnw.cmd spring-boot:run`.
-
-The API defaults to `http://127.0.0.1:8080`. PostgreSQL is published only at
-`127.0.0.1:5432`, with a health check and the named `postgres_data` volume. Only
-PostgreSQL runs in Compose; the API runs on your host JVM.
-
-From the repository root:
+For a new local installation, start the database with
+`docker compose up -d --wait postgres`, build the JAR, and complete the explicit
+[installation procedure](#postgresql-and-flyway-migrations) before starting HTTP.
+For existing data, follow its backup/maintenance prerequisites before any upgrade.
 
 ```sh
-docker compose stop postgres       # Stop and preserve data
-# Or remove the container/network, preserving the named volume:
-docker compose down
+cd backend
+./mvnw --batch-mode --no-transfer-progress -DskipTests package
+# After installation and verify-security have succeeded:
+./mvnw spring-boot:run
+# Or, from backend/:
+java -jar target/mortis-ai-backend-0.0.1-SNAPSHOT.jar
 ```
 
-`docker compose down --volumes` also deletes the database. Use it only when you
-intend to discard local data.
+The default API address is `http://127.0.0.1:8080`. Compose publishes PostgreSQL
+only on `127.0.0.1:5432` and persists it in `postgres_data`. The API runs on the
+host JVM. `docker compose stop postgres` and `docker compose down` preserve data;
+`down --volumes` deletes it. Do not use volume deletion as an upgrade/repair step.
+Changing `.env` credentials does not change credentials in an initialized volume.
 
-## Environment
+### Environment reference
 
-| Variable      | Default / requirement | Purpose                   |
-| ------------- | --------------------- | ------------------------- |
-| `DB_HOST`     | `127.0.0.1`           | Host reachable by the JVM |
-| `DB_PORT`     | `5432`                | Local PostgreSQL port     |
-| `DB_NAME`     | `mortis_ai`           | Database name             |
-| `DB_USER`     | Required              | Database user             |
-| `DB_PASSWORD` | Required; set locally | Database password         |
-| `APP_HOST`    | `127.0.0.1`           | API bind address          |
-| `APP_PORT`    | `8080`                | API port                  |
+Values below come from [application.yml](src/main/resources/application.yml).
+Restart the backend after changing process configuration. API keys belong only in
+the backend environment, never frontend configuration or model input.
 
-Keep PostgreSQL and API database settings aligned. No default password, real
-credential or cloud service is included. Frontend server configuration is in
-[frontend/.env.example](../frontend/.env.example).
+| Variable                                            | Default / contract                                                            |
+| --------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`                     | `127.0.0.1`, `5432`, `mortis_ai`                                              |
+| `DB_USER`, `DB_PASSWORD`                            | Required; no default password                                                 |
+| `APP_HOST`, `APP_PORT`                              | `127.0.0.1`, `8080`                                                           |
+| `SESSION_TIMEOUT`                                   | `30m` idle session timeout                                                    |
+| `SESSION_COOKIE_SECURE`                             | `true`; false requires explicit `127.0.0.1` or `::1` bind                     |
+| `CORS_ALLOWED_ORIGINS`                              | Empty; optional exact trusted origins, no wildcard                            |
+| `PORTRAIT_STORAGE_DIR`                              | `./.mortis-ai/portraits`, relative to JVM working directory                   |
+| `LLM_PROVIDER`                                      | `openai` or `xai`; default `openai`, no automatic fallback                    |
+| `OPENAI_API_KEY`, `XAI_API_KEY`                     | Empty; only the selected provider requires its key                            |
+| `OPENAI_MODEL`, `XAI_MODEL`                         | `gpt-4.1-mini`, `grok-4.7`; account/model access is operator responsibility   |
+| `OPENAI_BASE_URL`, `XAI_BASE_URL`                   | `https://api.openai.com/v1`, `https://api.x.ai/v1`                            |
+| `OPENAI_TIMEOUT_SECONDS`, `XAI_TIMEOUT_SECONDS`     | `60`, `120`; each clamped to 5–180                                            |
+| `OPENAI_MAX_OUTPUT_TOKENS`, `XAI_MAX_OUTPUT_TOKENS` | `1024` each; clamped to 64–4096                                               |
+| `LLM_HISTORY_LIMIT`                                 | Falls back to `OPENAI_HISTORY_LIMIT`, then 20; clamped to 1–100 messages      |
+| `LLM_CONTEXT_CHARACTERS`                            | Falls back to `OPENAI_CONTEXT_CHARACTERS`, then 32000; clamped to 16000–64000 |
+| `MEMORY_SEMANTIC_ENABLED`                           | `false`; global embedding opt-in                                              |
+| `EMBEDDING_PROVIDER`, `EMBEDDING_API_KEY`           | `openai`, empty; independent of chat-provider keys                            |
+| `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`           | `text-embedding-3-small`, `1536`                                              |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_TIMEOUT_SECONDS`   | `https://api.openai.com/v1`, `3`; timeout clamped to 1–10                     |
+| `MEMORY_SIMILARITY_THRESHOLD`                       | `0.35`; finite values clamped to 0–1                                          |
+| `MEMORY_LLM_MIN_TURNS`                              | `5`; clamped to 1–5 new eligible turns                                        |
+| `SUMMARY_RECENT_TURNS`                              | `9`; clamped to 1–20 and limited by history-message capacity                  |
+| `SUMMARY_MIN_TURNS`                                 | `4`; initial threshold clamped to 1–8                                         |
+| `SUMMARY_MAX_CHARACTERS`                            | `2500`; clamped to 1000–3000                                                  |
 
-## Build and test
+Provider URLs permit the adapter's official HTTPS host or loopback HTTP test
+fixtures; redirects and arbitrary credential destinations are rejected. Unsupported
+chat provider names fail startup. Missing selected credentials fail generation
+safely; authenticated CRUD/import remain usable without AI keys.
 
-Run from `backend/`:
+## Architecture and main modules
+
+Packages follow features under [src/main/java/com/mortisai](src/main/java/com/mortisai):
+
+| Module                                        | Responsibility                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `installation`, `user`, `security`            | Explicit maintenance CLI, identities, authentication, ownership, startup checks |
+| `character`, `conversation`, `message`        | Validated DTOs, owned CRUD, immutable message metadata                          |
+| `generation`                                  | Context, receipts, bounded SSE workers, selected provider and transport         |
+| `memory`, `characterstate`, `summary`, `lore` | Independent context and explicit optional jobs                                  |
+| `portrait`, `chatarchive`, `legacyimport`     | Private image storage, search/export, atomic browser-snapshot import            |
+| `common.exception`                            | Safe ProblemDetail responses with stable codes                                  |
+
+Controllers validate input and delegate to services; responses are DTOs, not JPA
+entities. JPA handles core records; parameterized JDBC and short transactions cover
+feature-specific storage. External provider calls do not hold conversation locks.
+UUID IDs and UTC microsecond timestamps are server-owned. Unknown JSON fields are
+rejected. Read operations generally use read-only transactions.
+
+All feature paths below have `/api/v1` prefix. Auth paths use `/api/auth`.
+Errors use safe `application/problem+json` codes such as `validation_failed`,
+`invalid_request`, `invalid_parameter`, `invalid_reference`, `resource_not_found`,
+`database_conflict`, `database_unavailable`, and feature-specific conflict codes.
+Validation can include field-keyed `errors`; SQL, raw provider errors and traces
+are not returned. Authentication endpoints also have the compact contracts below.
+
+## Authentication, sessions, CSRF, ownership
+
+| Endpoint                | Request                                      | Success / failure                                                                         |
+| ----------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `GET /api/auth/csrf`    | Anonymous or authenticated; retain cookie    | 200 `{token, headerName, parameterName}`                                                  |
+| `POST /api/auth/login`  | JSON `{email,password}`, cookie, CSRF header | 200 safe user; 401 `invalid_credentials`; 429 `login_rate_limited` with `Retry-After: 60` |
+| `GET /api/auth/me`      | Session cookie                               | 200 safe user; 401 `unauthenticated`                                                      |
+| `POST /api/auth/logout` | Session cookie and CSRF header               | 204; invalidate session and delete cookie                                                 |
+
+Safe user fields are `{id, displayName, email, role, status}`. Authentication/CSRF
+responses are no-store. Invalid, unknown, and disabled accounts receive generic
+credential failures. Login rotates the session ID and saves the security context.
+There is no JWT, Basic auth, default account, remember-me, or refresh token.
+
+`MORTIS_SESSION` is host-only, HttpOnly, `Path=/`, `SameSite=Lax`, Secure by default.
+Use the local-only override above for loopback HTTP; retain Secure with production
+HTTPS even if the private proxy-to-backend hop uses HTTP. JDBC sessions contain
+sensitive serialized authentication state; protect dumps and database access.
+Each authenticated request rechecks ACTIVE status, role, and `security_version`.
+A mismatch invalidates the session. Workers also check persisted session expiry.
+
+CSRF is session-backed with Spring's XOR/BREACH-aware handler:
+
+1. GET `/api/auth/csrf`, retaining every relevant Set-Cookie header.
+2. Forward its token in `X-CSRF-TOKEN` on all unsafe requests, including login,
+   logout, generation, Stop, import, upload, and maintenance APIs.
+3. Obtain a fresh token after login and after logout before the next login.
+
+A CSRF token is not authentication. The BFF must forward the browser-supplied token,
+not silently obtain one to authorize an arbitrary mutation. Keep `_csrf` out of
+strict JSON DTOs; translate form tokens to a header. Never persist credentials or
+CSRF tokens in browser storage, or automatically retry rejected mutations.
+
+Filter errors distinguish 401 `unauthenticated`, 403 `forbidden`, and 403
+`csrf_invalid`. An expired unsafe request can fail CSRF before authentication.
+Provider `authentication` errors are separate from application-session failures.
+APIs do not redirect to an HTML login page. The frontend transport forwards only
+its allowlisted session cookie and preserves separate Set-Cookie headers, including
+rotation/deletion on errors; SSR loaders/actions/resources enforce access independently.
+
+ADMIN and MEMBER have the same private workspace features. ADMIN does not bypass
+ownership. Owner-inaccessible resources return 404; nested IDs and provenance must
+match their parent/owner. The server assigns ownership; IDs are not authorization.
+All `/api/v1/**` endpoints require authentication. `/portraits/cleanup` and the
+reserved `/api/admin/**` namespace require ADMIN; unlisted routes are denied.
+There is no supported public account-provisioning API beyond initial CLI bootstrap.
+
+Login limits are six attempts per normalized account/minute, thirty per direct
+client IP/minute, and two concurrent password checks. Limits are bounded,
+process-local, reset on restart, and are not distributed abuse protection. The BFF
+shares its direct IP limit across proxied users; forwarded headers are not trusted.
+Email normalization uses an ASCII dotted-domain policy, trim and lowercase, without
+alias rewriting. Bootstrap passwords are 15–1024 characters, preserve spaces,
+reject controls, and use versioned Argon2id (19 MiB, two iterations, one lane).
+
+## Character system
+
+`GET/POST /characters`, `GET/PUT/DELETE /characters/{id}` expose owned CRUD.
+Create returns 201/Location, update 200, delete 204. Lists sort by creation time
+then UUID descending. Name is required, max 80; description/personality/systemPrompt
+maxima are 500/2000/4000 UTF-16 units. Avatar is null or `sparkles|moon|flower|leaf`.
+Deleting a character detaches its conversations while preserving their histories.
+
+Initiative `LOW|MEDIUM|HIGH` guides only user-triggered chat; new API characters
+default MEDIUM, legacy SQL/import defaults LOW. It creates no autonomous messages.
+Expression defaults are `expressionStyle=DIALOGUE`, `responseLength=MEDIUM`, and
+`internalMonologueEnabled=false`; other styles are ROLEPLAY/LIGHT_NOVEL and lengths
+SHORT/DETAILED. Omitted/null preference fields preserve values on PUT; original
+text fields retain replacement semantics. Personality and current user boundaries
+remain authoritative; these are model instructions, not deterministic behavior.
+
+Visible structured assistant text starts with `[[mortis-expression:v1]]` plus LF,
+then flat `[dialogue]`, `[action]`, `[thought]`, or `[narration]` blocks and matching
+closing tags. Raw text is persisted; the frontend parses incrementally and escapes
+content, falling back to literal text for malformed/unmarked formats. Segment
+bodies are bounded to 2048 UTF-16 units. Fictional thoughts are visible narrative,
+never provider reasoning; disabling them does not retrospectively rewrite history.
+
+### Relationship and mood
+
+`GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
+`GET/POST .../state/evaluations` manage independent fictional portrayal state.
+Writes/reset require expected relationship, emotion, and settings versions;
+stale writes return 409 `state_conflict`. Defaults: STRANGER, familiarity/trust 0,
+NEUTRAL intensity 0, MANUAL mode. Modes are OFF, MANUAL, LLM_ASSISTED.
+
+Scores are 0–100. Manual stage changes are adjacent; promotion requires minimum
+familiarity/trust: ACQUAINTANCE 10/10, FAMILIAR 35/25, CLOSE 70/60. Evaluation never
+promotes a stage. Mood is NEUTRAL/HAPPY/SAD/WORRIED/FRUSTRATED/CALM; nonneutral
+intensity is 1–100, decaying ten points per elapsed 30 minutes on reads without writes.
+Reset preserves chats/memories/checkpoints and returns mode to MANUAL.
+
+LLM evaluation needs explicit opt-in and an action `{requestId}` reserving three
+new completed turns. It uses bounded excerpts, exact evidence, score deltas at
+most ±2 and intensity changes at most 15; versions/consent/source changes invalidate
+late results. It is fictional state, not a psychological assessment or consent.
+
+## Conversation and AI generation
+
+`GET/POST /conversations`, `GET/PUT/DELETE /conversations/{id}` list/create/rename/
+delete. Title is required, max 160. Optional character references must be owned;
+reassignment is unsupported. Lists sort by `(updatedAt DESC,id DESC)`. Renaming
+preserves recency; deleting a conversation cascades messages/receipts/summaries.
+`GET/POST /conversations/{id}/messages` lists chronologically or appends an immutable
+message (content max 16000, role USER/ASSISTANT). The low-level backend append and
+legacy import can accept historical assistant data; neither proves provider origin.
+The browser generation path assigns roles on the server and does not save assistant text.
+
+`POST /conversations/{id}/generate` accepts only `{requestId: UUID, content}`.
+Four streaming workers have no waiting queue; capacity failure occurs before a
+new user save. Short transactions save USER/receipt and later commit ASSISTANT
+only for a valid completed provider response. No partial assistant is persisted.
+
+| SSE event   | Fields beyond `conversationId`, `requestId`                       |
+| ----------- | ----------------------------------------------------------------- |
+| `started`   | `userMessageId`, saved `userMessage` DTO                          |
+| `delta`     | provisional `text`                                                |
+| `completed` | `assistantMessageId`, saved `assistantMessage` DTO                |
+| `error`     | safe `code`, `message`, `userPersisted`, nullable `userMessageId` |
+
+Normal order is started, deltas, one terminal event. Early configuration/access/
+validation errors are HTTP responses; later errors are SSE. One-second comments
+check liveness/session revocation. Relays must flush incrementally and preserve
+SSE timeouts; there is no EventSource reconnect or automatic POST retry.
+
+Stop is authenticated, CSRF-protected
+`DELETE /conversations/{id}/generations/{requestId}`. Its 204 acknowledges handling,
+not proof that upstream computation or billing stopped, or even that an active
+matching stream existed. Local abort closes readers; completion that won the
+commit race remains valid. Session expiry/logout cancels work on checks/heartbeat;
+generic cancelled/unexpected events can require frontend `/auth/me` confirmation.
+
+Explicit Retry reuses request ID/content and the saved USER. Completed replay
+returns the stored ASSISTANT without another inference. Changed content or retry
+after newer turns is rejected. Stored keys are user-namespaced; public request IDs
+remain unchanged. Restart marks orphan running receipts failed, without paid replay.
+Coordination is single-instance; in-flight context can retain an earlier snapshot.
+
+Both providers use Responses HTTP/SSE, `store:false`, and visible output-text events
+only. Reasoning events/encrypted content are excluded. A valid provider completion
+and nonblank output are required; refusal, truncation or EOF alone cannot commit.
+Visible output is capped at 16000 characters to fit the persisted message contract.
+Context combines application rules, subordinate character guidance/state/initiative/
+expression, bounded recent history, optional summaries, memory, and lore. Current
+USER appears once. Generic chats have no character-specific enrichment.
+
+Chat context/output character bounds are not token or currency budgets. Structured
+optional jobs can cost separate requests. `store:false` is not a zero-retention
+promise; provider policies apply. Grok reasoning and work before cancellation may
+still be billed. No paid operation is automatically retried or switched providers.
+
+## Memory, lorebook, and summaries
+
+### Character memory
+
+`GET/POST /characters/{id}/memories`, `PUT/DELETE .../memories/{memoryId}`, and
+`GET/PUT .../memory-settings` provide manual control. Max 200 records/character,
+1000 UTF-16 units/content. Categories: USER_FACT, USER_PREFERENCE, RELATIONSHIP,
+SHARED_EXPERIENCE, OTHER. Optional conversation provenance must match the character.
+Deleting a conversation clears provenance; deleting a character cascades memory.
+Normalized duplicates conflict; suppression hashes discourage reintroducing edited/
+deleted automatic text. Hashes are not encryption; manual entries are not overwritten.
+
+Extraction modes are OFF (default), RULE_BASED, LLM_ASSISTED. Legacy
+`autoExtraction=true` selects RULE_BASED, never paid mode. Local rules recognize a
+small English/Chinese durable-interest vocabulary after eligible completions (first
+and every fifth eligible turn, bounded five-turn review), without extra inference.
+LLM mode requires a separate explicit `POST .../memory-extractions` with `{requestId}`
+and new completed turns. It reviews up to five filtered USER excerpts; consent,
+source ownership, deduplication, and whole-source quote validation are rechecked.
+
+Semantic retrieval is separately globally opt-in. Compatible vectors allow one
+query embedding (first 2000 user-message units) and exact cosine search. At most
+eight whole memories fit 4000 serialized characters. A successful search without
+matches injects none; unavailable/disabled/incompatible semantics falls back to
+recency. Initial transactional memory/state read failures roll back generation
+start; optional summary/lore failures preserve chat fallback.
+
+Memory saves index asynchronously when enabled. Content/category changes invalidate
+vectors; stale results cannot attach to changed text. Models/dimensions are namespaced:
+`text-embedding-3-small` supports 1–1536 dimensions, `text-embedding-3-large` 1–3072.
+`GET .../memory-capabilities` reports counts/status; `POST .../memory-embeddings/backfill`
+queues at most ten, returning 202 `{accepted}`. No automatic startup backfill/retry.
+Embedding credentials are independent; enabling it transmits memory/query data.
+
+### Authored lore
+
+`GET/POST /characters/{id}/lore`, `GET/PUT/DELETE .../lore/{entryId}`, and
+`POST .../lore/preview` expose literal authored fiction. Updates need `version`;
+deletion uses `?version=N`; conflicts are 409 `lore_conflict`. Max 200 entries,
+name 120/content 8000 units, twenty keywords of 100 units, priority 0–100.
+Requests are bounded to 128 KiB before parsing. Modes KEYWORD/ALWAYS; semantic lore
+is unsupported. Category/canon labels remain authored claims, not verified facts.
+
+Only the current USER activates keywords through NFKC/lowercase/whitespace-normalized
+literal matching, with Latin word-edge checks. Rank: priority, distinct matches,
+UUID. Up to five whole entries fit 3000 serialized characters including trust
+instructions, using only unused history headroom; existing messages are not evicted.
+Preview assumes no other history and makes no provider call. Lore adds prompt tokens,
+not an extra inference. Memories, summaries, and lore stay lower-trust context.
+
+### Conversation summaries and optional job lifecycle
+
+`GET/PUT/DELETE /conversations/{id}/summary` reads, edits `{version,text}`, or clears
+with JSON `{version}`; clearing returns the view and preserves original messages.
+`GET/PUT .../summary-settings` uses `{version,mode}` (MANUAL/OFF).
+`GET/POST .../summary-generations` reads latest job or submits `{requestId}` (202).
+Conflicts return 409 `summary_conflict`; no threshold enables automatic generation.
+
+Coverage follows successful receipt completion order, not UUID order. Jobs process
+contiguous older whole turns, leaving recent pairs untouched (default nine), up to
+eight turns/64000 input characters per batch. Initial threshold is four; covered
+summaries can advance one eligible older turn. Text defaults to 2500 characters.
+Exact bounded source quotations are validated; summaries are extractive and lossy.
+Unreceipted imported/manual history cannot be automatically summarized; manual notes
+have zero coverage. OFF/clear restores ordinary recent-history fallback.
+
+Extraction, evaluation, and summary jobs use explicit request UUIDs, scoped active-job
+constraints, short reservation/commit transactions, a worker with queue eight, and
+bounded deadlines (at most 30 seconds/provider limit). Workers recheck sessions,
+consent, versions, and source ownership before paid work/commit. Startup fails
+interrupted jobs instead of replaying them. No automatic paid retry. Failed reserved
+extraction/evaluation turns remain consumed; a new explicit summary action may
+retry its failed range and incur another charge. Privacy screening is heuristic,
+not a guarantee of truth, complete redaction, or provider zero retention.
+
+## Search, portraits, and export
+
+`GET /messages/search?q=...&scope=ALL_CONVERSATIONS|CURRENT_CONVERSATION` searches
+owned persisted message text, never provisional deltas. Current scope requires
+`conversationId`; all scope rejects it. Query max 200 Unicode code points,
+limit 1–50/default 20, opaque owner/query-bound keyset cursor max 512 characters.
+Literal case-insensitive SQL LIKE escapes wildcard characters. Results have bounded
+220-code-point plain previews, ordered newest timestamp/UUID first. Global search
+scans text with a three-second SQL limit; no semantic search/trigram index is assumed.
+
+`GET /conversations/{id}/messages/window` accepts one of target/before/after UUID:
+latest 100, up to 100 on one side, or 50 before/target/49 after. Anchors are scoped
+and responses include chronological messages, `hasOlder`, `hasNewer`, no-store.
+
+`GET /conversations/{id}/export?format=markdown|json` (default markdown) exports all
+persisted messages in a repeatable-read snapshot. JSON is `format=mortis-conversation`,
+version 1, export time, conversation identity, and raw chronological message DTOs.
+Markdown fences literal content safely. These are downloads, not restore/import schemas.
+Private temp-file preparation precedes successful headers; max 64 MiB, four concurrent
+exports, batches of 100, three-second statements, 30-second loop/35-second transaction.
+Responses include UTF-8 content type, attachment filename based on UUID, length,
+no-store and nosniff. Downloads/temp files are private plaintext, not encrypted.
+
+### Portrait storage and maintenance
+
+`GET /characters/{id}/portraits` returns metadata/selection;
+`POST/GET/DELETE .../portraits/{expression}` uploads multipart `file`, reads PNG,
+or deletes. `PUT .../portrait-settings` accepts `{expressionVariantsEnabled}`.
+Slots are DEFAULT and the six mood names. Variants default off; enabled selection
+tries effective mood, DEFAULT, preset avatar. Stored images are current, not archived
+per historical message. No portrait bytes/metadata enter provider requests.
+
+PostgreSQL stores metadata/reservations; pixels are local UUID-keyed normalized PNGs
+in `PORTRAIT_STORAGE_DIR`, not database blobs or the Compose PostgreSQL volume.
+Resolve relative paths against the actual JVM working directory; configure a private
+persistent absolute path for deployment, outside public/build roots. POSIX 0700/0600
+and `SecureDirectoryStream` are required; symlink roots/objects are rejected. Storage
+opens lazily and fails closed on unsupported filesystems while ordinary chat can run.
+
+Static PNG/JPEG/WebP inputs: 5 MiB, 4096×4096; multipart request cap 6 MiB. One decoder
+runs at a time; images normalize to PNG with metadata removed, output max 16 MiB.
+SVG/GIF/animated/corrupt inputs fail. Serving checks ownership before conditional
+304 and uses image/png, nosniff, revision ETag, `private, no-cache, must-revalidate`.
+
+SQL reserves new keys before file writes; replacement retires old objects after
+commit. Durable cleanup handles failure/crash reservations after a one-hour window.
+ADMIN-only `POST /portraits/cleanup` with session/CSRF processes at most twenty
+eligible rows and returns `{removed,pending}`. No periodic sweeper; unknown external
+files are not swept. Never delete objects blindly after uncertain SQL commits.
+
+### Legacy import
+
+`POST /imports/legacy` accepts the bounded version-1 browser snapshot described in
+[legacy import reference](../frontend/README.md#legacy-import-and-compatibility). It validates/remaps IDs and commits
+records plus owner-scoped durable receipts atomically. New import: 201; exact retry:
+200 with `replayed:true`; overlap: 409. Deleted targets retain receipt tombstones.
+Different users may independently import the same snapshot. Import never silently
+mines browser storage, deletes originals, or generates replies.
+
+## PostgreSQL and Flyway migrations
+
+Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12),
+[db/ownership-finalization](src/main/resources/db/ownership-finalization) (V13), and
+[db/authentication](src/main/resources/db/authentication) (V14). Keep all three in
+validation. Never edit applied migrations or use Hibernate schema updates.
+
+V1–V3 cover core CRUD/import/generation; V4–V7 memory/vectors/state/summaries;
+V8–V11 initiative/expression/lore/portraits; V12 users/nullable ownership/journal;
+V13 seals owner constraints and completion; V14 provides JDBC session tables.
+Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
+COMPLETE ownership, a valid recorded initial administrator, constraints, and V14
+before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
+
+### Coordinated backup and restore
+
+Before maintenance on existing data, stop application writers/AI workers/imports/
+uploads/cleanup and keep them stopped. Identify the actual DB target/schema and
+absolute portrait path. Back up PostgreSQL and portraits together outside their
+volumes; a DB-only dump cannot restore image pixels. Commands below are operator
+procedures, not tests; use a new private destination and verify each command succeeds.
+
+```sh
+umask 077
+# Choose a NEW destination; mkdir refuses an existing directory.
+PRIVATE_BACKUP_DIR="$HOME/Backups/mortis-ai/operator-selected-new-backup"
+mkdir -m 700 "$PRIVATE_BACKUP_DIR" || exit 1
+# Set PORTRAIT_BACKUP_SOURCE to the actual absolute storage directory first.
+pg_dump -h "${DB_HOST:-127.0.0.1}" -p "${DB_PORT:-5432}" \
+  -U "${DB_USER:?Set DB_USER}" -d "${DB_NAME:-mortis_ai}" -W \
+  --format=custom --file="$PRIVATE_BACKUP_DIR/mortis.dump" || exit 1
+tar -C "${PORTRAIT_BACKUP_SOURCE:?Set the absolute portrait directory}" \
+  -cpf "$PRIVATE_BACKUP_DIR/portraits.tar" . || exit 1
+pg_restore --list "$PRIVATE_BACKUP_DIR/mortis.dump"
+```
+
+Ensure the backup parent exists first. If `mkdir` fails, stop; do not run later
+commands against an existing backup. Protect session data and all archives; do
+not enable shell tracing or print secrets. Archive inventory is not a restore test.
+Restore into a separately provisioned **empty staging database** and new portrait
+directory, never over the original to test a backup:
+
+```sh
+pg_restore --exit-on-error --no-owner \
+  -h "${RESTORE_HOST:?Set isolated staging host}" \
+  -p "${RESTORE_PORT:?Set isolated staging port}" \
+  -U "${RESTORE_USER:?Set staging user}" \
+  -d "${RESTORE_DATABASE:?Set isolated empty staging database}" \
+  "$PRIVATE_BACKUP_DIR/mortis.dump"
+# Create a new private staging image directory before extraction.
+tar -xpf "$PRIVATE_BACKUP_DIR/portraits.tar" \
+  -C "${RESTORE_PORTRAIT_DIR:?Set new staging portrait directory}"
+```
+
+Staging needs compatible PG17/pgvector and extension privileges. Confirm identities,
+rows/IDs, sequence values, ownership, portrait keys/checksums and runtime verification
+in isolation. Restore database and files from matching snapshots. Before new writes,
+rollback can restore the coordinated pair while stopped; after new writes, an old
+restore would discard them and requires reviewed recovery/forward repair.
+
+### Explicit installation and upgrades
+
+Build the packaged JAR and export the target's trusted datasource environment first.
+CLI commands start no Spring application context, HTTP, or AI workers. Every command
+requires `--confirm-database=HOST:PORT/DATABASE` matching the configured JDBC URL;
+this acknowledges a target, not backup validity. Mutations also require
+`--acknowledge-backup=true`. Embedded credentials/URL query options are rejected.
+Use the actual target instead of copying development defaults blindly.
+
+For a fresh database or an existing pre-ownership workspace, run these commands in
+order from the repository root after verified backups:
+
+```sh
+java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
+  --installation-command=prepare --confirm-database=HOST:PORT/DATABASE --acknowledge-backup=true
+java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
+  --installation-command=bootstrap --confirm-database=HOST:PORT/DATABASE --acknowledge-backup=true
+java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
+  --installation-command=backfill --confirm-database=HOST:PORT/DATABASE --acknowledge-backup=true
+java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
+  --installation-command=finalize --confirm-database=HOST:PORT/DATABASE --acknowledge-backup=true
+java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
+  --installation-command=upgrade-security --confirm-database=HOST:PORT/DATABASE --acknowledge-backup=true
+java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
+  --installation-command=verify-security --confirm-database=HOST:PORT/DATABASE
+```
+
+`prepare` migrates to V12. `bootstrap` interactively creates the initial ADMIN with
+hidden password confirmation; use a terminal and packaged JAR, not Maven launching.
+Backfill assigns only NULL roots to that administrator and rejects conflicting
+owners. Finalize applies V13 atomically with COMPLETE; upgrade-security applies V14.
+Already COMPLETE V13 installations need only upgrade-security then verify-security;
+already verified V14 installations do not need this initialization sequence again.
+
+Optional `--bootstrap-file=/absolute/private/file` is accepted only by bootstrap:
+exactly three UTF-8 lines (email, display name, password), operator-owned regular
+0600/0400 file, no symlink, operator-owned parent not group/world writable. Create
+with a trusted secret mechanism; never put passwords in shell arguments/history.
+Remove after bootstrap. Identical bootstrap retries verify, never overwrite accounts.
+
+Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` reads only
+the journal, not completion safety. Recover by checking target/backups and resuming
+prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
+`verify` checks ownership through V13; **verify-security** is the V14 completion
+gate. Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
+truncate tables, disable constraints, or repair checksums to hide a failure. Never
+run the old unauthenticated runtime against a migrated multi-user database.
+
+## Testing
+
+From `backend/`, use the wrapper with JDK25:
 
 ```sh
 ./mvnw compile
 ./mvnw test
-./mvnw clean verify
-./mvnw verify -Pintegration
+./mvnw --batch-mode --no-transfer-progress clean verify -Pintegration
+# Focused packaged startup, security, installation and ownership checks:
+./mvnw verify -Pintegration \
+  -Dit.test=SecurityIT,RuntimeStartupIT,InstallationCliIT,OwnershipMigrationIT
 ```
 
-`test` runs service unit tests and Spring MVC contract/validation tests without a
-database. These are not proof of PostgreSQL behavior.
+Surefire unit/MVC/provider tests require no real DB/key. Failsafe `*IT` tests require
+Docker and disposable PG17/pgvector; they use fake providers, not the Compose DB.
+Missing Docker fails rather than silently skipping integration verification.
+Tests include persisted sessions/CSRF, ownership, nested IDs, workers, migrations,
+portrait security, export consistency, receipt replay and the packaged startup gate.
+Backend CI runs `verify -Pintegration`; reports are in `target/surefire-reports`
+and `target/failsafe-reports`. No backend formatter/static-analysis plugin is configured.
 
-`verify -Pintegration` also packages the executable JAR and runs `BackendIT` with
-an isolated Testcontainers PostgreSQL 17 database. It boots the full application
-on a random HTTP port, applies Flyway, validates Hibernate mappings, and exercises
-CRUD, foreign-key detachment/cascade behavior, immutable metadata, ordering,
-reference validation, and concurrent message appends through real HTTP requests.
-It does not use the Compose database or your development credentials. A stopped
-or missing Docker daemon causes a clear failure; the integration suite is never
-silently skipped. No H2 dependency or alternate test schema is used.
+Real browser/full-stack checks use the guarded disposable harness; follow its
+[clean-environment commands and safety checks](../frontend/README.md#disposable-full-stack-environment).
+Run OpenAI and xAI suites sequentially; they share ports/build output. Never point
+these fixtures at development data or real provider keys. Fake-provider success
+establishes contracts/persistence, not live account access or model quality.
 
-The backend GitHub Actions workflow uses Java 25 and runs this full verification.
-Surefire and Failsafe reports are in `target/`; failed CI runs retain reports for
-seven days. The existing frontend workflow is unchanged.
+## Troubleshooting and operational notes
 
-To run the packaged application after exporting the database environment:
-
-```sh
-java -jar target/mortis-ai-backend-0.0.1-SNAPSHOT.jar
-```
-
-## Persistence and transactions
-
-Packages follow features: `character`, `conversation`, `message`, and shared
-`common.exception`. Controllers validate HTTP input and delegate to concrete
-services with constructor injection. Responses use DTO records, never entities.
-
-Flyway applies `src/main/resources/db/migration/V1__create_initial_schema.sql` at
-startup. Hibernate uses `ddl-auto=validate`, not schema creation/update. Step 7.1 adds `V2__add_legacy_import_receipts.sql` for import receipts and source-ID
-uniqueness. V1 and existing records are unchanged. Keep applied migrations immutable
-and use a subsequent migration for future schema changes.
-
-Entities have UUID IDs and UTC `Instant` timestamps stored as PostgreSQL
-`timestamptz` with microsecond precision. IDs and creation times are never client
-supplied or editable. Read operations use read-only transactions. Writes use
-service-level transactions:
-
-- Deleting a character uses `ON DELETE SET NULL`: conversations retain titles,
-  timestamps, IDs, and messages.
-- Deleting a conversation uses `ON DELETE CASCADE`: its messages are removed in
-  the same database transaction.
-- Creating a message locks its parent conversation, inserts the message, and
-  advances `updatedAt` together. A microsecond increment handles a coarse or
-  backward-moving clock. Title updates take the same lock and preserve
-  `updatedAt`, matching the frontend's rename semantics.
-
-Character lists sort by `(createdAt DESC, id DESC)`. Conversation lists sort by
-`(updatedAt DESC, id DESC)`. Messages sort by `(createdAt ASC, id ASC)`. Matching
-indexes and explicit UUID tie-breakers keep ordering deterministic.
-
-## API contract
-
-All routes begin with `/api/v1`. Successful list operations return JSON arrays.
-
-| Method | Path                           | Behavior                                        |
-| ------ | ------------------------------ | ----------------------------------------------- |
-| GET    | `/characters`                  | List characters                                 |
-| GET    | `/characters/{id}`             | Get one character                               |
-| POST   | `/characters`                  | Create; returns 201 and a Location header       |
-| PUT    | `/characters/{id}`             | Replace supported character fields; returns 200 |
-| DELETE | `/characters/{id}`             | Delete/detach conversations; returns 204        |
-| GET    | `/conversations`               | List conversations by recency                   |
-| GET    | `/conversations/{id}`          | Get one conversation                            |
-| POST   | `/conversations`               | Create; returns 201 and a Location header       |
-| PUT    | `/conversations/{id}`          | Rename only; returns 200                        |
-| DELETE | `/conversations/{id}`          | Delete with messages; returns 204               |
-| GET    | `/conversations/{id}/messages` | Chronological messages; missing parent is 404   |
-| POST   | `/conversations/{id}/messages` | Append an immutable message; returns 201        |
-
-Input rules:
-
-- Character `name` is required (80 characters maximum). Optional strings default
-  to empty: `description` (500), `personality` (2,000), `systemPrompt` (4,000).
-  `avatar` is null or `sparkles`, `moon`, `flower`, or `leaf`; a blank avatar
-  normalizes to null. Prompts remain literal configuration and are never executed.
-- A new conversation requires a nonblank `title` (160 maximum). `characterId`
-  may be omitted/null for generic chats or reference an existing character.
-- Rename requests accept only `title`. Character reassignment is not supported.
-- Messages require `role: "USER" | "ASSISTANT"` and nonblank `content` (16,000
-  maximum). Leading/trailing whitespace is stripped; internal newlines remain.
-- Unknown request fields are rejected. Timestamps and IDs are response-only.
-- Backend roles are uppercase as specified by this API. Existing frontend roles
-  remain lowercase; the frontend API response adapter maps those roles explicitly.
-
-Client-created `ASSISTANT` messages are **untrusted local prototype data**. They
-must not be treated as authoritative AI output in production. There is currently
-no authentication, authorization, user ownership, pagination, or production deployment safeguards. Keep this prototype on loopback; deployment and trust
-boundaries must be addressed in a later step.
-
-### Explicit legacy import
-
-`POST /api/v1/imports/legacy` accepts the bounded version-1 snapshot described in
-[LEGACY_IMPORT.md](../frontend/LEGACY_IMPORT.md). It validates nested records,
-relationships, and timestamps; remaps source IDs; preserves ordering; and commits
-all records plus a durable receipt in one transaction. New imports return 201;
-identical retries return 200 with `replayed: true`. Overlapping snapshots return
-409 `legacy_import_overlap`; invalid snapshots return 400, oversized bodies 413.
-The receipt's typed mapping lists and adjusted timestamp count are response-only.
-Legacy import does not automatically import, delete source data, synchronize edits,
-or generate AI replies. The separate generation endpoint is documented in
-[STREAMING.md](STREAMING.md).
-
-### Example requests
-
-With the API running:
-
-```sh
-curl -i http://127.0.0.1:8080/api/v1/characters
-
-curl -i -X POST http://127.0.0.1:8080/api/v1/characters \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Luna","description":"A calm companion","avatar":"moon","personality":"Kind","systemPrompt":"Configuration only"}'
-
-curl -i -X POST http://127.0.0.1:8080/api/v1/conversations \
-  -H 'Content-Type: application/json' \
-  -d '{"title":"Generic chat","characterId":null}'
-```
-
-Copy IDs from the responses into these variables:
-
-```sh
-character_id='replace-with-character-uuid'
-conversation_id='replace-with-conversation-uuid'
-
-curl -i -X POST http://127.0.0.1:8080/api/v1/conversations \
-  -H 'Content-Type: application/json' \
-  -d "{\"title\":\"Chat with Luna\",\"characterId\":\"${character_id}\"}"
-
-curl -i -X POST "http://127.0.0.1:8080/api/v1/conversations/${conversation_id}/messages" \
-  -H 'Content-Type: application/json' \
-  -d '{"role":"USER","content":"Hello"}'
-
-curl -i "http://127.0.0.1:8080/api/v1/conversations/${conversation_id}/messages"
-
-curl -i -X PUT "http://127.0.0.1:8080/api/v1/conversations/${conversation_id}" \
-  -H 'Content-Type: application/json' -d '{"title":"Renamed chat"}'
-
-curl -i -X DELETE "http://127.0.0.1:8080/api/v1/characters/${character_id}"
-curl -i "http://127.0.0.1:8080/api/v1/conversations/${conversation_id}"
-```
-
-### Errors
-
-Errors use `application/problem+json` with RFC ProblemDetail fields and a stable
-`code`. Validation adds an `errors` object keyed by request field:
-
-```json
-{
-  "type": "urn:mortisai:error:validation_failed",
-  "title": "Bad Request",
-  "status": 400,
-  "detail": "One or more fields are invalid.",
-  "instance": "/api/v1/characters",
-  "code": "validation_failed",
-  "errors": { "name": "must not be blank" }
-}
-```
-
-| Status            | Code                   | Meaning                                                   |
-| ----------------- | ---------------------- | --------------------------------------------------------- |
-| 400               | `validation_failed`    | Invalid required/length/preset fields                     |
-| 400               | `invalid_request`      | Malformed JSON, invalid enum/body UUID, or unknown fields |
-| 400               | `invalid_parameter`    | Invalid path/query parameter, including UUID              |
-| 400               | `invalid_reference`    | Character reference does not exist                        |
-| 404               | `resource_not_found`   | Character/conversation is missing                         |
-| 409               | `database_conflict`    | A database constraint rejects the write, including races  |
-| 503               | `database_unavailable` | Temporary data-access failure                             |
-| 500               | `internal_error`       | Unexpected failure; details logged server-side            |
-| Other HTTP errors | `http_error`           | Standard routing/method/media-type failure                |
-
-SQL messages, stack traces, and internal exception details are not returned.
-
-## Spring Boot 4.1.2 compatibility
-
-The backend was upgraded from Spring Boot 3.5.16 to 4.1.2 and subsequently from
-Java 21 to Java 25 LTS. PostgreSQL 17, Maven 3.9.11, the existing REST contracts,
-and Flyway V1 are retained. No schema
-change or data migration is required. Do not edit applied migration files or
-recreate the database volume to upgrade the framework.
-
-Boot manages Spring Framework 7, Hibernate 7, Jackson 3, JUnit Jupiter 6, and
-Testcontainers 2. Dependency versions are not overridden. The modular starters
-are `spring-boot-starter-webmvc`, `spring-boot-starter-data-jpa`,
-`spring-boot-starter-validation`, and `spring-boot-starter-flyway`; PostgreSQL's
-driver and Flyway database module remain explicit dependencies.
-
-MVC tests use `spring-boot-starter-webmvc-test` and its relocated `@WebMvcTest`.
-The existing HTTP integration tests retain `TestRestTemplate` with its Boot 4
-package, explicit `@AutoConfigureTestRestTemplate`, and test-scoped
-`spring-boot-resttestclient` / `spring-boot-starter-restclient` dependencies.
-Testcontainers uses its renamed `testcontainers-junit-jupiter` and
-`testcontainers-postgresql` artifacts and non-generic PostgreSQL container type.
-
-Jackson 3 uses `spring.jackson.datatype.datetime.write-dates-as-timestamps=false`
-to preserve ISO 8601 timestamp strings. Strict unknown-field rejection remains
-enabled through `spring.jackson.deserialization.fail-on-unknown-properties`.
-Default web-error detail suppression now uses `spring.web.error.*` rather than
-the old `server.error.*` prefix. There is no Jackson 2 compatibility dependency
-or property-migration helper left in the application.
-
-The same unit, MVC, PostgreSQL integration, and live HTTP smoke assertions check
-DTO normalization, errors, immutable metadata, ordering, deletion rules, and
-transaction behavior after the upgrade. Maven 3.9.11 may warn about Guice's use
-of the terminally deprecated `sun.misc.Unsafe` API on JDK 25. Mockito may also
-emit its JVM dynamic-agent warning during tests. Neither warning affects the
-verified build or test results. Local startup/environment commands and the
-limitations described above are unchanged.
-
-References: [Boot 4.0 migration guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)
-and [Boot 4.1 release notes](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.1-Release-Notes).
-
-## Troubleshooting
-
-- **Wrong Java version:** set `JAVA_HOME` to JDK 25 and check `./mvnw -version`.
-- **Cannot connect to Docker:** start Docker Desktop/the daemon and rerun
-  `./mvnw verify -Pintegration`. Unit tests remain available without Docker.
-- **Database connection refused:** confirm `docker compose ps`, the published
-  localhost port, and exported `DB_HOST`/`DB_PORT`. Inspect `docker compose logs postgres`.
-- **Missing password/user:** fill root `.env` and export it into the JVM's shell.
-- **Authentication failure after changing `.env`:** PostgreSQL only initializes
-  credentials on an empty volume. Restore the original local credentials or
-  intentionally recreate the development volume after saving needed data.
-- **Port occupied:** change `DB_PORT` or `APP_PORT` in `.env` and re-export it.
-- **Migration/validation failure:** check the database/schema and Flyway history;
-  add corrective migrations instead of enabling Hibernate schema updates.
-
-[Character initiative](CHARACTER_INITIATIVE.md) documents V8 defaults, the character
-editor setting and bounded guidance shared by OpenAI and Grok.
-
-[Character expression](CHARACTER_EXPRESSION.md) documents V9 preferences, versioned
-roleplay text, incremental rendering, persistence and reasoning boundaries.
-
-[Lorebooks](LOREBOOK.md) documents V10 character-scoped authored knowledge, versioned
-CRUD, literal activation, budget headroom and preview.
-
-[Character portraits](CHARACTER_PORTRAITS.md) documents V11, local file storage,
-validated PNG/JPEG/WebP uploads, cleanup recovery and backup requirements.
-
-[Step 16 verification](STEP_16_VERIFICATION.md) records test results, file inventory
-and deployment limitations.
-
-[Chat search and export](CHAT_SEARCH_EXPORT.md) documents persisted-message search,
-keyset pagination, bounded message windows, export schemas and private resource limits.
-
-[Step 17 verification](STEP_17_VERIFICATION.md) records test counts, changed files
-and operational limitations.
+- Startup validation failure: inspect confirmed target, Flyway locations/checksums,
+  installation state and V14; use explicit maintenance, not automatic migration.
+- Local login does not persist: check loopback bind and local-only Secure override;
+  keep HttpOnly/SameSite and production Secure. Restart to apply environment changes.
+- 403: distinguish csrf_invalid from forbidden; obtain fresh CSRF after login/logout.
+  Never auto-replay an unsafe/paid request after reauthentication.
+- Generation failure: distinguish application-session errors from provider key,
+  permissions, quota, model, timeout, and unavailable errors; inspect safe codes.
+- Portrait failures: verify actual absolute path, POSIX filesystem support and private
+  permissions; restore matching DB/files, then use bounded ADMIN cleanup if needed.
+- A crash may leave private `mortis-export-*.tmp` files in the JDK temp directory;
+  inspect/remove only stale export files while stopped. Protect plaintext downloads.
+- Deploy behind one HTTPS browser origin. Keep Java/PostgreSQL private; enforce
+  proxy body/rate limits, SSE flushing/timeouts and strip client forwarding headers.
+  `server.forward-headers-strategy=none` intentionally ignores those headers.
+- CORS defaults empty; exact allowed origins do not make SameSite=Lax cross-site auth.
+  Do not weaken cookie settings merely to accommodate a proxy or cross-origin UI.
+- Keep framework DEBUG body/bind logging off for private traffic. Never log secrets,
+  session identifiers, CSRF tokens, raw prompts, private reasoning or provider bodies.
+- CLI help currently names retired authentication guides in two error messages;
+  installation/recovery procedures now live in this README. Those Java messages
+  require a separate source change; no production behavior is changed by this guide.
