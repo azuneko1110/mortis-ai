@@ -27,7 +27,7 @@ public class MemoryService {
     private final org.springframework.context.ApplicationEventPublisher events;
     public MemoryService(JdbcTemplate jdbc,Clock clock,ObjectMapper json,org.springframework.context.ApplicationEventPublisher events) {this.jdbc=jdbc;this.clock=clock;this.json=json;this.events=events;}
     public void requireCharacter(UUID id,boolean lock) {
-        if(jdbc.queryForList("SELECT id FROM characters WHERE id=?"+(lock?" FOR UPDATE":""),id).isEmpty()) throw new ResourceNotFoundException("Character");
+        com.mortisai.security.OwnerAccess.character(jdbc,id,lock);
     }
     private Memory map(java.sql.ResultSet rs,int row) throws java.sql.SQLException {
         return new Memory(rs.getObject("id",UUID.class),rs.getObject("character_id",UUID.class),rs.getObject("conversation_id",UUID.class),Category.valueOf(rs.getString("category")),rs.getString("content"),rs.getString("source"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant());
@@ -82,7 +82,7 @@ public class MemoryService {
     private void exclude(UUID character,String content) {jdbc.update("INSERT INTO memory_exclusions VALUES (?,?) ON CONFLICT DO NOTHING",character,fingerprint(content));}
     @Transactional public void delete(UUID character,UUID id) {requireCharacter(character,true);exclude(character,get(character,id).content());jdbc.update("DELETE FROM character_memories WHERE character_id=? AND id=?",character,id);}
     // Called inside the extraction job's transaction and character lock.
-    public boolean addExtracted(UUID character,UUID conversation,Category category,String text) {
+    public boolean addExtracted(UUID character,UUID conversation,Category category,String text) {requireCharacter(character,false);provenance(character,conversation);
         if(jdbc.queryForObject("SELECT count(*) FROM character_memories WHERE character_id=?",Integer.class,character)>=200) return false;
         if(jdbc.queryForObject("SELECT count(*) FROM memory_exclusions WHERE character_id=? AND content_hash=?",Integer.class,character,fingerprint(text))>0) return false;
         if(list(character).stream().anyMatch(m->MemoryCandidates.overlaps(m.content(),text))) return false;
@@ -91,7 +91,7 @@ public class MemoryService {
         if(saved>0) events.publishEvent(new MemoryChanged(id));return saved>0;
     }
     // Small indexed query, newest updated first; no provider-specific retrieval.
-    public String context(UUID character) {
+    public String context(UUID character) {requireCharacter(character,false);
         var rows=jdbc.query("SELECT * FROM character_memories WHERE character_id=? ORDER BY updated_at DESC,id DESC LIMIT 8",this::map,character);
         var selected=new ArrayList<Map<String,String>>();
         for(var row:rows) {
@@ -105,7 +105,7 @@ public class MemoryService {
     @Transactional public void extract(UUID request) {
         var rows=jdbc.queryForList("SELECT g.conversation_id,c.character_id,m.created_at AS user_created_at FROM chat_generations g JOIN conversations c ON c.id=g.conversation_id JOIN messages m ON m.id=g.user_message_id WHERE g.request_id=? AND g.status='completed' AND g.assistant_message_id IS NOT NULL",request);
         if(rows.isEmpty() || rows.getFirst().get("character_id")==null) return;
-        UUID character=(UUID)rows.getFirst().get("character_id");
+        UUID character=(UUID)rows.getFirst().get("character_id");requireCharacter(character,false);
         if(jdbc.queryForList("SELECT id FROM characters WHERE id=? FOR UPDATE",character).isEmpty()) return;
         var enabled=jdbc.queryForList("SELECT enabled_at FROM character_memory_settings WHERE character_id=? AND auto_extraction=true AND extraction_mode='RULE_BASED'",character);
         if(enabled.isEmpty()) return;

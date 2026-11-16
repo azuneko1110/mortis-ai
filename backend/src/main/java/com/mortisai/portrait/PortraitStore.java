@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PortraitStore {
     private final JdbcTemplate jdbc;private final Clock clock;private final ApplicationEventPublisher events;
     public PortraitStore(JdbcTemplate jdbc,Clock clock,ApplicationEventPublisher events){this.jdbc=jdbc;this.clock=clock;this.events=events;}
-    public void require(UUID character,boolean lock){if(jdbc.queryForList("SELECT id FROM characters WHERE id=?"+(lock?" FOR UPDATE":""),character).isEmpty())throw new ResourceNotFoundException("Character");}
+    public void require(UUID character,boolean lock){com.mortisai.security.OwnerAccess.character(jdbc,character,lock);}
     private RowMapper<ObjectRow> mapper(){return (rs,n)->new ObjectRow(new Metadata(rs.getObject("id",UUID.class),rs.getObject("character_id",UUID.class),rs.getString("expression"),rs.getString("original_filename"),rs.getString("content_type"),rs.getInt("file_size"),rs.getInt("width"),rs.getInt("height"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant()),rs.getString("storage_key"));}
     public List<ObjectRow> list(UUID character){require(character,false);return jdbc.query("SELECT * FROM character_portraits WHERE character_id=? ORDER BY expression",mapper(),character);}
     public ObjectRow find(UUID character,String expression){require(character,false);return jdbc.query("SELECT * FROM character_portraits WHERE character_id=? AND expression=?",mapper(),character,slot(expression)).stream().findFirst().orElseThrow(()->new ResourceNotFoundException("Portrait"));}

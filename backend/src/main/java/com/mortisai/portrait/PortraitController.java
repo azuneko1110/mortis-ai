@@ -18,7 +18,7 @@ public class PortraitController {
     @PutMapping("/portrait-settings") public Portraits.View settings(@PathVariable UUID characterId,@Valid @RequestBody Portraits.Settings input){return service.settings(characterId,input);}
     @GetMapping("/portraits/{expression}") public ResponseEntity<byte[]> image(@PathVariable UUID characterId,@PathVariable String expression,@RequestHeader(value="If-None-Match",required=false) String match){
         var content=service.content(characterId,expression);String etag="\""+content.metadata().id()+"\"";
-        var builder=ResponseEntity.status(etag.equals(match)?HttpStatus.NOT_MODIFIED:HttpStatus.OK).contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noCache().mustRevalidate()).eTag(etag).header("X-Content-Type-Options","nosniff");
+        var builder=ResponseEntity.status(etag.equals(match)?HttpStatus.NOT_MODIFIED:HttpStatus.OK).contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noCache().cachePrivate().mustRevalidate()).eTag(etag).header("X-Content-Type-Options","nosniff");
         return builder.body(etag.equals(match)?null:content.bytes());
     }
 }

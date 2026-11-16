@@ -3,6 +3,11 @@
 Mortis AI is an AI companion / chatbot project. This repository separates the
 working frontend from the independent Spring Boot persistence API.
 
+> Authentication Phase 2B secures the backend and requires an explicit database
+> upgrade. See [the backend authentication guide](backend/AUTH_PHASE_2B.md).
+> Frontend session/login integration is deferred to Phase 2C; the current frontend
+> cannot use the secured API anonymously.
+
 ```text
 mortis-ai/
 ├── frontend/       React Router v7 application, tooling, and tests

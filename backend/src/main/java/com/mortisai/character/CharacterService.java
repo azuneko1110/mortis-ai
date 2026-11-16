@@ -24,14 +24,14 @@ public class CharacterService {
     }
 
     public List<CharacterResponse> list() {
-        return repository.findAllByOrderByCreatedAtDescIdDesc().stream().map(CharacterResponse::from).toList();
+        return repository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(com.mortisai.security.CurrentUser.id()).stream().map(CharacterResponse::from).toList();
     }
 
     public CharacterResponse get(UUID id) { return CharacterResponse.from(find(id)); }
 
     @Transactional
     public CharacterResponse create(CharacterRequest request) {
-        var character = new Character(request.name(), request.description(), request.avatar(), request.personality(),
+        var character = new Character(com.mortisai.security.CurrentUser.id(), request.name(), request.description(), request.avatar(), request.personality(),
                 request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
         if (request.initiative() != null) character.setInitiative(request.initiative());
         if (request.expressionStyle() != null) character.setExpressionStyle(request.expressionStyle());
@@ -61,6 +61,6 @@ public class CharacterService {
     }
 
     private Character find(UUID id) {
-        return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Character"));
+        return repository.findByIdAndOwnerId(id,com.mortisai.security.CurrentUser.id()).orElseThrow(() -> new ResourceNotFoundException("Character"));
     }
 }

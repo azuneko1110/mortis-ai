@@ -40,7 +40,7 @@ public class ConversationExport {
         try{return snapshot.execute(status->{prepared[0]=build(conversation,format);return prepared[0];});}
         catch(RuntimeException error){if(prepared[0]!=null)prepared[0].close();else slots.release();throw error;}
     }
-    private Prepared build(UUID conversation,String format){
+    private Prepared build(UUID conversation,String format){com.mortisai.security.OwnerAccess.conversation(jdbc,conversation,false);
         Path path=null;
         try{
             jdbc.execute("SET LOCAL statement_timeout = '3000'");

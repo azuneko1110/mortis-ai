@@ -17,8 +17,9 @@ public class LoreService {
     private final JdbcTemplate jdbc; private final ObjectMapper json; private final Clock clock;
     public LoreService(JdbcTemplate jdbc,ObjectMapper json,Clock clock){this.jdbc=jdbc;this.json=json;this.clock=clock;}
     private void require(UUID character,boolean lock){
-        if(jdbc.queryForList("SELECT id FROM characters WHERE id=?"+(lock?" FOR UPDATE":""),character).isEmpty())throw new ResourceNotFoundException("Character");
+        com.mortisai.security.OwnerAccess.character(jdbc,character,lock);
     }
+    public void authorize(UUID character){require(character,false);}
     private RowMapper<Entry> mapper(){return (rs,n)->new Entry(rs.getObject("id",UUID.class),rs.getObject("character_id",UUID.class),rs.getString("name"),rs.getString("content"),
         json.readTree(rs.getString("keywords")).valueStream().map(v->v.asText()).toList(),Category.valueOf(rs.getString("category")),Canon.valueOf(rs.getString("canon_type")),Mode.valueOf(rs.getString("activation_mode")),rs.getInt("priority"),rs.getBoolean("enabled"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant(),rs.getLong("version"));}
     public List<Entry> list(UUID character){require(character,false);return jdbc.query("SELECT * FROM character_lore_entries WHERE character_id=? ORDER BY priority DESC,id LIMIT 200",mapper(),character);}

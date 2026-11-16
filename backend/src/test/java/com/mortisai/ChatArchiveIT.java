@@ -21,14 +21,18 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.*;
 
 @Testcontainers @AutoConfigureTestRestTemplate
+@org.springframework.context.annotation.Import(AuthTestConfiguration.class)
+@org.springframework.test.context.TestPropertySource(properties="mortis.security.cookie-secure=false")
+@org.springframework.test.context.TestExecutionListeners(listeners=AuthenticatedFixture.class,mergeMode=org.springframework.test.context.TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ChatArchiveIT {
     @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));
     @DynamicPropertySource static void database(DynamicPropertyRegistry p){p.add("spring.datasource.url",postgres::getJdbcUrl);p.add("spring.datasource.username",postgres::getUsername);p.add("spring.datasource.password",postgres::getPassword);}
     @Autowired JdbcTemplate jdbc;@Autowired ChatSearch search;@Autowired MessageWindow windows;@Autowired ConversationExport exports;@Autowired ObjectMapper json;@Autowired TestRestTemplate http;
     UUID conversation,other,character;Instant base=Instant.parse("2026-01-01T00:00:00Z");
-    @BeforeEach void setup(){jdbc.execute("TRUNCATE characters,conversations,messages CASCADE");character=UUID.randomUUID();jdbc.update("INSERT INTO characters(id,name,created_at,updated_at) VALUES (?,'名字',?,?)",character,Timestamp.from(base),Timestamp.from(base));conversation=conversation("Title\n# Forged",character);other=conversation("Other",null);}
-    UUID conversation(String title,UUID character){UUID id=UUID.randomUUID();jdbc.update("INSERT INTO conversations(id,title,character_id,created_at,updated_at) VALUES (?,?,?,?,?)",id,title,character,Timestamp.from(base),Timestamp.from(base));return id;}
+    @BeforeEach void setup(){jdbc.execute("TRUNCATE characters,conversations,messages CASCADE");character=UUID.randomUUID();jdbc.update("INSERT INTO characters(owner_id,id,name,created_at,updated_at) VALUES ((SELECT initial_admin_id FROM installation_state WHERE singleton),?,'名字',?,?)",character,Timestamp.from(base),Timestamp.from(base));conversation=conversation("Title\n# Forged",character);other=conversation("Other",null);}
+    UUID conversation(String title,UUID character){UUID id=UUID.randomUUID();jdbc.update("INSERT INTO conversations(owner_id,id,title,character_id,created_at,updated_at) VALUES ((SELECT initial_admin_id FROM installation_state WHERE singleton),?,?,?,?,?)",id,title,character,Timestamp.from(base),Timestamp.from(base));return id;}
     UUID message(UUID c,String content,int offset){UUID id=UUID.randomUUID();jdbc.update("INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES (?,?,'ASSISTANT',?,?)",id,c,content,Timestamp.from(base.plusSeconds(offset)));return id;}
     @Test void multilingualLiteralMatchingAndScope(){
         UUID id=message(conversation,"Hello WORLD 中文 日本語 50% a_b ! \\ <action>smile</action>",1);message(other,"world unrelated",2);

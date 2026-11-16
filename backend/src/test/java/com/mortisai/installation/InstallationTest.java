@@ -32,10 +32,10 @@ class InstallationTest {
         assertThat(encoder.matches("wrong password",first)).isFalse();
         assertThatThrownBy(()->InstallationPasswords.validated("short".toCharArray())).isInstanceOf(IllegalArgumentException.class);
     }
-    @Test void normalStartupAndPasswordArgumentsAreRejectedBeforeDatabaseAccessAndNeverEchoed() {
+    @Test void maintenanceParserRejectsMissingCommandsAndPasswordArgumentsBeforeDatabaseAccess() {
         var bytes=new ByteArrayOutputStream();var output=new PrintStream(bytes);
         assertThat(InstallationCommand.run(new String[0],null,output)).isEqualTo(2);
-        assertThat(bytes.toString()).contains("maintenance-only","API startup is disabled");
+        assertThat(bytes.toString()).contains("supported installation command is required");
         bytes.reset();
         assertThat(InstallationCommand.run(new String[]{"--password=DO-NOT-PRINT-THIS"},null,output)).isEqualTo(1);
         assertThat(bytes.toString()).doesNotContain("DO-NOT-PRINT-THIS");

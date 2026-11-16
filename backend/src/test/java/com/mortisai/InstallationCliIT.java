@@ -41,7 +41,7 @@ class InstallationCliIT {
     private String target() {return "--confirm-database="+postgres.getHost()+":"+postgres.getMappedPort(5432)+"/"+postgres.getDatabaseName();}
 
     @Test void packagedCommandsFinalizeFreshDatabaseWithoutStartingHttpOrLeakingCredentials() throws Exception {
-        assertThat(command(2)).contains("maintenance-only");
+        command(1);
         assertThat(command(1,"--installation-command=prepare",target())).contains("failed");
         assertThat(command(1,"--installation-command=prepare","--confirm-database=wrong:5432/wrong","--acknowledge-backup=true")).contains("failed");
         command(0,"--installation-command=prepare",target(),"--acknowledge-backup=true");
@@ -62,6 +62,8 @@ class InstallationCliIT {
         command(0,"--installation-command=finalize",target(),"--acknowledge-backup=true");
         assertThat(command(0,"--installation-command=verify",target())).contains("State: COMPLETE");
         assertThat(command(0,"--installation-command=status",target())).contains("journal only");
-        assertThat(command(2)).contains("API startup is disabled");
+        command(1);
+        command(0,"--installation-command=upgrade-security",target(),"--acknowledge-backup=true");
+        command(0,"--installation-command=verify-security",target());
     }
 }

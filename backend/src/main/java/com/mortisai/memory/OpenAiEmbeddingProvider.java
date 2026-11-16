@@ -12,9 +12,10 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class OpenAiEmbeddingProvider implements EmbeddingProvider {
     private final SemanticSettings settings;
+    private final com.mortisai.security.AccountSessions accounts;
     private final ObjectMapper json;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build();
-    public OpenAiEmbeddingProvider(SemanticSettings settings,ObjectMapper json) {this.settings=settings;this.json=json;}
+    public OpenAiEmbeddingProvider(SemanticSettings settings,ObjectMapper json,com.mortisai.security.AccountSessions accounts) {this.accounts=accounts;this.settings=settings;this.json=json;}
     public String model() {return "openai/"+settings.model;}
     public int dimensions() {return settings.dimensions;}
     public void validate() {
@@ -27,6 +28,7 @@ public class OpenAiEmbeddingProvider implements EmbeddingProvider {
         if((!official && !fixture) || uri.getUserInfo()!=null || uri.getQuery()!=null || uri.getFragment()!=null) throw new IllegalStateException("Embedding endpoint unsupported");
     }
     public double[] embed(String text,Cancellation cancellation) {
+        accounts.verify();
         validate();if(text==null || text.isBlank() || text.length()>2000 || cancellation.isCancelled()) throw new IllegalStateException("Embedding input unavailable");
         var request=HttpRequest.newBuilder(URI.create(settings.baseUrl.replaceAll("/$","")+"/embeddings"))
             .timeout(Duration.ofSeconds(settings.timeoutSeconds)).header("Authorization","Bearer "+settings.key).header("Content-Type","application/json")

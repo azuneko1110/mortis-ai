@@ -31,12 +31,12 @@ public class ChatSearch {
     }
     public Page search(String q,String scope,UUID conversation,int limit,String cursor){
         String query=q==null?"":q.strip();if(query.codePoints().allMatch(cp->Character.isWhitespace(cp)||Character.isSpaceChar(cp)) || query.codePointCount(0,query.length())>200 || limit<1 || limit>50 || !Set.of("CURRENT_CONVERSATION","ALL_CONVERSATIONS").contains(scope))throw invalid();
-        boolean current=scope.equals("CURRENT_CONVERSATION");if(current && conversation==null || !current && conversation!=null)throw invalid();
+        boolean current=scope.equals("CURRENT_CONVERSATION");if(current && conversation!=null)com.mortisai.security.OwnerAccess.conversation(jdbc,conversation,false);if(current && conversation==null || !current && conversation!=null)throw invalid();
         if(current && jdbc.queryForObject("SELECT count(*) FROM conversations WHERE id=?",Integer.class,conversation)==0)throw new ResourceNotFoundException("Conversation");
-        String fingerprint=fingerprint(query,scope,conversation);Position position=decode(cursor,fingerprint);
+        String fingerprint=fingerprint(query+"\n"+com.mortisai.security.CurrentUser.id(),scope,conversation);Position position=decode(cursor,fingerprint);
         jdbc.execute("SET LOCAL statement_timeout = '3000'");
-        String sql="SELECT m.id,m.conversation_id,c.title,c.character_id,ch.name,m.role,m.created_at,substring(m.content from greatest(1,strpos(lower(m.content),lower(?))-10) for 220) AS preview FROM messages m JOIN conversations c ON c.id=m.conversation_id LEFT JOIN characters ch ON ch.id=c.character_id WHERE lower(m.content) LIKE lower(?) ESCAPE '!'";
-        var args=new ArrayList<Object>(List.of(query,literal(query)));
+        String sql="SELECT m.id,m.conversation_id,c.title,c.character_id,ch.name,m.role,m.created_at,substring(m.content from greatest(1,strpos(lower(m.content),lower(?))-10) for 220) AS preview FROM messages m JOIN conversations c ON c.id=m.conversation_id LEFT JOIN characters ch ON ch.id=c.character_id WHERE c.owner_id=? AND lower(m.content) LIKE lower(?) ESCAPE '!'";
+        var args=new ArrayList<Object>(List.of(query,com.mortisai.security.CurrentUser.id(),literal(query)));
         if(current){sql+=" AND m.conversation_id=?";args.add(conversation);}
         if(position!=null){sql+=" AND (m.created_at,m.id)<(?,?)";args.add(Timestamp.from(position.at()));args.add(position.id());}
         sql+=" ORDER BY m.created_at DESC,m.id DESC LIMIT ?";args.add(limit+1);

@@ -14,13 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class CharacterStateService {
     private final JdbcTemplate jdbc;private final Clock clock;
     public CharacterStateService(JdbcTemplate jdbc,Clock clock){this.jdbc=jdbc;this.clock=clock;}
-    public void require(UUID character,boolean lock){if(jdbc.queryForList("SELECT id FROM characters WHERE id=?"+(lock?" FOR UPDATE":""),character).isEmpty()) throw new ResourceNotFoundException("Character");}
-    public void ensure(UUID character){
+    public void require(UUID character,boolean lock){com.mortisai.security.OwnerAccess.character(jdbc,character,lock);}
+    public void ensure(UUID character){require(character,false);
         jdbc.update("INSERT INTO character_relationships(character_id) VALUES (?) ON CONFLICT DO NOTHING",character);
         jdbc.update("INSERT INTO character_emotions(character_id) VALUES (?) ON CONFLICT DO NOTHING",character);
         jdbc.update("INSERT INTO character_state_settings(character_id) VALUES (?) ON CONFLICT DO NOTHING",character);
     }
-    public View get(UUID character){
+    public View get(UUID character){require(character,false);
         var rows=jdbc.query("SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id WHERE c.id=?",(rs,n)->{
             var relationshipAt=rs.getTimestamp("relationship_at");var emotionAt=rs.getTimestamp("emotion_at");
             return new View(character,new Relationship(rs.getInt("familiarity"),rs.getInt("trust"),Stage.valueOf(rs.getString("stage")),relationshipAt==null?Instant.EPOCH:relationshipAt.toInstant(),rs.getLong("relationship_version")),decay(new Emotion(Mood.valueOf(rs.getString("mood")),rs.getInt("intensity"),emotionAt==null?Instant.EPOCH:emotionAt.toInstant(),rs.getLong("emotion_version")),clock.instant()),new Settings(Mode.valueOf(rs.getString("mode")),rs.getLong("settings_version")));
@@ -46,7 +46,7 @@ public class CharacterStateService {
         write(character,before,familiarity,trust,stage,mood,intensity,mode,false);
     }
     public void write(UUID character,View before,int familiarity,int trust,Stage stage,Mood mood,int intensity,Mode mode,boolean preserveEmotion){
-        var now=Timestamp.from(clock.instant());
+        require(character,false);        var now=Timestamp.from(clock.instant());
         if(jdbc.update("UPDATE character_relationships SET familiarity=?,trust=?,stage=?,updated_at=?,version=version+1 WHERE character_id=? AND version=?",familiarity,trust,stage.name(),now,character,before.relationship().version())!=1)throw new StateConflict();
         int emotionRows=preserveEmotion?jdbc.update("UPDATE character_emotions SET version=version+1 WHERE character_id=? AND version=?",character,before.emotion().version()):jdbc.update("UPDATE character_emotions SET mood=?,intensity=?,updated_at=?,version=version+1 WHERE character_id=? AND version=?",mood.name(),intensity,now,character,before.emotion().version());
         if(emotionRows!=1)throw new StateConflict();

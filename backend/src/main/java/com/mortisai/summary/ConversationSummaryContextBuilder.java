@@ -12,6 +12,7 @@ public class ConversationSummaryContextBuilder {
     private final ConversationSummaryStore store;private final SummarySettings settings;private final LlmSettings llm;
     public ConversationSummaryContextBuilder(ConversationSummaryStore store,SummarySettings settings,LlmSettings llm){this.store=store;this.settings=settings;this.llm=llm;}
     public ConversationContextBuilder.Context enrich(UUID conversation,MessageResponse current,ConversationContextBuilder.Context fallback){
+        store.require(conversation,false);
         try{
             var summary=store.get(conversation);if(summary.mode()==ConversationSummaryStore.Mode.OFF || summary.text().isBlank())return fallback;
             String text=summary.text().substring(0,Math.min(summary.text().length(),settings.maxCharacters));if(Character.isHighSurrogate(text.charAt(text.length()-1)))text=text.substring(0,text.length()-1);
