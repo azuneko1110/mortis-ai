@@ -44,6 +44,8 @@ export interface ApiRequestOptions {
   signal?: AbortSignal;
   timeout?: number;
   baseURL?: string;
+  /** Reject unexpected success statuses before accepting the response contract. */
+  expectedStatus?: number;
 }
 export interface ScopedRequestOptions extends Omit<
   ApiRequestOptions,
@@ -266,6 +268,11 @@ async function performRequest<T>(
                       : "unexpected";
       throw new ApiError(kind, response.status, fields);
     }
+    if (
+      options.expectedStatus !== undefined &&
+      response.status !== options.expectedStatus
+    )
+      throw new ApiError("unexpected");
     if (response.status === 204) return parse(null);
     if (!response.headers.get("content-type")?.includes("json"))
       throw new ApiError("unexpected");
