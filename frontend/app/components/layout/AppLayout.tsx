@@ -1,10 +1,17 @@
+import type { AuthUser } from "~/lib/auth/resources.server";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AppHeader } from "./AppHeader";
 import { AppSidebar } from "./AppSidebar";
 
-export function AppLayout({ children }: { children: ReactNode }) {
+export function AppLayout({
+  children,
+  user,
+}: {
+  children: ReactNode;
+  user: AuthUser;
+}) {
   const { t } = useTranslation();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -54,7 +61,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             {t("app.name")}
           </span>
         </div>
-        <AppSidebar />
+        <AppSidebar user={user} />
       </aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <AppHeader
@@ -120,7 +127,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <AppSidebar onNavigate={() => drawer.current?.close()} />
+        <AppSidebar user={user} onNavigate={() => drawer.current?.close()} />
       </dialog>
     </div>
   );

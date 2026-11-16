@@ -1,8 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { authenticate } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 const cookieName = "mortis-ai.ui-language";
-test.beforeEach(async ({ request }) => {
-  await request.post(`${api}/__reset`);
+test.beforeEach(async ({ page }) => {
+  await page.request.post(`${api}/__reset`);
+  await authenticate(page);
 });
 for (const [locale, language] of [
   ["en-CA", "en"],

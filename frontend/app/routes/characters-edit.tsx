@@ -1,6 +1,6 @@
 import { PortraitEditor } from "~/features/portraits/PortraitEditor";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
-export { loader } from "./characters-detail";
+export { loader, headers } from "./characters-detail";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/characters-edit";

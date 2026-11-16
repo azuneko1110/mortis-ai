@@ -1,3 +1,5 @@
+import { protectedLoader } from "~/lib/auth/guard.server";
+export { authHeaders as headers } from "~/lib/auth/headers";
 import { Select } from "~/components/common/Select";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { useEffect, useRef, useState } from "react";
@@ -19,35 +21,37 @@ import type { UiError } from "~/lib/api/types";
 import type { Route } from "./+types/character-memories";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  try {
-    if (!isId(params.characterId)) throw new ApiError("notFound", 404);
-    const [character, memories, settings, capabilities] = await Promise.all([
-      charactersApi.get(params.characterId, request.signal),
-      memoriesApi.list(params.characterId, request.signal),
-      memoriesApi.settings(params.characterId, request.signal),
-      memoriesApi.capabilities(params.characterId, request.signal),
-    ]);
-    return {
-      character,
-      memories,
-      settings,
-      capabilities,
-      extractionRequestId: crypto.randomUUID(),
-      error: null,
-    };
-  } catch (error) {
-    return {
-      character: null,
-      memories: [],
-      settings: {
-        autoExtraction: false,
-        extractionMode: "OFF" as ExtractionMode,
-      },
-      capabilities: null,
-      extractionRequestId: crypto.randomUUID(),
-      error: safeError(error),
-    };
-  }
+  return protectedLoader(request, async (client) => {
+    try {
+      if (!isId(params.characterId)) throw new ApiError("notFound", 404);
+      const [character, memories, settings, capabilities] = await Promise.all([
+        charactersApi.get(params.characterId, request.signal, client),
+        memoriesApi.list(params.characterId, request.signal, client),
+        memoriesApi.settings(params.characterId, request.signal, client),
+        memoriesApi.capabilities(params.characterId, request.signal, client),
+      ]);
+      return {
+        character,
+        memories,
+        settings,
+        capabilities,
+        extractionRequestId: crypto.randomUUID(),
+        error: null,
+      };
+    } catch (error) {
+      return {
+        character: null,
+        memories: [],
+        settings: {
+          autoExtraction: false,
+          extractionMode: "OFF" as ExtractionMode,
+        },
+        capabilities: null,
+        extractionRequestId: crypto.randomUUID(),
+        error: safeError(error),
+      };
+    }
+  });
 }
 export async function action({ params, request }: Route.ActionArgs) {
   try {

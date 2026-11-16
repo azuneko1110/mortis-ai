@@ -1,3 +1,5 @@
+export { pageLoader as loader } from "~/lib/auth/guard.server";
+export { authHeaders as headers } from "~/lib/auth/headers";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "~/components/common/LanguageSwitcher";

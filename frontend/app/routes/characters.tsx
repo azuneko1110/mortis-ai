@@ -1,3 +1,5 @@
+export { pageLoader as loader } from "~/lib/auth/guard.server";
+export { authHeaders as headers } from "~/lib/auth/headers";
 import { ArrowUpRight } from "lucide-react";
 import { defaultPortraitUrl } from "~/features/portraits/model";
 import { Link } from "react-router";

@@ -1,3 +1,5 @@
+export { pageLoader as loader } from "~/lib/auth/guard.server";
+export { authHeaders as headers } from "~/lib/auth/headers";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";

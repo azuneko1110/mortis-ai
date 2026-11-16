@@ -1,3 +1,4 @@
+import type { ApiClient } from "./client.server";
 import { apiRequest } from "./client.server";
 import {
   stateView,
@@ -8,10 +9,12 @@ import {
 const base = (id: string) =>
   `/api/v1/characters/${encodeURIComponent(id)}/state`;
 export const stateApi = {
-  get: (id: string, signal: AbortSignal) =>
-    apiRequest(base(id), stateView, { signal }),
-  jobs: (id: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/evaluations`, evaluations, { signal }),
+  get: (id: string, signal: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(base(id), stateView, { signal }),
+  jobs: (id: string, signal: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(`${base(id)}/evaluations`, evaluations, {
+      signal,
+    }),
   save: (id: string, input: StateInput, signal: AbortSignal) =>
     apiRequest(base(id), stateView, { method: "PUT", body: input, signal }),
   reset: (id: string, input: Versions, signal: AbortSignal) =>

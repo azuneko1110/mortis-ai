@@ -1,3 +1,5 @@
+import { protectedLoader } from "~/lib/auth/guard.server";
+export { authHeaders as headers } from "~/lib/auth/headers";
 import { optionalPortraits } from "~/lib/api/portraits.server";
 import { portraitSources } from "~/features/portraits/model";
 import { charactersApi } from "~/lib/api/characters.server";
@@ -16,16 +18,26 @@ import { StartCharacterChat } from "~/features/characters/components/StartCharac
 import { DeleteCharacterDialog } from "~/features/characters/components/DeleteCharacterDialog";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  try {
-    if (!isId(params.characterId)) throw new ApiError("notFound", 404);
-    return {
-      character: await charactersApi.get(params.characterId, request.signal),
-      portraits: await optionalPortraits(params.characterId, request.signal),
-      error: null,
-    };
-  } catch (error) {
-    return { character: null, portraits: null, error: safeError(error) };
-  }
+  return protectedLoader(request, async (client) => {
+    try {
+      if (!isId(params.characterId)) throw new ApiError("notFound", 404);
+      return {
+        character: await charactersApi.get(
+          params.characterId,
+          request.signal,
+          client,
+        ),
+        portraits: await optionalPortraits(
+          params.characterId,
+          request.signal,
+          client,
+        ),
+        error: null,
+      };
+    } catch (error) {
+      return { character: null, portraits: null, error: safeError(error) };
+    }
+  });
 }
 
 export default function CharacterDetails({ loaderData }: Route.ComponentProps) {

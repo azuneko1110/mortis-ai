@@ -9,7 +9,7 @@ type Endpoint = "csrf" | "login" | "me" | "logout";
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function user(value: unknown) {
+export function user(value: unknown) {
   if (
     !object(value) ||
     !isId(value.id) ||
@@ -30,6 +30,8 @@ function user(value: unknown) {
     status: value.status as "ACTIVE" | "DISABLED",
   };
 }
+
+export type AuthUser = ReturnType<typeof user>;
 
 function csrf(value: unknown) {
   if (

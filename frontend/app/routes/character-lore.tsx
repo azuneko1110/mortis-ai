@@ -1,3 +1,5 @@
+import { protectedLoader } from "~/lib/auth/guard.server";
+export { authHeaders as headers } from "~/lib/auth/headers";
 import { Select } from "~/components/common/Select";
 import { Form, Link, useFetcher, useNavigation } from "react-router";
 import { useEffect, useRef, useState } from "react";
@@ -17,16 +19,18 @@ import { CharacterPage } from "~/features/characters/components/CharacterPage";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import type { Route } from "./+types/character-lore";
 export async function loader({ params, request }: Route.LoaderArgs) {
-  try {
-    if (!isId(params.characterId)) throw new ApiError("notFound", 404);
-    const [character, entries] = await Promise.all([
-      charactersApi.get(params.characterId, request.signal),
-      loreApi.list(params.characterId, request.signal),
-    ]);
-    return { character, entries, error: null };
-  } catch (error) {
-    return { character: null, entries: [], error: safeError(error) };
-  }
+  return protectedLoader(request, async (client) => {
+    try {
+      if (!isId(params.characterId)) throw new ApiError("notFound", 404);
+      const [character, entries] = await Promise.all([
+        charactersApi.get(params.characterId, request.signal, client),
+        loreApi.list(params.characterId, request.signal, client),
+      ]);
+      return { character, entries, error: null };
+    } catch (error) {
+      return { character: null, entries: [], error: safeError(error) };
+    }
+  });
 }
 async function readForm(request: Request) {
   const reader = request.body?.getReader();

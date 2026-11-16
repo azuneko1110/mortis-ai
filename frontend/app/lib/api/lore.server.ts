@@ -1,3 +1,4 @@
+import type { ApiClient } from "./client.server";
 import { apiRequest } from "./client.server.ts";
 import { list, empty } from "./models.ts";
 import {
@@ -8,8 +9,8 @@ import {
 const base = (id: string) =>
   `/api/v1/characters/${encodeURIComponent(id)}/lore`;
 export const loreApi = {
-  list: (id: string, signal: AbortSignal) =>
-    apiRequest(base(id), list(loreEntry), { signal }),
+  list: (id: string, signal: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(base(id), list(loreEntry), { signal }),
   get: (id: string, entry: string, signal: AbortSignal) =>
     apiRequest(`${base(id)}/${encodeURIComponent(entry)}`, loreEntry, {
       signal,

@@ -1,3 +1,5 @@
+import { protectedLoader } from "~/lib/auth/guard.server";
+export { authHeaders as headers } from "~/lib/auth/headers";
 import { Select } from "~/components/common/Select";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { useEffect, useRef } from "react";
@@ -14,29 +16,31 @@ import { CharacterPage } from "~/features/characters/components/CharacterPage";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import type { Route } from "./+types/conversation-summary";
 export async function loader({ params, request }: Route.LoaderArgs) {
-  try {
-    if (!isId(params.conversationId)) throw new ApiError("notFound", 404);
-    const [conversation, summary, jobs] = await Promise.all([
-      conversationsApi.get(params.conversationId, request.signal),
-      summariesApi.get(params.conversationId, request.signal),
-      summariesApi.jobs(params.conversationId, request.signal),
-    ]);
-    return {
-      conversation,
-      summary,
-      jobs,
-      requestId: crypto.randomUUID(),
-      error: null,
-    };
-  } catch (error) {
-    return {
-      conversation: null,
-      summary: null,
-      jobs: [],
-      requestId: crypto.randomUUID(),
-      error: safeError(error),
-    };
-  }
+  return protectedLoader(request, async (client) => {
+    try {
+      if (!isId(params.conversationId)) throw new ApiError("notFound", 404);
+      const [conversation, summary, jobs] = await Promise.all([
+        conversationsApi.get(params.conversationId, request.signal, client),
+        summariesApi.get(params.conversationId, request.signal, client),
+        summariesApi.jobs(params.conversationId, request.signal, client),
+      ]);
+      return {
+        conversation,
+        summary,
+        jobs,
+        requestId: crypto.randomUUID(),
+        error: null,
+      };
+    } catch (error) {
+      return {
+        conversation: null,
+        summary: null,
+        jobs: [],
+        requestId: crypto.randomUUID(),
+        error: safeError(error),
+      };
+    }
+  });
 }
 export async function action({ params, request }: Route.ActionArgs) {
   try {

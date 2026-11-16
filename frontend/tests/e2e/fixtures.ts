@@ -5,6 +5,7 @@ import { test as base, expect, type Page } from "@playwright/test";
 export const test = base.extend({
   page: async ({ page }, use) => {
     await page.request.post("http://127.0.0.1:4199/__reset");
+    await authenticate(page);
     await page.clock.install({ time: new Date("2026-11-12T12:00:00Z") });
     await page.goto("/");
     await expect(
@@ -23,6 +24,17 @@ export const test = base.extend({
   },
 });
 export { expect };
+
+export async function authenticate(page: Page) {
+  const response = await page.request.get("/auth/csrf");
+  expect(response.ok()).toBe(true);
+  const { token } = await response.json();
+  const login = await page.request.post("/auth/login", {
+    headers: { "X-CSRF-TOKEN": token },
+    data: { email: "member@example.test", password: "fixture-password" },
+  });
+  expect(login.status()).toBe(200);
+}
 
 export const input = (page: Page) =>
   page.getByRole("textbox", { name: "Your message", exact: true });
