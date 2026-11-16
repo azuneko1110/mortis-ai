@@ -33,6 +33,7 @@ export function LogoutProvider({ children }: { children: ReactNode }) {
     pending.current = true;
     setBusy(true);
     setError(null);
+    session?.quiesceStreams();
     try {
       const outcome = await logoutAndVerify(token, session?.signal);
       if (!session?.signal.aborted) session?.end(outcome);

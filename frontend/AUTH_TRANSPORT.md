@@ -4,8 +4,9 @@ Step 2 provides request-scoped transport. Step 3 adds the four same-origin auth
 resource routes below. Step 4 adds the login page, independent SSR page guards,
 authenticated page reads and an account indicator. Step 5 integrates non-streaming
 feature APIs, resource/action checks, and browser CSRF submission. Step 6 adds
-logout and an account-owned cleanup boundary. SSE authentication and
-backend/database changes remain out of scope.
+logout and an account-owned cleanup boundary. Step 7 integrates authenticated
+generation/SSE, Stop acknowledgements, Retry and stream lifecycle cleanup.
+Backend/database changes remain out of scope.
 
 ## API
 
@@ -23,7 +24,7 @@ backend/database changes remain out of scope.
   consume the body. Explicit `If-None-Match` and `Accept-Encoding` negotiation
   headers are allowlisted; caller Cookie/Authorization overrides are ignored.
   A 304 is accepted only on the raw path. Finalize response headers before
-  returning its body; this is not SSE integration.
+  returning its body. Step 7 uses this path for SSE with explicit Accept negotiation.
 - `client.responseHeaders(existingHeaders?)`: copy existing route headers and
   append every collected backend Set-Cookie individually. Existing Cache-Control,
   Content-Type, Content-Language, Vary, Location and existing cookies are retained.
@@ -177,11 +178,11 @@ explicit resource/mutation session-expiration signaling described below. Step 6 
 | Actions on memories/lore/state/summary pages                                                                       | **Step 5:** independent session check and caller CSRF; loaders do not protect actions |
 | `/resources/mutations`, `/resources/chat-search`                                                                   | **Step 5:** independent session checks; mutations require caller CSRF                 |
 | `/resources/portraits/:characterId/:expression` (loader/action), `/resources/conversations/:conversationId/export` | **Step 5:** independent session checks; mutations require caller CSRF                 |
-| `/resources/generate`, including cancellation/Stop                                                                 | **Unchanged and not integrated in Step 4**                                            |
+| `/resources/generate`, including cancellation/Stop                                                                 | **Step 7:** independent session/CSRF checks before SSE; explicit owned Stop           |
 
-Generation/Stop still use their original direct backend fetches and need the next
-phase. Spring Security continues to protect the real backend; the frontend has no
-ADMIN bypass. Full-stack test harnesses require their own login/CSRF setup before
+Generation and Stop now use the same scoped boundary and transport (Step 7).
+Spring Security continues to protect the real backend; the frontend has no ADMIN
+bypass. Full-stack test harnesses require their own login/CSRF setup before
 running against a secured backend. No real PostgreSQL tests are run in this step.
 
 ## Protected feature APIs and CSRF (Step 5)
@@ -252,9 +253,9 @@ replays the failed operation. Logout now uses the same mounted token (Step 6);
 revoked sessions are rejected before any subsequent unsafe backend operation. There is no new polling,
 unsafe retry or generation replay.
 
-### Remaining integration
+### Step 5 deferred integration (resolved in Step 7 below)
 
-Only active generation/SSE/Stop callers remain intentionally unintegrated:
+At the end of Step 5, generation/SSE/Stop callers remained unintegrated:
 `routes/generate.ts` (including cancellation) and
 `features/chat/streaming/generation.ts`. Their source and behavior are unchanged.
 On the real secured backend they still require the next phase's session/CSRF and
@@ -382,8 +383,8 @@ the in-memory backend fixture for rendering, localization/accessibility, cookie
 rotation, deep links, refresh, expiry/revocation, duplicate submits and failures.
 Existing browser fixtures explicitly sign in through the auth resources. The
 in-memory backend now enforces sessions and CSRF on non-streaming `/api/v1` calls;
-fixture setup uses an explicit `/__seed/api/v1` test-only namespace. Only generation
-and Stop retain their prior fixture behavior, reflecting their deferred scope.
+fixture setup uses an explicit `/__seed/api/v1` test-only namespace. Step 7 also enforces session, CSRF and ownership for
+generation/Stop, models revocation, and counts fake provider starts/cancellations.
 `tests/protected-features.test.mjs` covers scoped CRUD, form-token forwarding,
 401/403 distinctions, provider errors, rate limits/outages, concurrent users,
 rotation/deletion, multipart uploads, raw binary headers/cookies, 304 and browser
@@ -476,7 +477,7 @@ for history restoration. This prevents history/back navigation from briefly
 showing an old account after logout; it does not modify authentication cookies or
 server ownership enforcement.
 
-### Streaming lifecycle inventory and limitation
+### Step 6 streaming inventory (historical; integrated in Step 7 below)
 
 `session-lifecycle.ts` exports a per-account `signal`, `register(cleanup)` and
 idempotent `dispose()`. `useProtectedSession()` exposes that scope for future SSE
@@ -524,3 +525,110 @@ expiration, pending work, account switching, drafts/retry caches, retained serve
 history, back navigation, keyboard loading states and Chinese mobile logout.
 The production frontend uses the in-memory fixture only; no real PostgreSQL,
 migrations, backend authentication changes or user data modifications are involved.
+
+## Authenticated streaming, Stop and Retry (Step 7)
+
+`routes/generate.ts` delegates to `lib/api/generation.server.ts`. Both POST and
+DELETE use `featureRoute` and `createApiClient(request)` indirectly, with their own
+session check, allowlisted MORTIS_SESSION, caller CSRF, ownership enforcement and
+safe error/cookie propagation. The bounded JSON payload remains
+`{ conversationId, requestId, content }` for generation and IDs for Stop. The
+server never obtains a CSRF token to authorize either operation.
+
+Generation sends `{ requestId, content }` to the backend through `client.raw`, with
+`Accept: text/event-stream`. The transport's explicit Accept override and safe
+`generation_*` error classification preserve Spring content negotiation/provider
+errors; other authentication/cookie behavior is unchanged. Before SSE commits,
+401/403/404/429/unavailability are normal safe JSON `{ code }` failures (including
+Retry-After and error cookies). Provider authentication is distinct from session 401. Backend cookies are finalized separately before returning the body.
+
+SSE responses preserve event bytes/order and Content-Type/Content-Language, with
+`private, no-store, no-transform` and proxy buffering disabled. One chunk is read
+at a time with backpressure; the body is never JSON-parsed or fully buffered.
+Incoming abort, consumer cancellation and the existing 200-second upper deadline
+abort/cancel the upstream reader. None of those paths sends a DELETE or changes
+response headers after streaming begins.
+
+### Cancellation contract
+
+The actual backend contract is
+`DELETE /api/v1/conversations/{conversationId}/generations/{requestId}`. It checks
+ownership and returns 204 after attempting cancellation; it can also acknowledge
+an already-terminal/absent matching request. Its worker wait is bounded. Therefore
+204 is an **acknowledgement**, not proof that provider computation has physically
+stopped or that work completed before the request can be rolled back.
+
+An explicit user Stop:
+
+1. Aborts local reading and discards partial text/segments.
+2. Sends exactly one authenticated/CSRF-protected DELETE with the same request ID.
+3. Accepts only backend 204, relayed as BFF 204, as acknowledged.
+4. Displays pending/acknowledged/unconfirmed states distinctly. Failure retains
+   its safe auth/CSRF/permission/network error. Session 401 clears private UI.
+
+The generic disconnect path no longer sends best-effort DELETE. Failed DELETE,
+non-204 success, ownership denial and network errors never become successful Stop.
+Retry is held while Stop is pending; Stop is not automatically retried.
+
+### Retry and account lifecycle
+
+`useConversationManager` supplies the current mounted CSRF token to generation,
+Stop and welcome-conversation creation. Explicit Retry reuses the original saved
+request ID/content, preserving backend receipt reconciliation without duplicate
+user persistence. Pending maps prevent overlapping requests. Auth/permission/CSRF
+rejections remove retry eligibility; nothing refreshes CSRF to replay generation.
+No paid request is automatically repeated.
+
+Streaming registers with ProtectedSession's per-account cleanup and uses the
+combined browser/account AbortSignal. Account disposal clears request/content
+refs and immediately aborts readers; every event and asynchronous finalizer checks
+the account lifetime. A late old finalizer cannot clear a newer active stream. Scoped resource responses
+also check abort before emitting authentication/CSRF signals, so an old HTTP 401
+cannot expire a newly mounted account.
+
+`registerStreamCleanup`/`quiesceStreams` provide a separate local-only logout hook.
+Logout invokes it **before** POST /auth/logout, aborting streams without disposing
+the CSRF/account scope needed for logout itself. It never sends cancellation with
+a session that is being invalidated. Successful logout/confirmed expiry discards
+all private state as before. Failed logout can leave the account active with an
+explicitly retryable, locally aborted generation; it does not restart a provider.
+
+### Mid-stream session failures and backend contract limitations
+
+The current backend checks the captured session/account at startup, on a periodic
+heartbeat and before persistence. Revocation can arrive as generic `cancelled` or
+`unexpected` SSE errors, rather than a dedicated auth code. These errors and an
+ordinary interrupted stream trigger a read-only `/auth/me` confirmation. Only 401
+confirms expiration and emits the existing cleanup signal. A valid session or an
+unavailable probe preserves the original safe generation failure; disconnects are
+never assumed to mean expiration. Explicit SSE `unauthenticated` is also supported.
+Provider credential errors retain `authentication` and never trigger this probe.
+
+No backend changes were needed. Remaining limits are the backend's generic
+revocation code/heartbeat latency and acknowledgement-only cancellation semantics.
+When the confirmation endpoint is unavailable, the client cannot prove expiry;
+it reports interruption without replaying a provider. Local abort and logout do
+not claim remote provider cancellation. Provider work accepted before disconnect
+may still incur cost; backend session/persistence enforcement remains authoritative.
+
+### Step 7 changed files and tests
+
+- Resource adapter: `app/routes/generate.ts`, `app/lib/api/generation.server.ts`.
+- Transport: `app/lib/api/client.server.ts` (Accept and safe generation-code support).
+- Browser streaming: `app/features/chat/streaming/generation.ts`, `codes.ts`,
+  `features/conversations/hooks/useConversationManager.ts`, `chat/hooks/useChat.ts`,
+  `chat/ChatPanel.tsx` and English/Chinese cancellation messages.
+- Lifecycle: `lib/auth/session-lifecycle.ts`, `lib/auth/LogoutProvider.tsx`,
+  `lib/auth/response.client.ts` (disposed-response signal guard).
+- Tests: `tests/authenticated-streaming.test.mjs`, `tests/sse.test.mjs`,
+  `tests/e2e/authenticated-streaming.spec.ts`, and `tests/support/backend.mjs`.
+- Documentation: `AUTH_TRANSPORT.md`.
+
+The in-memory backend enforces generation/Stop sessions, CSRF and ownership; fake
+provider statistics prove that rejected/expired/retried requests do not silently
+replay paid operations. Tests cover cookies/errors, incremental byte delivery,
+backpressure/abort, acknowledgement failures, current CSRF, explicit retries,
+revocation before/during SSE/Stop, logout/account switching, late frames and
+concurrent users. All providers and databases are mocked; no PostgreSQL or paid AI
+API is used. There are no remaining active unscoped feature callers. Legacy library
+fallbacks remain available for compatibility and must not be used by new routes.

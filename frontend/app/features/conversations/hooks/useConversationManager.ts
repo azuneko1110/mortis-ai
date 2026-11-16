@@ -1,3 +1,6 @@
+import { useCsrf } from "~/lib/auth/CsrfForm";
+import { useProtectedSession } from "~/lib/auth/ProtectedSession";
+import { useLogout } from "~/lib/auth/LogoutProvider";
 import {
   ExpressionParser,
   appendSegments,
@@ -26,6 +29,18 @@ export function useConversationManager(
   ready: boolean,
 ) {
   const navigate = useNavigate();
+  const { token: csrfToken } = useCsrf();
+  const session = useProtectedSession();
+  const accountSignal = session?.signal;
+  const registerCleanup = session?.register;
+  const registerStreamCleanup = session?.registerStreamCleanup;
+  const logout = useLogout();
+  const alive = useRef(true);
+  const isLive = () => alive.current && !accountSignal?.aborted;
+  const stopping = useRef(new Set<string>());
+  const [cancellations, setCancellations] = useState<
+    Record<string, "pending" | "acknowledged" | "failed">
+  >({});
   const location = useLocation();
   const currentPath = useRef(location.pathname);
   useEffect(() => {
@@ -62,12 +77,39 @@ export function useConversationManager(
   const [creatingConversation, setCreatingConversation] = useState(false);
   const welcome = useRef<string | null>(null);
   useEffect(() => {
+    alive.current = true;
     const requests = pending.current;
-    return () => {
+    const retryTokens = tokens.current;
+    const stops = stopping.current;
+    const cleanup = () => {
+      alive.current = false;
       requests.forEach((request) => request.abort());
       requests.clear();
+      retryTokens.clear();
+      stops.clear();
+      welcome.current = null;
     };
-  }, []);
+    const unregister = registerCleanup?.(cleanup);
+    const unregisterStream = registerStreamCleanup?.(() => {
+      requests.forEach((request) => request.abort());
+      requests.clear();
+      if (alive.current) setResponding([]);
+      if (alive.current)
+        setStreams((items) =>
+          Object.fromEntries(
+            Object.entries(items).map(([id, item]) => [
+              id,
+              { ...item, text: "", segments: [] },
+            ]),
+          ),
+        );
+    });
+    return () => {
+      unregister?.();
+      unregisterStream?.();
+      cleanup();
+    };
+  }, [registerCleanup, registerStreamCleanup]);
 
   async function createConversation(
     title: string,
@@ -107,7 +149,7 @@ export function useConversationManager(
       id,
     });
     if (!result.ok) return false;
-    stopGeneration(id);
+    pending.current.get(id)?.abort();
     tokens.current.delete(id);
     setRetryable((items) => items.filter((item) => item !== id));
     setStreams((items) => {
@@ -124,13 +166,42 @@ export function useConversationManager(
     return true;
   }
   function stopGeneration(id: string) {
+    if (!isLive() || logout?.busy || stopping.current.has(id)) return;
+    const generation = tokens.current.get(id);
+    if (!generation) return;
+    stopping.current.add(id);
+    setCancellations((items) => ({ ...items, [id]: "pending" }));
     setErrors((items) => ({ ...items, [id]: { kind: "cancelled" } }));
+    // Local abort and remote acknowledgement are separate outcomes.
     pending.current.get(id)?.abort();
     setStreams((items) => {
       const next = { ...items };
-      if (next[id]) next[id] = { ...next[id], text: "" };
+      if (next[id]) next[id] = { ...next[id], text: "", segments: [] };
       return next;
     });
+    void cancelGeneration(
+      id,
+      generation.requestId,
+      csrfToken ?? "",
+      accountSignal,
+    )
+      .then(() => {
+        if (isLive())
+          setCancellations((items) => ({ ...items, [id]: "acknowledged" }));
+      })
+      .catch((error) => {
+        if (!isLive()) return;
+        setCancellations((items) => ({ ...items, [id]: "failed" }));
+        setErrors((items) => ({
+          ...items,
+          [id]: {
+            kind: error instanceof GenerationError ? error.kind : "network",
+          },
+        }));
+      })
+      .finally(() => {
+        stopping.current.delete(id);
+      });
   }
   async function sendMessage(
     content: string,
@@ -139,9 +210,29 @@ export function useConversationManager(
   ): Promise<boolean> {
     const origin = forcedId ?? activeConversationId;
     const key = origin ?? "welcome";
-    if (!ready || !content.trim() || pending.current.has(key)) return false;
+    if (
+      !isLive() ||
+      logout?.busy ||
+      !ready ||
+      !content.trim() ||
+      pending.current.has(key) ||
+      (origin && stopping.current.has(origin))
+    )
+      return false;
+    if (!csrfToken) {
+      setErrors((items) => ({ ...items, [key]: { kind: "csrfInvalid" } }));
+      return false;
+    }
     const controller = new AbortController();
+    const signal = accountSignal
+      ? AbortSignal.any([controller.signal, accountSignal])
+      : controller.signal;
     pending.current.set(key, controller);
+    setCancellations((items) => {
+      const next = { ...items };
+      delete next[key];
+      return next;
+    });
     setErrors((items) => {
       const next = { ...items };
       delete next[key];
@@ -155,8 +246,10 @@ export function useConversationManager(
           title: defaultTitle,
           characterId: null,
         },
-        controller.signal,
+        signal,
+        csrfToken,
       );
+      if (!isLive() || signal.aborted) return false;
       if (!result.ok) {
         pending.current.delete(key);
         setErrors((items) => ({ ...items, [key]: result.error }));
@@ -180,13 +273,6 @@ export function useConversationManager(
       ...items,
       [target]: { requestId: token.requestId, text: "" },
     }));
-    controller.signal.addEventListener(
-      "abort",
-      () => {
-        void cancelGeneration(target, token.requestId).catch(() => {});
-      },
-      { once: true },
-    );
     return new Promise<boolean>((resolve) => {
       let saved = false,
         settled = false;
@@ -202,9 +288,9 @@ export function useConversationManager(
             target,
             token.requestId,
             token.content,
-            controller.signal,
+            signal,
             async (event) => {
-              if (controller.signal.aborted) return;
+              if (!isLive() || signal.aborted) return;
               if (event.event === "started") {
                 saved = true;
                 setRetryable((items) => [...new Set([...items, target])]);
@@ -260,7 +346,14 @@ export function useConversationManager(
                 );
                 await revalidator.revalidate();
               } else {
-                if (event.code === "stale")
+                if (
+                  [
+                    "stale",
+                    "unauthenticated",
+                    "forbidden",
+                    "csrfInvalid",
+                  ].includes(event.code)
+                )
                   setRetryable((items) =>
                     items.filter((item) => item !== target),
                   );
@@ -271,9 +364,10 @@ export function useConversationManager(
                 await revalidator.revalidate();
               }
             },
+            csrfToken,
           );
         } catch (error) {
-          if (!controller.signal.aborted)
+          if (isLive() && !signal.aborted)
             setErrors((items) => ({
               ...items,
               [saved ? target : key]: {
@@ -281,34 +375,42 @@ export function useConversationManager(
                   error instanceof GenerationError ? error.kind : "interrupted",
               },
             }));
-          await revalidator.revalidate();
-        } finally {
-          if (controller.signal.aborted) {
-            await cancelGeneration(target, token.requestId).catch(() => {});
-            await revalidator.revalidate();
+          if (
+            error instanceof GenerationError &&
+            ["unauthenticated", "forbidden", "csrfInvalid"].includes(error.kind)
+          ) {
+            tokens.current.delete(target);
+            if (isLive())
+              setRetryable((items) => items.filter((item) => item !== target));
           }
-          acknowledge(saved);
+          if (isLive() && !signal.aborted) await revalidator.revalidate();
+        } finally {
+          acknowledge(saved && isLive());
           if (pending.current.get(key) === controller)
             pending.current.delete(key);
           if (pending.current.get(target) === controller)
             pending.current.delete(target);
-          setResponding((items) => items.filter((item) => item !== target));
-          // Retain the last confirmed DTOs until reads recover; merge by backend ID.
-          setStreams((items) => {
-            const next = { ...items };
-            if (next[target]) next[target] = { ...next[target], text: "" };
-            return next;
-          });
+          if (isLive() && !pending.current.has(target)) {
+            setResponding((items) => items.filter((item) => item !== target));
+            // Retain the last confirmed DTOs until reads recover; merge by backend ID.
+            setStreams((items) => {
+              const next = { ...items };
+              if (next[target]) next[target] = { ...next[target], text: "" };
+              return next;
+            });
+          }
         }
       })();
     });
   }
   function retryGeneration(id: string) {
     const token = tokens.current.get(id);
-    if (token) void sendMessage(token.content, "", id);
+    if (token && isLive() && !stopping.current.has(id))
+      void sendMessage(token.content, "", id);
   }
   return {
     conversations,
+    cancellations,
     activeConversationId,
     isReady: ready,
     responding,
@@ -318,7 +420,7 @@ export function useConversationManager(
     stopGeneration,
     errors,
     error: mutation.error,
-    busy: mutation.busy || creatingConversation,
+    busy: mutation.busy || creatingConversation || !!logout?.busy,
     createConversation,
     selectConversation,
     renameConversation,

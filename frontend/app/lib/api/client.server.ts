@@ -1,3 +1,4 @@
+import { generationCodes } from "../../features/chat/streaming/codes.ts";
 import type { UiError } from "./types";
 
 export class ApiError extends Error {
@@ -215,7 +216,9 @@ async function performRequest<T>(
             return value === null ? [] : [[name, value]];
           }),
         ),
-        Accept: "application/json, application/problem+json",
+        Accept:
+          new Headers(options.headers).get("Accept") ??
+          "application/json, application/problem+json",
         ...(auth?.cookie ? { Cookie: auth.cookie } : {}),
         ...(auth?.csrfToken ? { "X-CSRF-TOKEN": auth.csrfToken } : {}),
         ...(options.body === undefined
@@ -242,10 +245,19 @@ async function performRequest<T>(
         typeof problem === "object" && problem !== null && "code" in problem
           ? problem.code
           : undefined;
-      if (code === "generation_authentication")
-        throw new ApiError("authentication", response.status, fields);
-      if (code === "generation_permissionDenied")
-        throw new ApiError("permissionDenied", response.status, fields);
+      if (typeof code === "string" && code.startsWith("generation_")) {
+        const kind = code.slice("generation_".length);
+        if (
+          generationCodes.some((known) => known === kind) &&
+          !["unauthenticated", "forbidden", "csrfInvalid"].includes(kind)
+        )
+          throw new ApiError(
+            kind as UiError["kind"],
+            response.status,
+            fields,
+            response.headers.get("Retry-After") ?? undefined,
+          );
+      }
       if (response.status === 401)
         throw new ApiAuthError("unauthenticated", 401);
       if (response.status === 403)
