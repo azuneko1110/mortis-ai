@@ -15,7 +15,9 @@ const api = "http://127.0.0.1:4199";
 const fault = (page: Page, value: unknown) =>
   page.request.post(`${api}/__fault`, { data: value });
 const messages = async (page: Page, id: string) =>
-  (await page.request.get(`${api}/api/v1/conversations/${id}/messages`)).json();
+  (
+    await page.request.get(`${api}/__seed/api/v1/conversations/${id}/messages`)
+  ).json();
 
 test("backend unavailable is translated, preserves legacy data, and safe retry recovers", async ({
   page,
@@ -40,7 +42,7 @@ test("backend unavailable is translated, preserves legacy data, and safe retry r
     await page.evaluate(() => localStorage.getItem("mortis-ai:characters:v1")),
   ).toBe("{legacy-kept}");
   expect(
-    await (await page.request.get(`${api}/api/v1/characters`)).json(),
+    await (await page.request.get(`${api}/__seed/api/v1/characters`)).json(),
   ).toEqual([]);
 });
 
@@ -65,7 +67,7 @@ test("failed USER save preserves input, retries the same conversation, and never
   await finishReply(page);
   await expect(assistantMessages(page)).toHaveCount(1);
   expect(
-    await (await page.request.get(`${api}/api/v1/conversations`)).json(),
+    await (await page.request.get(`${api}/__seed/api/v1/conversations`)).json(),
   ).toHaveLength(1);
 });
 
@@ -264,7 +266,9 @@ test("deleting a conversation during a mock wait prevents a late assistant appen
   await page.clock.runFor(1100);
   expect(
     (
-      await page.request.get(`${api}/api/v1/conversations/${id}/messages`)
+      await page.request.get(
+        `${api}/__seed/api/v1/conversations/${id}/messages`,
+      )
     ).status(),
   ).toBe(404);
   await expect(assistantMessages(page)).toHaveCount(0);

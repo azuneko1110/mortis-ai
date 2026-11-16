@@ -15,28 +15,54 @@ export const summariesApi = {
       summaryJobs,
       { signal },
     ),
-  edit: (id: string, version: number, text: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/summary`, summary, {
+  edit: (
+    id: string,
+    version: number,
+    text: string,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(`${base(id)}/summary`, summary, {
       method: "PUT",
       body: { version, text },
       signal,
     }),
-  clear: (id: string, version: number, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/summary`, summary, {
+  clear: (
+    id: string,
+    version: number,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(`${base(id)}/summary`, summary, {
       method: "DELETE",
       body: { version },
       signal,
     }),
-  mode: (id: string, version: number, mode: SummaryMode, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/summary-settings`, summary, {
+  mode: (
+    id: string,
+    version: number,
+    mode: SummaryMode,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(`${base(id)}/summary-settings`, summary, {
       method: "PUT",
       body: { version, mode },
       signal,
     }),
-  generate: (id: string, requestId: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/summary-generations`, (v) => v, {
-      method: "POST",
-      body: { requestId },
-      signal,
-    }),
+  generate: (
+    id: string,
+    requestId: string,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(
+      `${base(id)}/summary-generations`,
+      (v) => v,
+      {
+        method: "POST",
+        body: { requestId },
+        signal,
+      },
+    ),
 };

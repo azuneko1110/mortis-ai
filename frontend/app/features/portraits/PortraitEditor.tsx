@@ -1,3 +1,4 @@
+import { CsrfForm, useCsrf } from "~/lib/auth/CsrfForm";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -95,7 +96,8 @@ function SlotEditor({
       ) : (
         <p className="text-sm text-muted">{t("portraits.none")}</p>
       )}
-      <upload.Form
+      <CsrfForm
+        fetcher={upload}
         method="post"
         encType="multipart/form-data"
         action={`/resources/portraits/${id}/${slot}`}
@@ -139,7 +141,7 @@ function SlotEditor({
                 : "portraits.upload",
           )}
         </button>
-      </upload.Form>
+      </CsrfForm>
       {invalid && <p role="alert">{t("portraits.invalid")}</p>}
       <ApiFeedback error={upload.data?.error} />
       <ApiFeedback error={remove.data?.error} />
@@ -176,7 +178,8 @@ function SlotEditor({
           >
             {t("characters.cancel")}
           </button>
-          <remove.Form
+          <CsrfForm
+            fetcher={remove}
             method="post"
             action={`/resources/portraits/${id}/${slot}`}
           >
@@ -184,7 +187,7 @@ function SlotEditor({
             <button className="primary-button px-4 py-2" disabled={busy}>
               {t("portraits.confirm")}
             </button>
-          </remove.Form>
+          </CsrfForm>
         </div>
       </dialog>
     </section>
@@ -199,6 +202,7 @@ export function PortraitEditor({
 }) {
   const { t } = useTranslation();
   const settings = useFetcher<typeof action>();
+  const { token } = useCsrf();
   const [optimistic, setOptimistic] = useState<{
     enabled: boolean;
     previous: typeof settings.data;
@@ -228,7 +232,8 @@ export function PortraitEditor({
             slot="DEFAULT"
             portrait={view.portraits.find((p) => p.expression === "DEFAULT")}
           />
-          <settings.Form
+          <CsrfForm
+            fetcher={settings}
             method="post"
             action={`/resources/portraits/${id}/DEFAULT`}
           >
@@ -243,7 +248,7 @@ export function PortraitEditor({
                     ? optimistic.enabled
                     : view.expressionVariantsEnabled
                 }
-                disabled={settings.state !== "idle"}
+                disabled={settings.state !== "idle" || !token}
                 onChange={(event) => {
                   setOptimistic({
                     enabled: event.target.checked,
@@ -251,6 +256,7 @@ export function PortraitEditor({
                   });
                   void settings.submit(
                     {
+                      _csrf: token!,
                       intent: "settings",
                       enabled: String(event.target.checked),
                     },
@@ -263,7 +269,7 @@ export function PortraitEditor({
               />
               {t("portraits.enabled")}
             </label>
-          </settings.Form>
+          </CsrfForm>
           <ApiFeedback error={settings.data?.error} />
           <p className="text-sm text-muted">{t("portraits.fallback")}</p>
           {view.expressionVariantsEnabled && (

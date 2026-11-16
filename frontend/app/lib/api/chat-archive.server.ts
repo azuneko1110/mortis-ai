@@ -3,8 +3,12 @@ import { apiRequest } from "./client.server";
 import { list, message } from "./models";
 import { searchPage } from "~/features/chat-archive/model";
 export const archiveApi = {
-  search: (params: URLSearchParams, signal?: AbortSignal) =>
-    apiRequest(`/api/v1/messages/search?${params}`, searchPage, { signal }),
+  search: (params: URLSearchParams, signal?: AbortSignal, client?: ApiClient) =>
+    (client?.request ?? apiRequest)(
+      `/api/v1/messages/search?${params}`,
+      searchPage,
+      { signal },
+    ),
   window: (
     id: string,
     params: URLSearchParams,

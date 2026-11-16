@@ -61,7 +61,7 @@ test("expression settings persist with keyboard controls, Chinese labels, pendin
     page.getByRole("heading", { name: "Expression test", exact: true }),
   ).toBeVisible();
   const saved = (
-    await (await page.request.get(`${api}/api/v1/characters`)).json()
+    await (await page.request.get(`${api}/__seed/api/v1/characters`)).json()
   )[0];
   expect(saved).toMatchObject({
     expressionStyle: "LIGHT_NOVEL",
@@ -74,7 +74,7 @@ test("structured history renders escaped segments, preserves legacy text, suppor
   page,
 }) => {
   const conversation = await (
-    await page.request.post(`${api}/api/v1/conversations`, {
+    await page.request.post(`${api}/__seed/api/v1/conversations`, {
       data: { title: "Expression display" },
     })
   ).json();
@@ -86,7 +86,7 @@ test("structured history renders escaped segments, preserves legacy text, suppor
     "[/dialogue]";
   for (const content of [raw, "[thought]Historical literal dialogue[/thought]"])
     await page.request.post(
-      `${api}/api/v1/conversations/${conversation.id}/messages`,
+      `${api}/__seed/api/v1/conversations/${conversation.id}/messages`,
       { data: { role: "ASSISTANT", content } },
     );
   await page.goto(`/?conversation=${conversation.id}`);

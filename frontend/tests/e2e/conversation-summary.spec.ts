@@ -2,9 +2,12 @@ import { test, expect, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 async function openSummary(page: Page) {
   const conversation = await (
-    await page.request.post("http://127.0.0.1:4199/api/v1/conversations", {
-      data: { title: "Summary chat", characterId: null },
-    })
+    await page.request.post(
+      "http://127.0.0.1:4199/__seed/api/v1/conversations",
+      {
+        data: { title: "Summary chat", characterId: null },
+      },
+    )
   ).json();
   await page.goto(`/?conversation=${conversation.id}`);
   await page.getByRole("banner").locator("summary").click();
@@ -40,7 +43,7 @@ test("summary notes preserve coverage and clearing is confirmed with keyboard fo
   ).toBeVisible();
   const saved = await (
     await page.request.get(
-      `http://127.0.0.1:4199/api/v1/conversations/${id}/summary`,
+      `http://127.0.0.1:4199/__seed/api/v1/conversations/${id}/summary`,
     )
   ).json();
   expect(saved.coveredMessageCount).toBe(0);
@@ -74,7 +77,9 @@ test("summary notes preserve coverage and clearing is confirmed with keyboard fo
   await expect(page.getByLabel("Summary text", { exact: true })).toBeFocused();
   expect(
     (
-      await page.request.get(`http://127.0.0.1:4199/api/v1/conversations/${id}`)
+      await page.request.get(
+        `http://127.0.0.1:4199/__seed/api/v1/conversations/${id}`,
+      )
     ).status(),
   ).toBe(200);
 });

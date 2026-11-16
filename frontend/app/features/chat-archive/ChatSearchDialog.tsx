@@ -1,3 +1,4 @@
+import { resourceFetch } from "~/lib/auth/response.client";
 import { Select } from "~/components/common/Select";
 import { useEffect, useId, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
@@ -59,7 +60,7 @@ export function ChatSearchDialog({
     try {
       setBusy(true);
       if (!more) setPage(null);
-      const response = await fetch(`/resources/chat-search?${params}`, {
+      const response = await resourceFetch(`/resources/chat-search?${params}`, {
         signal: controller.signal,
       });
       const data = await response.json();

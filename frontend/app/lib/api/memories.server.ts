@@ -16,8 +16,8 @@ export const memoriesApi = {
       capabilities,
       { signal },
     ),
-  backfill: async (id: string, signal: AbortSignal) => {
-    const accepted = await apiRequest(
+  backfill: async (id: string, signal: AbortSignal, client?: ApiClient) => {
+    const accepted = await (client?.request ?? apiRequest)(
       `${base(id)}/memory-embeddings/backfill`,
       (value) => {
         if (
@@ -34,12 +34,21 @@ export const memoriesApi = {
     if (!accepted) throw new ApiError("busy", 409);
     return null;
   },
-  extract: (id: string, requestId: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/memory-extractions`, () => null, {
-      method: "POST",
-      body: { requestId },
-      signal,
-    }),
+  extract: (
+    id: string,
+    requestId: string,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(
+      `${base(id)}/memory-extractions`,
+      () => null,
+      {
+        method: "POST",
+        body: { requestId },
+        signal,
+      },
+    ),
   list: (id: string, signal: AbortSignal, client?: ApiClient) =>
     (client?.request ?? apiRequest)(`${base(id)}/memories`, list(memory), {
       signal,
@@ -52,8 +61,9 @@ export const memoriesApi = {
     id: string,
     extractionMode: ExtractionMode,
     signal: AbortSignal,
+    client?: ApiClient,
   ) =>
-    apiRequest(`${base(id)}/memory-settings`, settings, {
+    (client?.request ?? apiRequest)(`${base(id)}/memory-settings`, settings, {
       method: "PUT",
       body: { extractionMode },
       signal,
@@ -65,8 +75,9 @@ export const memoriesApi = {
     content: string,
     conversationId: string | null,
     signal: AbortSignal,
+    client?: ApiClient,
   ) =>
-    apiRequest(
+    (client?.request ?? apiRequest)(
       `${base(id)}/memories${memoryId ? `/${encodeURIComponent(memoryId)}` : ""}`,
       memory,
       {
@@ -75,9 +86,18 @@ export const memoriesApi = {
         signal,
       },
     ),
-  delete: (id: string, memoryId: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/memories/${encodeURIComponent(memoryId)}`, empty, {
-      method: "DELETE",
-      signal,
-    }),
+  delete: (
+    id: string,
+    memoryId: string,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(
+      `${base(id)}/memories/${encodeURIComponent(memoryId)}`,
+      empty,
+      {
+        method: "DELETE",
+        signal,
+      },
+    ),
 };

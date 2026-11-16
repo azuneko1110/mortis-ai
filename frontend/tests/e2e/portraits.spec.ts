@@ -4,7 +4,7 @@ const api = "http://127.0.0.1:4199";
 const png = readFileSync("../backend/src/test/resources/portraits/static.png");
 async function character(page: import("@playwright/test").Page) {
   const c = await (
-    await page.request.post(`${api}/api/v1/characters`, {
+    await page.request.post(`${api}/__seed/api/v1/characters`, {
       data: { name: "Portrait companion", avatar: "moon" },
     })
   ).json();
@@ -92,7 +92,9 @@ test("default portrait previews, uploads, replaces, removes with keyboard confir
   expect(
     (
       await (
-        await page.request.get(`${api}/api/v1/characters/${c.id}/portraits`)
+        await page.request.get(
+          `${api}/__seed/api/v1/characters/${c.id}/portraits`,
+        )
       ).json()
     ).portraits,
   ).toHaveLength(0);
@@ -107,7 +109,7 @@ test("optional variants persist while disabled and current mood chooses the smal
   });
   for (const slot of ["DEFAULT", "HAPPY"]) {
     const result = await page.request.post(
-      `${api}/api/v1/characters/${c.id}/portraits/${slot}`,
+      `${api}/__seed/api/v1/characters/${c.id}/portraits/${slot}`,
       {
         multipart: {
           file: { name: "portrait.png", mimeType: "image/png", buffer: png },
@@ -132,14 +134,16 @@ test("optional variants persist while disabled and current mood chooses the smal
   expect(
     (
       await (
-        await page.request.get(`${api}/api/v1/characters/${c.id}/portraits`)
+        await page.request.get(
+          `${api}/__seed/api/v1/characters/${c.id}/portraits`,
+        )
       ).json()
     ).portraits,
   ).toHaveLength(2);
   const state = await (
-    await page.request.get(`${api}/api/v1/characters/${c.id}/state`)
+    await page.request.get(`${api}/__seed/api/v1/characters/${c.id}/state`)
   ).json();
-  await page.request.put(`${api}/api/v1/characters/${c.id}/state`, {
+  await page.request.put(`${api}/__seed/api/v1/characters/${c.id}/state`, {
     data: {
       familiarity: 0,
       trust: 0,
@@ -152,11 +156,14 @@ test("optional variants persist while disabled and current mood chooses the smal
       settingsVersion: state.settings.version,
     },
   });
-  await page.request.put(`${api}/api/v1/characters/${c.id}/portrait-settings`, {
-    data: { expressionVariantsEnabled: true },
-  });
+  await page.request.put(
+    `${api}/__seed/api/v1/characters/${c.id}/portrait-settings`,
+    {
+      data: { expressionVariantsEnabled: true },
+    },
+  );
   const conv = await (
-    await page.request.post(`${api}/api/v1/conversations`, {
+    await page.request.post(`${api}/__seed/api/v1/conversations`, {
       data: { title: "Portrait chat", characterId: c.id },
     })
   ).json();

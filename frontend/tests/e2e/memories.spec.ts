@@ -2,7 +2,7 @@ import { test, expect, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 async function openMemory(page: Page) {
   const character = await (
-    await page.request.post("http://127.0.0.1:4199/api/v1/characters", {
+    await page.request.post("http://127.0.0.1:4199/__seed/api/v1/characters", {
       data: {
         name: "Memory Persona",
         description: "Calm",
@@ -55,7 +55,7 @@ test("manual memories can be created, edited, deleted and extraction toggled wit
         (
           await (
             await page.request.get(
-              `http://127.0.0.1:4199/api/v1/characters/${characterId}/memory-settings`,
+              `http://127.0.0.1:4199/__seed/api/v1/characters/${characterId}/memory-settings`,
             )
           ).json()
         ).autoExtraction,
@@ -73,7 +73,7 @@ test("manual memories can be created, edited, deleted and extraction toggled wit
         (
           await (
             await page.request.get(
-              `http://127.0.0.1:4199/api/v1/characters/${characterId}/memory-settings`,
+              `http://127.0.0.1:4199/__seed/api/v1/characters/${characterId}/memory-settings`,
             )
           ).json()
         ).autoExtraction,

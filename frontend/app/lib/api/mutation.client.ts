@@ -1,14 +1,18 @@
 import type { ActionResult, Mutation } from "./types";
+import { initializeCsrf } from "../auth/login.client.ts";
+import { resourceFetch } from "../auth/response.client.ts";
 // Only the same-origin React Router resource action is reachable from the UI.
 // Message lifecycles outlive the selected route and are bound to a stable ID.
 export async function mutate<T>(
   input: Mutation,
   signal?: AbortSignal,
+  csrfToken?: string,
 ): Promise<ActionResult<T>> {
   try {
-    const response = await fetch("/resources/mutations", {
+    const token = csrfToken ?? (await initializeCsrf(signal));
+    const response = await resourceFetch("/resources/mutations", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": token },
       body: JSON.stringify(input),
       signal,
     });

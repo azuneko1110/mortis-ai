@@ -15,18 +15,41 @@ export const stateApi = {
     (client?.request ?? apiRequest)(`${base(id)}/evaluations`, evaluations, {
       signal,
     }),
-  save: (id: string, input: StateInput, signal: AbortSignal) =>
-    apiRequest(base(id), stateView, { method: "PUT", body: input, signal }),
-  reset: (id: string, input: Versions, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/reset`, stateView, {
+  save: (
+    id: string,
+    input: StateInput,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(base(id), stateView, {
+      method: "PUT",
+      body: input,
+      signal,
+    }),
+  reset: (
+    id: string,
+    input: Versions,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(`${base(id)}/reset`, stateView, {
       method: "POST",
       body: input,
       signal,
     }),
-  evaluate: (id: string, requestId: string, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/evaluations`, (value) => value, {
-      method: "POST",
-      body: { requestId },
-      signal,
-    }),
+  evaluate: (
+    id: string,
+    requestId: string,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(
+      `${base(id)}/evaluations`,
+      (value) => value,
+      {
+        method: "POST",
+        body: { requestId },
+        signal,
+      },
+    ),
 };

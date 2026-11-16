@@ -45,7 +45,7 @@ test("initiative has accessible keyboard controls, translations and persisted se
     page.getByRole("heading", { name: "Initiative test", exact: true }),
   ).toBeVisible();
   const saved = await (
-    await page.request.get(`${api}/api/v1/characters`)
+    await page.request.get(`${api}/__seed/api/v1/characters`)
   ).json();
   expect(saved[0].initiative).toBe("LOW");
 });

@@ -1,7 +1,9 @@
+import { CsrfForm as Form } from "~/lib/auth/CsrfForm";
+import { featureRoute } from "~/lib/auth/feature.server";
 import { protectedLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { Select } from "~/components/common/Select";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { Link, redirect, useNavigation } from "react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { charactersApi } from "~/lib/api/characters.server";
@@ -54,73 +56,92 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   });
 }
 export async function action({ params, request }: Route.ActionArgs) {
-  try {
-    if (!isId(params.characterId)) throw new ApiError("validation", 400);
-    const reader = request.body?.getReader();
-    if (!reader) throw new ApiError("validation", 400);
-    const chunks: Uint8Array[] = [];
-    let length = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        length += value.length;
-        if (length > 16000) {
-          await reader.cancel();
-          throw new ApiError("validation", 413);
+  return featureRoute(
+    request,
+    async (client, csrf) => {
+      if (!isId(params.characterId)) throw new ApiError("validation", 400);
+      const reader = request.body?.getReader();
+      if (!reader) throw new ApiError("validation", 400);
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          length += value.length;
+          if (length > 16000) {
+            await reader.cancel();
+            throw new ApiError("validation", 413);
+          }
+          chunks.push(value);
         }
-        chunks.push(value);
+      } finally {
+        reader.releaseLock();
       }
-    } finally {
-      reader.releaseLock();
-    }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
-    const form = new URLSearchParams(new TextDecoder().decode(bytes));
-    const intent = form.get("intent"),
-      id = form.get("memoryId");
-    if (intent === "settings") {
-      const mode = form.get("extractionMode") as ExtractionMode;
-      if (!extractionModes.includes(mode))
-        throw new ApiError("validation", 400);
-      await memoriesApi.setSettings(params.characterId, mode, request.signal);
-    } else if (intent === "backfill")
-      await memoriesApi.backfill(params.characterId, request.signal);
-    else if (intent === "extract") {
-      const requestId = form.get("requestId");
-      if (!isId(requestId)) throw new ApiError("validation", 400);
-      await memoriesApi.extract(params.characterId, requestId, request.signal);
-    } else if (intent === "delete" && isId(id))
-      await memoriesApi.delete(params.characterId, id, request.signal);
-    else if (intent === "save") {
-      const category = form.get("category") as Category,
-        content = form.get("content")?.trim(),
-        provenance = form.get("conversationId") || null;
-      if (
-        !categories.includes(category) ||
-        !content ||
-        content.length > 1000 ||
-        (id && !isId(id)) ||
-        (provenance && !isId(provenance))
-      )
-        throw new ApiError("validation", 400);
-      await memoriesApi.save(
-        params.characterId,
-        id || null,
-        category,
-        content,
-        provenance,
-        request.signal,
-      );
-    } else throw new ApiError("validation", 400);
-    return redirect(`/characters/${params.characterId}/memories`);
-  } catch (error) {
-    return { error: safeError(error) };
-  }
+      const bytes = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.length;
+      }
+      const form = new URLSearchParams(new TextDecoder().decode(bytes));
+      csrf(form.get("_csrf"));
+      const intent = form.get("intent"),
+        id = form.get("memoryId");
+      if (intent === "settings") {
+        const mode = form.get("extractionMode") as ExtractionMode;
+        if (!extractionModes.includes(mode))
+          throw new ApiError("validation", 400);
+        await memoriesApi.setSettings(
+          params.characterId,
+          mode,
+          request.signal,
+          client,
+        );
+      } else if (intent === "backfill")
+        await memoriesApi.backfill(params.characterId, request.signal, client);
+      else if (intent === "extract") {
+        const requestId = form.get("requestId");
+        if (!isId(requestId)) throw new ApiError("validation", 400);
+        await memoriesApi.extract(
+          params.characterId,
+          requestId,
+          request.signal,
+          client,
+        );
+      } else if (intent === "delete" && isId(id))
+        await memoriesApi.delete(
+          params.characterId,
+          id,
+          request.signal,
+          client,
+        );
+      else if (intent === "save") {
+        const category = form.get("category") as Category,
+          content = form.get("content")?.trim(),
+          provenance = form.get("conversationId") || null;
+        if (
+          !categories.includes(category) ||
+          !content ||
+          content.length > 1000 ||
+          (id && !isId(id)) ||
+          (provenance && !isId(provenance))
+        )
+          throw new ApiError("validation", 400);
+        await memoriesApi.save(
+          params.characterId,
+          id || null,
+          category,
+          content,
+          provenance,
+          request.signal,
+          client,
+        );
+      } else throw new ApiError("validation", 400);
+      return redirect(`/characters/${params.characterId}/memories`);
+    },
+    (error) => ({ error }),
+  );
 }
 function MemoryItem({
   item,

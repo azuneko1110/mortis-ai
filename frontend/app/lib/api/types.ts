@@ -2,6 +2,9 @@ import type { LegacySnapshot } from "../../features/legacy-import/snapshot";
 import type { CharacterInput } from "../../features/characters/types/character";
 
 export type ErrorKind =
+  | "unauthenticated"
+  | "forbidden"
+  | "csrfInvalid"
   | "loreConflict"
   | "summaryConflict"
   | "stateConflict"

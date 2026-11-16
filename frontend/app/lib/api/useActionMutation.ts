@@ -1,59 +1,35 @@
-import { useEffect, useRef } from "react";
-import { useFetcher } from "react-router";
-import type { ActionResult, Mutation } from "./types";
+import { useEffect, useRef, useState } from "react";
+import { useRevalidator } from "react-router";
+import type { ActionResult, Mutation, UiError } from "./types";
+import { mutate } from "./mutation.client";
+import { useCsrf } from "../auth/CsrfForm";
 
 export function useActionMutation() {
-  const fetcher = useFetcher<ActionResult<unknown>>();
-  const resolve = useRef<((value: ActionResult<unknown>) => void) | null>(null);
-  const previous = useRef<unknown>(null);
-  const started = useRef(false);
-
-  useEffect(() => {
-    if (fetcher.state !== "idle") {
-      started.current = true;
-      return;
+  const { token, error: csrfError } = useCsrf();
+  const revalidator = useRevalidator();
+  const active = useRef<AbortController | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<UiError | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  async function submit<T>(input: Mutation): Promise<ActionResult<T>> {
+    if (active.current) return { ok: false, error: { kind: "cancelled" } };
+    if (!token)
+      return { ok: false, error: csrfError ?? { kind: "csrfInvalid" } };
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await mutate<T>(input, controller.signal, token);
+      if (!controller.signal.aborted) {
+        if (result.ok) void revalidator.revalidate();
+        else setError(result.error);
+      }
+      return result;
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setBusy(false);
     }
-    if (
-      !resolve.current ||
-      (!started.current && fetcher.data === previous.current)
-    )
-      return;
-    const result =
-      fetcher.data !== previous.current && fetcher.data
-        ? fetcher.data
-        : { ok: false as const, error: { kind: "cancelled" as const } };
-
-    resolve.current(result);
-    resolve.current = null;
-  }, [fetcher.state, fetcher.data]);
-  useEffect(
-    () => () => {
-      resolve.current?.({ ok: false, error: { kind: "cancelled" } });
-      resolve.current = null;
-    },
-    [],
-  );
-  function submit<T>(input: Mutation): Promise<ActionResult<T>> {
-    if (resolve.current)
-      return Promise.resolve({ ok: false, error: { kind: "cancelled" } });
-
-    previous.current = fetcher.data;
-    started.current = false;
-    return new Promise((done) => {
-      resolve.current = (result) => done(result as ActionResult<T>);
-      void fetcher.submit(JSON.stringify(input), {
-        method: "POST",
-        action: "/resources/mutations",
-        encType: "application/json",
-      });
-    });
   }
-  return {
-    submit,
-    error:
-      fetcher.state === "idle" && fetcher.data && !fetcher.data.ok
-        ? fetcher.data.error
-        : null,
-    busy: fetcher.state !== "idle",
-  };
+  return { submit, error: error ?? csrfError, busy: busy || !token };
 }

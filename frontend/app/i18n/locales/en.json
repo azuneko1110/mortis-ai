@@ -160,7 +160,10 @@
     "providerRequest": "The AI provider rejected the generation request. Check backend model configuration and request compatibility.",
     "stateConflict": "Character state changed while you were editing. Refresh before saving again.",
     "summaryConflict": "Conversation summary changed. Refresh before saving again.",
-    "loreConflict": "This lore entry changed. Reload before saving or deleting."
+    "loreConflict": "This lore entry changed. Reload before saving or deleting.",
+    "unauthenticated": "Your session has expired. Please sign in again.",
+    "forbidden": "You do not have permission to perform this action.",
+    "csrfInvalid": "The security token is invalid or expired. Reload the page before trying again."
   },
   "legacyImport": {
     "title": "Import legacy browser data",

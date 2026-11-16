@@ -36,7 +36,7 @@ async function confirm(page: Page) {
     .click();
 }
 async function counts(page: Page) {
-  return (await page.request.get(`${api}/api/v1/characters`)).json();
+  return (await page.request.get(`${api}/__seed/api/v1/characters`)).json();
 }
 
 test("preview requires confirmation, preserves original storage, imports relationships and refreshes sidebar", async ({

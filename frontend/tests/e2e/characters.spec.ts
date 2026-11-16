@@ -47,19 +47,19 @@ async function createCharacter(page: Page, name = "Luna") {
 
 async function savedCharacters(page: Page): Promise<Character[]> {
   return (
-    await page.request.get("http://127.0.0.1:4199/api/v1/characters")
+    await page.request.get("http://127.0.0.1:4199/__seed/api/v1/characters")
   ).json();
 }
 async function savedConversations(page: Page): Promise<ConversationState> {
   const conversations = await (
-    await page.request.get("http://127.0.0.1:4199/api/v1/conversations")
+    await page.request.get("http://127.0.0.1:4199/__seed/api/v1/conversations")
   ).json();
   const messages = (
     await Promise.all(
       conversations.map(async (item: { id: string }) =>
         (
           await page.request.get(
-            `http://127.0.0.1:4199/api/v1/conversations/${item.id}/messages`,
+            `http://127.0.0.1:4199/__seed/api/v1/conversations/${item.id}/messages`,
           )
         ).json(),
       ),
@@ -511,7 +511,9 @@ test("backend deletion detaches associations across refresh without consulting l
   const id = await createCharacter(page);
   await page.getByRole("button", { name: "Start Chat", exact: true }).click();
   await send(page, "Keep me after storage recovery");
-  await page.request.delete(`http://127.0.0.1:4199/api/v1/characters/${id}`);
+  await page.request.delete(
+    `http://127.0.0.1:4199/__seed/api/v1/characters/${id}`,
+  );
   await page.reload();
   await expect(userMessages(page)).toContainText(
     "Keep me after storage recovery",

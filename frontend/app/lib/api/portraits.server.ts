@@ -12,27 +12,51 @@ export const portraitsApi = {
     (client?.request ?? apiRequest)(`${base(id)}/portraits`, portraitView, {
       signal,
     }),
-  upload: (id: string, slot: PortraitSlot, file: File, signal: AbortSignal) => {
+  upload: (
+    id: string,
+    slot: PortraitSlot,
+    file: File,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) => {
     const form = new FormData();
     form.set("file", file);
-    return apiRequest(`${base(id)}/portraits/${slot}`, portrait, {
-      method: "POST",
-      form,
-      signal,
-      timeout: 30000,
-    });
+    return (client?.request ?? apiRequest)(
+      `${base(id)}/portraits/${slot}`,
+      portrait,
+      {
+        method: "POST",
+        form,
+        signal,
+        timeout: 30000,
+      },
+    );
   },
-  delete: (id: string, slot: PortraitSlot, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/portraits/${slot}`, empty, {
+  delete: (
+    id: string,
+    slot: PortraitSlot,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(`${base(id)}/portraits/${slot}`, empty, {
       method: "DELETE",
       signal,
     }),
-  settings: (id: string, enabled: boolean, signal: AbortSignal) =>
-    apiRequest(`${base(id)}/portrait-settings`, portraitView, {
-      method: "PUT",
-      body: { expressionVariantsEnabled: enabled },
-      signal,
-    }),
+  settings: (
+    id: string,
+    enabled: boolean,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(
+      `${base(id)}/portrait-settings`,
+      portraitView,
+      {
+        method: "PUT",
+        body: { expressionVariantsEnabled: enabled },
+        signal,
+      },
+    ),
 };
 export async function optionalPortraits(
   id: string,

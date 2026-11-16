@@ -46,6 +46,8 @@ export interface ApiRequestOptions {
   baseURL?: string;
   /** Reject unexpected success statuses before accepting the response contract. */
   expectedStatus?: number;
+  /** Explicit cache/encoding negotiation only; authentication headers are scoped. */
+  headers?: HeadersInit;
 }
 export interface ScopedRequestOptions extends Omit<
   ApiRequestOptions,
@@ -107,42 +109,59 @@ export function createApiClient(
     return headers;
   }
 
+  async function scopedRequest<T>(
+    path: string,
+    parse: (value: unknown) => T,
+    requestOptions: ScopedRequestOptions = {},
+    read?: (response: Response) => Promise<T>,
+  ): Promise<T> {
+    if (sealed)
+      throw new Error("Response headers have already been finalized.");
+    pending++;
+    const method = (requestOptions.method ?? "GET").toUpperCase();
+    const csrfToken = ["GET", "HEAD", "OPTIONS"].includes(method)
+      ? undefined
+      : (requestOptions.csrfToken ?? submittedCsrf);
+    try {
+      return await performRequest(
+        path,
+        parse,
+        {
+          ...defaults,
+          ...requestOptions,
+          baseURL: defaults.baseURL,
+          method,
+          signal: requestOptions.signal
+            ? AbortSignal.any([incoming.signal, requestOptions.signal])
+            : incoming.signal,
+        },
+        {
+          cookie,
+          csrfToken,
+          receive: (headers) => cookies.push(...headers.getSetCookie()),
+        },
+        read,
+      );
+    } finally {
+      pending--;
+    }
+  }
   return {
-    async request<T>(
+    request: <T>(
       path: string,
       parse: (value: unknown) => T,
-      requestOptions: ScopedRequestOptions = {},
-    ): Promise<T> {
-      if (sealed)
-        throw new Error("Response headers have already been finalized.");
-      pending++;
-      const method = (requestOptions.method ?? "GET").toUpperCase();
-      const csrfToken = ["GET", "HEAD", "OPTIONS"].includes(method)
-        ? undefined
-        : (requestOptions.csrfToken ?? submittedCsrf);
-      try {
-        return await performRequest(
-          path,
-          parse,
-          {
-            ...defaults,
-            ...requestOptions,
-            baseURL: defaults.baseURL,
-            method,
-            signal: requestOptions.signal
-              ? AbortSignal.any([incoming.signal, requestOptions.signal])
-              : incoming.signal,
-          },
-          {
-            cookie,
-            csrfToken,
-            receive: (headers) => cookies.push(...headers.getSetCookie()),
-          },
-        );
-      } finally {
-        pending--;
-      }
-    },
+      options: ScopedRequestOptions = {},
+    ) => scopedRequest(path, parse, options),
+    /** Binary/conditional responses share the same cookie scope and error mapping. */
+    raw: (path: string, options: ScopedRequestOptions = {}) =>
+      scopedRequest<Response>(
+        path,
+        () => {
+          throw new Error("Raw response must not be JSON parsed");
+        },
+        options,
+        async (response) => response,
+      ),
     responseHeaders,
     /** Wrap a Response before returning it; never consume or buffer its body. */
     respond(response: Response): Response {
@@ -168,6 +187,7 @@ async function performRequest<T>(
     csrfToken?: string;
     receive: (headers: Headers) => void;
   },
+  read?: (response: Response) => Promise<T>,
 ): Promise<T> {
   const baseURL =
     options.baseURL ?? process.env.BACKEND_API_URL ?? "http://127.0.0.1:8080";
@@ -189,6 +209,12 @@ async function performRequest<T>(
       signal,
       redirect: "error",
       headers: {
+        ...Object.fromEntries(
+          ["If-None-Match", "Accept-Encoding"].flatMap((name) => {
+            const value = new Headers(options.headers).get(name);
+            return value === null ? [] : [[name, value]];
+          }),
+        ),
         Accept: "application/json, application/problem+json",
         ...(auth?.cookie ? { Cookie: auth.cookie } : {}),
         ...(auth?.csrfToken ? { "X-CSRF-TOKEN": auth.csrfToken } : {}),
@@ -202,7 +228,7 @@ async function performRequest<T>(
     });
     // Capture immediately, before error handling or body parsing can throw.
     auth?.receive(response.headers);
-    if (!response.ok) {
+    if (!response.ok && !(read && response.status === 304)) {
       const problem: unknown = await response.json().catch(() => null);
       const fields =
         typeof problem === "object" &&
@@ -273,6 +299,7 @@ async function performRequest<T>(
       response.status !== options.expectedStatus
     )
       throw new ApiError("unexpected");
+    if (read) return await read(response);
     if (response.status === 204) return parse(null);
     if (!response.headers.get("content-type")?.includes("json"))
       throw new ApiError("unexpected");

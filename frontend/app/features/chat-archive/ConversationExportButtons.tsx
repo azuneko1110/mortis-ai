@@ -1,3 +1,4 @@
+import { resourceFetch } from "~/lib/auth/response.client";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { exportBlob } from "./download";
@@ -15,7 +16,7 @@ export function ConversationExportButtons({ id }: { id: string }) {
     setBusy(true);
     setFailed(false);
     try {
-      const response = await fetch(
+      const response = await resourceFetch(
         `/resources/conversations/${id}/export?format=${format}`,
         { signal: controller.signal },
       );
