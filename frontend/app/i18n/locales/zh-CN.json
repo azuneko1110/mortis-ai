@@ -471,6 +471,16 @@
       "csrf_invalid": "登录会话已过期，请重新初始化后再试。",
       "forbidden": "不允许登录。",
       "backend_unavailable": "无法连接到 Mortis AI，请稍后重试。"
+    },
+    "logout": "退出登录",
+    "loggingOut": "正在退出…",
+    "logoutErrors": {
+      "csrfInvalid": "未完成退出登录。请刷新页面以更新安全令牌，然后重试。",
+      "forbidden": "未完成退出登录，你没有执行此操作的权限。",
+      "unauthenticated": "无法确认退出登录，请重试。",
+      "rateLimited": "未完成退出登录，请稍后重试。",
+      "unavailable": "无法确认退出登录，会话可能仍然有效。请重试。",
+      "unexpected": "无法确认退出登录，请重试。"
     }
   }
 }

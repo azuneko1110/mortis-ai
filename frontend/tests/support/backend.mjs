@@ -29,6 +29,12 @@ const fixtureAccount = {
   role: "MEMBER",
   status: "ACTIVE",
 };
+const friendAccount = {
+  ...fixtureAccount,
+  id: "12345678-1234-1234-1234-123456789013",
+  email: "friend@example.test",
+  displayName: "Fixture Friend",
+};
 const fixtureReply =
   "This is a local demo response. Your messages are saved by the test backend.";
 function finishStreams(partial = false) {
@@ -205,18 +211,26 @@ createServer(async (req, res) => {
       )
         return fail(403, "csrf_invalid");
       if (path === "/api/auth/login" && req.method === "POST") {
+        const account = [fixtureAccount, friendAccount].find(
+          (candidate) => candidate.email === body.email,
+        );
         if (
-          body.email !== fixtureAccount.email ||
+          !account ||
           body.password !== "fixture-password" ||
           session.disabled
         )
           return fail(401, "invalid_credentials");
         authSessions.delete(id);
         const key = randomUUID();
-        session = { token: randomUUID(), authenticated: true, disabled: false };
+        session = {
+          token: randomUUID(),
+          authenticated: true,
+          disabled: false,
+          account,
+        };
         authSessions.set(key, session);
         setSession(key);
-        return reply(200, fixtureAccount);
+        return reply(200, account);
       }
       if (!session?.authenticated || session.disabled) {
         res.setHeader(
@@ -226,7 +240,7 @@ createServer(async (req, res) => {
         return fail(401, "unauthenticated");
       }
       if (path === "/api/auth/me" && req.method === "GET")
-        return reply(200, fixtureAccount);
+        return reply(200, session.account);
       if (path === "/api/auth/logout" && req.method === "POST") {
         authSessions.delete(id);
         res.setHeader(

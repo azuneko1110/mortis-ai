@@ -3,8 +3,9 @@
 Step 2 provides request-scoped transport. Step 3 adds the four same-origin auth
 resource routes below. Step 4 adds the login page, independent SSR page guards,
 authenticated page reads and an account indicator. Step 5 integrates non-streaming
-feature APIs, resource/action checks, and browser CSRF submission. Logout UI, SSE
-authentication and backend/database changes remain out of scope.
+feature APIs, resource/action checks, and browser CSRF submission. Step 6 adds
+logout and an account-owned cleanup boundary. SSE authentication and
+backend/database changes remain out of scope.
 
 ## API
 
@@ -157,7 +158,7 @@ Guest Workspace control with an account indicator in both sidebars. On window
 focus/pageshow it revalidates read loaders. A guard 401 removes protected content
 by navigating to login; it never retries a mutation or generation. This is not a
 global interception of SSE errors; active streams remain unchanged. Step 5 adds
-explicit resource/mutation session-expiration signaling described below. There is no logout UI or account-management UI in this step.
+explicit resource/mutation session-expiration signaling described below. Step 6 adds a minimal logout action; account-management UI remains out of scope.
 
 ### Entry-point inventory (current)
 
@@ -247,8 +248,8 @@ behavior. Provider authentication failures do not trigger this signal.
 
 A CSRF rejection emits `mortis:csrf-invalid` and clears the mounted token. The UI
 requires an explicit page reload to reinitialize; it never refreshes a token and
-replays the failed operation. Logout UI is still deferred; revoked sessions are
-rejected before any subsequent unsafe backend operation. There is no new polling,
+replays the failed operation. Logout now uses the same mounted token (Step 6);
+revoked sessions are rejected before any subsequent unsafe backend operation. There is no new polling,
 unsafe retry or generation replay.
 
 ### Remaining integration
@@ -258,7 +259,7 @@ Only active generation/SSE/Stop callers remain intentionally unintegrated:
 `features/chat/streaming/generation.ts`. Their source and behavior are unchanged.
 On the real secured backend they still require the next phase's session/CSRF and
 stream revocation integration; the non-streaming work does not make generation
-authenticated. Logout UI/account management remains separate work.
+authenticated. Account management remains separate work.
 
 ## General resource-route example (illustrative)
 
@@ -422,3 +423,104 @@ and explicit reload after invalid CSRF. No real backend or database is used.
 - English/Chinese API error translations, focused unit/browser tests, in-memory
   backend auth enforcement and browser fixture setup URLs; this document.
 - No backend, migration, generation/SSE/Stop source, or logout UI changes.
+
+## Logout and private-state cleanup (Step 6)
+
+The desktop and mobile account areas share one `LogoutProvider`. The minimal
+English/Chinese action has a disabled/busy state, accessible name and a synchronous
+shared submission lock; there is no confirmation dialog. Initial CSRF must be
+ready before the action is enabled.
+
+`logout.client.ts` sends exactly one `POST /auth/logout` with the mounted caller
+CSRF token and same-origin credentials. Only a 204 confirms logout. The existing
+resource route forwards the backend cookie deletion and already requires backend 204. No cookie is removed manually, no token is minted to bypass failure, and no
+unsafe request is retried automatically.
+
+If logout fails (including 401, 403, non-204 success, throttling, or network error),
+a separate no-store `GET /auth/me` checks for independently confirmed expiration.
+Only that check's 401 permits expiration cleanup; the outcome is `expired`, never
+a claimed successful logout. A 200, unavailable check, or other status retains
+the account UI and shows a safe localized logout failure. Network/backend failures
+allow explicit retry. Invalid CSRF clears the token and requires explicit page
+reload before another attempt, consistent with feature mutations. A missing token
+cannot issue a logout POST.
+
+### Account boundary and cleanup ownership
+
+`ProtectedSession` is keyed by the SSR user ID and encloses CSRF, logout,
+conversation and character providers plus the route outlet. Confirmed logout and
+the existing application-session 401 signal use the same cleanup path:
+
+1. Hide the private root synchronously, before scheduling React updates/navigation.
+2. Dispose the account lifecycle signal and cleanup callbacks. Mutation and CSRF
+   initialization signals are linked to it; late mutation results cannot revalidate
+   data or navigate the old account after disposal.
+3. Unmount the private subtree. This discards CSRF, account/logout state, composer
+   drafts, conversation streams/retry/error maps, character/form state, selected
+   dialog state, search results and export work. Existing unmount cleanups abort
+   pending controllers and revoke preview object URLs.
+4. Replace the document with `/login` for confirmed logout, or a validated local
+   returnTo for expiration. A new document invalidates the previous router data,
+   fetchers, providers and private caches. The new login CSRF request can legitimately
+   create a new **anonymous** session cookie; it is not the logged-out session.
+
+No persisted conversation/message/character data is deleted. Returning to the same
+account reloads confirmed server history, while drafts and retry tokens stay gone.
+Changing SSR user ID remounts the entire boundary, not just CSRF. Provider/API-key
+401 errors still do not emit the application-session expiration signal.
+
+`pagehide` also hides/disposes private content before a possible BFCache snapshot.
+A persisted `pageshow` reloads through SSR guards while the old private root remains
+hidden. Normal full-document navigation therefore does not retain private drafts
+for history restoration. This prevents history/back navigation from briefly
+showing an old account after logout; it does not modify authentication cookies or
+server ownership enforcement.
+
+### Streaming lifecycle inventory and limitation
+
+`session-lifecycle.ts` exports a per-account `signal`, `register(cleanup)` and
+idempotent `dispose()`. `useProtectedSession()` exposes that scope for future SSE
+integration. Cleanup callbacks are isolated so one failure does not block others.
+There is no process-global or browser-global authentication store.
+
+Existing streaming ownership is unchanged:
+
+- `features/conversations/hooks/useConversationManager.ts` owns pending
+  AbortControllers, request/content retry tokens, responding/retryable state,
+  expression/stream segments and confirmed message DTO overlays. Its existing
+  unmount handler aborts controllers and clears the pending map.
+- `features/chat/components/ChatInput.tsx` owns the per-conversation draft map.
+  `useChat.ts`/`ChatPanel.tsx` read the manager and protected route history.
+- `features/chat/streaming/generation.ts` owns generation fetch/SSE parsing and
+  the existing `cancelGeneration` request. Abort listeners/finalizers in the
+  conversation manager may make their existing cancellation attempts on unmount.
+- `routes/generate.ts` still owns the backend SSE proxy and disconnect/Stop paths.
+
+These generation, Stop, retry and SSE sources were not changed. Discarding the
+account subtree triggers existing unmount behavior; the new lifecycle interface
+is **not yet wired directly into generation transport**. Local abort/cleanup and
+best-effort cancellation attempts do not prove remote generation stopped. The
+logout UI reports only session logout, not remote cancellation success. Backend
+stream authorization/revocation and authenticated Stop confirmation remain the
+next phase.
+
+### Step 6 validation and changed files
+
+- Auth helpers: `lib/auth/logout.client.ts`, `LogoutProvider.tsx`,
+  `ProtectedSession.tsx`, `session-lifecycle.ts`, and `CsrfForm.tsx`.
+- Layout/callers: `routes/app-layout.tsx`, `components/layout/AppSidebar.tsx`,
+  `lib/api/useActionMutation.ts`.
+- Translations: `i18n/locales/en.json`, `i18n/locales/zh-CN.json`.
+- Tests: `tests/logout.test.mjs`, `tests/e2e/logout.spec.ts`,
+  `tests/e2e/accessibility.spec.ts` (the drawer now wraps focus to Logout), and
+  `tests/support/backend.mjs` (a second fixture identity for account-switch tests;
+  it does not model new backend ownership logic).
+- Documentation: `AUTH_TRANSPORT.md`.
+
+Unit tests cover exact 204, missing/invalid CSRF, failures and independent probes,
+network errors, aborted work, cleanup callbacks and isolated account scopes.
+Browser tests cover cookie deletion, duplicate requests, safe failures/retry,
+expiration, pending work, account switching, drafts/retry caches, retained server
+history, back navigation, keyboard loading states and Chinese mobile logout.
+The production frontend uses the in-memory fixture only; no real PostgreSQL,
+migrations, backend authentication changes or user data modifications are involved.

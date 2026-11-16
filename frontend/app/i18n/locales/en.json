@@ -471,6 +471,16 @@
       "csrf_invalid": "Your sign-in session expired. Initialize it again before retrying.",
       "forbidden": "Sign-in is not permitted.",
       "backend_unavailable": "Unable to connect to Mortis AI. Please try again later."
+    },
+    "logout": "Log out",
+    "loggingOut": "Logging out…",
+    "logoutErrors": {
+      "csrfInvalid": "Logout was not completed. Reload the page to refresh the security token, then try again.",
+      "forbidden": "Logout was not completed. You do not have permission to perform this action.",
+      "unauthenticated": "Logout was not confirmed. Please try again.",
+      "rateLimited": "Logout was not completed. Please wait before trying again.",
+      "unavailable": "Unable to confirm logout. Your session may still be active. Please try again.",
+      "unexpected": "Logout was not confirmed. Please try again."
     }
   }
 }

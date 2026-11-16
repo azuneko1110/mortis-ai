@@ -1,3 +1,4 @@
+import { useProtectedSession } from "./ProtectedSession";
 import {
   createContext,
   useContext,
@@ -18,16 +19,20 @@ const Context = createContext<{ token: string | null; error: UiError | null }>({
 export const useCsrf = () => useContext(Context);
 /** One in-memory CSRF scope per mounted authenticated account, never browser storage. */
 export function CsrfProvider({ children }: { children: ReactNode }) {
+  const sessionSignal = useProtectedSession()?.signal;
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<UiError | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    void initializeCsrf(controller.signal)
+    const signal = sessionSignal
+      ? AbortSignal.any([controller.signal, sessionSignal])
+      : controller.signal;
+    void initializeCsrf(signal)
       .then((value) => {
-        if (!controller.signal.aborted) setToken(value);
+        if (!signal.aborted) setToken(value);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError({ kind: "unavailable" });
+        if (!signal.aborted) setError({ kind: "unavailable" });
       });
     const invalid = () => {
       setToken(null);
@@ -38,7 +43,7 @@ export function CsrfProvider({ children }: { children: ReactNode }) {
       controller.abort();
       window.removeEventListener(csrfInvalidEvent, invalid);
     };
-  }, []);
+  }, [sessionSignal]);
   return (
     <Context value={{ token, error }}>
       <ApiFeedback error={error} />

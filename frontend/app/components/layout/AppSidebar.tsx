@@ -7,6 +7,8 @@ import { useConversations } from "~/features/conversations/ConversationProvider"
 import { ConversationList } from "~/features/conversations/components/ConversationList";
 import { SquarePen, Settings, UserRound, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useLogout } from "~/lib/auth/LogoutProvider";
+import { LogOut } from "lucide-react";
 
 export function AppSidebar({
   onNavigate,
@@ -17,6 +19,7 @@ export function AppSidebar({
 }) {
   const { t } = useTranslation();
   const manager = useConversations();
+  const logout = useLogout();
   const newChatButton = useRef<HTMLButtonElement>(null);
   return (
     <nav
@@ -86,6 +89,25 @@ export function AppSidebar({
             </span>
           </span>
         </div>
+        {logout && (
+          <>
+            <button
+              type="button"
+              className="sidebar-action mt-1"
+              disabled={logout.busy || !logout.ready}
+              aria-busy={logout.busy}
+              onClick={() => void logout.logout()}
+            >
+              <LogOut size={17} aria-hidden="true" />
+              {t(logout.busy ? "auth.loggingOut" : "auth.logout")}
+            </button>
+            {logout.error && (
+              <p role="alert" className="mt-2 px-3 text-sm text-ink">
+                {t(`auth.logoutErrors.${logout.error}`)}
+              </p>
+            )}
+          </>
+        )}
         <p className="mt-4 px-2 text-[11px] text-muted">
           {t("sidebar.footer")}
         </p>
