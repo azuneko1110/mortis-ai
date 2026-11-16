@@ -1,395 +1,482 @@
-# Mortis AI Frontend
+# Mortis AI frontend
 
-Frontend foundation for an AI companion / chatbot application. Built from the
-[official React Router v7 framework template](https://github.com/remix-run/react-router-templates/tree/main/default)
-with React, strict TypeScript, Vite, Tailwind CSS v4, ESLint, Prettier, and pnpm.
+## Overview and technology stack
 
-Character details link to a memory management page for persistent manual memories
-and per-character extraction settings. Memory uses server loaders/actions, with
-no LocalStorage copy. See the [memory guide](../backend/MEMORY.md).
+React Router v7 Framework Mode with SSR, React, strict TypeScript, Vite, Tailwind
+CSS v4, i18next, and lucide-react. Use Node 24 and pnpm 10.13.1, pinned in
+[package.json](package.json). Spring Boot owns private persistence and AI generation;
+see the [backend reference](../backend/README.md) for its configuration and APIs.
+[THEME.md](THEME.md) is the separate design-system reference.
 
-The memory page also provides extraction modes, explicit paid extraction,
-global semantic status and bounded backfill controls. See the
-[Step 10 guide](../backend/SEMANTIC_MEMORY.md) for privacy and API cost controls.
+The browser uses its own origin for pages, authentication, and feature resources.
+React Router loaders/actions relay requests to the private Java backend. There is
+no JWT, browser token store, frontend database, or independent frontend login session.
 
-Character details now link to **Relationship and mood** for independent fictional
-state controls, reset confirmation and optional explicit evaluation. See the
-[character state guide](../backend/CHARACTER_STATE.md).
+## Project structure
 
-The chat includes a **Conversation summary** link for viewing/editing highlights,
-explicit generation, coverage/status, mode selection and confirmed clearing. See
-[the summary guide](../backend/CONVERSATION_SUMMARIES.md).
+| Path                                 | Responsibility                                                                                             |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `app/root.tsx`, `app/routes.ts`      | SSR document, language/error boundary, explicit route registration                                         |
+| `app/routes/`                        | Login, protected pages, auth and feature resource handlers                                                 |
+| `app/lib/api/`                       | Server transport, runtime DTO adapters, browser mutation and SSE relay helpers                             |
+| `app/lib/auth/`                      | Guards, auth resources, CSRF, account lifecycle, logout, safe return paths                                 |
+| `app/features/`                      | Chat, conversations, characters, memories, state, summaries, lore, portraits, search/export, legacy import |
+| `app/components/`                    | Shared controls, dialogs, and desktop/mobile shell                                                         |
+| `app/i18n/`                          | Request-owned language instances, preferences, English/Chinese resources                                   |
+| `app/app.css`, `public/`             | Semantic styling and static assets                                                                         |
+| `tests/*.test.mjs`                   | Node unit/contract tests with mocks                                                                        |
+| `tests/e2e/`, `tests/development/`   | Production-build browser regressions and real dev Strict Mode tests                                        |
+| `tests/fullstack/`, `tests/support/` | Disposable real-stack specs, isolation harness, synthetic fixtures                                         |
 
-## Setup
+Register route modules in `app/routes.ts`; generated types in `.react-router/` must
+not be edited or committed. `react-router.config.ts` enables SSR. Production output
+is `build/client` and `build/server`; dependencies, builds, reports, and test artifacts
+are ignored. Feature providers share loader data and ephemeral work, not a second
+persistent copy of characters or messages.
 
-Run frontend commands from this directory (`mortis-ai/frontend`). Use Node.js 24
-and pnpm 10.13.1 (pinned in `package.json`). If you use nvm, from the repository root:
+## Local development
+
+From the repository root, enter `frontend/` and select Node using `.nvmrc`:
 
 ```sh
 cd frontend
 nvm install
 nvm use
-```
-
-Enable the pinned pnpm version through Corepack if needed:
-
-```sh
+# If pnpm is not already available:
 corepack enable
 corepack prepare pnpm@10.13.1 --activate
-```
-
-Install dependencies and start development:
-
-```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open <http://localhost:5173> after starting PostgreSQL and Spring Boot using the
-[root setup instructions](../README.md#run-the-backend). The frontend server uses
-`BACKEND_API_URL`, defaulting to `http://127.0.0.1:8080`. Copy `.env.example` to
-`.env` to override it in development; export it before `pnpm start`.
+Open `http://localhost:5173`. Follow [backend setup](../backend/README.md#local-development-setup)
+and its explicit installation/verification procedure first. Backend startup validates
+migrations; restarting it does not automatically install an uninitialized database.
+For private loopback HTTP, the backend requires `SESSION_COOKIE_SECURE=false` with
+an explicit loopback bind. Production retains Secure cookies and HTTPS.
 
-## Commands
+`BACKEND_API_URL` is server-only, default `http://127.0.0.1:8080`. Vite reads
+`frontend/.env` in development; create it from `.env.example` only if needed, without
+overwriting existing configuration. Export the variable for `pnpm start`; the
+production server does not automatically source `.env`. Never prefix it with
+`VITE_` or put DB passwords/provider keys in frontend environment files. Backend
+secrets are configured separately. The comment calling the API unauthenticated
+in `.env.example` is historical; the API requires Spring sessions.
 
-| Command                   | Purpose                                                             |
-| ------------------------- | ------------------------------------------------------------------- |
-| `pnpm dev`                | Start the Vite development server with hot reload                   |
-| `pnpm test`               | Run API client, legacy validation, and translation tests using Node |
-| `pnpm i18n:check`         | Validate English/Chinese translation key and structure parity       |
-| `pnpm test:e2e`           | Build and test the production BFF using an isolated REST fixture    |
-| `pnpm test:e2e:fullstack` | Test the real stack with disposable PostgreSQL (Docker/JDK 25)      |
-| `pnpm test:e2e:ui`        | Open the Playwright test UI                                         |
-| `pnpm test:e2e:headed`    | Run browser tests with visible Chromium                             |
-| `pnpm typecheck`          | Generate route types and run strict TypeScript checking             |
-| `pnpm lint`               | Run ESLint; warnings fail the check                                 |
-| `pnpm lint:fix`           | Apply available ESLint fixes                                        |
-| `pnpm format`             | Format source and configuration files with Prettier                 |
-| `pnpm format:check`       | Check formatting without changing files                             |
-| `pnpm build`              | Create production client and rendering server bundles               |
-| `pnpm start`              | Serve the production build (run `pnpm build` first)                 |
-
-## Project structure
+## React Router SSR architecture
 
 ```text
-app/
-  app.css              Tailwind import and global styles
-  root.tsx             Document shell and framework error boundary
-  routes.ts            Standard React Router route configuration
-  components/
-    layout/            Header, sidebar, desktop shell, mobile drawer
-    chat/              Existing welcome screen
-    common/            Language switcher
-  features/chat/
-    ChatPanel.tsx      Connects the welcome state, history, and composer
-    components/        Input, messages, avatars, typing status, scrolling
-    hooks/useChat.ts   Adapts the active conversation to the chat UI
-    streaming/         Validated SSE protocol, Unicode parser, cancellation client
-    types/chat.ts      Shared message and role types
-  features/conversations/
-    ConversationProvider.tsx   Feature-level context shared by sidebar and chat
-    components/               Conversation list, action controls, native dialogs
-    hooks/                    Loader data and per-conversation pending requests
-    services/                 Legacy storage helpers (inactive)
-    state/                    Legacy transitions (inactive)
-    types/                    Conversation and store models
-  features/characters/
-    CharacterProvider.tsx     Loader-backed character context
-    components/               Avatar, form, page, chat launcher, delete dialog
-    hooks/                    Fetcher-based async mutations
-    services/                 Legacy storage helpers (inactive)
-    state/                    Validation, normalization, and pure transitions
-    types/                    Character model, avatar presets, and field limits
-  i18n/
-    config.ts          Supported UI locales, instance factory, typed keys
-    I18nProvider.tsx   Hydration-safe detection and preference persistence
-    locales/           en.json and zh-CN.json translation resources
-  lib/api/             Server-only HTTP clients, response adapters, mutation helpers
-  routes/
-    mutations.ts       Same-origin resource action for persistent writes
-    app-layout.tsx     Persistent providers and the existing application shell
-    home.tsx           Chat panel
-    characters*.tsx    Character library, creation, details, and editing
-tests/                 Node tests, isolated e2e/, disposable fullstack/, support/
-public/                Static assets
-react-router.config.ts Framework rendering configuration
-vite.config.ts         React Router and Tailwind Vite plugins
-tsconfig.json          Strict TypeScript and route type configuration
-eslint.config.js       JavaScript, TypeScript, and React Hooks lint rules
-.prettierrc.json       Formatting defaults
-pnpm-lock.yaml         Reproducible dependency versions
+Browser → same-origin React Router loader/action/resource
+        → request-scoped native fetch client → Spring Boot → PostgreSQL/provider
 ```
 
-Add route modules under `app/routes/` and register them in `app/routes.ts`.
-Route types are generated into `.react-router/`; do not edit or commit that folder.
-Build output and dependencies are also ignored by Git, ESLint, and Prettier.
+Loaders supply authoritative characters/conversations/history. Fetchers/forms handle
+CRUD; successful actions revalidate route data. Backend UUIDs/timestamps, validation,
+ordering, ownership, character detachment, and conversation cascades are authoritative.
+Runtime adapters reject malformed responses and map backend USER/ASSISTANT roles to
+frontend roles. API failures never fall back to old browser histories.
 
-The template's server rendering is enabled. Its Node server serves the frontend;
-its loaders/actions call the independent Spring Boot backend. Production output is written to
-`build/client` and `build/server`.
+### Server transport contract
 
-[Tailwind v4](https://tailwindcss.com/docs/installation/using-vite) uses
-`@tailwindcss/vite` and the CSS `@import "tailwindcss"` entry point, with no
-additional PostCSS configuration. The pnpm workspace configuration allows only
-esbuild's dependency build script. No UI component library or external font
-service is required.
+[client.server.ts](app/lib/api/client.server.ts) exports
+`createApiClient(request, {baseURL?, timeout?})`. Create it inside each handler;
+never cache clients, cookies, headers, promises, or authentication globally.
 
-## Verification
+- `client.request(path, parse, options)` supports JSON `body` or multipart `form`
+  (never both), method, cancellation, timeout, caller `csrfToken`, and optional
+  `expectedStatus`. Preserve parsing/204 validation and use runtime DTO adapters.
+- `client.raw(path, options)` leaves binary/conditional/SSE bodies unconsumed. A 304
+  is allowed here; explicit Accept/conditional headers are allowlisted. Caller
+  Cookie/Authorization overrides cannot replace the scope's authentication.
+- `client.responseHeaders(existing?)` appends collected Set-Cookie fields and
+  preserves route headers for React Router `data(...)` responses.
+- `client.respond(response)` preserves an unconsumed Response body/status and
+  finalizes its headers, including redirects and failures, without buffering.
 
-```sh
-pnpm test
-pnpm typecheck
-pnpm lint
-pnpm format:check
-pnpm i18n:check
-pnpm build
-pnpm test:e2e
-```
+Forward only the exact `MORTIS_SESSION` cookie. Empty, invalid, or duplicate session
+cookies are omitted; unrelated browser cookies and Authorization are not forwarded.
+The incoming cookie snapshot is immutable: backend rotation is collected for the
+browser, not added to a hidden cookie jar. A subsequent browser request gets a new
+scope. Configured origin restrictions and redirect rejection prevent arbitrary
+credential destinations. Ordinary requests default to a ten-second timeout.
 
-Install Chromium once after installing dependencies:
+Await every backend request before finalizing, including sibling failures in parallel
+reads. Finalize once, before returning/streaming a body; no further calls or header
+changes are permitted. Keep Set-Cookie headers separate using `getSetCookie()`;
+never comma-join/split or flatten them into an object. Preserve Cache-Control,
+Content-Type, Content-Language, Vary, Location, and error cookies. Route `headers`
+exports use `authHeaders` to carry loader/action/error cookies into SSR documents.
+`ApiError.retryAfter` must be propagated explicitly by the route.
 
-```sh
-pnpm exec playwright install chromium
-```
+Legacy `apiRequest` and optional unscoped helper fallbacks remain for compatibility;
+they cannot authenticate an incoming browser request and must not be used for new
+protected handlers. The transport neither redirects nor fetches tokens/retries.
 
-Playwright's `webServer` builds the app, starts it at
-`http://127.0.0.1:4173`, and stops it when the suite finishes. Keep that dedicated
-port free; tests never reuse a running development server. `pnpm test:e2e` includes
-the production build, so a separate build is optional when running the full suite.
-Linux CI installs browser system dependencies using `--with-deps`.
+## Authentication and security
 
-Tests in `tests/e2e/` cover chat submission, delayed replies, conversation
-isolation and persistence, actual English/Chinese UI, and desktop/mobile keyboard
-and dialog behavior. Each test has an isolated browser context and a reset in-memory REST fixture.
-The fixture pauses Playwright's browser clock after hydration; tests explicitly
-advance the deterministic SSE fixture while the BFF talks to the local REST fixture
-on port 4199. Tests use one worker to isolate fixture resets.
+### Same-origin authentication resources
 
-`pnpm test:e2e:fullstack` requires JDK 25 and Docker. It packages the backend,
-creates a disposable PostgreSQL 17 container, and starts Spring Boot on 8089 and
-the production frontend on 4174. Keep ports 8089 and 4174 free. It removes
-its container afterward, never reads root `.env`, and never connects to the
-development database.
-Screenshots and traces are retained on failure under `test-results/`, with an
-HTML report in `playwright-report/`. Open the report with
-`pnpm exec playwright show-report`. These outputs are ignored by Git and tooling.
+These public resource routes sit outside the protected layout. Spring Security
+remains the session/CSRF authority; resources validate contracts and allowlist data.
 
-`pnpm i18n:check` compares nested translation paths and value types, including
-empty objects and array entries. It reports missing/extra keys and structural
-mismatches and exits unsuccessfully if validation fails. It does not translate
-strings. Existing typed i18next access remains unchanged.
+| URL            | Method | Request / success                                                                         |
+| -------------- | ------ | ----------------------------------------------------------------------------------------- |
+| `/auth/csrf`   | GET    | Existing cookie if present; 200 `{token,headerName,parameterName}` and any session cookie |
+| `/auth/login`  | POST   | JSON `{email,password}`, cookie, X-CSRF-TOKEN; 200 safe user and rotated cookie           |
+| `/auth/me`     | GET    | Cookie; 200 safe authenticated user or 401                                                |
+| `/auth/logout` | POST   | Cookie and X-CSRF-TOKEN; exactly 204 with cookie deletion                                 |
 
-Accessibility uses native dialogs/disclosures, named controls, visible focus,
-and motion-safe styling. The message log supplies its implicit polite live region;
-typing status stays outside it to avoid nested announcements. Keyboard tests do
-not replace manual screen-reader, zoom, contrast, or cross-browser review.
+Resources are no-store, support HEAD for GET endpoints, and reject other methods
+with 405/Allow. Login accepts JSON only, trims email, preserves password whitespace,
+and returns `{id,email,displayName,role,status}` without credentials/session internals.
+Missing caller CSRF is locally rejected; invalid supplied tokens reach the backend.
+Errors contain safe `{code}`: 400 invalid_request, 401 invalid_credentials (login)
+or unauthenticated, 403 csrf_invalid/forbidden, 429 with Retry-After, 502 for invalid
+upstream contracts, 503 for unavailable connections/timeouts. Error cookies survive.
 
-## GitHub pull request checks
+`/login` initializes CSRF, submits once, fetches fresh CSRF after session rotation,
+then `/auth/me`, and navigates with a fresh document. Passwords clear after attempts;
+credentials and tokens stay transient. `safeReturnTo` accepts only safe local page
+paths; external/protocol-relative URLs, encoded escapes, controls, backslashes, and
+login/auth/resource loops fall back to `/`. Login itself has no guard redirect loop.
 
-[Build and test](../.github/workflows/ci.yaml) runs automatically when a pull request
-is opened, reopened, or updated, on pushes to `main`, and through the Actions
-tab's **Run workflow** button. It uses Node.js from `.nvmrc`, pnpm from
-`package.json`, a dependency cache, and a frozen lockfile install. The **PR checks**
-job checks formatting, TypeScript, ESLint, Node tests, translations, and Chromium
-E2E tests against a production build. Failed browser runs upload diagnostic
-reports, screenshots, and traces for seven days.
-New commits cancel an older run for the same pull request.
+The HttpOnly `MORTIS_SESSION` cookie is owned by Spring Session JDBC: host-only,
+Path=/, SameSite=Lax, Secure by default. Never copy session cookies into loader JSON,
+logs, localStorage, sessionStorage, or a global store. The frontend does not change
+cookie security attributes. ADMIN has no private-data ownership bypass.
 
-The workflow stays at the repository root. Its shell steps run in `frontend/`;
-Node/pnpm setup, lockfile caching, and diagnostic upload paths explicitly point
-to the frontend directory. Application configuration, test imports, and the
-Playwright server command remain relative to this directory.
+### Independent guards and caller CSRF
 
-To require a passing result before merging, configure GitHub separately after
-the workflow has run at least once:
+Use `protectedLoader(request, callback)` for each protected page loader, including
+children. It verifies `/api/auth/me`, passes the same scoped client/account to reads,
+awaits parallel work and preserves collected cookies. Session 401 redirects to safe
+`/login?returnTo=...`; backend unavailability returns 503, not a login redirect.
+`safeError` rethrows `ApiAuthError`, preventing empty successful protected data.
 
-1. Open the repository's **Settings → Branches** and add or edit a branch
-   protection rule for `main`.
-2. Enable **Require a pull request before merging** and **Require status checks
-   to pass before merging**, then select **PR checks** from GitHub Actions.
-3. Enable **Require branches to be up to date before merging** so checks cover
-   the latest `main`, and **Do not allow bypassing the above settings** if the
-   same requirements should apply to administrators.
-4. Save the rule. Apply an equivalent rule to any other protected target branches.
+Use `featureRoute(request, run, failure)` independently on actions/resources. It
+checks the session before feature data, returns safe data/JSON failures rather than
+HTML redirects, and requires caller CSRF on unsafe backend methods. A request
+X-CSRF-TOKEN header takes precedence over an explicitly translated form `_csrf`.
+Never silently fetch a token server-side to authorize an arbitrary mutation.
 
-The workflow file runs checks; the repository protection rule enforces the merge
-requirement. No repository secrets are needed. Container builds can be added when
-the project has deployment assets.
+| Entry points                                                                                       | Protection                                                   |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Layout, home/deep links, settings, import, character library/new/detail/edit                       | Independent page loaders                                     |
+| Character memories/lore/state, conversation summary                                                | Independent loaders and mutation actions                     |
+| `/resources/mutations`, `/resources/chat-search`                                                   | Independent feature boundary                                 |
+| `/resources/portraits/:characterId/:expression`, `/resources/conversations/:conversationId/export` | Independent feature boundary, including binary reads         |
+| `/resources/generate` POST and DELETE                                                              | Independent session/CSRF checks before SSE or Stop           |
+| Login, root language loader, static assets                                                         | Intentionally public                                         |
+| `/auth/*`                                                                                          | Dedicated auth contracts, backend session/CSRF as applicable |
 
-## Backend integration and streamed chat
+Layout checks cannot protect children/actions/resource routes that run independently
+or in parallel. Backend ownership checks remain authoritative. Binary resources use
+the shared transport and preserve image/download/ETag/language/privacy headers;
+portrait 304 retains cookies and private revalidation, exports remain no-store.
 
-Characters, conversations, and messages come from React Router server loaders.
-Character and conversation mutations use fetchers; messages use the same-origin
-resource action with cancellation bound to a stable conversation ID. The
-server-only native-fetch client validates API responses, maps uppercase backend
-roles to frontend roles, normalizes safe errors, and applies a 10-second timeout.
+`CsrfProvider` initializes `/auth/csrf` for the mounted account, holding its token in
+memory. `CsrfForm` supplies it to router forms; active JSON mutation callers pass
+it to browser helpers. `mutate` has an explicit browser-initialization fallback
+when called without a token; it never retries a failed operation. No feature action
+initializes CSRF. Missing tokens block submission. A csrfInvalid rejection clears
+the mounted token and requires explicit reload, without replaying the mutation.
 
-The selected conversation lives in `/?conversation=<UUID>`, preserving refresh
-and back/forward selection. Providers share loader data and temporary pending
-requests. Spring Boot owns validation, UUIDs, timestamps, ordering, detachment on
-character deletion, and message cascade on conversation deletion. Revalidation
-refreshes histories and sidebar data after writes.
+Application 401 is distinct from provider authentication/permission failures.
+Feature session failures use `X-Mortis-Auth: expired` and an unauthenticated error;
+`response.client.ts` emits `mortis:auth-expired`. Permission/CSRF are distinct 403s;
+rate limits retain Retry-After. Native portrait failures probe `/auth/me` before
+assuming expiry, preserving normal missing-image fallback. Focus/pageshow also
+revalidates protected reads; no unsafe operation is replayed.
 
-A send calls the BFF streaming resource action. Spring Boot saves USER once,
-streams OpenAI text as temporary presentation state, then persists only the
-completed ASSISTANT message. Request UUIDs protect retries from duplicate writes.
-Failed submissions retain the draft; failures after saving USER retain that message.
-Stop discards partial output; Retry reuses the same saved turn. Drafting during generation,
-Enter/Shift+Enter, IME composition, resizing, scrolling, dialogs, mobile navigation,
-and English/Chinese controls remain supported. Drafts are ephemeral per chat.
+### Logout, account isolation, and Strict Mode
 
-Character routes support listing, direct detail retrieval, creation, editing,
-deletion, and starting associated conversations. Personality and system prompts
-are loaded by the backend to build character guidance, separately from application
-instructions. No browser-supplied persona is sent to the generation endpoint.
-See [STREAMING.md](../backend/STREAMING.md) for the event protocol and limits.
+`ProtectedSession` is keyed by SSR account ID around CSRF/logout/feature providers
+and outlet. Confirmed logout or session expiration synchronously hides private UI,
+disposes the account signal/registered cleanup, unmounts protected state and replaces
+the document with login. This clears drafts, retry/request refs, partial messages,
+search/download work, previews, and character state while keeping persisted data.
+Account changes remount the entire boundary. Late callbacks cannot navigate,
+revalidate, emit expiry, or update a replacement account. `pagehide` hides/disposes
+private UI; BFCache restoration reloads through SSR guards before revealing data.
 
-LocalStorage is no longer read or written for active characters, conversations,
-or messages. Existing snapshots are preserved. The legacy `/import` page remains
-available by direct URL, where an explicit preview and confirmation can import a version-1
-snapshot once. Original browser data is always kept. UI language preferences still
-use browser storage. See [LEGACY_IMPORT.md](LEGACY_IMPORT.md) for the Step 7.1
-workflow, limits, transactional receipts, ordering, and retry behavior, and
-[INTEGRATION.md](INTEGRATION.md) for the BFF architecture.
+Desktop/mobile Logout share a synchronous duplicate-submit lock. Logout first
+quiesces local streams while retaining the scope/CSRF needed for POST. Only backend
+204 confirms success. A failure permits cleanup only if an independent no-store
+`/auth/me` returns 401; it reports expiration, not successful logout. Otherwise show
+a safe localized failure and allow explicit retry; invalid CSRF requires reload.
+A new anonymous CSRF session on the login page is not the invalidated session.
 
-## Visual theme
+React development Strict Mode replays effect setup/cleanup with state retained.
+Each `ProtectedSession` setup must own a live scope, create a replacement for an
+aborted one, and publish it through guarded context state. Cleanup must dispose
+its owned scope; never revive a disposed AbortSignal or remove disposal to avoid
+replay. Current publication uses a guarded microtask without render-time state updates.
+CSRF results belong to the initializing signal; stale success/rejection is ignored.
+Loading/ready/failed/disposed are explicit; a ten-second deadline or genuine failure
+shows localized error/reload recovery. Do not disable Strict Mode or add global state.
 
-The [modern monochrome design system](THEME.md) uses centralized Tailwind v4
-semantic tokens in `app/app.css`, with neutral light/dark palettes following system
-appearance. Primary actions, active navigation, form controls, dialogs and small
-chat avatars share consistent borders, radii and keyboard focus. User messages use
-subtle gray bubbles; assistant text sits directly on the chat canvas.
+## Characters and conversations
 
-No theme library, external fonts or new theme settings are introduced. The system
-font stack includes English, Chinese and Japanese fallbacks. Contrast checks and
-browser regressions run in both appearances; representative
-[before/after screenshots](docs/theme-review/README.md) record the visual review.
+- Character/library CRUD, portraits, initiative, expression settings, lore, memory,
+  relationship/mood, and conversation summaries use server-backed routes. See
+  [backend feature contracts](../backend/README.md#character-system) for bounds,
+  opt-ins and costs. Generated visible expression tags are escaped/parsed safely;
+  provider reasoning is never shown or persisted.
+- Selection uses `/?conversation=<UUID>`; search targets add `&message=<UUID>`.
+  History uses bounded Older/Newer/Latest windows, not full-list hydration.
+  Revalidation refreshes confirmed history and sidebar recency. Character deletion
+  detaches conversations; conversation deletion removes messages.
+- Search is explicitly submitted against persisted text. Menus export complete
+  Markdown/JSON independently of visible history. Downloads validate decoded byte
+  count (`X-Export-Bytes`) and the 64 MiB limit before creating a Blob; failed or
+  truncated responses never become successful downloads.
+- Portraits use private resource URLs, revision/revalidation, DEFAULT identity and
+  optional mood variants with icon fallback. Preview object URLs are revoked.
+- Enter sends, Shift+Enter inserts a newline, IME confirmation does not submit.
+  Drafts and pending requests are per conversation and memory-only.
 
-## UI internationalization
+### UI language and design
 
-New runtime dependencies: `i18next`, `react-i18next`, and `lucide-react` (icons).
-No language detector, global state library, or component library is needed.
+Settings supports AUTO, ENGLISH, SIMPLIFIED_CHINESE. The root resolves UI language
+from `mortis-ai.ui-language` cookie and Accept-Language; each SSR request owns an
+i18next instance and hydration starts with the same language. AUTO follows ordered
+browser preferences and languagechange; all zh variants use Simplified Chinese,
+unsupported preferences fall back to English. Manual choices override detection.
 
-The **Settings / 设置** sidebar link opens `/settings`. A single General section
-contains the existing native Select component, with three preferences:
-
-- **Auto (System) / 自动（系统）** (`AUTO`, default for new users)
-- **English** (`ENGLISH`)
-- **简体中文** (`SIMPLIFIED_CHINESE`)
-
-The header no longer contains a language selector. The Settings row stacks on
-mobile and uses the same monochrome light/dark tokens and keyboard focus as other
-controls. Changing the selected preference applies immediately in Settings without
-navigation or a document reload; it does not change chat content or model behavior.
-
-The root loader resolves one initial language from a preference cookie and the
-request's `Accept-Language`. Each server render owns an i18next instance with bundled
-resources, and hydration initializes that instance with the same resolved language.
-HTML `lang`, translated copy and metadata therefore agree on the first render.
+The preference cookie is Path=/, SameSite=Lax, one year, Secure on HTTPS. Without a
+cookie, valid old `en`/`zh-CN` LocalStorage preference migrates once to the cookie;
+a cookie wins over stale storage. Cookie blocking limits persistence. No active
+chat/auth data uses browser storage. Add typed UI keys to both locale JSON files;
+UI language changes preserve messages and mounted drafts, not model language.
 Documents are private/no-store and vary on Cookie/Accept-Language.
 
-AUTO respects `navigator.languages` order, with `navigator.language` as a fallback,
-and chooses the first supported entry. English regional variants (en-US/en-CA)
-resolve to English. All Chinese variants, including zh-CN, zh-SG, zh-TW and zh-HK,
-use the available Simplified Chinese UI; Traditional Chinese resources are not
-provided. Unsupported lists resolve to English. The server respects Accept-Language
-quality weights; after hydration, browser preferences reconcile only if necessary.
-The browser's `languagechange` event updates AUTO without overriding a manual choice.
-There are no external detection services, geolocation or extra permissions.
+Follow [THEME.md](THEME.md) for tokens, native selects, component styling, responsive
+layout and accessibility. Native dialogs/disclosures, visible focus, translated
+accessible labels, focus restoration, motion preferences and mobile drawer behavior
+remain required. Automated keyboard tests complement manual screen-reader/IME review.
 
-The single authoritative preference is the persistent `mortis-ai.ui-language`
-cookie, scoped to `/`, SameSite=Lax, with a one-year lifetime and Secure on HTTPS.
-Manual values override detection; choosing AUTO replaces the manual value instead
-of storing the detected language as a new manual override. Preferences survive
-reloads and browser restarts when cookies are retained. Browsers may block/clear
-cookies; switching still works for the current visit, but persistence then cannot
-be guaranteed. Existing tabs adopt another tab's cookie on their next full reload.
+## Legacy import and compatibility
 
-When there is no cookie, a valid legacy LocalStorage value (`en` or `zh-CN`) is
-migrated once to an explicit cookie choice, then that legacy key is removed. A
-cookie always wins over stale legacy storage; no second preference source is kept.
-The old implementation did not distinguish automatically saved languages from
-manual choices, so migration conservatively preserves every valid stored value.
-Choose AUTO in Settings to follow the browser again. Because the server cannot read
-legacy LocalStorage, that first migration can change language once after hydration;
-normal cookie-based visits render the correct language immediately.
+`/import` is protected and reachable directly, not through the sidebar. Use the
+same browser profile and exact origin (host and port) that stored the old data.
+Opening the page reads nothing: choose Preview browser data, review counts/policy,
+check confirmation, then Import confirmed data. Original data is always preserved;
+there is no automatic migration, incremental sync, merge, or deletion of source data.
 
-Components use typed translation keys through `useTranslation`. Add UI copy to
-both JSON files, preserving matching keys. Visible copy, accessible labels,
-placeholders, error states, the document language, and page metadata are localized.
-Language names retain their native labels. This preference applies only to UI:
-language updates preserve mounted form drafts and all message contents. Mock replies are
-fixed conversation text, separate from UI resources. Only UI copy and timestamp
-formatting follow the interface language; it does not set conversation languages
-or define character personalities.
+Only version-1 `mortis-ai:characters:v1` and `mortis-ai:conversations:v1` stores are
+supported. Either can be absent if references permit; corrupt/unsupported stores
+are errors, not empty fallbacks. Preview is immutable temporary UI state.
 
-## Manual browser checks
+- Max 2 MiB UTF-8 source/submission; 100 characters, 500 conversations, 5000 messages.
+- Unique nonblank source IDs ≤128 characters; valid fields, avatars/roles, no NUL.
+- All relationships must exist in the snapshot; orphan references are rejected.
+- Canonical ISO millisecond dates in supported years 0001–9999 must fit conversation
+  timelines; actual boundary validation is in `features/legacy-import/snapshot.ts`.
+- Existing normalization applies to character/title fields; message text is literal.
 
-- Open Settings from the sidebar and test AUTO, English and 简体中文. Refresh to
-  confirm persistence. Clear the `mortis-ai.ui-language` cookie and any legacy key
-  to test a genuinely new visit.
-- Check the browser console for hydration errors, including with Chinese saved
-  before refresh. The raw server response should use the cookie/header-resolved language.
-- At 768px and wider, collapse and expand the sidebar. Below 768px, open the
-  navigation drawer; use Tab / Shift+Tab, Escape, the close button, and backdrop.
-  Focus returns to the opener when closed; resizing to desktop closes the drawer.
-- Inspect widths of 320, 390, 768, 1024, and 1440px for horizontal overflow.
-  Use the keyboard to reach the skip link, navigation toggle, language selector
-  (inside Settings), and message input. Unimplemented profile controls remain disabled.
-- Send by clicking Send and pressing Enter. Use Shift+Enter for a new line and
-  confirm empty/whitespace input stays disabled. Check Chinese IME confirmation
-  does not send a message prematurely.
-- Confirm a typing status appears for about a second, only one reply is added per
-  submission, and sending remains disabled during the wait. Drafting can continue.
-- Send long multiline text and an unbroken string. Scroll up before a reply
-  arrives and confirm it does not pull you to the bottom; send again to return to
-  the latest message. The composer must stay visible at mobile and desktop sizes.
-- With AUTO selected, change browser language preferences while a form draft is
-  mounted; its fields and URL should remain unchanged. Manual selection applies
-  inside Settings without reloading that page. Navigating away from another form
-  still follows the existing route/draft behavior. Refresh to confirm the UI
-  preference, conversations, and active history are restored.
-  Visit an unknown URL to check the translated error boundary.
+The `legacy.import` BFF mutation forwards session/CSRF to `/api/v1/imports/legacy`.
+Backend validation is independent. It atomically remaps IDs, preserves ownership
+under the authenticated user, inserts data and a durable receipt, and retains
+message source order on timestamp ties using microsecond adjustments. Receipt
+mappings must match every submitted source before UI confirmation.
 
-- Create several conversations, switch between them during replies, and confirm
-  each reply appears only in its originating chat. Rename using Enter/Escape,
-  cancel a deletion, then delete an active chat and the last remaining chat.
-- Refresh after editing to check restored titles, messages, and active selection.
-  Test malformed JSON at `mortis-ai:conversations:v1` and blocked browser storage;
-  both should leave the interface usable without hydration errors.
+Canonical SHA-256 fingerprints and owner-scoped source-ID uniqueness provide
+201/new and 200/replayed results for identical retries, including lost responses.
+Overlap with a different snapshot returns 409 legacy_import_overlap. Receipts
+survive deletion as tombstones; replay never resurrects deleted targets. Different
+users may import the same snapshot independently. Never remove receipts to force
+reimport or silently assign data to ADMIN. Imported assistant text is historical
+data, not evidence of a provider-generated reply; exports are not this import format.
 
-`pnpm test` uses Node 24's built-in test runner and TypeScript stripping, with no
-additional dependencies for unit tests. Tests cover isolated histories, reply ordering, duplicate
-IDs, title validation, deletion, stale replies, versioned storage round trips,
-invalid data, storage failures, and translation-checker behavior. The checked-in
-Playwright suite covers the core browser workflows; the manual checks above remain
-useful for scrolling, broader responsive layouts, IME, and assistive technologies.
+Validation/database failures roll back the entire import. For ambiguous network
+success, deliberately retry the unchanged preview; do not change source IDs to
+circumvent overlap. Leaving the page cannot undo a committed transaction. Oversized
+or invalid data needs reviewed repair of a backup, not partial import. Language
+preferences are separate from legacy chat import.
 
-The existing React Router v7 template emits upstream Vite deprecation and v8
-migration notices during development/builds. These do not prevent compilation.
+## AI generation, SSE, Stop and Retry
 
-Character Initiative is available in the existing character editor in English and
-Simplified Chinese. See [backend guidance](../backend/CHARACTER_INITIATIVE.md) for
-levels, persistence, migration defaults and model behavior limitations.
+The browser POSTs `{conversationId,requestId,content}` to `/resources/generate` with
+the mounted CSRF token. The resource authenticates and relays `{requestId,content}`
+to `/api/v1/conversations/{id}/generate` using `client.raw` and Accept text/event-stream.
+No browser-authored role/persona is accepted. Spring persists USER once, streams
+provisional text, and commits only a valid completed ASSISTANT. Event names are
+started/delta/completed/error with conversation/request IDs and authoritative DTOs.
 
-Character Expression adds style/length preferences and optional fictional monologue
-to the existing editor. Assistant output uses a bounded incremental parser and
-escaped React rendering. See [the expression guide](../backend/CHARACTER_EXPRESSION.md).
+The relay reads incrementally with backpressure, preserves bytes/order/language,
+uses private/no-store/no-transform and `X-Accel-Buffering: no`, and finalizes cookies
+before streaming. Incoming abort, reader cancellation, and a 200-second upper
+transport deadline cancel upstream reading without sending a DELETE. Early errors
+are safe JSON status responses; response headers never change mid-stream.
 
-Each character detail page links to a bilingual Lorebook editor and activation
-preview. Lore remains separate from memories and uses backend persistence. See
-[the Lorebook guide](../backend/LOREBOOK.md).
+Explicit Stop aborts local reading, discards partial output, and sends one
+CSRF-protected DELETE to `/resources/generate` with the same conversation/request IDs.
+Only backend 204 is acknowledged; pending, acknowledged, and unconfirmed states
+remain distinct. That acknowledgement does not prove physical provider cancellation,
+zero billing, or rollback of an already committed response. Failure is not success;
+Stop is never auto-retried and Retry waits for its pending acknowledgement.
 
-The existing character editor now manages optional default portraits and mood
-variants. Chat uses small current-state avatars with default/icon fallbacks, with
-no polling or image generation. See [the portrait guide](../backend/CHARACTER_PORTRAITS.md).
+Explicit Retry preserves original request ID/content and saved USER. Completed
+receipt replay makes no new provider call; newer turns/changed content can make a
+retry stale. Auth/permission/CSRF rejection removes retry eligibility. Drafts clear
+only after started acknowledgement; refreshing does not regenerate missing replies.
+Ordinary SPA selection keeps work bound to its original conversation; account
+cleanup aborts readers and suppresses late events/finalizers. No paid operation is
+automatically replayed on reconnect, CSRF refresh, login, logout failure, or expiry.
 
-Search chats in the existing sidebar to find saved messages and jump to historical
-results. Conversation menus export complete Markdown/JSON files, independently of
-the displayed message window. Both controls support English and Simplified Chinese.
-See [the search/export guide](../backend/CHAT_SEARCH_EXPORT.md).
+Generic cancelled/unexpected/interrupted streams probe `/auth/me`; only confirmed
+401 expires the account. An unavailable probe preserves a safe stream failure,
+not proof of expiry. Provider credential errors never trigger session redirects.
+Logout quiescence aborts local streams without sending cancellation using a session
+being invalidated. A failed logout can retain a locally aborted retryable turn;
+local cleanup does not claim remote generation cancellation. See
+[backend generation semantics](../backend/README.md#conversation-and-ai-generation).
 
-Character library cards use 80px DEFAULT portraits with preset-avatar fallback,
-three-line description previews, and separate name/detail links and Start Chat buttons.
-Portrait images use the existing revalidating logical resource URLs without mood
-selection or per-card metadata queries.
+## Testing
+
+All commands below are instructions, not permission to test against real data.
+From `frontend/`, install Chromium once with `pnpm exec playwright install chromium`
+(`--with-deps` for Linux system dependencies). Run browser suites sequentially;
+they share builds and/or fixture ports. Do not reuse developer services.
+
+| Command                                                                  | Purpose                                                                         |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `pnpm test`                                                              | Node built-in runner with TypeScript stripping; mocked contracts and pure logic |
+| `pnpm typecheck`                                                         | React Router type generation and strict TypeScript                              |
+| `pnpm lint` / `pnpm lint:fix`                                            | ESLint; warnings fail / apply fixes                                             |
+| `pnpm format:check` / `pnpm format`                                      | Check / write Prettier formatting                                               |
+| `pnpm i18n:check`                                                        | English/Chinese nested key/type parity, no translation generation               |
+| `pnpm build` / `pnpm start`                                              | Build client/server bundles / serve the production build                        |
+| `pnpm test:e2e`                                                          | Production SSR frontend with in-memory REST/SSE/auth fixture                    |
+| `pnpm test:e2e:ui` / `pnpm test:e2e:headed`                              | Interactive / visible browser regression runs                                   |
+| `pnpm test:e2e:development`                                              | Actual development server and Strict Mode provider regressions                  |
+| `pnpm test:e2e:fullstack` / `pnpm test:e2e:xai`                          | Real disposable stack with fake OpenAI / xAI                                    |
+| `pnpm fullstack:check` / `pnpm fullstack:smoke` / `pnpm fullstack:serve` | Harness preflight / startup smoke and cleanup / retained disposable run         |
+
+Node tests cover scoped cookies/headers, auth resources/guards, concurrency,
+CSRF/error distinctions, logout, imports, SSE parsing/replay/late events, translations,
+and mocked isolation helpers. No database/provider is required by this tier.
+
+Ordinary Playwright uses one worker, backend fixture `127.0.0.1:4199`, frontend
+`127.0.0.1:4173`, and never reuses servers. It builds production assets and resets
+synthetic data between tests. Reports/failure traces/screenshots use ignored
+`playwright-report/` and `test-results/`; optional theme captures also use test output.
+Strict Mode checks use a real dev server at `127.0.0.1:54176` and mock backend 4199,
+with local env-file loading disabled. They mount actual providers under StrictMode
+and verify replay, late success/failure, expiry/unmount/account cleanup, localized
+recovery, deadline/reload, and editable composer/New Chat/Logout after SSR hydration.
+Production-build tests alone cannot exercise development effect replay.
+
+[Frontend CI](../.github/workflows/ci.yaml) runs frozen install, formatting, types,
+lint, Node tests, translation parity and production browser regressions. It uploads
+failure artifacts for seven days and cancels superseded runs. Development/full-stack
+suites are separate commands, not current CI steps. GitHub branch protection must
+be configured separately to require the PR checks job.
+
+### Disposable full-stack environment
+
+Never use the real development database, existing volume, real credentials or
+paid provider APIs. The harness is [fullstack.mjs](tests/support/fullstack.mjs),
+with safety logic in [fullstack-isolation.mjs](tests/support/fullstack-isolation.mjs).
+It starts real Spring Boot and React Router SSR with deterministic local providers,
+without reading development `.env`, invoking Compose or reusing services.
+
+Requirements: Node 24/pnpm 10, Java 25 in JAVA_HOME, local Docker with a Unix-socket
+context, installed dependencies, and capacity for first-run artifact/image downloads.
+From the repository root, use a clean environment (PATH must include the tools):
+
+```sh
+export JAVA_HOME=/path/to/java-25/Contents/Home
+# Static plan only; starts nothing and cannot prove Docker's live state.
+env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
+  MORTIS_FULLSTACK_DISPOSABLE=1 MORTIS_FULLSTACK_FIXTURE_USERS=jdbc \
+  node frontend/tests/support/fullstack.mjs --check
+# Build/install/start/readiness/identity verification, then guarded cleanup.
+env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
+  MORTIS_FULLSTACK_DISPOSABLE=1 MORTIS_FULLSTACK_FIXTURE_USERS=jdbc \
+  node frontend/tests/support/fullstack.mjs --smoke
+# Keep disposable services alive; Ctrl-C runs guarded cleanup.
+env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
+  MORTIS_FULLSTACK_DISPOSABLE=1 MORTIS_FULLSTACK_FIXTURE_USERS=jdbc \
+  node frontend/tests/support/fullstack.mjs --serve
+# Each Playwright configuration supplies the explicit disposable/JDBC opt-ins.
+env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
+  pnpm --dir frontend test:e2e:fullstack
+# Run separately, after the OpenAI suite has stopped:
+env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
+  pnpm --dir frontend test:e2e:xai
+```
+
+Each run has a UUID-derived `mortis-fullstack-<id>` container and
+`mortis_fullstack_<id>` database, PG17/pgvector image, 512 MiB **tmpfs-only** data,
+no named/anonymous/host volume, and a random loopback PostgreSQL port (not 5432/5433).
+Other dedicated loopback defaults:
+
+| Service       | Port  | Override                         |
+| ------------- | ----- | -------------------------------- |
+| SSR frontend  | 54174 | `MORTIS_FULLSTACK_FRONTEND_PORT` |
+| Backend       | 58089 | `MORTIS_FULLSTACK_BACKEND_PORT`  |
+| Fake provider | 54198 | `MORTIS_FULLSTACK_PROVIDER_PORT` |
+| Readiness     | 54175 | `MORTIS_FULLSTACK_READY_PORT`    |
+
+Ports must be distinct, free, and 20000–65535. `MORTIS_FULLSTACK_LLM_PROVIDER=xai`
+selects the fake xAI fixture; default is openai. Remote Docker contexts, unknown
+MORTIS settings, and ambient DB/provider/runtime override variables fail closed.
+Do not weaken these checks to accommodate a development environment.
+
+Before each installation command, live preflight verifies exact created container
+ID, labels, image, tmpfs mounts, loopback mapping, JDBC target, PG major version,
+DB/user identity and run marker. The public schema must initially be empty.
+It runs prepare → bootstrap → backfill → finalize → upgrade-security → verify-security
+against only that proven target. Backend readiness uses CSRF, not private anonymous
+data. Frontend readiness checks SSR assets, auth routes, and interactive login.
+
+Account A uses the supported protected-file ADMIN bootstrap. Account B and the pool
+of fresh ADMIN/MEMBER test pairs use the approved test-only JDBC fixture with the
+production encoder. There is no production second-user creation API. Tests claim
+fresh pairs atomically; retries/restarts cannot reuse claimed accounts. Fixture-only
+session expiry requires a private capability and rechecks disposable provenance/
+synthetic account identity; it adds no production endpoint or auth bypass.
+
+Fresh credentials/fixture IDs and capability stay in a private identities manifest;
+directories use 0700 and secret files/logs 0600. Never publish identities or raw logs.
+Sessions/CSRF stay in memory. Readiness checks same-origin login, rotation, user,
+fresh CSRF, A-owned data and B's denied access. Fake providers support incremental
+SSE, deterministic delay, `[provider-failure]`, `[stream-failure]`, and disconnects.
+
+Normal exit, SIGINT and SIGTERM stop tracked children and remove only the exact
+created container after renewed ownership/mount checks (`docker rm -f`, never `-v`).
+Private temporary files are removed only after marker/owner/path checks. Unknown or
+mutated resources cause cleanup refusal/error, not broad deletion. SIGKILL/crash can
+leave resources: inspect the exact run identity before manual recovery; never use
+Docker prune, volume deletion or Compose cleanup. Failures retain private logs in
+0700 `mortis-fullstack-diagnostics-*` directories; check before sharing and retain
+only as needed. No generic destructive cleanup command is safe to recommend.
+
+Real-stack coverage includes auth/ownership/ADMIN isolation, unsafe-method CSRF,
+CRUD/import/search/portraits/exports, optional context features, receipt replay,
+SSE/Stop/Retry and expiry/logout during streams. Tests use loopback HTTP/fake models,
+not production TLS/Secure-cookie behavior or qualitative live model evaluation.
+Fixture-driven expiry is not a real wall-clock timeout wait. Stop 204 establishes
+acknowledgement only. The smoke command verifies infrastructure, not the full suite.
+
+## Production configuration and safety
+
+Build with `pnpm build`, then serve with `pnpm start`; export BACKEND_API_URL in the
+SSR runtime. Keep backend credentials/keys off the client and preserve separate
+backend installation/backup procedures in the [backend README](../backend/README.md).
+Use one HTTPS browser origin with private frontend-to-Java connectivity. Keep
+Spring's Secure/HttpOnly/SameSite cookie attributes, strip untrusted forwarded
+headers at the proxy, and enforce appropriate request/body/rate limits.
+
+Preserve no-store/private SSR and feature data, Vary Cookie/Accept-Language,
+private portrait revalidation, separate Set-Cookie fields, and SSE flushing with
+buffering/compression policies that do not delay events. Do not cache protected
+HTML or expose fixture/reset/readiness endpoints in production. Preserve accessible
+failure states when backend/auth initialization is unavailable; never show old
+account data as a successful fallback.
+
+There is no public registration/password-reset/account-management UI, distributed
+quota/cost enforcement, or automatic paid retry. Backend coordination is single
+instance. Unit/browser success does not certify production deployment, provider
+permissions, privacy policy, cancellation billing, or cross-browser accessibility.
