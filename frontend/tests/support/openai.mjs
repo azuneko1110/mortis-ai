@@ -5,6 +5,11 @@ let requests = [];
 const embeddingRequests = [];
 const server = createServer(async (req, res) => {
   if (req.method === "GET") {
+    if (req.url === "/health") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ready: true, provider: "fake" }));
+      return;
+    }
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(
       JSON.stringify(
@@ -71,6 +76,11 @@ const server = createServer(async (req, res) => {
   const last = body.input.at(-1)?.content ?? "";
   if (last.includes("[rate-limit]")) {
     res.writeHead(429);
+    res.end("{}");
+    return;
+  }
+  if (last.includes("[provider-failure]")) {
+    res.writeHead(503);
     res.end("{}");
     return;
   }
@@ -177,6 +187,10 @@ const server = createServer(async (req, res) => {
   }, 300);
   const end = setTimeout(
     () => {
+      if (last.includes("[stream-failure]")) {
+        res.destroy();
+        return;
+      }
       event({
         type: "response.completed",
         response: {
@@ -209,4 +223,4 @@ const server = createServer(async (req, res) => {
     clearTimeout(end);
   });
 });
-server.listen(4198, "127.0.0.1");
+server.listen(Number(process.env.FAKE_LLM_PORT ?? "4198"), "127.0.0.1");

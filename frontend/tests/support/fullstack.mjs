@@ -1,126 +1,491 @@
-// Owns a disposable PostgreSQL container and Spring Boot process. No .env is read.
-import { mkdtempSync, rmSync } from "node:fs";
+import { verifyAccounts, waitForReady } from "./fullstack-readiness.mjs";
+// Disposable-only orchestrator. Never reads .env or invokes Docker Compose.
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  lstatSync,
+  rmSync,
+  chmodSync,
+  copyFileSync,
+  readdirSync,
+  openSync,
+  closeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { spawn, spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { join, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-const backendDir = fileURLToPath(new URL("../../../backend/", import.meta.url));
-const portraitDirectory = mkdtempSync(join(tmpdir(), "mortis-portraits-e2e-"));
-const name = `mortis-e2e-${randomUUID()}`;
-const password = randomUUID();
-const provider = process.env.E2E_LLM_PROVIDER ?? "openai";
-let backend,
-  owned = false,
-  stopping = false;
-function cleanup(code = 0) {
-  if (stopping) return;
-  stopping = true;
-  backend?.kill("SIGTERM");
-  if (owned) spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
-  rmSync(portraitDirectory, { recursive: true, force: true });
-  process.exit(code);
-}
-process.on("SIGTERM", () => cleanup());
-process.on("SIGINT", () => cleanup());
-async function command(program, args, options = {}) {
-  await new Promise((resolve, reject) => {
-    const child = spawn(program, args, { stdio: "inherit", ...options });
-    child.on("error", reject);
-    child.on("exit", (code) =>
-      code === 0 ? resolve() : reject(new Error(`${program} exited ${code}`)),
-    );
-  });
-}
-try {
-  await command("./mvnw", ["-B", "-ntp", "package", "-DskipTests"], {
-    cwd: backendDir,
-  });
-  owned = true;
-  await command("docker", [
-    "run",
-    "-d",
-    "--name",
-    name,
-    "-e",
-    "POSTGRES_DB=mortis_e2e",
-    "-e",
-    "POSTGRES_USER=mortis_e2e",
-    "-e",
-    `POSTGRES_PASSWORD=${password}`,
-    "-p",
-    "127.0.0.1::5432",
-    "--health-cmd",
-    "pg_isready -U mortis_e2e -d mortis_e2e",
-    "--health-interval",
-    "1s",
-    "--health-retries",
-    "30",
-    "pgvector/pgvector:0.8.7-pg17-trixie",
-  ]);
-  for (let attempt = 0; attempt < 150; attempt++) {
-    const result = spawnSync(
-      "docker",
-      ["inspect", "-f", "{{.State.Health.Status}}", name],
-      { encoding: "utf8" },
-    );
-    if (result.stdout.trim() === "healthy") break;
-    if (attempt === 149)
-      throw new Error("Disposable PostgreSQL did not become healthy");
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  const published = spawnSync("docker", ["port", name, "5432/tcp"], {
-    encoding: "utf8",
-  });
-  const databasePort = published.stdout.trim().split(":").at(-1);
-  if (published.status !== 0 || !/^\d+$/.test(databasePort ?? ""))
-    throw new Error("Cannot find disposable PostgreSQL port");
-  backend = spawn(
-    "java",
-    ["-jar", "target/mortis-ai-backend-0.0.1-SNAPSHOT.jar"],
-    {
-      cwd: backendDir,
-      stdio: "inherit",
-      env: {
-        ...process.env,
-        DB_HOST: "127.0.0.1",
-        DB_PORT: databasePort,
-        DB_NAME: "mortis_e2e",
-        DB_USER: "mortis_e2e",
-        DB_PASSWORD: password,
-        PORTRAIT_STORAGE_DIR: portraitDirectory,
-        APP_HOST: "127.0.0.1",
-        APP_PORT: "8089",
-        SUMMARY_RECENT_TURNS: "2",
-        SUMMARY_MIN_TURNS: "2",
-        MEMORY_SEMANTIC_ENABLED: "true",
-        MEMORY_LLM_MIN_TURNS: "1",
-        EMBEDDING_PROVIDER: "openai",
-        EMBEDDING_API_KEY: "embedding-fixture-key",
-        EMBEDDING_MODEL: "text-embedding-3-small",
-        EMBEDDING_DIMENSIONS: "3",
-        EMBEDDING_BASE_URL: "http://127.0.0.1:4198/v1",
-        EMBEDDING_TIMEOUT_SECONDS: "2",
-        LLM_PROVIDER: provider,
-        OPENAI_API_KEY: provider === "openai" ? "test-fixture-key" : "",
-        OPENAI_MODEL: "gpt-4.1-mini",
-        XAI_API_KEY: provider === "xai" ? "xai-fixture-key" : "",
-        XAI_MODEL: "grok-4.7",
-        XAI_BASE_URL: "http://127.0.0.1:4198/v1",
-        XAI_TIMEOUT_SECONDS: "10",
-        OPENAI_BASE_URL: "http://127.0.0.1:4198/v1",
-        OPENAI_TIMEOUT_SECONDS: "10",
-      },
-    },
+import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
+import { createServer as httpServer } from "node:http";
+import { createServer as netServer } from "node:net";
+import {
+  createPlan,
+  validateEnvironment,
+  dockerEndpoint,
+  containerArgs,
+  verifyContainer,
+  verifyTarget,
+  verifyDatabase,
+  cleanupArgs,
+  cleanToolEnvironment,
+  installationSteps,
+  installationArgs,
+} from "./fullstack-isolation.mjs";
+import { backendEnvironment } from "./fullstack-isolation.mjs";
+const frontend = fileURLToPath(new URL("../../", import.meta.url));
+const backend = fileURLToPath(new URL("../../../backend/", import.meta.url));
+const mode = process.argv[2];
+if (
+  !["--check", "--smoke", "--serve"].includes(mode) ||
+  process.argv.length !== 3
+)
+  throw new Error(
+    "Use --check, --smoke, or --serve; unsafe/custom database targets are not supported.",
   );
-  backend.on("error", (error) => {
-    console.error(error.message);
-    cleanup(1);
+const plan = createPlan(process.env);
+validateEnvironment(process.env);
+if (mode === "--check") {
+  console.log(
+    "Generated isolated plan: PostgreSQL 17, unique identity/database, tmpfs only, loopback ports. No services started. Live provenance must still be verified.",
+  );
+} else {
+  try {
+    await main();
+  } catch (error) {
+    console.error(
+      error instanceof Error ? error.message : "Isolated setup failed.",
+    );
+    console.error(
+      "No full-stack success is implied. Developer database configuration was not used.",
+    );
+    process.exitCode = 1;
+  }
+}
+async function main() {
+  const toolEnv = {
+    ...cleanToolEnvironment(process.env),
+    MAVEN_SKIP_RC: "true",
+  };
+  const directory = mkdtempSync(join(tmpdir(), `mortis-fullstack-${plan.id}-`));
+  chmodSync(directory, 0o700);
+  const marker = join(directory, "owner.json");
+  writeFileSync(marker, JSON.stringify({ run: plan.id }), { mode: 0o600 });
+  const children = new Set();
+  let stage = "preflight";
+  let id,
+    engine,
+    jdbc,
+    closing = false,
+    readyServer,
+    shutdownTask;
+  const password = randomBytes(32).toString("hex");
+  const accounts = [
+    {
+      email: "fullstack-a@example.test",
+      name: "Fullstack A",
+      password: randomBytes(32).toString("base64url"),
+    },
+    {
+      email: "fullstack-b@example.test",
+      name: "Fullstack B",
+      password: randomBytes(32).toString("base64url"),
+    },
+  ];
+  const log = (name) => join(directory, `${name}.log`);
+  async function command(
+    program,
+    args,
+    {
+      env = toolEnv,
+      cwd = directory,
+      input,
+      output,
+      duringCleanup = false,
+    } = {},
+  ) {
+    if (closing && !duringCleanup) throw new Error("Harness is stopping.");
+    return await new Promise((done, fail) => {
+      const child = spawn(program, args, {
+        cwd,
+        env,
+        timeout: 180000,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      children.add(child);
+      const buffers = [];
+      const errors = [];
+      child.stdout.on("data", (chunk) => buffers.push(chunk));
+      child.stderr.on("data", (chunk) => errors.push(chunk));
+      child.on("error", () => {
+        children.delete(child);
+        fail(new Error("Isolated child process could not start."));
+      });
+      child.on("close", (code) => {
+        children.delete(child);
+        if (output || code !== 0)
+          writeFileSync(
+            output ?? log("failed-child"),
+            Buffer.concat([...buffers, ...errors]),
+            {
+              mode: 0o600,
+            },
+          );
+        if (code === 0) done(Buffer.concat(buffers).toString("utf8").trim());
+        else
+          fail(
+            new Error(
+              `Isolated step failed: ${basename(output ?? program)}. Child logs were not printed.`,
+            ),
+          );
+      });
+      child.stdin.on("error", () => {});
+      child.stdin.end(input);
+    });
+  }
+  const docker = (args, options) =>
+    command(
+      "docker",
+      [...(engine ? ["--host", engine] : []), ...args],
+      options,
+    );
+  const inspect = async (duringCleanup = false) =>
+    JSON.parse(await docker(["inspect", id], { duringCleanup }))[0];
+  const sql = (query) =>
+    docker([
+      "exec",
+      id,
+      "psql",
+      "--no-psqlrc",
+      "-h",
+      "/var/run/postgresql",
+      "-U",
+      plan.user,
+      "-d",
+      plan.database,
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-Atc",
+      query,
+    ]);
+  const databaseProof = async () => {
+    verifyTarget(plan, await inspect(), id, jdbc);
+    verifyDatabase(
+      plan,
+      await sql(
+        "SELECT current_database(),current_user,current_setting('server_version_num'),COALESCE(shobj_description(oid,'pg_database'),'') FROM pg_database WHERE datname=current_database()",
+      ),
+    );
+  };
+  const shutdown = () =>
+    (shutdownTask ??= (async () => {
+      closing = true;
+      readyServer?.close();
+      for (const child of children)
+        if (child.exitCode === null && child.signalCode === null)
+          child.kill("SIGTERM");
+      await new Promise((done) => setTimeout(done, 1000));
+      for (const child of children)
+        if (child.exitCode === null && child.signalCode === null)
+          child.kill("SIGKILL");
+      let safe = true;
+      if (id && engine) {
+        try {
+          await docker(cleanupArgs(plan, await inspect(true), id), {
+            duringCleanup: true,
+          });
+        } catch {
+          safe = false;
+          process.exitCode = 1;
+          console.error(
+            "Cleanup refused an unverified container; no volume deletion was attempted.",
+          );
+        }
+      }
+      if (safe) {
+        const info = lstatSync(directory);
+        if (
+          !info.isDirectory() ||
+          info.isSymbolicLink() ||
+          info.uid !== process.getuid() ||
+          JSON.parse(readFileSync(marker)).run !== plan.id
+        )
+          throw new Error("Refusing unknown temporary directory cleanup.");
+        rmSync(directory, { recursive: true });
+      }
+    })());
+  const signals = new Promise((done) => {
+    const stop = () => {
+      done();
+      void shutdown().then(() => {
+        process.exitCode ??= 0;
+      });
+    };
+    process.once("SIGTERM", stop);
+    process.once("SIGINT", stop);
   });
-  backend.on("exit", (code) => {
-    if (!stopping) cleanup(code || 1);
+  async function background(program, args, env, cwd, name) {
+    if (closing) throw new Error("Harness is stopping.");
+    const fd = openSync(log(name), "w", 0o600);
+    const child = spawn(program, args, { env, cwd, stdio: ["ignore", fd, fd] });
+    closeSync(fd);
+    children.add(child);
+    child.on("error", () => {});
+    child.on("close", () => children.delete(child));
+    return child;
+  }
+  try {
+    for (const port of Object.values(plan.ports)) await freePort(port);
+    const version = await command(
+      resolve(toolEnv.JAVA_HOME ?? "", "bin/java"),
+      ["--version"],
+    );
+    if (!/\b25[.\s]/.test(version))
+      throw new Error("Java 25 and explicit JAVA_HOME are required.");
+    stage = "local Docker context";
+    const context = await docker(["context", "show"]);
+    engine = dockerEndpoint(
+      JSON.parse(await docker(["context", "inspect", context]))[0],
+    );
+    const envFile = join(directory, "postgres.env");
+    writeFileSync(
+      envFile,
+      `POSTGRES_DB=${plan.database}\nPOSTGRES_USER=${plan.user}\nPOSTGRES_PASSWORD=${password}\n`,
+      { mode: 0o600 },
+    );
+    stage = "fresh container inspection";
+    id = await docker(containerArgs(plan, envFile));
+    verifyContainer(plan, await inspect(), id, false);
+    stage = "fresh container start";
+    await docker(["start", id], { output: log("docker-start") });
+    const port = verifyContainer(plan, await inspect(), id);
+    jdbc = `jdbc:postgresql://127.0.0.1:${port}/${plan.database}`;
+    const pgDeadline = Date.now() + 45000;
+    for (;;) {
+      try {
+        await docker([
+          "exec",
+          id,
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          plan.user,
+          "-d",
+          plan.database,
+        ]);
+        break;
+      } catch {
+        if (Date.now() > pgDeadline)
+          throw new Error("Disposable PostgreSQL readiness failed.");
+        await new Promise((done) => setTimeout(done, 250));
+      }
+    }
+    stage = "PostgreSQL identity and empty schema";
+    verifyDatabase(
+      plan,
+      await sql(
+        "SELECT current_database(),current_user,current_setting('server_version_num'),''",
+      ),
+      false,
+    );
+    if (
+      (await sql(
+        "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'",
+      )) !== "0"
+    )
+      throw new Error("Refusing a nonempty pre-installation database.");
+    stage = "database marker";
+    await sql(
+      `COMMENT ON DATABASE ${plan.database} IS 'mortis-fullstack:${plan.id}'`,
+    );
+    await databaseProof();
+    const java = resolve(toolEnv.JAVA_HOME, "bin/java");
+    const jar = join(backend, "target/mortis-ai-backend-0.0.1-SNAPSHOT.jar");
+    await command(
+      "./mvnw",
+      ["--batch-mode", "--no-transfer-progress", "package", "-DskipTests"],
+      { cwd: backend, output: log("maven") },
+    );
+    const portraits = join(directory, "portraits");
+    mkdirSync(portraits, { mode: 0o700 });
+    const env = backendEnvironment(plan, port, password, portraits, toolEnv);
+    const bootstrap = join(directory, "bootstrap-a");
+    writeFileSync(
+      bootstrap,
+      `${accounts[0].email}\n${accounts[0].name}\n${accounts[0].password}\n`,
+      { mode: 0o600 },
+    );
+    for (const operation of installationSteps) {
+      stage = `installation ${operation}`;
+      await databaseProof();
+      await command(
+        java,
+        ["-jar", jar, ...installationArgs(plan, port, operation, bootstrap)],
+        { env, output: log(`installation-${operation}`) },
+      );
+    }
+    rmSync(bootstrap);
+    // Test-only JDBC fixture follows SecurityIT; blocked without explicit opt-in.
+    stage = "test-only member fixture";
+    const unpacked = join(directory, "backend-classes");
+    mkdirSync(unpacked, { mode: 0o700 });
+    await command(resolve(toolEnv.JAVA_HOME, "bin/jar"), [
+      "--extract",
+      "--file",
+      jar,
+      "-C",
+      unpacked,
+    ]);
+    const classpath = [
+      join(unpacked, "BOOT-INF/classes"),
+      join(unpacked, "BOOT-INF/lib/*"),
+      directory,
+    ].join(process.platform === "win32" ? ";" : ":");
+    await command(resolve(toolEnv.JAVA_HOME, "bin/javac"), [
+      "-cp",
+      classpath,
+      "-d",
+      directory,
+      join(frontend, "tests/support/fullstack/FixtureUsers.java"),
+    ]);
+    await databaseProof();
+    await command(java, ["-cp", classpath, "FixtureUsers"], {
+      env: {
+        ...env,
+        MORTIS_FULLSTACK_RUN_ID: plan.id,
+        MORTIS_FULLSTACK_FIXTURE_USERS: "jdbc",
+      },
+      input: `${accounts[1].email}\n${accounts[1].name}\n${accounts[1].password}\n`,
+      output: log("fixture-users"),
+    });
+    stage = "fake provider startup";
+    const provider = await background(
+      process.execPath,
+      [join(frontend, "tests/support/openai.mjs")],
+      {
+        ...toolEnv,
+        FAKE_LLM_PORT: String(plan.ports.provider),
+        FAKE_LLM_PROVIDER: plan.llm,
+      },
+      directory,
+      "provider",
+    );
+    await waitForReady(
+      `http://127.0.0.1:${plan.ports.provider}/health`,
+      (response) => response.status === 200,
+      provider,
+    );
+    await databaseProof();
+    stage = "backend startup";
+    const app = await background(
+      java,
+      ["-jar", jar],
+      env,
+      directory,
+      "backend",
+    );
+    await waitForReady(
+      `http://127.0.0.1:${plan.ports.backend}/api/auth/csrf`,
+      async (response) =>
+        response.status === 200 &&
+        (await response.json()).headerName === "X-CSRF-TOKEN",
+      app,
+    );
+    stage = "SSR build and startup";
+    const frontendEnv = {
+      ...toolEnv,
+      MORTIS_FULLSTACK_DISPOSABLE: "1",
+      NODE_ENV: "production",
+      HOST: "127.0.0.1",
+      PORT: String(plan.ports.frontend),
+      BACKEND_API_URL: `http://127.0.0.1:${plan.ports.backend}`,
+    };
+    await command(
+      process.execPath,
+      [join(frontend, "node_modules/@react-router/dev/bin.js"), "build"],
+      { cwd: frontend, env: frontendEnv, output: log("frontend-build") },
+    );
+    const web = await background(
+      process.execPath,
+      [
+        join(frontend, "node_modules/@react-router/serve/bin.js"),
+        join(frontend, "build/server/index.js"),
+      ],
+      frontendEnv,
+      directory,
+      "frontend",
+    );
+    await waitForReady(
+      `http://127.0.0.1:${plan.ports.frontend}/login`,
+      (response) => response.status === 200,
+      web,
+    );
+    stage = "same-origin account readiness";
+    const fixtures = await verifyAccounts(plan, accounts);
+    writeFileSync(
+      join(directory, "identities.json"),
+      JSON.stringify({ accounts, fixtures }),
+      { mode: 0o600 },
+    );
+    readyServer = httpServer((request, response) => {
+      const healthy = [app, web, provider].every(
+        (child) => child.exitCode === null && child.signalCode === null,
+      );
+      response.writeHead(
+        request.url === "/ready" ? (healthy ? 200 : 503) : 404,
+        { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      );
+      response.end(
+        JSON.stringify({ ready: request.url === "/ready" && healthy }),
+      );
+    });
+    await new Promise((done, fail) => {
+      readyServer.once("error", fail);
+      readyServer.listen(plan.ports.ready, "127.0.0.1", done);
+    });
+    console.log(
+      "Isolated full-stack readiness passed: PostgreSQL 17, V14, actual backend/SSR, two identities and ownership. Credentials and session values were not printed.",
+    );
+    if (mode === "--serve") {
+      console.log(
+        `Disposable container: ${plan.name}. Private fixture directory: ${directory}. Stop with Ctrl-C; no Docker volumes are used.`,
+      );
+      await signals;
+    }
+  } catch (error) {
+    const diagnostics = mkdtempSync(
+      join(tmpdir(), `mortis-fullstack-diagnostics-${plan.id}-`),
+    );
+    chmodSync(diagnostics, 0o700);
+    for (const name of readdirSync(directory).filter((name) =>
+      name.endsWith(".log"),
+    )) {
+      copyFileSync(join(directory, name), join(diagnostics, name));
+      chmodSync(join(diagnostics, name), 0o600);
+    }
+    console.error(
+      `Private failure logs: ${diagnostics}. Do not publish raw logs.`,
+    );
+    throw new Error(
+      `Isolated ${stage}: ${error instanceof Error ? error.message : "failed"}`,
+      { cause: error },
+    );
+  } finally {
+    await shutdown();
+  }
+}
+async function freePort(port) {
+  await new Promise((done, fail) => {
+    const server = netServer();
+    server.once("error", () =>
+      fail(
+        new Error(
+          "A dedicated test port is occupied; existing services were not stopped.",
+        ),
+      ),
+    );
+    server.listen(port, "127.0.0.1", () => server.close(done));
   });
-} catch (error) {
-  console.error(error.message);
-  cleanup(1);
 }

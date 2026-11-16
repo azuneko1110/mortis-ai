@@ -632,3 +632,13 @@ revocation before/during SSE/Stop, logout/account switching, late frames and
 concurrent users. All providers and databases are mocked; no PostgreSQL or paid AI
 API is used. There are no remaining active unscoped feature callers. Legacy library
 fallbacks remain available for compatibility and must not be used by new routes.
+
+## Phase 2C Step 8A: disposable full-stack infrastructure
+
+See [FULLSTACK_TESTING.md](./FULLSTACK_TESTING.md) for the isolated PostgreSQL 17
+harness, supported installation sequence, admin/bootstrap and approved test-only
+MEMBER fixture, fake provider, safety checks, commands and cleanup behavior.
+The full-stack Playwright configurations now select only infrastructure readiness;
+legacy feature/security specs await authenticated fixture integration in Step 8B.
+No development database, existing volume, production auth behavior or schema
+migration was changed by this infrastructure work.

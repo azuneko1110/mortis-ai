@@ -22,7 +22,10 @@
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:fullstack": "playwright test --config playwright.fullstack.config.ts",
-    "test:e2e:xai": "playwright test --config playwright.xai.config.ts"
+    "test:e2e:xai": "playwright test --config playwright.xai.config.ts",
+    "fullstack:check": "node tests/support/fullstack.mjs --check",
+    "fullstack:smoke": "node tests/support/fullstack.mjs --smoke",
+    "fullstack:serve": "node tests/support/fullstack.mjs --serve"
   },
   "dependencies": {
     "@react-router/node": "^7.18.5",
