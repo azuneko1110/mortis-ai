@@ -21,7 +21,7 @@ class ExpressionMigrationIT {
         jdbc.update("INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES (?,?,'ASSISTANT','[thought]Old literal text[/thought]',CURRENT_TIMESTAMP)",message,conversation);
         var before=jdbc.queryForMap("SELECT * FROM characters WHERE id=?",id);
         var oldMessages=jdbc.queryForList("SELECT * FROM messages");
-        Flyway.configure().dataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()).load().migrate();
+        Flyway.configure().dataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()).target("11").load().migrate();
         var after=jdbc.queryForMap("SELECT * FROM characters WHERE id=?",id);
         after.remove("expression_variants_enabled");
         assertThat(after.remove("expression_style")).isEqualTo("DIALOGUE");
