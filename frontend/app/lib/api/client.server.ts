@@ -4,30 +4,168 @@ export class ApiError extends Error {
   readonly kind: UiError["kind"];
   readonly status: number;
   readonly fields?: string[];
-  constructor(kind: UiError["kind"], status = 502, fields?: string[]) {
+  readonly retryAfter?: string;
+  constructor(
+    kind: UiError["kind"],
+    status = 502,
+    fields?: string[],
+    retryAfter?: string,
+  ) {
     super(kind);
     this.kind = kind;
     this.status = status;
     this.fields = fields;
+    this.retryAfter = retryAfter;
   }
 }
+/** Session/CSRF failures are server control flow, never provider credential errors. */
+export class ApiAuthError extends Error {
+  readonly kind: "unauthenticated" | "forbidden" | "csrfInvalid";
+  readonly status: 401 | 403;
+  constructor(kind: ApiAuthError["kind"], status: 401 | 403) {
+    super(kind);
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
 export function safeError(error: unknown): UiError {
+  // Existing route catches must not turn failed authentication into empty data.
+  if (error instanceof ApiAuthError) throw error;
   return error instanceof ApiError
     ? { kind: error.kind, fields: error.fields }
     : { kind: "unexpected" };
 }
 
+export interface ApiRequestOptions {
+  method?: string;
+  body?: unknown;
+  form?: FormData;
+  signal?: AbortSignal;
+  timeout?: number;
+  baseURL?: string;
+}
+export interface ScopedRequestOptions extends Omit<
+  ApiRequestOptions,
+  "baseURL"
+> {
+  /** Extract from the submitted form when the browser did not send a header. */
+  csrfToken?: string;
+}
+
+/** Compatibility entry point. Existing callers still need request-scope migration. */
 export async function apiRequest<T>(
   path: string,
   parse: (value: unknown) => T,
-  options: {
-    method?: string;
-    body?: unknown;
-    form?: FormData;
-    signal?: AbortSignal;
-    timeout?: number;
-    baseURL?: string;
-  } = {},
+  options: ApiRequestOptions = {},
+): Promise<T> {
+  return performRequest(path, parse, options);
+}
+
+function sessionCookie(request: Request): string | undefined {
+  const cookies = (request.headers.get("Cookie") ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith("MORTIS_SESSION="));
+  // Reject ambiguous duplicate cookies rather than choosing a session implicitly.
+  if (cookies.length !== 1) return undefined;
+  const value = cookies[0].slice("MORTIS_SESSION=".length);
+  return /^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+$/.test(value)
+    ? cookies[0]
+    : undefined;
+}
+
+/** Create once per incoming loader/action/resource request; never cache globally. */
+export function createApiClient(
+  incoming: Request,
+  options: Pick<ApiRequestOptions, "baseURL" | "timeout"> = {},
+) {
+  const defaults = {
+    ...options,
+    baseURL:
+      options.baseURL ?? process.env.BACKEND_API_URL ?? "http://127.0.0.1:8080",
+  };
+  const cookie = sessionCookie(incoming);
+  const submittedCsrf = incoming.headers.get("X-CSRF-TOKEN") ?? undefined;
+  const cookies: string[] = [];
+  let pending = 0;
+  let sealed = false;
+
+  function responseHeaders(existing?: HeadersInit): Headers {
+    if (sealed)
+      throw new Error("Response headers have already been finalized.");
+    if (pending !== 0)
+      throw new Error(
+        "Await backend requests before finalizing response headers.",
+      );
+    sealed = true;
+    const headers = new Headers(existing);
+    // Node 24 getSetCookie preserves Expires commas and separate cookie fields.
+    for (const value of cookies) headers.append("Set-Cookie", value);
+    return headers;
+  }
+
+  return {
+    async request<T>(
+      path: string,
+      parse: (value: unknown) => T,
+      requestOptions: ScopedRequestOptions = {},
+    ): Promise<T> {
+      if (sealed)
+        throw new Error("Response headers have already been finalized.");
+      pending++;
+      const method = (requestOptions.method ?? "GET").toUpperCase();
+      const csrfToken = ["GET", "HEAD", "OPTIONS"].includes(method)
+        ? undefined
+        : (requestOptions.csrfToken ?? submittedCsrf);
+      try {
+        return await performRequest(
+          path,
+          parse,
+          {
+            ...defaults,
+            ...requestOptions,
+            baseURL: defaults.baseURL,
+            method,
+            signal: requestOptions.signal
+              ? AbortSignal.any([incoming.signal, requestOptions.signal])
+              : incoming.signal,
+          },
+          {
+            cookie,
+            csrfToken,
+            receive: (headers) => cookies.push(...headers.getSetCookie()),
+          },
+        );
+      } finally {
+        pending--;
+      }
+    },
+    responseHeaders,
+    /** Wrap a Response before returning it; never consume or buffer its body. */
+    respond(response: Response): Response {
+      if (response.bodyUsed || response.body?.locked)
+        throw new Error("Finalize headers before consuming the response body.");
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders(response.headers),
+      });
+    },
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;
+
+async function performRequest<T>(
+  path: string,
+  parse: (value: unknown) => T,
+  options: ApiRequestOptions,
+  auth?: {
+    cookie?: string;
+    csrfToken?: string;
+    receive: (headers: Headers) => void;
+  },
 ): Promise<T> {
   const baseURL =
     options.baseURL ?? process.env.BACKEND_API_URL ?? "http://127.0.0.1:8080";
@@ -37,7 +175,12 @@ export async function apiRequest<T>(
     : timer;
   try {
     const url = new URL(path, baseURL);
-    if (!["http:", "https:"].includes(url.protocol))
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.origin !== new URL(baseURL).origin ||
+      url.username ||
+      url.password
+    )
       throw new ApiError("unavailable");
     const response = await fetch(url, {
       method: options.method ?? "GET",
@@ -45,6 +188,8 @@ export async function apiRequest<T>(
       redirect: "error",
       headers: {
         Accept: "application/json, application/problem+json",
+        ...(auth?.cookie ? { Cookie: auth.cookie } : {}),
+        ...(auth?.csrfToken ? { "X-CSRF-TOKEN": auth.csrfToken } : {}),
         ...(options.body === undefined
           ? {}
           : { "Content-Type": "application/json" }),
@@ -53,6 +198,8 @@ export async function apiRequest<T>(
         options.form ??
         (options.body === undefined ? undefined : JSON.stringify(options.body)),
     });
+    // Capture immediately, before error handling or body parsing can throw.
+    auth?.receive(response.headers);
     if (!response.ok) {
       const problem: unknown = await response.json().catch(() => null);
       const fields =
@@ -63,6 +210,28 @@ export async function apiRequest<T>(
         problem.errors !== null
           ? Object.keys(problem.errors)
           : undefined;
+      const code =
+        typeof problem === "object" && problem !== null && "code" in problem
+          ? problem.code
+          : undefined;
+      if (code === "generation_authentication")
+        throw new ApiError("authentication", response.status, fields);
+      if (code === "generation_permissionDenied")
+        throw new ApiError("permissionDenied", response.status, fields);
+      if (response.status === 401)
+        throw new ApiAuthError("unauthenticated", 401);
+      if (response.status === 403)
+        throw new ApiAuthError(
+          code === "csrf_invalid" ? "csrfInvalid" : "forbidden",
+          403,
+        );
+      if (response.status === 429)
+        throw new ApiError(
+          "rateLimited",
+          429,
+          fields,
+          response.headers.get("Retry-After") ?? undefined,
+        );
       const kind =
         response.status === 409 &&
         typeof problem === "object" &&
@@ -108,7 +277,7 @@ export async function apiRequest<T>(
   } catch (error) {
     if (options.signal?.aborted) throw new ApiError("cancelled", 499);
     if (timer.aborted) throw new ApiError("timeout", 504);
-    if (error instanceof ApiError) throw error;
+    if (error instanceof ApiError || error instanceof ApiAuthError) throw error;
     throw new ApiError("network");
   }
 }

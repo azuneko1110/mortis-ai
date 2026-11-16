@@ -36,16 +36,20 @@ class RuntimeStartupIT {
         Path disabled=directory.resolve("disabled-flyway.log");var unsafe=start(disabled,0,"--spring.flyway.enabled=false");
         try{assertThat(unsafe.waitFor(20,TimeUnit.SECONDS)).isTrue();assertThat(unsafe.exitValue()).isNotZero();assertThat(Files.readString(disabled)).doesNotContain("Tomcat started");}finally{unsafe.destroyForcibly();}
         int port;try(var socket=new java.net.ServerSocket(0)){port=socket.getLocalPort();}
-        Path ready=directory.resolve("ready.log");var server=start(ready,port);
+        Path ready=Path.of("target","failsafe-reports","runtime-startup-ready.log");
+        Files.createDirectories(ready.getParent());var server=start(ready,port);
         try {
             var client=HttpClient.newHttpClient();var url="http://127.0.0.1:"+port;
             HttpResponse<String> csrf=null;
-            for(int i=0;i<100;i++){
-                if(!server.isAlive())throw new AssertionError("Packaged runtime exited; inspect disposable startup log.");
+            // Packaged JVM startup can exceed ten seconds on shared CI runners.
+            long deadline=System.nanoTime()+Duration.ofSeconds(60).toNanos();
+            while(System.nanoTime()<deadline){
+                if(!server.isAlive())throw new AssertionError("Packaged runtime exited with code "+server.exitValue()+"; inspect "+ready);
                 try{csrf=client.send(HttpRequest.newBuilder(URI.create(url+"/api/auth/csrf")).timeout(Duration.ofSeconds(1)).GET().build(),HttpResponse.BodyHandlers.ofString());if(csrf.statusCode()==200)break;}catch(java.io.IOException ignored){}
                 Thread.sleep(100);
             }
-            assertThat(csrf).isNotNull();assertThat(csrf.statusCode()).isEqualTo(200);
+            assertThat(csrf).as("Packaged runtime did not respond within 60 seconds; inspect %s",ready).isNotNull();
+            assertThat(csrf.statusCode()).as("Packaged runtime did not become ready within 60 seconds; inspect %s",ready).isEqualTo(200);
             assertThat(csrf.headers().allValues("Set-Cookie").toString()).contains("Secure","HttpOnly","SameSite=Lax");
             assertThat(Files.readString(ready)).doesNotContain("Using generated security password");
             assertThat(client.send(HttpRequest.newBuilder(URI.create(url+"/api/v1/characters")).GET().build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
