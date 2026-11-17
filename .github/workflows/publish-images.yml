@@ -1,0 +1,178 @@
+name: Publish production images
+run-name: Publish images from ${{ github.sha }} (attempt ${{ github.run_attempt }})
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialize the image pair; never interrupt an active push with a newer dispatch.
+concurrency:
+  group: ghcr-production-images
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish image pair
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      FRONTEND_IMAGE: ghcr.io/azuneko1110/mortis-ai-frontend
+      BACKEND_IMAGE: ghcr.io/azuneko1110/mortis-ai-backend
+      # The paired release record below is the authoritative publication summary.
+      DOCKER_BUILD_SUMMARY: "false"
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+    steps:
+      - name: Require the canonical repository and main branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REPOSITORY" != "azuneko1110/mortis-ai" || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Publishing is allowed only from azuneko1110/mortis-ai main."
+            exit 1
+          fi
+
+      - name: Check out the exact dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Frontend image metadata
+        id: frontend-meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.FRONTEND_IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=sha,format=long,prefix=sha-
+            type=raw,value=sha-${{ github.sha }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/azuneko1110/mortis-ai
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Backend image metadata
+        id: backend-meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.BACKEND_IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=sha,format=long,prefix=sha-
+            type=raw,value=sha-${{ github.sha }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/azuneko1110/mortis-ai
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      # Both builds must pass before authentication/publication. The same builder
+      # reuses these layers during export; neither build receives runtime secrets.
+      - name: Build frontend without publishing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          platforms: linux/amd64
+          push: false
+          provenance: mode=min
+          tags: ${{ steps.frontend-meta.outputs.tags }}
+          labels: ${{ steps.frontend-meta.outputs.labels }}
+          cache-from: type=gha,scope=production-frontend
+          cache-to: type=gha,mode=max,scope=production-frontend
+
+      - name: Build backend without publishing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          platforms: linux/amd64
+          push: false
+          provenance: mode=min
+          tags: ${{ steps.backend-meta.outputs.tags }}
+          labels: ${{ steps.backend-meta.outputs.labels }}
+          cache-from: type=gha,scope=production-backend
+          cache-to: type=gha,mode=max,scope=production-backend
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish frontend
+        id: frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: mode=min
+          tags: ${{ steps.frontend-meta.outputs.tags }}
+          labels: ${{ steps.frontend-meta.outputs.labels }}
+
+      - name: Publish backend
+        id: backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: mode=min
+          tags: ${{ steps.backend-meta.outputs.tags }}
+          labels: ${{ steps.backend-meta.outputs.labels }}
+
+      - name: Record the complete image pair
+        env:
+          FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
+          BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import re
+
+          images = {}
+          for name in ("FRONTEND", "BACKEND"):
+              digest = os.environ[f"{name}_DIGEST"]
+              if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                  raise SystemExit(f"Missing or invalid {name} image digest")
+              images[name] = f"{os.environ[f'{name}_IMAGE']}@{digest}"
+          directory = Path(os.environ["RUNNER_TEMP"]) / "image-release"
+          directory.mkdir()
+          run_url = (f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+                     f"/actions/runs/{os.environ['GITHUB_RUN_ID']}/attempts/{os.environ['GITHUB_RUN_ATTEMPT']}")
+          record = {"commit": os.environ["GITHUB_SHA"], "run": run_url, "images": images}
+          (directory / "release.json").write_text(json.dumps(record, indent=2) + "\n")
+          references = "".join(f"{name}_IMAGE={ref}\n" for name, ref in images.items())
+          (directory / "images.env").write_text(references)
+          (directory / "summary.md").write_text(
+              f"## Complete image pair\n\nCommit: `{record['commit']}`\n\n"
+              f"Run: {run_url}\n\n```dotenv\n{references}```\n\n"
+              "Both images were published. Deployment is a separate manual operation.\n")
+
+      - name: Upload paired release record
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/image-release/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Report complete publication
+        run: cat "$RUNNER_TEMP/image-release/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Mark incomplete publication
+        if: ${{ failure() || cancelled() }}
+        run: |
+          echo '## INCOMPLETE — do not deploy this run' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Both images and the paired release record must succeed. GHCR pushes are not atomic; a partial image may exist.' >> "$GITHUB_STEP_SUMMARY"
