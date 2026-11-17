@@ -1,0 +1,14 @@
+{$DOMAIN} {
+	# Match the existing maximum multipart request size; no unbounded login JSON.
+	request_body {
+		max_size 6MiB
+	}
+	reverse_proxy frontend:3000 {
+		# No replay of generation POSTs or any other request.
+		lb_retries 0
+		# SSE is flushed automatically by its Content-Type. Do not add buffering,
+		# compression, or flush_interval -1 (which changes disconnect cancellation).
+	}
+	# Caddy's default proxy headers discard untrusted forwarded client values.
+	# No trusted_proxies blanket, cookie rewrite, access log, or public admin API.
+}

@@ -1,0 +1,197 @@
+name: mortis-ai-production
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-database-environment: &database-environment
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ${DB_NAME:?Set a fresh production DB_NAME}
+  DB_USER: ${DB_USER:?Set a production DB_USER}
+  DB_PASSWORD: ${DB_PASSWORD:?Set a private production DB_PASSWORD}
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11.7-alpine}
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set the owned production hostname without a scheme}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - type: bind
+        source: ./Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [proxy]
+    depends_on:
+      frontend:
+        condition: service_healthy
+    mem_limit: ${CADDY_MEMORY_LIMIT:-128m}
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?Set the complete GHCR frontend image reference}
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      BACKEND_API_URL: http://backend:8080
+      NODE_OPTIONS: ${NODE_OPTIONS:---max-old-space-size=256}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,noexec,size=32m,mode=1777
+    networks: [proxy, application]
+    depends_on:
+      backend:
+        condition: service_healthy
+    # SSR rendering only: /login's loader does not initialize a session.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/login',{redirect:'manual',signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: ${FRONTEND_MEMORY_LIMIT:-512m}
+    stop_grace_period: 60s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  backend:
+    image: ${BACKEND_IMAGE:?Set the complete GHCR backend image reference}
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      <<: *database-environment
+      APP_HOST: 0.0.0.0
+      APP_PORT: "8080"
+      # Deliberately fixed: a host/development environment cannot disable Secure.
+      SESSION_COOKIE_SECURE: "true"
+      SESSION_TIMEOUT: ${SESSION_TIMEOUT:-30m}
+      PORTRAIT_STORAGE_DIR: /var/lib/mortis/portraits
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms256m -Xmx768m}
+      SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 30s
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "2"
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      XAI_MODEL: ${XAI_MODEL:-grok-4.7}
+      MEMORY_SEMANTIC_ENABLED: "false"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,noexec,size=384m,mode=1777
+    volumes:
+      - portraits:/var/lib/mortis/portraits
+    networks: [application, database, provider_egress]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # TCP liveness only. Startup separately validates installation/V15 before HTTP.
+    # This does NOT prove continued database readiness or provider availability.
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-1536m}
+    stop_grace_period: 60s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:0.8.7-pg17-trixie}
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?Set a fresh production DB_NAME}
+      POSTGRES_USER: ${DB_USER:?Set a production DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a private production DB_PASSWORD}
+    command:
+      [
+        "postgres",
+        "-c",
+        "shared_buffers=128MB",
+        "-c",
+        "work_mem=4MB",
+        "-c",
+        "maintenance_work_mem=64MB",
+        "-c",
+        "max_connections=30",
+      ]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-768m}
+    stop_grace_period: 60s
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  installer:
+    image: ${BACKEND_IMAGE:?Set the complete GHCR backend image reference}
+    platform: linux/amd64
+    profiles: [maintenance]
+    restart: "no"
+    environment:
+      <<: *database-environment
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx512m
+    # Safe default even if someone starts the maintenance profile explicitly.
+    command:
+      - --installation-command=status
+      - --confirm-database=postgres:5432/${DB_NAME:?Set a fresh production DB_NAME}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,noexec,size=64m,mode=1777
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 768m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+networks:
+  proxy: {}
+  application:
+    internal: true
+  database:
+    internal: true
+  provider_egress: {}
+
+# Project-scoped, never external or mapped to the development Compose volumes.
+volumes:
+  postgres_data: {}
+  portraits: {}
+  caddy_data: {}
+  caddy_config: {}
