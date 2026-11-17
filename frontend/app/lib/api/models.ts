@@ -1,6 +1,7 @@
 import type { Character } from "../../features/characters/types/character";
 import {
   avatarPresets,
+  isExampleDialogues,
   initiativeLevels,
   expressionStyles,
   responseLengths,
@@ -21,6 +22,8 @@ const invalid = (): never => {
 export function character(v: unknown): Character {
   if (
     !object(v) ||
+    (v.exampleDialogues !== undefined &&
+      !isExampleDialogues(v.exampleDialogues)) ||
     !isId(v.id) ||
     typeof v.name !== "string" ||
     !v.name.trim() ||
@@ -46,6 +49,8 @@ export function character(v: unknown): Character {
     description: v.description,
     personality: v.personality,
     systemPrompt: v.systemPrompt,
+    exampleDialogues: (v.exampleDialogues ??
+      []) as Character["exampleDialogues"],
     expressionStyle: (v.expressionStyle ??
       "DIALOGUE") as Character["expressionStyle"],
     responseLength: (v.responseLength ??

@@ -26,6 +26,9 @@ public class Character {
     private String personality;
     @Column(name = "system_prompt", nullable = false, length = 4000)
     private String systemPrompt;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "example_dialogues", nullable = false, columnDefinition = "jsonb")
+    private java.util.List<ExampleDialogue> exampleDialogues = java.util.List.of();
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 8)
     private InitiativeLevel initiative = InitiativeLevel.MEDIUM;
@@ -67,6 +70,9 @@ public class Character {
         this.systemPrompt = systemPrompt;
         updatedAt = updatedAt == null || at.isAfter(updatedAt) ? at : updatedAt.plusNanos(1000);
     }
+
+    public java.util.List<ExampleDialogue> getExampleDialogues() { return java.util.List.copyOf(exampleDialogues); }
+    public void setExampleDialogues(java.util.List<ExampleDialogue> examples) { exampleDialogues = java.util.List.copyOf(examples); }
 
     public InitiativeLevel getInitiative() { return initiative; }
     public void setInitiative(InitiativeLevel initiative) { this.initiative = java.util.Objects.requireNonNull(initiative); }

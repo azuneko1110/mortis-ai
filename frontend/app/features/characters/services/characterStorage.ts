@@ -1,4 +1,8 @@
-import { avatarPresets, type Character } from "../types/character.ts";
+import {
+  isExampleDialogues,
+  avatarPresets,
+  type Character,
+} from "../types/character.ts";
 import {
   normalizeCharacter,
   validateCharacter,
@@ -20,6 +24,8 @@ export function parseCharacterData(value: unknown): Character[] | null {
   for (const item of value.characters) {
     if (
       !record(item) ||
+      (item.exampleDialogues !== undefined &&
+        !isExampleDialogues(item.exampleDialogues)) ||
       typeof item.id !== "string" ||
       !item.id.trim() ||
       ids.has(item.id) ||
@@ -44,6 +50,12 @@ export function parseCharacterData(value: unknown): Character[] | null {
       avatar: item.avatar as Character["avatar"],
       personality: item.personality,
       systemPrompt: item.systemPrompt,
+      ...(item.exampleDialogues === undefined
+        ? {}
+        : {
+            exampleDialogues:
+              item.exampleDialogues as Character["exampleDialogues"],
+          }),
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     };

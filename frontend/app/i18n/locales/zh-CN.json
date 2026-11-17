@@ -110,7 +110,8 @@
     "validation": {
       "required": "此项为必填项。",
       "tooLong": "请使用不超过 {{count}} 个字符。",
-      "invalidAvatar": "请选择一个可用头像。"
+      "invalidAvatar": "请选择一个可用头像。",
+      "invalidExamples": "最多添加 10 组示例，每项须为非空文本且不超过 1,000 个字符，不可包含空字符。"
     },
     "initiative": {
       "label": "角色主动性",
@@ -136,6 +137,17 @@
       "monologue": "虚构内心独白",
       "monologueHint": "仅为虚构角色想法，不会显示模型的私密推理。",
       "hint": "表达风格与长度遵循你的要求和角色个性。"
+    },
+    "examples": {
+      "title": "对话示例",
+      "hint": "可选的示例用于引导角色的说话风格，不属于聊天历史。每组示例的两项均为必填（每项最多 {{limit}} 个字符）。",
+      "count": "{{count}} / {{max}} 组示例",
+      "number": "示例 {{count}}",
+      "user": "用户消息",
+      "assistant": "角色回复",
+      "add": "添加示例",
+      "remove": "移除",
+      "removeNumber": "移除示例 {{count}}"
     }
   },
   "api": {

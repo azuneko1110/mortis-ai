@@ -53,8 +53,8 @@ public class LegacyImportService {
         var characters = mappings(snapshot.characters(), LegacyCharacter::id);
         var conversations = mappings(snapshot.conversations(), LegacyConversation::id);
         var messages = mappings(snapshot.messages(), LegacyMessage::id);
-        jdbc.batchUpdate("INSERT INTO characters(owner_id,id,name,description,avatar,personality,system_prompt,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                snapshot.characters().stream().map(item -> new Object[]{owner,characters.get(item.id()), item.name(), item.description(), item.avatar(), item.personality(), item.systemPrompt(), utc(item.createdAt()), utc(item.updatedAt())}).toList());
+        jdbc.batchUpdate("INSERT INTO characters(owner_id,id,name,description,avatar,personality,system_prompt,created_at,updated_at,example_dialogues) VALUES (?,?,?,?,?,?,?,?,?,?::jsonb)",
+                snapshot.characters().stream().map(item -> new Object[]{owner,characters.get(item.id()), item.name(), item.description(), item.avatar(), item.personality(), item.systemPrompt(), utc(item.createdAt()), utc(item.updatedAt()), json.writeValueAsString(item.exampleDialogues() == null ? List.of() : item.exampleDialogues())}).toList());
         jdbc.batchUpdate("INSERT INTO conversations(owner_id,id,title,character_id,created_at,updated_at) VALUES (?,?,?,?,?,?)",
                 snapshot.conversations().stream().map(item -> new Object[]{owner,conversations.get(item.id()), item.title(), item.characterId() == null ? null : characters.get(item.characterId()), utc(item.createdAt()), utc(item.updatedAt())}).toList());
         Map<String, Instant> last = new HashMap<>();

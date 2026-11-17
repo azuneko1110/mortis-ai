@@ -175,6 +175,8 @@ test("supported installation sequence confirms exact disposable target on each o
     "finalize",
     "upgrade-security",
     "verify-security",
+    "upgrade-schema",
+    "verify-schema",
   ]);
   for (const step of installationSteps) {
     const args = installationArgs(plan, 55432, step, "/private/bootstrap");

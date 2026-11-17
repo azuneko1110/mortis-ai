@@ -13,11 +13,11 @@ public class DatabaseStartup {
         // Depending on the initializer is intentional: disabling Flyway must not
         // disable readiness validation or accidentally allow a partial workspace.
         return servletContext->{
-            com.mortisai.installation.InstallationCommand.flyway(dataSource,"14").validate();
+            com.mortisai.installation.InstallationCommand.flyway(dataSource,"15").validate();
             new com.mortisai.installation.InstallationService(dataSource).validate(true);
             var jdbc=new JdbcTemplate(dataSource);
-            if(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version='14' AND success",Long.class)!=1)
-                throw new IllegalStateException("Explicit security schema upgrade is required before API startup.");
+            if(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version='15' AND success",Long.class)!=1)
+                throw new IllegalStateException("Explicit application schema upgrade is required before API startup.");
             jdbc.queryForList("SELECT primary_id,session_id,expiry_time FROM spring_session LIMIT 0");
             jdbc.queryForList("SELECT session_primary_id,attribute_name,attribute_bytes FROM spring_session_attributes LIMIT 0");
         };
@@ -25,8 +25,8 @@ public class DatabaseStartup {
     @Bean FlywayMigrationStrategy validateInstalledDatabase(DataSource dataSource) {
         return flyway->{
             flyway.validate();new com.mortisai.installation.InstallationService(dataSource).validate(true);
-            if(new JdbcTemplate(dataSource).queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version='14' AND success",Long.class)!=1)
-                throw new IllegalStateException("Explicit security schema upgrade is required before API startup.");
+            if(new JdbcTemplate(dataSource).queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version='15' AND success",Long.class)!=1)
+                throw new IllegalStateException("Explicit application schema upgrade is required before API startup.");
         };
     }
 }
