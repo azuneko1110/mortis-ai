@@ -12,7 +12,7 @@ mortis-ai/
 ├── frontend/       React Router v7 application, tooling, and tests
 ├── backend/        Java 25 LTS / Spring Boot REST API and Maven Wrapper
 ├── compose.yaml    Local PostgreSQL 17 with a persistent named volume
-├── deploy/         Production Docker foundation (not yet runtime-verified)
+├── deploy/         Production Docker foundation (isolated startup verified)
 ├── .env.example    Database/application environment template
 ├── .github/        Repository-wide GitHub Actions workflows
 ├── .gitignore     Ignore rules for the entire repository
@@ -126,8 +126,9 @@ The repository has one Git root. Frontend dependency versions and the existing
 lockfile are preserved by this restructuring.
 
 The separate [production Docker foundation](deploy/README.md) describes images,
-private networking, explicit database installation, storage, and deferred isolated
-verification. It does not change the local development Compose workflow.
+private networking, explicit database installation, storage, isolated startup
+verification, and remaining release checks. It does not change the local
+development Compose workflow.
 
 Step 15 adds [character Lorebooks](backend/README.md#authored-lore): authored fictional knowledge,
 deterministic keyword/ALWAYS activation and a server-side preview, without extra

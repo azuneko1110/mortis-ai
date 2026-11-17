@@ -5,7 +5,11 @@ FROM ${NODE_IMAGE} AS base
 WORKDIR /app
 RUN npm install --global pnpm@10.13.1
 
-FROM base AS dependencies
+# Build tooling includes native binaries; run it on the builder's architecture.
+# Only portable build outputs cross stages; runtime dependencies stay target-native.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS dependencies
+WORKDIR /app
+RUN npm install --global pnpm@10.13.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 

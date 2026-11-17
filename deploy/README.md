@@ -1,9 +1,10 @@
 # Production Docker foundation
 
 This directory prepares a single-server deployment on an x86-64 Ubuntu 24.04 VPS
-with 2 vCPU and 4 GB RAM. It is **not a completed or verified deployment**. Image
-builds, container startup, TLS, persistence, and resource measurements are deferred
-to isolated verification. The root `compose.yaml` remains development-only.
+with 2 vCPU and 4 GB RAM. Production images and isolated container startup have
+been verified locally; this is **not a completed production deployment**. HTTPS,
+browser authentication, SSE and production capacity still require verification.
+The root `compose.yaml` remains development-only.
 
 ## Architecture and configuration
 
@@ -71,6 +72,9 @@ The frontend Dockerfile uses Node 24.22.2 and pnpm 10.13.1, installs the frozen
 lockfile, builds SSR, and separately installs production dependencies. The runtime
 contains both build outputs and runs the existing `pnpm start` script as `node`.
 It has no Vite server or development environment file.
+Build tools run on Docker's `BUILDPLATFORM`, avoiding native-tool crashes under
+AMD64 emulation on ARM hosts. Only portable SSR/client output crosses that boundary;
+production dependencies are installed separately for the target architecture.
 
 The backend Dockerfile uses Temurin Java 25.0.5+8 and Maven Wrapper 3.9.11. It
 packages without tests, then copies only the executable JAR into a full JRE image.
@@ -106,8 +110,9 @@ startup uses selected images, never silently compiles on the server.
 
 ## Explicit fresh-database installation
 
-The following are **future operator commands**, not commands executed in Step 2A.
-Do not run them until images and isolation checks have passed. PostgreSQL's image
+The following are **production operator commands**. Local verification uses a
+different disposable project and tmpfs database, never these production volumes.
+Do not run them without reviewing the target and backups. PostgreSQL's image
 initializes a fresh cluster on its first start; it does not initialize Mortis AI's
 application schema. Normal backend startup only validates and refuses an incomplete
 installation. Do not start the full stack before installation succeeds.
@@ -167,7 +172,7 @@ server. Allow inbound TCP 80/443 for Caddy's automatic HTTPS and redirects. Cadd
 requires outbound certificate/DNS connectivity. Keep SSH restricted separately.
 Do not run production behind plain HTTP or change session-cookie security.
 
-After installation verification and Step 2B acceptance:
+After installation verification and HTTPS/security acceptance:
 
 ```sh
 # From deploy/. The default profile never runs the installer.
@@ -246,35 +251,91 @@ Session tables contain sensitive data. A local volume or VPS snapshot alone is n
 an off-server backup. Automation and restore drills are planned, not implemented.
 See [backup/recovery responsibilities](../backend/README.md#coordinated-backup-and-restore).
 
-## Validation status and Step 2B
+## Isolated image verification
 
-Step 2A permits only static validation. Use `docker compose config --quiet` with
-safe placeholders and `--env-file /dev/null`, not real secrets, when inspecting
-this foundation. A local Caddy binary can run `caddy adapt --validate` with a dummy
-validation-only domain; do not run a container just to validate this step.
+Step 2B built both production Dockerfiles for `linux/amd64` on an ARM64 Docker
+Desktop host. Frontend build tooling initially exited with `Illegal instruction`
+under emulation; building portable assets on `BUILDPLATFORM` resolved it without
+changing the AMD64 runtime or target-specific production dependency installation.
+Native AMD64 verification is still needed before release.
 
-Before any real deployment, Step 2B must:
+The disposable verification used unique project/container names, random test
+credentials, PostgreSQL tmpfs storage, and separate portrait/Caddy volumes. All
+test networks were internal, no ports were published, provider keys were empty,
+and restart policies were disabled for the test. Production limits and Secure
+cookies were retained. Container identities, database targets, mounts and ownership
+labels were checked before installation and cleanup. Production Compose was not
+started, and the development database was never queried.
 
-1. Build linux/amd64 images and pin reviewed base/runtime digests; verify runtime
-   dependencies, non-root permissions, CA/ImageIO support, and signal delivery.
-2. Add a separately guarded disposable Compose harness: unique project identities,
-   tmpfs-only SQL, no development volumes/secrets, and cleanup restricted to owned
-   resources. Do not weaken the existing full-stack harness preflight checks.
-3. Exercise the interactive installer, V15, persistence across recreation, local
-   HTTPS/Secure-cookie rotation/logout, ownership, uploads/imports, and SSE/Stop/
-   Retry/disconnects using fake providers. HTTP fake URLs must remain loopback to
-   the backend (for example a test-only shared network namespace).
-4. Resolve proxy trust/client-IP policy and logging redaction. The current Node
+Verified behavior:
+
+- Normal startup refuses an empty database without creating application tables.
+- The real CLI completes prepare/bootstrap/backfill/finalize/security/schema
+  installation through V15, using a private bootstrap file owned by UID 10001.
+  Installation is COMPLETE, with one disposable ACTIVE ADMIN and JDBC session tables.
+- Backend/frontend health checks pass without creating sessions. Migration history
+  is unchanged by normal startup and backend recreation.
+- Internal SSR, static JS/CSS, favicon, anonymous access rejection, and CSRF
+  Set-Cookie propagation work with Secure, HttpOnly and SameSite=Lax intact.
+- Application processes run non-root, bounded temporary storage is writable, and
+  portrait storage persists across container recreation. ImageIO PNG read/write,
+  SecureDirectoryStream and CA trust-store loading work in the runtime JRE.
+- The production Caddyfile validates, and its disposable state mounts are correct.
+  This does not test certificate issuance or live HTTPS proxying.
+- Dockerfile static checks report no warnings. Compose configuration, Markdown
+  formatting, documentation links and Git whitespace checks pass.
+
+Build output includes existing React Router future-flag/Vite deprecation notices
+and Java/Maven deprecated-API warnings. These did not prevent either image build.
+No dependency upgrades or application/security changes were made for these notices.
+
+Local AMD64 image sizes were 321.2 MiB (frontend) and 360.3 MiB (backend). After
+30 seconds without test traffic, with normal health probes still enabled:
+
+| Service    | Idle memory | Observed cgroup peak | CPU snapshot | Limit    |
+| ---------- | ----------- | -------------------- | ------------ | -------- |
+| Backend    | 519.3 MiB   | 591.2 MiB            | 1.02%        | 1536 MiB |
+| Frontend   | 205.1 MiB   | 278.7 MiB            | 0.01%        | 512 MiB  |
+| PostgreSQL | 116.5 MiB   | 131.6 MiB            | 0.09%        | 768 MiB  |
+
+The JVM process RSS was about 539 MiB, with a configured 768 MiB maximum heap;
+RSS and container accounting are different measures. Peaks include startup and
+smoke probes (including a short additional ImageIO JVM), not sustained load.
+No cgroup OOM events occurred. The host had 10 CPUs and about 7.7 GiB available to
+Docker and used ARM64 emulation for AMD64 runtimes; these measurements do not
+validate CPX22 capacity. Caddy was validated but did not serve HTTPS traffic.
+Disposable containers, tmpfs data, volumes and networks were removed after each
+run. Local application image tags/build caches were retained; nothing was pushed.
+
+For any repeat run, derive a separate configuration from production Compose with
+a fresh project name, replace SQL storage with tmpfs, remove all published ports,
+and verify actual container mounts before starting the installer. Never reuse
+production/development volumes or pass real provider credentials. Only remove
+resources whose run/project labels and identities match that run; never prune.
+Use `docker compose config --quiet` with safe placeholders and `--env-file /dev/null`
+for static checks. Do not print a rendered configuration containing secrets.
+
+## Remaining release verification
+
+1. Pin reviewed base/runtime digests and verify on native AMD64 with the target
+   2-vCPU/4-GB budget, including sustained load and graceful shutdown. Local idle
+   samples under emulation do not establish production capacity.
+2. Step 2C must exercise local HTTPS/Secure-cookie login, rotation/logout, browser
+   ownership checks, uploads/imports, and SSE/Stop/Retry/disconnects with fake
+   providers. HTTP fake URLs must remain loopback to the backend (for example a
+   test-only shared network namespace). Retain all isolation preflight checks.
+3. Resolve proxy trust/client-IP policy and logging redaction. The current Node
    server does not enable proxy trust, the BFF drops client-IP forwarding, and Java
    ignores forwarded headers: login IP limits are shared across users behind Node.
    Keep CSRF and Secure cookies; do not trust arbitrary forwarded headers.
-5. Decide proper internal readiness endpoints, least-privilege database roles,
+4. Decide proper internal readiness endpoints, least-privilege database roles,
    secret-file ingestion, security headers, and monitoring. This foundation still
    shares the PostgreSQL bootstrap role with the application; the default Node
    server logs URLs, and backend exceptions may include sensitive details.
-6. Measure peak memory/startup under these limits, validate shutdown/recovery, and
-   run existing unit/browser/security suites before approving release.
+5. Validate shutdown/recovery and run existing unit/browser/security suites before
+   approving release. Interactive operator bootstrap also needs a terminal-based
+   acceptance check; the automated run used the supported protected-file input.
 
 Public production use also requires the planned encrypted off-server backup and
 restore workflow. No GHCR pushes, new CI workflows, DNS changes, or deployment are
-part of Step 2A.
+part of Step 2B.
