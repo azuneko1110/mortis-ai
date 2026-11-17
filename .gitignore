@@ -21,6 +21,7 @@ test-results/
 # Maven / Java
 target/
 *.class
+__pycache__/
 *.log
 .idea/
 *.iml

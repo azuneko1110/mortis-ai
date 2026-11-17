@@ -124,7 +124,9 @@ export function CsrfForm({
       }}
     >
       {unsafe && <input type="hidden" name="_csrf" value={token ?? ""} />}
-      {children}
+      <fieldset disabled={unsafe && !token} className="contents">
+        {children}
+      </fieldset>
     </RouterForm>
   );
 }

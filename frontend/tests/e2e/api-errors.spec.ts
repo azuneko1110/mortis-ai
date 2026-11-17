@@ -32,6 +32,11 @@ test("backend unavailable is translated, preserves legacy data, and safe retry r
     page.getByRole("button", { name: "New chat", exact: true }).first(),
   ).toBeDisabled();
   await setLanguage(page, "zh-CN");
+  // Finish any language/navigation revalidation before arming a one-shot fault.
+  await page.goto("/");
+  await expect(
+    page.getByRole("region", { name: "暂无对话", exact: true }),
+  ).toBeVisible();
   // Settings navigation may recover the earlier read; exercise a fresh failure in Chinese.
   await fault(page, { method: "GET", path: "/characters", status: 503 });
   await page.reload();

@@ -1,11 +1,15 @@
 import type { PortraitAvatar } from "../../portraits/model";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { ExpressionRenderer } from "../expression/ExpressionRenderer";
 import { parseExpression } from "../expression/parser";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage as Message } from "../types/chat";
 import { ChatAvatar } from "./ChatAvatar";
 import type { AvatarPreset } from "../../characters/types/character";
+
+const subscribe = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
 
 export function ChatMessage({
   message,
@@ -21,6 +25,12 @@ export function ChatMessage({
   characterResponse?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  // SSR and initial hydration agree; subsequent renders preserve local time.
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    clientSnapshot,
+    serverSnapshot,
+  );
   const isUser = message.role === "user";
   const segments = useMemo(
     () => (isUser ? [] : parseExpression(message.content)),
@@ -29,6 +39,7 @@ export function ChatMessage({
   const time = new Intl.DateTimeFormat(i18n.resolvedLanguage ?? "en", {
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: hydrated ? undefined : "UTC",
   }).format(new Date(message.createdAt));
 
   return (

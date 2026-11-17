@@ -1,10 +1,38 @@
 import { test as base, expect, type APIRequestContext } from "@playwright/test";
 import { readFileSync, lstatSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-export const api = `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_BACKEND_PORT ?? 58089}/api/v1`;
-export const provider = `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_PROVIDER_PORT ?? 54198}`;
+export const httpsOrigin = process.env.MORTIS_HTTPS_ORIGIN;
+if (
+  httpsOrigin &&
+  (process.env.MORTIS_HTTPS_DISPOSABLE !== "1" ||
+    !/^https:\/\/localhost:\d{5}$/.test(httpsOrigin))
+)
+  throw new Error("Only a disposable loopback HTTPS origin is supported");
+export const api = httpsOrigin
+  ? `${httpsOrigin}/__verify/backend/api/v1`
+  : `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_BACKEND_PORT ?? 58089}/api/v1`;
+export const provider = httpsOrigin
+  ? `${httpsOrigin}/__verify/provider`
+  : `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_PROVIDER_PORT ?? 54198}`;
+export function isBackendRequest(url: string) {
+  const target = new URL(url),
+    backend = new URL(api);
+  return (
+    target.origin === backend.origin &&
+    (target.pathname === backend.pathname ||
+      target.pathname.startsWith(backend.pathname + "/"))
+  );
+}
 export type Account = { email: string; password: string; name: string };
+let nextFixtureLogin = 0;
 export async function login(request: APIRequestContext, account: Account) {
+  // All HTTPS BFF logins share an IP. Pace fixture setup below the unchanged
+  // production 30/minute limit; never retry a rejected login or mutation.
+  if (httpsOrigin) {
+    const delay = Math.max(0, nextFixtureLogin - Date.now());
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    nextFixtureLogin = Date.now() + 2500;
+  }
   const initial = await (await request.get("/auth/csrf")).json();
   const response = await request.post("/auth/login", {
     headers: { "X-CSRF-TOKEN": initial.token },

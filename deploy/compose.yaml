@@ -51,6 +51,7 @@ services:
       HOST: 0.0.0.0
       PORT: "3000"
       BACKEND_API_URL: http://backend:8080
+      PUBLIC_ORIGIN: https://${DOMAIN:?Set the owned production hostname without a scheme}
       NODE_OPTIONS: ${NODE_OPTIONS:---max-old-space-size=256}
     read_only: true
     tmpfs:
@@ -59,14 +60,14 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    # SSR rendering only: /login's loader does not initialize a session.
+    # Loopback-only liveness; application requests require the Caddy peer.
     healthcheck:
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/login',{redirect:'manual',signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://127.0.0.1:3000/healthz',{redirect:'manual',signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.status===204?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 30s
       timeout: 5s

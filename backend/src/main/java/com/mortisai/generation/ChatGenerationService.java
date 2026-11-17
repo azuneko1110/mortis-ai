@@ -68,8 +68,7 @@ public class ChatGenerationService {
             context=lore.enrich(start.characterId(),content,context,s.cancellation);
             if(s.cancellation.isCancelled()) throw new GenerationFailure("cancelled");
             String text=provider.generate(context,s.cancellation,part -> s.send("delta",Map.of("conversationId",s.conversationId,"requestId",s.clientRequestId,"text",part)));
-            accounts.verify(s.actor);var assistant=s.cancellation.ifActive(() -> store.complete(s.conversationId,s.requestId,text));
-            try {s.completeEvent(assistant);} finally {memoryWorker.submit(s.requestId);}
+            accounts.verify(s.actor);s.complete(text);
         } catch(GenerationFailure e) {s.error(e.code());}
         catch(ResourceNotFoundException e) {s.error("notFound");}
         catch(RuntimeException e) {log.warn("Generation failed with {}",e.getClass().getSimpleName());s.error("unexpected");}
@@ -100,9 +99,30 @@ public class ChatGenerationService {
             if(terminal) return;
             send("completed",Map.of("conversationId",conversationId,"requestId",clientRequestId,"assistantMessageId",assistant.id(),"assistantMessage",assistant));terminal=true;
         }
-        void stop(String code) {clientCancelled="cancelled".equals(code);cancellation.cancel();error(code);emitter.complete();}
-        synchronized void error(String code) {
-            if(terminal) return;terminal=true;
+        synchronized void complete(String text) {
+            if(terminal) throw new GenerationFailure("cancelled");
+            var assistant=cancellation.ifActive(() -> store.complete(conversationId,requestId,text));
+            try {completeEvent(assistant);} finally {memoryWorker.submit(requestId);}
+        }
+        private synchronized boolean claimError(String code) {
+            if(terminal) return false;
+            terminal=true;clientCancelled="cancelled".equals(code);return true;
+        }
+        void stop(String code) {
+            // Publish before waking the worker: its finally block completes the
+            // emitter. Run cancellation hooks only after releasing this monitor.
+            boolean claimed=false;
+            try {
+                synchronized(this) {
+                    if(!claimError(code)) return;
+                    claimed=true;emitError(code);
+                }
+            } finally {
+                if(claimed) {try {cancellation.cancel();} finally {emitter.complete();}}
+            }
+        }
+        synchronized void error(String code) {if(claimError(code)) emitError(code);}
+        private void emitError(String code) {
             if(user!=null) {try {store.fail(conversationId,requestId,"cancelled".equals(code));} catch(RuntimeException e) {log.warn("Could not record generation termination ({})",e.getClass().getSimpleName());}}
             var data=new LinkedHashMap<String,Object>();data.put("conversationId",conversationId);data.put("requestId",clientRequestId);data.put("code",code);data.put("message","Generation could not be completed.");data.put("userPersisted",user!=null);data.put("userMessageId",user==null?null:user.id());
             try {emitter.send(SseEmitter.event().name("error").data(data,MediaType.APPLICATION_JSON));}
