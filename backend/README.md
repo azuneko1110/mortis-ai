@@ -222,8 +222,12 @@ remain authoritative; these are model instructions, not deterministic behavior.
 Visible structured assistant text starts with `[[mortis-expression:v1]]` plus LF,
 then flat `[dialogue]`, `[action]`, `[thought]`, or `[narration]` blocks and matching
 closing tags. Raw text is persisted; the frontend parses incrementally and escapes
-content, falling back to literal text for malformed/unmarked formats. Segment
-bodies are bounded to 2048 UTF-16 units. Fictional thoughts are visible narrative,
+content, falling back to literal text for malformed formats. For unstructured
+ROLEPLAY/LIGHT_NOVEL replies, lightweight guidance suggests separate `*narration*`
+paragraphs and normal speech (optional 「」), with sparse actions/emotion descriptions.
+The frontend styles standalone narration in character chats; inline emphasis stays
+literal. This convention does not rewrite persisted content or supersede authored
+guidance. Structured segment bodies are bounded to 2048 UTF-16 units. Fictional thoughts are visible narrative,
 never provider reasoning; disabling them does not retrospectively rewrite history.
 
 ### Relationship and mood

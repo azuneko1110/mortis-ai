@@ -12,11 +12,13 @@ export function ChatMessage({
   targeted,
   avatar,
   portrait,
+  characterResponse,
 }: {
   message: Message;
   targeted?: boolean;
   avatar?: AvatarPreset | null;
   portrait?: PortraitAvatar;
+  characterResponse?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const isUser = message.role === "user";
@@ -48,7 +50,11 @@ export function ChatMessage({
           {isUser ? (
             message.content
           ) : (
-            <ExpressionRenderer segments={segments} />
+            <ExpressionRenderer
+              segments={segments}
+              characterResponse={characterResponse}
+              content={message.content}
+            />
           )}
         </div>
         <div className="mt-1.5 px-1 text-[11px] text-muted">

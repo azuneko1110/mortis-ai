@@ -17,6 +17,7 @@ interface ChatMessageListProps {
   streamingSegments: ExpressionSegment[];
   avatar?: AvatarPreset | null;
   portrait?: PortraitAvatar;
+  characterResponse?: boolean;
 }
 
 export function ChatMessageList({
@@ -28,6 +29,7 @@ export function ChatMessageList({
   portrait,
   streamingText,
   streamingSegments,
+  characterResponse,
 }: ChatMessageListProps) {
   const { t } = useTranslation();
   const viewport = useRef<HTMLDivElement>(null);
@@ -107,6 +109,7 @@ export function ChatMessageList({
               targeted={message.id === targetMessage}
               avatar={avatar}
               portrait={portrait}
+              characterResponse={characterResponse}
             />
           ))}
           {streamingText && (
@@ -117,7 +120,11 @@ export function ChatMessageList({
                 className="assistant-bubble max-w-full whitespace-pre-wrap text-sm [overflow-wrap:anywhere]"
                 aria-live="off"
               >
-                <ExpressionRenderer segments={streamingSegments} />
+                <ExpressionRenderer
+                  segments={streamingSegments}
+                  characterResponse={characterResponse}
+                  content={streamingText}
+                />
               </article>
             </li>
           )}
