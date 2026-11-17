@@ -40,7 +40,7 @@ const friendAccount = {
 };
 const fixtureReply =
   "This is a local demo response. Your messages are saved by the test backend.";
-function finishStreams(partial = false) {
+function finishStreams(partial = false, text) {
   for (const [id, session] of pendingStreams) {
     const { res, conversation, user, requestId } = session;
     const send = (event, data) =>
@@ -61,7 +61,9 @@ function finishStreams(partial = false) {
       continue;
     }
     if (partial) {
-      send("delta", { text: "Hello / 你好 🌙" });
+      if (typeof text === "string")
+        session.fixtureText = (session.fixtureText ?? "") + text;
+      send("delta", { text: text ?? "Hello / 你好 🌙" });
       continue;
     }
     const faultIndex = faults.findIndex((f) => f.role === "ASSISTANT");
@@ -73,12 +75,13 @@ function finishStreams(partial = false) {
         userMessageId: user.id,
       });
     } else {
-      send("delta", { text: fixtureReply });
+      const replyText = session.fixtureText ?? fixtureReply;
+      if (session.fixtureText === undefined) send("delta", { text: replyText });
       const assistant = {
         id: randomUUID(),
         conversationId: conversation.id,
         role: "ASSISTANT",
-        content: fixtureReply,
+        content: replyText,
         createdAt: now(),
       };
       messages.push(assistant);
@@ -187,7 +190,10 @@ createServer(async (req, res) => {
       return reply(200, {});
     }
     if (path === "/__delta") {
-      finishStreams(true);
+      finishStreams(
+        true,
+        typeof body.text === "string" ? body.text : undefined,
+      );
       return reply(200, {});
     }
     let lateFault = null;

@@ -34,6 +34,8 @@ class ExpressionGuidanceTest {
         assertThat(enriched.input().stream().filter(t -> t.content().contains("Character expression:"))).hasSize(1);
         if(monologue) assertThat(guidance).contains("monologue=ON","authored fictional character monologue","never private model reasoning","[thought]");
         else assertThat(guidance).contains("monologue=OFF","Omit thought segments").doesNotContain("[thought]");
+        if(style==ExpressionStyle.DIALOGUE) assertThat(guidance).doesNotContain("*narration/actions*");
+        else assertThat(guidance).contains("*narration/actions*", "separate paragraphs", "speech stays normal", "Use narration sparingly", "Do not add asterisks inside structured tags");
         if(style==ExpressionStyle.ROLEPLAY) assertThat(guidance).contains("do not control the user's actions");
         if(style==ExpressionStyle.LIGHT_NOVEL) assertThat(guidance).contains("do not fabricate major plot developments");
         if(length==ResponseLength.DETAILED) assertThat(guidance).contains("quiet characters may still speak briefly");

@@ -224,6 +224,13 @@ The section shows the current count and validation errors. Older cards default t
 no examples. Existing character APIs preserve examples; submitting an empty list
 clears them. Legacy import preserves the optional field and old snapshots remain
 compatible. Conversation export is a transcript, not a character-card export.
+Assistant replies in character conversations recognize standalone `*narration*`
+paragraphs as smaller, muted italic text. Inline emphasis, code blocks, incomplete
+asterisks and other Markdown remain literal; chat does not use a general Markdown
+renderer. Structured action/narration segments use the same visual distinction.
+User messages and generic chats retain their rendering. Streaming and loaded
+history share presentation logic without rewriting stored content.
+
 The backend uses bounded, untrusted demonstrations to guide tone without adding
 fake messages to history; see [prompt and persistence rules](../backend/README.md#character-system).
 The backend requires the explicit V15 schema upgrade before starting this version;

@@ -75,6 +75,7 @@ export function ChatPanel() {
           isResponding={isGenerating}
           avatar={character?.avatar}
           portrait={portrait}
+          characterResponse={Boolean(character)}
           streamingText={streamingText}
           streamingSegments={streamingSegments}
         />
