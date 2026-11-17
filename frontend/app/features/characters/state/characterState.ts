@@ -1,5 +1,6 @@
 import {
   avatarPresets,
+  isExampleDialogues,
   characterLimits,
   type Character,
   type CharacterInput,
@@ -7,7 +8,10 @@ import {
 
 export type CharacterField = keyof CharacterInput;
 export type CharacterErrors = Partial<
-  Record<CharacterField, "required" | "tooLong" | "invalidAvatar">
+  Record<
+    CharacterField,
+    "required" | "tooLong" | "invalidAvatar" | "invalidExamples"
+  >
 >;
 
 export function normalizeCharacter(input: CharacterInput): CharacterInput {
@@ -17,6 +21,14 @@ export function normalizeCharacter(input: CharacterInput): CharacterInput {
     avatar: input.avatar,
     personality: input.personality.trim(),
     systemPrompt: input.systemPrompt.trim(),
+    ...(input.exampleDialogues === undefined
+      ? {}
+      : {
+          exampleDialogues: input.exampleDialogues.map((example) => ({
+            user: example.user.trim(),
+            assistant: example.assistant.trim(),
+          })),
+        }),
     ...(input.initiative === undefined ? {} : { initiative: input.initiative }),
     ...(input.expressionStyle === undefined
       ? {}
@@ -32,6 +44,11 @@ export function normalizeCharacter(input: CharacterInput): CharacterInput {
 
 export function validateCharacter(input: CharacterInput): CharacterErrors {
   const errors: CharacterErrors = {};
+  if (
+    input.exampleDialogues !== undefined &&
+    !isExampleDialogues(input.exampleDialogues)
+  )
+    errors.exampleDialogues = "invalidExamples";
   if (!input.name.trim()) errors.name = "required";
   for (const field of Object.keys(
     characterLimits,

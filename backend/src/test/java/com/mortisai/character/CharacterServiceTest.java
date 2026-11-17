@@ -97,5 +97,17 @@ class CharacterServiceTest {
         assertThat(service.update(first.getId(),new CharacterRequest("Quiet","",null,"Reserved","Brief",null,null,null,false)).internalMonologueEnabled()).isFalse();
     }
 
+    @Test void examplesRoundTripInOrderAndOmittedUpdatesPreserveWhileEmptyClears() {
+        var examples = List.of(new ExampleDialogue("First", "Reply one"), new ExampleDialogue("Second", "Reply two"));
+        var created = service.create(new CharacterRequest("Name", "", null, "", "", null, null, null, null, examples));
+        assertThat(created.exampleDialogues()).isEqualTo(examples);
+        assertThat(service.create(request).exampleDialogues()).isEmpty();
+        var entity = character(); entity.setExampleDialogues(examples);
+        when(repository.findByIdAndOwnerId(entity.getId(),com.mortisai.security.UnitIdentity.OWNER)).thenReturn(Optional.of(entity));
+        assertThat(service.update(entity.getId(), request).exampleDialogues()).isEqualTo(examples);
+        var reversed = examples.reversed();
+        assertThat(service.update(entity.getId(), new CharacterRequest("Name", "", null, "", "", null, null, null, null, reversed)).exampleDialogues()).isEqualTo(reversed);
+        assertThat(service.update(entity.getId(), new CharacterRequest("Name", "", null, "", "", null, null, null, null, List.of())).exampleDialogues()).isEmpty();
+    }
     private Character character() { return new Character("Luna", "", "moon", "", "", at); }
 }

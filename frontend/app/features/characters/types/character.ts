@@ -10,7 +10,31 @@ export const expressionStyles = [
   "LIGHT_NOVEL",
 ] as const;
 export const responseLengths = ["SHORT", "MEDIUM", "DETAILED"] as const;
+export interface ExampleDialogue {
+  user: string;
+  assistant: string;
+}
+export const exampleDialogueLimits = { count: 10, text: 1000 } as const;
+export function isExampleDialogues(value: unknown): value is ExampleDialogue[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= exampleDialogueLimits.count &&
+    value.every(
+      (item) =>
+        item !== null &&
+        typeof item === "object" &&
+        [item.user, item.assistant].every(
+          (text) =>
+            typeof text === "string" &&
+            text.trim().length > 0 &&
+            text.trim().length <= exampleDialogueLimits.text &&
+            !text.includes("\0"),
+        ),
+    )
+  );
+}
 export interface Character {
+  exampleDialogues?: ExampleDialogue[];
   expressionStyle?: (typeof expressionStyles)[number];
   responseLength?: (typeof responseLengths)[number];
   internalMonologueEnabled?: boolean;
@@ -32,6 +56,7 @@ export type CharacterInput = Pick<
   | "avatar"
   | "personality"
   | "systemPrompt"
+  | "exampleDialogues"
   | "initiative"
   | "expressionStyle"
   | "responseLength"

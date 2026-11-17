@@ -33,6 +33,7 @@ public class CharacterService {
     public CharacterResponse create(CharacterRequest request) {
         var character = new Character(com.mortisai.security.CurrentUser.id(), request.name(), request.description(), request.avatar(), request.personality(),
                 request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        if (request.exampleDialogues() != null) character.setExampleDialogues(request.exampleDialogues());
         if (request.initiative() != null) character.setInitiative(request.initiative());
         if (request.expressionStyle() != null) character.setExpressionStyle(request.expressionStyle());
         if (request.responseLength() != null) character.setResponseLength(request.responseLength());
@@ -45,6 +46,7 @@ public class CharacterService {
         var character = find(id);
         character.update(request.name(), request.description(), request.avatar(), request.personality(),
                 request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        if (request.exampleDialogues() != null) character.setExampleDialogues(request.exampleDialogues());
         if (request.initiative() != null) character.setInitiative(request.initiative());
         if (request.expressionStyle() != null) character.setExpressionStyle(request.expressionStyle());
         if (request.responseLength() != null) character.setResponseLength(request.responseLength());

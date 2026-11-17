@@ -217,6 +217,19 @@ shows localized error/reload recovery. Do not disable Strict Mode or add global 
 
 ## Characters and conversations
 
+The character create/edit form includes optional **Example Dialogues** below System
+Prompt, localized in English and Simplified Chinese. Add/edit/remove up to ten
+ordered user/character pairs; each field is nonblank and limited to 1000 characters.
+The section shows the current count and validation errors. Older cards default to
+no examples. Existing character APIs preserve examples; submitting an empty list
+clears them. Legacy import preserves the optional field and old snapshots remain
+compatible. Conversation export is a transcript, not a character-card export.
+The backend uses bounded, untrusted demonstrations to guide tone without adding
+fake messages to history; see [prompt and persistence rules](../backend/README.md#character-system).
+The backend requires the explicit V15 schema upgrade before starting this version;
+follow its [installation procedure](../backend/README.md#postgresql-and-flyway-migrations)
+with verified backups, never migrate the development database via a test harness.
+
 - Character/library CRUD, portraits, initiative, expression settings, lore, memory,
   relationship/mood, and conversation summaries use server-backed routes. See
   [backend feature contracts](../backend/README.md#character-system) for bounds,
@@ -427,7 +440,7 @@ Do not weaken these checks to accommodate a development environment.
 Before each installation command, live preflight verifies exact created container
 ID, labels, image, tmpfs mounts, loopback mapping, JDBC target, PG major version,
 DB/user identity and run marker. The public schema must initially be empty.
-It runs prepare → bootstrap → backfill → finalize → upgrade-security → verify-security
+It runs prepare → bootstrap → backfill → finalize → upgrade-security → verify-security → upgrade-schema → verify-schema
 against only that proven target. Backend readiness uses CSRF, not private anonymous
 data. Frontend readiness checks SSR assets, auth routes, and interactive login.
 

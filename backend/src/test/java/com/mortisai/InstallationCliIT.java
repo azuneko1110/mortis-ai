@@ -65,5 +65,9 @@ class InstallationCliIT {
         command(1);
         command(0,"--installation-command=upgrade-security",target(),"--acknowledge-backup=true");
         command(0,"--installation-command=verify-security",target());
+        command(1,"--installation-command=verify-schema",target());
+        command(1,"--installation-command=upgrade-schema",target());
+        command(0,"--installation-command=upgrade-schema",target(),"--acknowledge-backup=true");
+        command(0,"--installation-command=verify-schema",target());
     }
 }

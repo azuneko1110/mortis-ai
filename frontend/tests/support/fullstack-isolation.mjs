@@ -192,6 +192,8 @@ export const installationSteps = [
   "finalize",
   "upgrade-security",
   "verify-security",
+  "upgrade-schema",
+  "verify-schema",
 ];
 export function installationArgs(plan, port, step, bootstrap) {
   validatePlan(plan);
@@ -207,7 +209,9 @@ export function installationArgs(plan, port, step, bootstrap) {
   return [
     `--installation-command=${step}`,
     `--confirm-database=127.0.0.1:${port}/${plan.database}`,
-    ...(step === "verify-security" ? [] : ["--acknowledge-backup=true"]),
+    ...(["verify-security", "verify-schema"].includes(step)
+      ? []
+      : ["--acknowledge-backup=true"]),
     ...(step === "bootstrap" ? [`--bootstrap-file=${bootstrap}`] : []),
   ];
 }

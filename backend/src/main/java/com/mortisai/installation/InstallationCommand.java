@@ -15,7 +15,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** No application context: no web server, scheduled work, AI providers or cleanup. */
 public final class InstallationCommand {
-    private static final Set<String> COMMANDS = Set.of("prepare","bootstrap","backfill","finalize","verify","status","upgrade-security","verify-security");
+    private static final Set<String> COMMANDS = Set.of("prepare","bootstrap","backfill","finalize","verify","status","upgrade-security","verify-security","upgrade-schema","verify-schema");
     private static final String[] LOCATIONS = {"classpath:db/migration", "classpath:db/ownership-finalization", "classpath:db/authentication"};
     private InstallationCommand() {}
 
@@ -27,7 +27,7 @@ public final class InstallationCommand {
                 output.println("A supported installation command is required. See backend/AUTH_PHASE_2B.md.");
                 return 2;
             }
-            if (!Set.of("status","verify","verify-security").contains(command) && !"true".equals(options.get("acknowledge-backup")))
+            if (!Set.of("status","verify","verify-security","verify-schema").contains(command) && !"true".equals(options.get("acknowledge-backup")))
                 throw new IllegalArgumentException("Confirm a verified backup with --acknowledge-backup=true.");
             if (options.containsKey("bootstrap-file") && !command.equals("bootstrap"))
                 throw new IllegalArgumentException("Secret input is accepted only by bootstrap.");
@@ -57,6 +57,11 @@ public final class InstallationCommand {
                 case "verify" -> {
                     flyway(dataSource, "13").validate();
                     service.validate(true);
+                }
+                case "upgrade-schema" -> {service.validate(true);flyway(dataSource,"15").migrate();}
+                case "verify-schema" -> {
+                    flyway(dataSource,"15").validate();service.validate(true);
+                    if(new org.springframework.jdbc.core.JdbcTemplate(dataSource).queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version='15' AND success",Long.class)!=1)throw new IllegalStateException("Application schema upgrade required.");
                 }
                 case "upgrade-security" -> {service.validate(true);flyway(dataSource,"14").migrate();}
                 case "verify-security" -> {

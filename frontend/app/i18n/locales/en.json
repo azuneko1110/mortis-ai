@@ -110,7 +110,8 @@
     "validation": {
       "required": "This field is required.",
       "tooLong": "Use {{count}} characters or fewer.",
-      "invalidAvatar": "Choose one of the available avatars."
+      "invalidAvatar": "Choose one of the available avatars.",
+      "invalidExamples": "Use up to 10 examples with two nonblank messages of at most 1,000 characters each; NUL characters are not allowed."
     },
     "initiative": {
       "label": "Character Initiative",
@@ -136,6 +137,17 @@
       "monologue": "Fictional Internal Monologue",
       "monologueHint": "Fictional thoughts only; never exposes the model’s private reasoning.",
       "hint": "Style and length follow your requests and character personality."
+    },
+    "examples": {
+      "title": "Example Dialogues",
+      "hint": "Optional examples guide speaking style, not chat history. Both fields are required for each example (up to {{limit}} characters each).",
+      "count": "{{count}} / {{max}} examples",
+      "number": "Example {{count}}",
+      "user": "User Message",
+      "assistant": "Character Response",
+      "add": "Add example",
+      "remove": "Remove",
+      "removeNumber": "Remove example {{count}}"
     }
   },
   "api": {

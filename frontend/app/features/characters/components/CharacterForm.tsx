@@ -1,3 +1,4 @@
+import { ExampleDialogues } from "./ExampleDialogues";
 import { Select } from "~/components/common/Select";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
@@ -20,6 +21,7 @@ export const emptyCharacterInput: CharacterInput = {
   avatar: null,
   personality: "",
   systemPrompt: "",
+  exampleDialogues: [],
   initiative: "MEDIUM",
   expressionStyle: "DIALOGUE",
   responseLength: "MEDIUM",
@@ -51,7 +53,11 @@ export function CharacterForm({
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
       form.current
-        ?.querySelector<HTMLElement>(`[name="${Object.keys(nextErrors)[0]}"]`)
+        ?.querySelector<HTMLElement>(
+          Object.keys(nextErrors)[0] === "exampleDialogues"
+            ? 'textarea[name^="exampleDialogues."]'
+            : `[name="${Object.keys(nextErrors)[0]}"]`,
+        )
         ?.focus();
       return;
     }
@@ -139,6 +145,14 @@ export function CharacterForm({
           </div>
         );
       })}
+      <ExampleDialogues
+        value={input.exampleDialogues ?? []}
+        disabled={disabled || submitted}
+        invalid={Boolean(errors.exampleDialogues)}
+        onChange={(exampleDialogues) =>
+          setInput({ ...input, exampleDialogues })
+        }
+      />
       <div>
         <label htmlFor={`${prefix}-initiative`} className="text-sm font-medium">
           {t("characters.initiative.label")}

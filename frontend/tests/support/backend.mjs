@@ -1150,6 +1150,7 @@ createServer(async (req, res) => {
               "avatar",
               "personality",
               "systemPrompt",
+              "exampleDialogues",
               "initiative",
               "expressionStyle",
               "responseLength",
@@ -1169,6 +1170,8 @@ createServer(async (req, res) => {
               avatar: body.avatar ?? null,
               personality: trim(body.personality),
               systemPrompt: trim(body.systemPrompt),
+              exampleDialogues:
+                body.exampleDialogues ?? item?.exampleDialogues ?? [],
               initiative: body.initiative ?? item?.initiative ?? "MEDIUM",
               expressionStyle:
                 body.expressionStyle ?? item?.expressionStyle ?? "DIALOGUE",
