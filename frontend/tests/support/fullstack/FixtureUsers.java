@@ -14,7 +14,8 @@ public final class FixtureUsers {
         try {
             String run = System.getenv("MORTIS_FULLSTACK_RUN_ID");
             String url = System.getenv("SPRING_DATASOURCE_URL");
-            if (!"jdbc".equals(System.getenv("MORTIS_FULLSTACK_FIXTURE_USERS")) || run == null || !run.matches("[a-f0-9]{32}") || url == null || !url.matches("jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/mortis_fullstack_" + run)) throw new IllegalStateException();
+            String host = "1".equals(System.getenv("MORTIS_HTTPS_DISPOSABLE")) ? "postgres:5432" : "127\\.0\\.0\\.1:[0-9]+";
+            if (!"jdbc".equals(System.getenv("MORTIS_FULLSTACK_FIXTURE_USERS")) || run == null || !run.matches("[a-f0-9]{32}") || url == null || !url.matches("jdbc:postgresql://" + host + "/mortis_fullstack_" + run)) throw new IllegalStateException();
             var source = new DriverManagerDataSource(url, System.getenv("SPRING_DATASOURCE_USERNAME"), System.getenv("SPRING_DATASOURCE_PASSWORD"));
             var jdbc = new JdbcTemplate(source);
             String marker = jdbc.queryForObject("SELECT shobj_description(oid,'pg_database') FROM pg_database WHERE datname=current_database()", String.class);

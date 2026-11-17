@@ -15,8 +15,11 @@ export function useActionMutation() {
   useEffect(() => () => active.current?.abort(), []);
   async function submit<T>(input: Mutation): Promise<ActionResult<T>> {
     if (active.current) return { ok: false, error: { kind: "cancelled" } };
-    if (!token)
-      return { ok: false, error: csrfError ?? { kind: "csrfInvalid" } };
+    if (!token) {
+      const failure = csrfError ?? { kind: "csrfInvalid" as const };
+      setError(failure);
+      return { ok: false, error: failure };
+    }
     const controller = new AbortController();
     const signal = session
       ? AbortSignal.any([controller.signal, session.signal])

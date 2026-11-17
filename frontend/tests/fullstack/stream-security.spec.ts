@@ -38,6 +38,11 @@ for (const reason of ["expiry", "logout"])
       await page.getByRole("button", { name: "Log out", exact: true }).click();
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByText(marker, { exact: true })).toHaveCount(0);
+    // The redirected login page creates its anonymous CSRF session. Let that
+    // finish before the fixture uses the same cookie jar for another login.
+    await expect(
+      page.getByRole("button", { name: "Sign in", exact: true }),
+    ).toBeEnabled();
     await login(context.request, accounts[0]);
     await expect
       .poll(

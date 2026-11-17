@@ -202,8 +202,9 @@ Health checks have deliberately limited meaning:
 - PostgreSQL: `pg_isready`, not application schema validation.
 - Backend: TCP listener liveness, after startup's installation/schema checks; not
   ongoing DB readiness, provider readiness, or a login test.
-- Frontend: GET `/login` must return 200; its SSR loader creates no session. Browser
-  JavaScript is not executed by this probe. It does not prove backend availability.
+- Frontend: loopback GET `/healthz` returns 204 without creating a session. It
+  proves process liveness only; the HTTPS suite separately verifies SSR and backend
+  connectivity. Application requests require the trusted Caddy peer.
 - Caddy: no custom health probe yet; process exit/restart and later external HTTPS
   monitoring are separate from application readiness.
 
@@ -315,27 +316,117 @@ resources whose run/project labels and identities match that run; never prune.
 Use `docker compose config --quiet` with safe placeholders and `--env-file /dev/null`
 for static checks. Do not print a rendered configuration containing secrets.
 
+## Isolated HTTPS verification
+
+The [HTTPS harness](tests/https.py) runs the existing full-stack suite against
+production images through Caddy. It does not read `.env`, use the development
+Compose project, publish private service ports, or call paid providers. It requires
+Docker Compose, Python 3.9+, OpenSSL, Java 25 tools, Node 24, installed frontend
+dependencies, and Playwright Chromium. Build the application images first.
+
+From the repository root, using local image tags:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests -v
+python3 deploy/tests/https.py \
+  --frontend-image mortis-step2d-frontend:verify \
+  --backend-image mortis-step2d-backend:verify --provider openai
+python3 deploy/tests/https.py \
+  --frontend-image mortis-step2d-frontend:verify \
+  --backend-image mortis-step2d-backend:verify --provider xai
+```
+
+Run these sequentially. Each uses a fresh `mortis-https-<UUID>` project, random
+credentials, tmpfs-only SQL, isolated named volumes, and the real V15 installer.
+The existing test-only JDBC fixture provides independent ADMIN/MEMBER pairs after
+checking the database name, run marker and completed installation. Every live
+container target/mount and cleanup target is checked against run/project labels
+and the pre-existing Docker inventory. SIGINT/SIGTERM trigger guarded cleanup.
+HTTPS fixture logins are paced below the unchanged shared-IP 30/minute limit;
+rejected logins and mutations are never automatically replayed.
+For a focused reproduction, append `--grep 'test title regex'`; the report records
+that selection. A focused pass does not replace a passing full-suite run.
+
+Only Caddy publishes two random loopback ports. A Caddy-only ingress bridge enables
+Docker port publishing; all application/provider/database networks are internal.
+The fake provider shares the backend network namespace, keeping provider URLs on
+`127.0.0.1`. The test enables optional semantic memory with three-dimensional fake
+embeddings, shortens provider deadlines to 20 seconds, and keeps production memory
+limits, Secure cookies, HttpOnly, SameSite and CSRF. Automatic container restarts
+are disabled for deterministic tests; explicit restart/recovery checks run afterward.
+
+The run creates a two-day CA/server certificate for `localhost`, validates the
+hostname/chain, and serves the chain through Caddy without ACME or public DNS.
+Node API requests trust only the additional run CA through `NODE_EXTRA_CA_CERTS`.
+Chromium uses a run-specific CA
+[SPKI allowlist](https://chromium.googlesource.com/chromium/src/+/HEAD/services/network/ignore_errors_cert_verifier.h).
+Global certificate-error bypass is disabled, and a browser without that pin must
+reject the certificate. No OS trust store is modified. Certificate keys and test
+identity/configuration files are deleted during cleanup; private diagnostic reports
+remain in the printed mode-0700 temporary directory. Review before sharing.
+
+The generated test Caddyfile retains the production frontend reverse proxy and
+adds loopback-only `/__verify/backend/*` and `/__verify/provider*` inspection paths.
+They let API tests exercise real backend ownership and count fake-provider calls;
+application browser workflows still use the BFF. These inspection paths and their
+extra network attachment never appear in production Compose/Caddy configuration.
+A separate loopback control server requires a generated fixture key for session
+expiry and resource sampling. Traces, screenshots and videos are disabled.
+
+The suite preserves failing assertions rather than bypassing security. Production
+compatibility coverage includes real state/memory/lore/summary/portrait forms,
+foreign-Origin rejection with valid CSRF, timezone-independent hydration followed
+by browser-local timestamps, deadline classification, and streaming cleanup.
+
+### Frontend reverse-proxy boundary
+
+`pnpm start` uses `frontend/server/index.mjs` and the official React Router Express
+adapter. The stock `react-router-serve` launcher cannot configure restricted proxy
+trust. Compose derives `PUBLIC_ORIGIN=https://${DOMAIN}` and publishes no frontend
+port. Never expose port 3000 or attach untrusted containers to its networks.
+
+For application traffic, the server resolves the fixed Docker service name `caddy`
+and accepts only its exact peer addresses, including mapped IPv4 normalization.
+DNS failure returns 503; other peers return 403. Caddy controls that service identity
+and discards untrusted client forwarding headers. This boundary assumes the Docker
+host and network administrator are trusted; it is not protection against a compromised
+Docker daemon or Caddy container.
+
+Host, X-Forwarded-Host and X-Forwarded-Proto must match the configured canonical HTTPS
+origin. Only that immediate peer is trusted by Express. Client IP forwarding is
+removed, and the browser's Origin is preserved for React Router's own validation.
+Spring CSRF, Secure cookies and ownership checks remain enabled. Loopback `/healthz`
+is the only production exception. Without PUBLIC_ORIGIN, the launcher permits only
+loopback binding/peers and ignores forwarded headers, for direct local HTTP tests.
+No request URLs/headers are logged by the launcher, and SSE is not compressed.
+
+Generation termination claims its winning reason before invoking cancellation hooks,
+without holding the session monitor across those hooks. Final persistence and terminal
+selection share the session monitor; a late Stop cannot relabel completed work.
+Backend unit tests force reentrant/concurrent cancellation and verify publication
+before cancellation can close the emitter. Character Save and shared unsafe router
+forms wait for CSRF readiness; existing English/Chinese
+initialization feedback remains visible, with no automatic unsafe retry.
+
 ## Remaining release verification
 
 1. Pin reviewed base/runtime digests and verify on native AMD64 with the target
    2-vCPU/4-GB budget, including sustained load and graceful shutdown. Local idle
    samples under emulation do not establish production capacity.
-2. Step 2C must exercise local HTTPS/Secure-cookie login, rotation/logout, browser
-   ownership checks, uploads/imports, and SSE/Stop/Retry/disconnects with fake
-   providers. HTTP fake URLs must remain loopback to the backend (for example a
-   test-only shared network namespace). Retain all isolation preflight checks.
-3. Resolve proxy trust/client-IP policy and logging redaction. The current Node
-   server does not enable proxy trust, the BFF drops client-IP forwarding, and Java
-   ignores forwarded headers: login IP limits are shared across users behind Node.
-   Keep CSRF and Secure cookies; do not trust arbitrary forwarded headers.
+2. Require complete OpenAI and xAI HTTPS suite passes for release images, including
+   the compatibility regressions above. Retain all isolation preflight checks.
+3. Decide a client-IP/rate-limit policy and backend logging redaction. The frontend
+   deliberately drops client-IP forwarding and Java ignores forwarded headers:
+   login IP limits remain shared across users behind Node. Do not introduce broad
+   proxy trust or weaken CSRF/Secure cookies to change that policy.
 4. Decide proper internal readiness endpoints, least-privilege database roles,
    secret-file ingestion, security headers, and monitoring. This foundation still
-   shares the PostgreSQL bootstrap role with the application; the default Node
-   server logs URLs, and backend exceptions may include sensitive details.
+   shares the PostgreSQL bootstrap role with the application; backend exceptions
+   may include sensitive details.
 5. Validate shutdown/recovery and run existing unit/browser/security suites before
    approving release. Interactive operator bootstrap also needs a terminal-based
    acceptance check; the automated run used the supported protected-file input.
 
 Public production use also requires the planned encrypted off-server backup and
 restore workflow. No GHCR pushes, new CI workflows, DNS changes, or deployment are
-part of Step 2B.
+part of local verification.

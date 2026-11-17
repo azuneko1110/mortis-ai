@@ -135,7 +135,8 @@ test("Stop discards partial expression; Retry resets parsing and saves one assis
   await expect(
     page
       .getByRole("article", { name: "Assistant is generating", exact: true })
-      .locator('[data-expression="dialogue"]'),
+      .locator('[data-expression="dialogue"]')
+      .filter({ hasText: "你好" }),
   ).toContainText("你好");
   await page
     .getByRole("button", { name: "Stop generating", exact: true })

@@ -32,6 +32,7 @@ COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=production-dependencies /app/package.json ./package.json
 COPY --from=build /app/build/client ./build/client
 COPY --from=build /app/build/server ./build/server
+COPY server ./server
 USER node
 EXPOSE 3000
 CMD ["pnpm", "start"]

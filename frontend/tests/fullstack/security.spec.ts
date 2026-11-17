@@ -1,4 +1,4 @@
-import { test, expect, api, login } from "./fixtures";
+import { test, expect, api, login, httpsOrigin } from "./fixtures";
 
 test("login UI, refresh, deep links, invalid credentials and logout invalidate the old session", async ({
   page,
@@ -26,7 +26,7 @@ test("login UI, refresh, deep links, invalid credentials and logout invalidate t
   expect(cookie.value !== old).toBe(true);
   expect(cookie.httpOnly).toBe(true);
   expect(cookie.sameSite).toBe("Lax");
-  expect(cookie.secure).toBe(false);
+  expect(cookie.secure).toBe(Boolean(httpsOrigin));
   await page.reload();
   await expect(page).toHaveURL(/\/characters$/);
   expect((await context.request.get("/auth/me")).status()).toBe(200);

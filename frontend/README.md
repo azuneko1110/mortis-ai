@@ -395,6 +395,12 @@ be configured separately to require the PR checks job.
 
 ### Disposable full-stack environment
 
+Production Docker images behind local Caddy HTTPS have a separate guarded
+[verification harness](../deploy/README.md#isolated-https-verification), reusing
+these full-stack specs with Secure cookies and per-run certificate trust. It also
+documents the production proxy boundary and regression coverage. The HTTP harness
+below remains available for direct loopback testing.
+
 Never use the real development database, existing volume, real credentials or
 paid provider APIs. The harness is [fullstack.mjs](tests/support/fullstack.mjs),
 with safety logic in [fullstack-isolation.mjs](tests/support/fullstack-isolation.mjs).
@@ -483,7 +489,13 @@ acknowledgement only. The smoke command verifies infrastructure, not the full su
 ## Production configuration and safety
 
 Build with `pnpm build`, then serve with `pnpm start`; export BACKEND_API_URL in the
-SSR runtime. Keep backend credentials/keys off the client and preserve separate
+SSR runtime. The custom launcher in `server/index.mjs` uses the official React
+Router Express adapter. Direct HTTP serving is loopback-only. Production Compose
+sets `PUBLIC_ORIGIN` to the canonical HTTPS origin; application traffic must come
+from the Docker-resolved `caddy` peer with matching forwarded scheme/host. Origin
+validation remains enabled and arbitrary forwarded client headers are not trusted.
+See the [proxy boundary](../deploy/README.md#frontend-reverse-proxy-boundary).
+Keep backend credentials/keys off the client and preserve separate
 backend installation/backup procedures in the [backend README](../backend/README.md).
 Use one HTTPS browser origin with private frontend-to-Java connectivity. Keep
 Spring's Secure/HttpOnly/SameSite cookie attributes, strip untrusted forwarded

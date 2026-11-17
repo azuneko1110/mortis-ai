@@ -3,8 +3,31 @@ import { createServer } from "node:http";
 const xai = process.env.FAKE_LLM_PROVIDER === "xai";
 let requests = [];
 const embeddingRequests = [];
+const streamStates = [];
 const server = createServer(async (req, res) => {
   if (req.method === "GET") {
+    if (
+      req.url === "/__streams" &&
+      process.env.MORTIS_HTTPS_DISPOSABLE === "1"
+    ) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(streamStates));
+      return;
+    }
+    if (
+      req.url === "/__headers" &&
+      process.env.MORTIS_HTTPS_DISPOSABLE === "1"
+    ) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          forwardedFor: req.headers["x-forwarded-for"],
+          forwardedProto: req.headers["x-forwarded-proto"],
+          forwardedHost: req.headers["x-forwarded-host"],
+        }),
+      );
+      return;
+    }
     if (req.url === "/health") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ready: true, provider: "fake" }));
@@ -74,6 +97,9 @@ const server = createServer(async (req, res) => {
   }
   requests.push(body);
   const last = body.input.at(-1)?.content ?? "";
+  const streamState = { marker: last, completed: false, closed: false };
+  if (process.env.MORTIS_HTTPS_DISPOSABLE === "1")
+    streamStates.push(streamState);
   if (last.includes("[rate-limit]")) {
     res.writeHead(429);
     res.end("{}");
@@ -207,22 +233,35 @@ const server = createServer(async (req, res) => {
             : {}),
         },
       });
+      streamState.completed = true;
       res.end();
     },
-    last.includes("[security-slow]")
-      ? 6000
-      : expression
-        ? 1600
-        : (evaluation && last.includes("[state-delay]")) ||
-            last.includes("[summary-delay]")
-          ? 2000
-          : 700,
+    process.env.MORTIS_HTTPS_DISPOSABLE === "1" &&
+      last.includes("[https-timeout]")
+      ? 30000
+      : process.env.MORTIS_HTTPS_DISPOSABLE === "1" &&
+          last.includes("[https-hold]")
+        ? 15000
+        : last.includes("[security-slow]")
+          ? 6000
+          : expression
+            ? 1600
+            : (evaluation && last.includes("[state-delay]")) ||
+                last.includes("[summary-delay]")
+              ? 2000
+              : process.env.MORTIS_HTTPS_DISPOSABLE === "1"
+                ? 1500
+                : 700,
   );
   res.on("close", () => {
+    streamState.closed = true;
     expressionTimers.forEach(clearTimeout);
     clearTimeout(first);
     clearTimeout(second);
     clearTimeout(end);
   });
 });
-server.listen(Number(process.env.FAKE_LLM_PORT ?? "4198"), "127.0.0.1");
+server.listen(
+  Number(process.env.FAKE_LLM_PORT ?? "4198"),
+  process.env.MORTIS_HTTPS_DISPOSABLE === "1" ? "0.0.0.0" : "127.0.0.1",
+);

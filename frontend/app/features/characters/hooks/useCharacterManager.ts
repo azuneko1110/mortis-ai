@@ -4,7 +4,7 @@ export function useCharacterManager(characters: Character[], ready: boolean) {
   const mutation = useActionMutation();
   return {
     characters,
-    isReady: ready,
+    isReady: ready && !mutation.busy,
     error: mutation.error,
     busy: mutation.busy,
     getCharacter: (id: string) => characters.find((item) => item.id === id),
