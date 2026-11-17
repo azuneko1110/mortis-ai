@@ -2,8 +2,9 @@
 
 This directory prepares a single-server deployment on an x86-64 Ubuntu 24.04 VPS
 with 2 vCPU and 4 GB RAM. Production images and isolated container startup have
-been verified locally; this is **not a completed production deployment**. HTTPS,
-browser authentication, SSE and production capacity still require verification.
+been verified locally, including isolated HTTPS, authentication and SSE; this is
+**not a completed production deployment**. Native production capacity and release
+acceptance still require verification.
 The root `compose.yaml` remains development-only.
 
 ## Architecture and configuration
@@ -58,13 +59,13 @@ arbitrary `DB_PASSWORD_FILE`/API-key `_FILE` variables are not supported today.
 
 ## Images and builds
 
-Use two explicitly selected GHCR references:
+The production image repositories are:
 
-- `ghcr.io/<owner>/<frontend-image>:<release-tag>`
-- `ghcr.io/<owner>/<backend-image>:<release-tag>`
+- `ghcr.io/azuneko1110/mortis-ai-frontend`
+- `ghcr.io/azuneko1110/mortis-ai-backend`
 
-Choose the owner/image names yourself and use the same reviewed commit/release for
-both. Record immutable image digests in production configuration after validation;
+Use the same successful publishing run for both images. Record immutable image
+digests in production configuration after validation;
 do not use `latest`. Caddy/PostgreSQL references are also configurable. Defaults
 pin version tags, but tags can move: resolve reviewed digests before release.
 
@@ -104,9 +105,125 @@ Use `--build-arg NODE_IMAGE=...@sha256:...`, `JDK_IMAGE=...@sha256:...`, and
 `JRE_IMAGE=...@sha256:...` for reviewed base-image digests. Never pass secrets as
 build arguments. Build outside the 4 GB runtime VPS where practical.
 
-GHCR authentication/publishing, permissions, digest capture, and release automation
-are not implemented here. Compose deliberately has no `build:` directives: normal
-startup uses selected images, never silently compiles on the server.
+Compose deliberately has no `build:` directives: normal startup uses selected
+images, never silently compiles on the server.
+
+## Manually publish production images to GHCR
+
+The [Publish production images workflow](../.github/workflows/publish-images.yml)
+runs only through `workflow_dispatch`. It refuses any repository other than
+`azuneko1110/mortis-ai` or any ref other than `refs/heads/main`. It does not run on
+pushes, pull requests, or tags, and it never connects to or deploys a server.
+
+Before the first run:
+
+1. Review and merge the workflow into `main` through the normal approval process.
+2. In repository **Settings → Actions → General**, ensure Actions are enabled and
+   policy permits the pinned official `actions/*` and `docker/*` actions. The
+   workflow requests `contents: read` and job-scoped `packages: write`; all other
+   GITHUB_TOKEN permissions are unspecified/disabled. No PAT, production environment
+   secrets, SSH credentials, or approval to create pull requests is needed.
+3. If either package already exists, grant `azuneko1110/mortis-ai` write access under
+   the package's **Manage Actions access** settings. Repository association alone
+   may not grant access to an independently created package.
+4. Confirm **Build and test** and **Backend build and test** succeeded for the exact
+   `main` commit you intend to publish. This workflow builds images; it does not
+   replace those checks or automatically gate on their results. The backend image
+   build deliberately skips tests. Branch protection should require both CI checks.
+
+In GitHub, open **Actions → Publish production images → Run workflow**, select
+**main**, and start the run only when ready to publish. The equivalent command is:
+
+```sh
+# Publishing command for a later, explicitly approved release; do not run for validation.
+gh workflow run publish-images.yml --repo azuneko1110/mortis-ai --ref main
+```
+
+Checkout uses the dispatch event's exact commit SHA, even if `main` subsequently
+advances. Actions are pinned to full action commit SHAs with release-version
+comments; update those pins deliberately when upgrading.
+
+Both existing Dockerfiles build on a native AMD64 Ubuntu runner, with contexts
+`./frontend` and `./backend` and platform `linux/amd64`. Both non-publishing builds
+must pass before GHCR login and push. Component-specific GitHub Actions caches and
+the same Buildx builder reuse layers. GHCR authentication uses the built-in
+`GITHUB_TOKEN`; no token, provider key, database password, runtime `.env`, or secret
+build argument is passed into a Dockerfile. Checkout credentials are not persisted.
+Existing `.dockerignore` rules and explicit COPY instructions remain in force.
+Build provenance uses minimal mode; secrets must never be committed into source.
+
+### Tags, digests, and complete releases
+
+Each image receives two tags:
+
+- `sha-<full-40-character-commit-SHA>` identifies the source revision.
+- `sha-<full-SHA>-run-<run-id>-<attempt>` distinguishes each publishing attempt.
+
+There is no `latest` tag and no free-form version input. GHCR tags are mutable:
+rerunning the same commit can move its SHA tag, and changing base images can change
+image bytes. The run-specific tag preserves a convenient lookup for that attempt;
+**only the captured digest is the immutable deployment reference**.
+
+Publishing runs are serialized and an active run is not cancelled by a newer one.
+GHCR cannot atomically push two packages. A push failure or cancellation can leave
+one image published; that is an **incomplete release**, even if its image tag exists.
+Do not deploy from a failed/cancelled run. Rerun the workflow after correcting the
+problem and use both digests from the same successful attempt.
+
+After both pushes return valid SHA256 digests, the workflow uploads the
+`images-<SHA>-<run-id>-<attempt>` artifact and writes **Complete image pair** to the
+run summary. The artifact contains `release.json`, `images.env`, and `summary.md`,
+recording the source commit, run URL, and both digest-pinned references. It contains
+no runtime secrets. Require the overall run to succeed, not merely an individual
+build/push step. Artifacts are retained for 90 days; preserve the release record
+with your reviewed deployment configuration before it expires.
+
+Find published versions in the repository's **Packages** sidebar or the account's
+[frontend package](https://github.com/users/azuneko1110/packages/container/package/mortis-ai-frontend)
+and [backend package](https://github.com/users/azuneko1110/packages/container/package/mortis-ai-backend).
+The successful run summary/artifact is the preferred digest source. To independently
+inspect a particular run-specific tag, after authenticating if private:
+
+```sh
+docker buildx imagetools inspect ghcr.io/azuneko1110/mortis-ai-frontend:sha-<SHA>-run-<RUN_ID>-<ATTEMPT>
+docker buildx imagetools inspect ghcr.io/azuneko1110/mortis-ai-backend:sha-<SHA>-run-<RUN_ID>-<ATTEMPT>
+```
+
+Use the top-level `Digest:` value (the image index may also contain provenance),
+not an arbitrary child manifest digest. Compare it with the run's captured output.
+Privately edit only the two image entries in `deploy/.env`, replacing placeholders
+with the full values from **one successful run**:
+
+```dotenv
+FRONTEND_IMAGE=ghcr.io/azuneko1110/mortis-ai-frontend@sha256:<frontend-64-hex-digest>
+BACKEND_IMAGE=ghcr.io/azuneko1110/mortis-ai-backend@sha256:<backend-64-hex-digest>
+```
+
+The installer uses the same `BACKEND_IMAGE`. Do not replace your whole runtime
+`.env` with `images.env`; the latter intentionally contains only image references.
+Publishing and selecting digests do not run migrations or deploy the application.
+
+### Package visibility and pull access
+
+New GHCR packages are private by default. Review visibility separately for each
+package; making the GitHub repository public does not automatically make its
+packages public. Public container packages support anonymous pulls. For private
+packages, the later operator/server needs a separate read credential, typically a
+PAT (classic) restricted to `read:packages` and permitted package access; authorize
+SSO if the owning organization requires it. This is for **pulling**, not publishing
+from Actions. See [GitHub's GHCR authentication and access guidance](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
+
+Load that read credential through your approved secret-handling process, then use
+stdin rather than putting a token in command arguments or shell history:
+
+```sh
+printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+unset GHCR_READ_TOKEN
+```
+
+Use a credential helper where available and protect Docker's credential store.
+Do not add this pull credential to Docker build arguments or commit it to `.env`.
+The workflow itself requires only the repository's built-in `GITHUB_TOKEN`.
 
 ## Explicit fresh-database installation
 
@@ -428,5 +545,5 @@ initialization feedback remains visible, with no automatic unsafe retry.
    acceptance check; the automated run used the supported protected-file input.
 
 Public production use also requires the planned encrypted off-server backup and
-restore workflow. No GHCR pushes, new CI workflows, DNS changes, or deployment are
-part of local verification.
+restore workflow. Local verification never pushes images, changes DNS, or deploys.
+Image publishing is a separate manual workflow described above.
