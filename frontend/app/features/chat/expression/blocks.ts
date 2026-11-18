@@ -47,10 +47,16 @@ export function characterBlocks(
 /** Preserve exact separators and segment labels across bounded parser chunks. */
 export function blockParagraphs(
   segments: readonly ExpressionSegment[],
+  separateEdgeBreaks = false,
 ): (string | ExpressionSegment[])[] {
   const text = segments.map((segment) => segment.text).join("");
+  // Dialogue tags often wrap their body in newlines. Keep those separators in
+  // the DOM, outside pre-wrap paragraphs, so they cannot add empty line boxes.
+  const separators = separateEdgeBreaks
+    ? /(^(?:[ \t]*\r?\n)+|(?:\r?\n[ \t]*)+$|\r?\n(?:[ \t]*\r?\n)+)/
+    : /(\r?\n(?:[ \t]*\r?\n)+)/;
   let start = 0;
-  return text.split(/(\r?\n(?:[ \t]*\r?\n)+)/).map((part) => {
+  return text.split(separators).map((part) => {
     const end = start + part.length;
     let offset = 0;
     const pieces: ExpressionSegment[] = [];

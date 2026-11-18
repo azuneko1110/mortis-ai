@@ -28,26 +28,27 @@ export function ExpressionRenderer({
             data-character-block={block.type}
             className={`flex min-w-0 max-w-full flex-col gap-2.5 ${block.type === "dialogue" ? "character-bubble" : "character-narration"}`}
           >
-            {blockParagraphs(block.segments).map((paragraph, paragraphIndex) =>
-              typeof paragraph === "string" ? (
-                paragraph
-              ) : (
-                <p
-                  key={paragraphIndex}
-                  className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]"
-                >
-                  {paragraph.map((segment, segmentIndex) => (
-                    <span key={segmentIndex} data-expression={segment.type}>
-                      {segment.type === "thought" && (
-                        <span className="sr-only">
-                          {t("chat.fictionalThought")}{" "}
-                        </span>
-                      )}
-                      {segment.text}
-                    </span>
-                  ))}
-                </p>
-              ),
+            {blockParagraphs(block.segments, block.type === "dialogue").map(
+              (paragraph, paragraphIndex) =>
+                typeof paragraph === "string" ? (
+                  paragraph
+                ) : (
+                  <p
+                    key={paragraphIndex}
+                    className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]"
+                  >
+                    {paragraph.map((segment, segmentIndex) => (
+                      <span key={segmentIndex} data-expression={segment.type}>
+                        {segment.type === "thought" && (
+                          <span className="sr-only">
+                            {t("chat.fictionalThought")}{" "}
+                          </span>
+                        )}
+                        {segment.text}
+                      </span>
+                    ))}
+                  </p>
+                ),
             )}
           </div>
         ))}

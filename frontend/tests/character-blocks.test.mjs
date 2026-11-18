@@ -114,3 +114,49 @@ test("streaming waits for a paragraph boundary and never transiently classifies 
     assert.equal(text(blocks(prefix, true)), expected);
   }
 });
+
+test("dialogue edge separators stay outside paragraphs without changing text or internal line breaks", () => {
+  for (const raw of [
+    "\nHello.\n",
+    "\r\n\r\nHello.\r\n\r\n",
+    " \n    indented\nnext line\n\nSecond paragraph.\n ",
+    "\n*inline* [link](https://example.test)\n",
+  ]) {
+    // Include a parser-chunk boundary inside a CRLF sequence.
+    const segments = [
+      { type: "dialogue", text: raw.slice(0, 1) },
+      { type: "dialogue", text: raw.slice(1) },
+    ];
+    const parts = blockParagraphs(segments, true);
+    const paragraphs = parts
+      .filter(Array.isArray)
+      .map((part) => part.map((segment) => segment.text).join(""));
+    assert.ok(
+      paragraphs.every(
+        (part) =>
+          !part.startsWith("\n") &&
+          !part.startsWith("\r\n") &&
+          !part.endsWith("\n"),
+      ),
+    );
+    assert.equal(
+      parts
+        .map((part) =>
+          typeof part === "string"
+            ? part
+            : part.map((segment) => segment.text).join(""),
+        )
+        .join(""),
+      raw,
+    );
+    if (raw.includes("indented"))
+      assert.deepEqual(paragraphs, [
+        "    indented\nnext line",
+        "Second paragraph.",
+      ]);
+  }
+  assert.equal(
+    blockParagraphs([{ type: "narration", text: "\nUnchanged.\n" }])[0][0].text,
+    "\nUnchanged.\n",
+  );
+});
