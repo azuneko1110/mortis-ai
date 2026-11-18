@@ -9,9 +9,17 @@ async function fill(page: Page, password = "fixture-password") {
   await page.locator('input[name="email"]').fill("member@example.test");
   await page.locator('input[name="password"]').fill(password);
 }
-for (const [locale, heading, email, password, show, hide] of [
-  ["en-US", "Sign in", "Email", "Password", "Show password", "Hide password"],
-  ["zh-CN", "登录", "电子邮箱", "密码", "显示密码", "隐藏密码"],
+for (const [locale, heading, login, email, password, show, hide] of [
+  [
+    "en-US",
+    "Welcome back",
+    "Sign in",
+    "Email",
+    "Password",
+    "Show password",
+    "Hide password",
+  ],
+  ["zh-CN", "欢迎回来", "登录", "电子邮箱", "密码", "显示密码", "隐藏密码"],
 ]) {
   test.describe(locale, () => {
     test.use({ locale });
@@ -21,6 +29,12 @@ for (const [locale, heading, email, password, show, hide] of [
       const response = await page.goto("/login");
       expect(await response!.text()).toContain(heading);
       await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+      await expect(
+        page.getByText(
+          locale === "zh-CN" ? "继续你的故事。" : "Continue your story.",
+          { exact: true },
+        ),
+      ).toBeVisible();
       await expect(page.getByLabel(email, { exact: true })).toHaveAttribute(
         "autocomplete",
         "username",
@@ -48,7 +62,7 @@ for (const [locale, heading, email, password, show, hide] of [
         await page.emulateMedia({ colorScheme });
         await page.setViewportSize({ width: 390, height: 844 });
         await expect(
-          page.getByRole("button", { name: heading, exact: true }),
+          page.getByRole("button", { name: login, exact: true }),
         ).toBeInViewport();
         expect(
           await page.evaluate(
@@ -144,10 +158,18 @@ test("duplicate submits stay disabled until the successful document navigation",
     await gate;
     await route.continue();
   });
+  const buttonBounds = await page
+    .locator('button[type="submit"]')
+    .boundingBox();
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Signing in…", exact: true }),
   ).toBeDisabled();
+  expect(await page.locator('button[type="submit"]').boundingBox()).toEqual(
+    buttonBounds,
+  );
+  await expect(page.getByLabel("Email", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("Password", { exact: true })).toBeDisabled();
   await page
     .locator("form")
     .evaluate((form: HTMLFormElement) => form.requestSubmit());
@@ -196,7 +218,7 @@ for (const reason of ["expired", "disabled"]) {
     await page.reload();
     await expect(page).toHaveURL(/\/login\?returnTo=%2Fsettings$/);
     await expect(
-      page.getByRole("heading", { name: "Sign in", exact: true }),
+      page.getByRole("heading", { name: "Welcome back", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Fixture Member")).toHaveCount(0);
   });

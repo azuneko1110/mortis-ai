@@ -472,6 +472,8 @@
   },
   "auth": {
     "login": "登录",
+    "welcomeBack": "欢迎回来",
+    "subtitle": "继续你的故事。",
     "email": "电子邮箱",
     "password": "密码",
     "showPassword": "显示密码",

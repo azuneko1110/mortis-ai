@@ -472,6 +472,8 @@
   },
   "auth": {
     "login": "Sign in",
+    "welcomeBack": "Welcome back",
+    "subtitle": "Continue your story.",
     "email": "Email",
     "password": "Password",
     "showPassword": "Show password",

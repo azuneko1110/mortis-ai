@@ -174,7 +174,7 @@ test("logout cancels pending protected UI work without a stale navigation", asyn
   await expect(page).toHaveURL(/\/login$/);
   release();
   await expect(
-    page.getByRole("heading", { name: "Sign in", exact: true }),
+    page.getByRole("heading", { name: "Welcome back", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Fixture Member")).toHaveCount(0);
 });
@@ -258,6 +258,6 @@ test("mobile Chinese logout preserves the sidebar design and accessible label", 
   await action.click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(
-    page.getByRole("heading", { name: "登录", exact: true }),
+    page.getByRole("heading", { name: "欢迎回来", exact: true }),
   ).toBeVisible();
 });
