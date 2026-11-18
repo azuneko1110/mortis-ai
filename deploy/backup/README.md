@@ -422,7 +422,7 @@ the journal. `snapshot_uploaded` explicitly does not mean `backup_complete`.
 Safe repository checks (no Docker, database, SSH or Restic calls):
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 -B deploy/tests/test_backup.py
+PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s deploy/tests -p 'test_*.py'
 git diff --check
 # On Ubuntu, validate units/sudoers before installation as described above.
 ```
@@ -490,18 +490,52 @@ sudo python3 -I deploy/tests/backup-integration.py \
 The harness creates a random `mortis-backup-it-*` Compose project, private local
 Restic repository, test-only credentials and UID/GID-10001 portrait data. It installs
 root-controlled test adapters to point the unchanged collector/runner logic at those
-fixture identities. It tests real sudo success for the no-argument collector and
+fixture identities. Nonsecret code is explicitly set to root-owned `0755/0644`
+after applying the private `0077` umask. Its temporary parent is created under
+root-controlled `/var/lib` with mode `0711`; credentials and payloads remain in
+private `0700/0600` directories/files. Before starting the backup, a Python probe
+running as `deploy` imports all three backup modules and verifies that code and
+ancestor directories are traversable but not writable by that user.
+
+It tests real sudo success for the no-argument collector and
 denial for added arguments/general Docker commands; deploy never joins the Docker
-group. It executes a real systemd backup under the memory limit and reports its
-`MemoryPeak`, restores the actual custom dump into a fresh network-isolated PostgreSQL
+group. It executes a real systemd backup under the memory limit. The exact transient
+unit has a run-specific name and description; an existing unit is never reused.
+The harness starts it without `--wait`, then polls for at most 1,800 seconds for
+`active/exited`, `Result=success`, `ExecMainCode=1` (normal exit), and
+`ExecMainStatus=0`, with no remaining processes. Failures, unexpected termination
+and timeouts fail acceptance. It captures `MemoryPeak` before stopping the retained
+unit. If the property is unsupported, the result explicitly reports
+`memory_peak_bytes: null` and `memory_peak_supported: false`; that run does not
+satisfy the memory-sizing acceptance gate. Individual systemctl queries also have
+short timeouts. The transient unit has a 1,800-second start timeout, a 60-second
+stop timeout and `KillMode=control-group`.
+
+The harness restores the actual custom dump into a fresh network-isolated PostgreSQL
 17/pgvector container, and checks real database/portrait preservation. Extraction is
 performed as deploy. It uses the application's V1–V15 SQL with a synthetic migration
 history fixture: **it does not validate Flyway checksums or the installer engine**.
 
-Only resources bearing that run's ownership labels are removed. Test accounts,
+Cleanup first stops the exact owned transient unit, including failure, timeout,
+SIGINT and SIGTERM paths. It waits up to 90 seconds, verifying no main/control PID
+and an empty or removed cgroup before deleting Docker fixtures or temporary files.
+A second SIGINT/SIGTERM is ignored during this bounded cleanup. If ownership or
+termination cannot be established, cleanup fails closed and retains the fixtures;
+no successful acceptance result is emitted. Restore containers and Compose resources
+are removed only after checking the current run's ownership labels. No global
+Docker cleanup is used.
+
+Offline regressions cover restrictive umask behavior, service completion/failure,
+timeouts, ownership rejection, and cleanup ordering. A separate permission test
+actually drops privileges and imports the modules; it runs only as root in Linux
+(use a disposable container with no Docker socket or credentials) and is skipped
+on ordinary developer/CI accounts. These tests do not start systemd or Docker.
+
+Test accounts,
 root-installed fixture adapters and policies remain for private inspection: destroy
-the entire disposable VM afterward. Interrupted runs also require disposal; do not
-reuse it for production. No `down -v`/global prune or Storage Box access is used.
+the entire disposable VM afterward. SIGKILL, power loss, incomplete cleanup, and
+interrupted runs require disposal of the whole disposable VPS; do not rerun the
+harness on that host or reuse it for production. No Storage Box access is used.
 
 The local repository is an explicitly authorized isolated fixture, not a second
 production repository. SFTP/Storage Box connectivity, real host ownership/ACLs,

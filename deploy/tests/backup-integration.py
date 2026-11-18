@@ -9,17 +9,34 @@ from pathlib import Path
 import pwd
 import re
 import shutil
+import signal
 import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 APPROVAL = Path("/etc/mortis-backup-integration-approved.json")
 DOCKER = ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "--config", "/etc/mortis-backup/docker"]
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "LANG": "C.UTF-8"}
+MODULES = ("collect.py", "backup.py", "restore-test.py")
+CODE_PROBE = """
+import importlib.util, os, pathlib, sys
+code = pathlib.Path(sys.argv[1])
+assert os.geteuid() != 0
+for path in (code, *code.parents):
+    assert os.access(path, os.X_OK) and not os.access(path, os.W_OK)
+for name in ('collect.py', 'backup.py', 'restore-test.py'):
+    path = code / name
+    assert os.access(path, os.R_OK) and not os.access(path, os.W_OK)
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+print('fixture-code-access-ok')
+"""
 
 
 def require(value):
@@ -56,6 +73,7 @@ def host_preflight(confirmed):
         pass
     else:
         raise RuntimeError("Test requires a fresh host without deploy account")
+    require(Path("/sys/fs/cgroup/cgroup.controllers").is_file())
     require(not docker("ps", "--all", "--quiet").strip())
     require(not docker("volume", "ls", "--quiet").strip())
     require(run(["/usr/bin/restic", "version"]).startswith(b"restic 0.16.4 "))
@@ -76,7 +94,120 @@ def load(name, path):
     return module
 
 
-def exercise(base, project, postgres_image):
+def prepare_code(base):
+    code = base / "code"
+    code.mkdir(mode=0o755)
+    code.chmod(0o755)  # mkdir's requested mode is masked by the private 0077 umask.
+    for name in MODULES:
+        install(ROOT / "deploy/backup" / name, code / name, 0o644)
+    return code
+
+
+def verify_code_access(code):
+    for path in (code, *code.parents, *(code / name for name in MODULES)):
+        info = path.lstat()
+        require(info.st_uid == 0 and not info.st_mode & 0o022 and not stat.S_ISLNK(info.st_mode))
+    require(run(["/usr/sbin/runuser", "-u", "deploy", "--", "/usr/bin/python3", "-I", "-B",
+                 "-c", CODE_PROBE, str(code)]) == b"fixture-code-access-ok\n")
+
+
+class TestUnit:
+    """Own exactly one transient service; never infer completion from a client exit."""
+
+    def __init__(self, project):
+        require(re.fullmatch(r"mortis-backup-it-[0-9a-f]{12}", project))
+        self.name = project + "-backup.service"
+        self.description = "Mortis disposable fixture " + project
+        self.attempted = False
+        self.accepted = False
+        self.cgroup = Path("/sys/fs/cgroup/system.slice") / self.name
+
+    def state(self):
+        properties = ("Id,LoadState,Transient,Description,ActiveState,SubState,Result,"
+                      "ExecMainCode,ExecMainStatus,MainPID,ControlPID,ControlGroup,MemoryPeak")
+        try:
+            output = run(["/usr/bin/systemctl", "show", self.name, "--property", properties], timeout=10)
+        except subprocess.CalledProcessError as error:
+            output = error.stdout or b""
+            if b"LoadState=not-found\n" not in output:
+                raise
+        return dict(line.split("=", 1) for line in output.decode().splitlines() if "=" in line)
+
+    def owned(self, state):
+        require(state.get("Id") == self.name and state.get("Transient") == "yes"
+                and state.get("Description") == self.description)
+        require(state.get("ControlGroup", "") in ("", "/system.slice/" + self.name))
+
+    def empty_cgroup(self):
+        try:
+            events = dict(line.split() for line in (self.cgroup / "cgroup.events").read_text().splitlines())
+        except FileNotFoundError:
+            # A missing events file in an existing directory is not proof of exit.
+            require(not self.cgroup.exists())
+            return True  # systemd already removed the stopped cgroup.
+        return events.get("populated") == "0"
+
+    def start(self, runner):
+        require(self.state().get("LoadState") == "not-found")
+        # Track before submitting: a timed-out client may have created the unit.
+        self.attempted = True
+        run(["/usr/bin/systemd-run", "--unit", self.name, "--no-block",
+             "--description", self.description, "--property", "User=deploy", "--property", "Group=deploy",
+             "--property", "Type=oneshot", "--property", "RemainAfterExit=yes",
+             "--property", "TimeoutStartSec=1800", "--property", "TimeoutStopSec=60",
+             "--property", "KillMode=control-group", "--property", "SendSIGKILL=yes",
+             "--property", "MemoryAccounting=yes", "--property", "MemoryHigh=384M",
+             "--property", "MemoryMax=512M", "--property", "MemorySwapMax=0",
+             str(runner), "backup"], timeout=30)
+        self.accepted = True
+
+    def wait(self, seconds=1800):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            state = self.state()
+            self.owned(state)
+            if state.get("ActiveState") == "active" and state.get("SubState") == "exited":
+                require(state.get("Result") == "success" and state.get("ExecMainCode") == "1"
+                        and state.get("ExecMainStatus") == "0"
+                        and state.get("MainPID") == "0" and state.get("ControlPID") == "0")
+                require(self.empty_cgroup())
+                raw_peak = state.get("MemoryPeak", "")
+                peak = None
+                if raw_peak not in ("", "[not set]", "infinity", str(2**64 - 1)):
+                    require(raw_peak.isdecimal() and 0 < int(raw_peak) <= 512 * 1024**2)
+                    peak = int(raw_peak)
+                return {"memory_peak_bytes": peak, "memory_peak_supported": peak is not None,
+                        "service_result": state["Result"], "exec_main_code": 1, "exec_main_status": 0}
+            require(state.get("ActiveState") == "activating" and state.get("Result") == "success")
+            time.sleep(min(0.25, max(0, deadline - time.monotonic())))
+        raise TimeoutError("Fixture service completion timed out")
+
+    def stop(self, seconds=90):
+        if not self.attempted:
+            return
+        state = self.state()
+        if state.get("LoadState") == "not-found":
+            # An unacknowledged start plus missing unit is ambiguous: preserve fixtures.
+            require(self.accepted and self.empty_cgroup())
+            return
+        self.owned(state)
+        run(["/usr/bin/systemctl", "stop", "--no-block", self.name], timeout=10)
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            state = self.state()
+            if state.get("LoadState") == "not-found":
+                require(self.empty_cgroup())
+                return
+            self.owned(state)
+            if (state.get("ActiveState") in ("inactive", "failed")
+                    and state.get("MainPID") == "0" and state.get("ControlPID") == "0"
+                    and self.empty_cgroup()):
+                return
+            time.sleep(min(0.25, max(0, deadline - time.monotonic())))
+        raise TimeoutError("Fixture service did not stop; dispose the VM")
+
+
+def exercise(base, project, postgres_image, unit):
     run(["/usr/sbin/useradd", "--create-home", "--shell", "/bin/bash", "deploy"])
     account = pwd.getpwnam("deploy")
     as_deploy = ["/usr/sbin/runuser", "-u", "deploy", "--"]
@@ -88,10 +219,8 @@ def exercise(base, project, postgres_image):
         Path(name).mkdir(mode=0o700)
     os.chown("/var/lib/mortis-backup", account.pw_uid, account.pw_gid)
     install(ROOT / "deploy/backup/safety.py", "/usr/local/lib/mortis-backup/safety.py", 0o644)
-    code = base / "code"
-    code.mkdir(mode=0o755)
-    for name in ("collect.py", "backup.py", "restore-test.py"):
-        install(ROOT / "deploy/backup" / name, code / name, 0o644)
+    code = prepare_code(base)
+    verify_code_access(code)
     deployment = base / "deployment"
     deployment.mkdir(mode=0o700)
     (deployment / ".env").write_text("FIXTURE_ONLY=true\n")
@@ -180,14 +309,9 @@ def exercise(base, project, postgres_image):
     photo.write_bytes(b"image")
     os.chown(photo, 10001, 10001)
     before = (photo.stat().st_uid, photo.stat().st_mode)
-    unit = project + "-backup"
-    run(["/usr/bin/systemd-run", "--unit", unit, "--wait", "--property", "User=deploy", "--property", "Group=deploy",
-         "--property", "Type=oneshot", "--property", "RemainAfterExit=yes",
-         "--property", "MemoryAccounting=yes", "--property", "MemoryHigh=384M", "--property", "MemoryMax=512M",
-         "--property", "MemorySwapMax=0", str(runner), "backup"])
-    peak = run(["/usr/bin/systemctl", "show", unit, "--property", "MemoryPeak", "--value"]).decode().strip()
-    require(peak.isdecimal() and 0 < int(peak) <= 512 * 1024**2)
-    run(["/usr/bin/systemctl", "stop", unit])
+    unit.start(runner)
+    evidence = unit.wait()
+    unit.stop()
     require((photo.stat().st_uid, photo.stat().st_mode) == before)
     record = json.loads(Path("/var/lib/mortis-backup/last-success.json").read_text())
     require(not Path("/var/lib/mortis-backup/work").exists())
@@ -204,38 +328,64 @@ def exercise(base, project, postgres_image):
         "--network", "none", "--log-driver", "none", "--tmpfs", "/var/lib/postgresql/data:rw,nosuid,size=1g",
         "--env", "POSTGRES_USER=restore_operator", "--env", "POSTGRES_DB=mortis_restore",
         "--env", "POSTGRES_HOST_AUTH_METHOD=trust", postgres_image).decode().strip()
-    try:
-        docker("start", fresh)
-        recovery.wait_database(fresh)  # Real fresh initialization; socket server must not pass.
-        with (extracted / "database.dump").open("rb") as source:
-            docker("exec", "-i", fresh, "pg_restore", "--exit-on-error", "--single-transaction", "--no-owner", "--no-privileges",
-                   "-h", "127.0.0.1", "-U", "restore_operator", "-d", "mortis_restore", stdin=source)
-        require(recovery.query(fresh, "SELECT count(*) FROM flyway_schema_history WHERE success;") == ["15"])
-        require(recovery.query(fresh, "SELECT count(*) FROM character_portraits;") == ["1"])
-        recovery.query(fresh, "SELECT validate_workspace_ownership();")
-    finally:
-        info = json.loads(docker("inspect", fresh))[0]
-        require(info["Config"]["Labels"].get("mortis.integration") == project)
-        docker("rm", "--force", "--volumes", fresh)
+    docker("start", fresh)
+    recovery.wait_database(fresh)  # Real fresh initialization; socket server must not pass.
+    with (extracted / "database.dump").open("rb") as source:
+        docker("exec", "-i", fresh, "pg_restore", "--exit-on-error", "--single-transaction", "--no-owner", "--no-privileges",
+               "-h", "127.0.0.1", "-U", "restore_operator", "-d", "mortis_restore", stdin=source)
+    require(recovery.query(fresh, "SELECT count(*) FROM flyway_schema_history WHERE success;") == ["15"])
+    require(recovery.query(fresh, "SELECT count(*) FROM character_portraits;") == ["1"])
+    recovery.query(fresh, "SELECT validate_workspace_ownership();")
     run(as_deploy + [str(runner), "check-full"])
-    return {"fixture_backup_restore": "passed", "memory_peak_bytes": peak,
+    return {"fixture_backup_restore": "passed", **evidence,
             "postgres_image": postgres_image, "restic": "0.16.4", "sftp_tested": False,
             "flyway_engine_tested": False, "production_tested": False}
 
 
 def cleanup(project):
     # Only identifiers bearing this run's label; never a global prune/reset.
-    ids = docker("ps", "--all", "--quiet", "--filter", "label=com.docker.compose.project=" + project).decode().split()
-    for identity in ids:
-        info = json.loads(docker("inspect", identity))[0]
-        require(info["Config"]["Labels"].get("com.docker.compose.project") == project)
-        docker("rm", "--force", "--volumes", identity)
+    require(re.fullmatch(r"mortis-backup-it-[0-9a-f]{12}", project))
+    for label in ("com.docker.compose.project", "mortis.integration"):
+        ids = docker("ps", "--all", "--quiet", "--no-trunc", "--filter", "label=" + label + "=" + project).decode().split()
+        for identity in ids:
+            info = json.loads(docker("inspect", identity))[0]
+            require(info["Id"] == identity and info["Config"]["Labels"].get(label) == project)
+            docker("rm", "--force", "--volumes", identity)
     for kind in ("volume", "network"):
         ids = docker(kind, "ls", "--quiet", "--filter", "label=com.docker.compose.project=" + project).decode().split()
         for identity in ids:
             info = json.loads(docker(kind, "inspect", identity))[0]
             require(info["Labels"].get("com.docker.compose.project") == project)
             docker(kind, "rm", identity)
+
+
+def interrupted(*_):
+    raise InterruptedError("Fixture interrupted")
+
+
+def finish(unit, project, base):
+    # A second SIGINT/SIGTERM must not skip stop verification. SIGKILL still can.
+    previous = {sig: signal.signal(sig, signal.SIG_IGN) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        unit.stop()
+        cleanup(project)
+        shutil.rmtree(base)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def run_fixture(project, postgres_image):
+    unit = TestUnit(project)
+    # No TemporaryDirectory finalizer: failed stop verification MUST retain files.
+    # /var/lib also avoids writable /var/tmp ancestors for root-owned fixture code.
+    base = Path(tempfile.mkdtemp(prefix=project + "-", dir="/var/lib"))
+    try:
+        base.chmod(0o711)
+        result = exercise(base, project, postgres_image, unit)
+    finally:
+        finish(unit, project, base)
+    return {**result, "owned_docker_cleanup": "passed", "dispose_test_vm": True}
 
 
 def main():
@@ -248,14 +398,9 @@ def main():
     project = "mortis-backup-it-" + uuid.uuid4().hex[:12]
     # Approved host is disposable; installed test accounts/config remain for inspection.
     # Destroy the whole VM after the test, not individual system paths with broad rm.
-    with tempfile.TemporaryDirectory(prefix=project + "-", dir="/var/tmp") as temporary:
-        base = Path(temporary)
-        base.chmod(0o711)
-        try:
-            result = exercise(base, project, args.postgres_image)
-        finally:
-            cleanup(project)
-        print(json.dumps({**result, "owned_docker_cleanup": "passed", "dispose_test_vm": True}))
+    signal.signal(signal.SIGINT, interrupted)
+    signal.signal(signal.SIGTERM, interrupted)
+    print(json.dumps(run_fixture(project, args.postgres_image)))
 
 
 if __name__ == "__main__":
