@@ -4,11 +4,11 @@
 import datetime
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import signal
 import stat
 import subprocess
@@ -24,6 +24,18 @@ SERVICES = ("postgres", "backend", "frontend", "caddy")
 ENV = {"PATH": "/usr/bin:/bin", "HOME": "/root", "LANG": "C.UTF-8"}
 DOCKER = ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock",
           "--config", "/etc/mortis-backup/docker"]
+SAFETY = None
+
+
+def load_safety():
+    path = Path("/usr/local/lib/mortis-backup/safety.py")
+    for node in (path, *path.parents):
+        info = node.lstat()
+        require(info.st_uid == 0 and not info.st_mode & 0o022 and not stat.S_ISLNK(info.st_mode))
+    spec = importlib.util.spec_from_file_location("mortis_backup_safety", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def require(condition):
@@ -96,66 +108,75 @@ def inventory():
     return result
 
 
-def copy_regular(source_fd, name, destination):
+def copy_regular(source_fd, name, destination, budget):
     """Never follow a file symlink, even if it is swapped after directory listing."""
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=source_fd)
     with os.fdopen(fd, "rb") as source:
         before = os.fstat(source.fileno())
         require(stat.S_ISREG(before.st_mode))
+        budget.entry()
+        budget.check(before.st_size)
         with destination.open("xb") as target:
-            shutil.copyfileobj(source, target, length=1024 * 1024)
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                budget.write(target, chunk)
         after = os.fstat(source.fileno())
         require((before.st_size, before.st_mtime_ns, before.st_ctime_ns) ==
                 (after.st_size, after.st_mtime_ns, after.st_ctime_ns))
     destination.chmod(0o600)
 
 
-def copy_tree(source_fd, destination):
+def copy_tree(source_fd, destination, budget):
+    budget.entry()
     destination.mkdir(mode=0o700)
     for name in sorted(os.listdir(source_fd)):
         info = os.stat(name, dir_fd=source_fd, follow_symlinks=False)
         if stat.S_ISDIR(info.st_mode):
             child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=source_fd)
             try:
-                copy_tree(child, destination / name)
+                copy_tree(child, destination / name, budget)
             finally:
                 os.close(child)
         else:
-            copy_regular(source_fd, name, destination / name)
+            copy_regular(source_fd, name, destination / name, budget)
 
 
-def capture(directory):
+def capture(directory, budget):
+    SAFETY.stage("inventory")
     before = inventory()
     started = datetime.datetime.now(datetime.timezone.utc).isoformat()
     postgres = before["postgres"]["container_id"]
     version = command(["exec", postgres, "pg_dump", "--version"], stdout=subprocess.PIPE).stdout
     require(re.search(rb"\(PostgreSQL\) 17\.", version))
     dump = directory / "database.dump"
+    SAFETY.stage("dump")
     with dump.open("xb") as output:
-        command(["exec", postgres, "sh", "-c",
+        SAFETY.stream_process(DOCKER + ["exec", postgres, "sh", "-c",
                  'exec env -i PATH=/usr/local/bin:/usr/bin:/bin pg_dump '
                  '--host=/var/run/postgresql --username="$POSTGRES_USER" '
                  '--dbname="$POSTGRES_DB" --no-password --format=custom --lock-wait-timeout=30s'],
-                stdout=output)
+                output, budget, ENV)
+    SAFETY.stage("dump_validation")
     require(dump.stat().st_size > 5)
     with dump.open("rb") as source:
         require(source.read(5) == b"PGDMP")
         source.seek(0)
         command(["exec", "-i", postgres, "pg_restore", "--list"], stdin=source, stdout=subprocess.DEVNULL)
 
+    SAFETY.stage("portraits")
     fd = os.open(PORTRAITS, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        copy_tree(fd, directory / "portraits")
+        copy_tree(fd, directory / "portraits", budget)
     finally:
         os.close(fd)
     config = directory / "deployment"
+    SAFETY.stage("configuration")
     config.mkdir(mode=0o700)
     fd = os.open(DEPLOY, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         info = os.stat(".env", dir_fd=fd, follow_symlinks=False)
         require(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600)
         for name in ("compose.yaml", "Caddyfile", ".env"):
-            copy_regular(fd, name, config / name)
+            copy_regular(fd, name, config / name, budget)
     finally:
         os.close(fd)
     require(inventory() == before)  # Reject concurrent container/image changes.
@@ -164,7 +185,9 @@ def capture(directory):
                 "services": before, "consistency": "online SQL snapshot; portraits copied later, not atomic",
                 "portrait_restore_uid": 10001, "portrait_restore_gid": 10001,
                 "excluded": ["live PostgreSQL files", "Caddy certificate volumes", "SSH keys", "Restic password"]}
-    (directory / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    SAFETY.stage("manifest")
+    with (directory / "metadata.json").open("xb") as output:
+        budget.write(output, (json.dumps(metadata, indent=2) + "\n").encode())
     checksums = {}
     for path in sorted(directory.rglob("*")):
         if path.is_file():
@@ -173,24 +196,36 @@ def capture(directory):
                 for chunk in iter(lambda: source.read(1024 * 1024), b""):
                     digest.update(chunk)
                 checksums[str(path.relative_to(directory))] = digest.hexdigest()
-    (directory / "checksums.json").write_text(json.dumps(checksums, indent=2) + "\n")
+    with (directory / "checksums.json").open("xb") as output:
+        budget.write(output, (json.dumps(checksums, indent=2) + "\n").encode())
 
 
 def main():
+    global SAFETY
     require(os.geteuid() == 0 and len(sys.argv) == 1)
     os.umask(0o077)
+    SAFETY = load_safety()
+    SAFETY.trusted_path(Path(sys.argv[0]).absolute())
+    policy = SAFETY.load_policy()
     private_root_directory(STATE)
     with (STATE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        require(not list(STATE.glob("capture-*")))
+        budget = SAFETY.Budget(STATE, policy["max_staging_bytes"] // 2, policy["min_free_bytes"])
         with tempfile.TemporaryDirectory(prefix="capture-", dir=STATE) as temporary:
             directory = Path(temporary)
-            capture(directory)
-            with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as archive:
+            capture(directory, budget)
+            SAFETY.stage("archive")
+            archive_budget = SAFETY.Budget(STATE, policy["max_staging_bytes"] // 2, policy["min_free_bytes"])
+            with tarfile.open(fileobj=SAFETY.Writer(sys.stdout.buffer, archive_budget), mode="w|") as archive:
                 for path in sorted(directory.iterdir()):
                     archive.add(path, arcname=path.name, recursive=True)
+            SAFETY.stage("cleanup")
 
 
 def interrupted(*_):
+    if SAFETY:
+        raise SAFETY.Failure("interrupted")
     raise RuntimeError("Interrupted")
 
 
@@ -199,6 +234,7 @@ if __name__ == "__main__":
     signal.signal(signal.SIGINT, interrupted)
     try:
         main()
-    except Exception:
-        print("Mortis backup collection failed; no complete backup is implied.", file=sys.stderr)
+    except Exception as error:
+        print(SAFETY.diagnostic(error, "collector") if SAFETY else
+              '{"event":"failed","program":"collector","stage":"preflight","code":"validation_failed"}', file=sys.stderr)
         sys.exit(1)

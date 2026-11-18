@@ -16,6 +16,10 @@ KillMode=control-group
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
+MemoryAccounting=true
+MemoryHigh=384M
+MemoryMax=512M
+MemorySwapMax=0
 # No NoNewPrivileges/RestrictSUIDSGID: the narrowly scoped sudo collector needs setuid.
 # No automatic restart: failures must be visible, not hidden by retries.
 StandardOutput=journal

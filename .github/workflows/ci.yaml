@@ -36,6 +36,10 @@ jobs:
         with:
           package_json_file: frontend/package.json
 
+      - name: Check backup safety (offline fixtures only)
+        working-directory: .
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s deploy/tests -p 'test_*.py'
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:

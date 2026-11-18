@@ -10,13 +10,17 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tarfile
 import time
 import uuid
 
-DOCKER = ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock"]
+DOCKER = ["/usr/bin/sudo", "-n", "--", "/usr/bin/docker", "--host", "unix:///var/run/docker.sock",
+          "--config", "/etc/mortis-backup/docker"]
+STAGE = "preflight"
+PROJECT = "mortis-ai-production"
 
 
 def require(condition):
@@ -24,50 +28,137 @@ def require(condition):
         raise RuntimeError("Restore safety check failed")
 
 
-def docker(*args, **kwargs):
+def docker(*args, timeout=1800, **kwargs):
     return subprocess.run(DOCKER + list(args), check=True, stderr=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, timeout=1800, **kwargs).stdout
+                          stdout=subprocess.PIPE, timeout=timeout, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}, **kwargs).stdout
+
+
+def unprivileged():
+    require(os.geteuid() != 0)
+
+
+def open_directory(path):
+    """Anchor every component; reject symlink ancestors, including output parents."""
+    path = Path(path).absolute()
+    require(".." not in path.parts)
+    fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for name in path.parts[1:]:
+            child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def relative_parent(root, parts):
+    fd = os.dup(root)
+    try:
+        for name in parts[:-1]:
+            child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def read_member(root, name):
+    parts = PurePosixPath(name).parts
+    parent = relative_parent(root, parts)
+    try:
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        try:
+            require(stat.S_ISREG(os.fstat(fd).st_mode))
+            return os.fdopen(fd, "rb")
+        except BaseException:
+            os.close(fd)
+            raise
+    finally:
+        os.close(parent)
 
 
 def extract(bundle, output):
-    """No tar extraction API: write only allowlisted regular files into a new directory."""
-    output.mkdir(mode=0o700, parents=False, exist_ok=False)
-    seen = set()
-    with tarfile.open(bundle, "r:") as archive:
-        for member in archive:
-            relative = PurePosixPath(member.name)
-            require(not relative.is_absolute() and ".." not in relative.parts
-                    and relative.parts and str(relative) == member.name.rstrip("/")
-                    and str(relative) not in seen)
-            seen.add(str(relative))
-            require(relative.parts[0] in ("database.dump", "metadata.json", "checksums.json", "portraits", "deployment"))
-            if relative.parts[0] == "deployment" and len(relative.parts) > 1:
-                require(len(relative.parts) == 2 and relative.parts[1] in ("compose.yaml", "Caddyfile", ".env"))
-            if relative.parts[0] not in ("portraits", "deployment"):
-                require(len(relative.parts) == 1 and member.isfile())
-            path = output.joinpath(*relative.parts)
-            require(member.isdir() or member.isfile())  # Reject links, devices and FIFOs.
-            if member.isdir():
-                path.mkdir(mode=0o700)
-            else:
-                with archive.extractfile(member) as source, path.open("xb") as target:
-                    shutil.copyfileobj(source, target, length=1024 * 1024)
-                path.chmod(0o600)
-    checksums = json.loads((output / "checksums.json").read_text())
-    actual = {str(path.relative_to(output)) for path in output.rglob("*") if path.is_file()}
-    require(set(checksums) == actual - {"checksums.json"})
-    require({"database.dump", "metadata.json", "deployment/.env", "deployment/compose.yaml", "deployment/Caddyfile"}.issubset(actual))
-    for relative, expected in checksums.items():
-        require(re.fullmatch(r"[0-9a-f]{64}", expected))
-        with (output / relative).open("rb") as source:
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                digest.update(chunk)
-            require(digest.hexdigest() == expected)
-    metadata = json.loads((output / "metadata.json").read_text())
-    require(metadata["format"] == 1 and metadata["project"] == "mortis-ai-production")
-    require((output / "portraits").is_dir())
-    return metadata
+    unprivileged()
+    parent = open_directory(output.parent)
+    root = None
+    try:
+        info = os.fstat(parent)
+        require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700)
+        os.mkdir(output.name, mode=0o700, dir_fd=parent)
+        root = os.open(output.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        files, seen = set(), set()
+        with tarfile.open(bundle, "r:") as archive:
+            for member in archive:
+                relative = PurePosixPath(member.name)
+                require(not relative.is_absolute() and ".." not in relative.parts and relative.parts
+                        and str(relative) == member.name.rstrip("/") and str(relative) not in seen)
+                seen.add(str(relative))
+                require(len(seen) <= 10004)
+                require(relative.parts[0] in ("database.dump", "metadata.json", "checksums.json", "portraits", "deployment"))
+                if relative.parts[0] == "deployment" and len(relative.parts) > 1:
+                    require(len(relative.parts) == 2 and relative.parts[1] in ("compose.yaml", "Caddyfile", ".env"))
+                if relative.parts[0] not in ("portraits", "deployment"):
+                    require(len(relative.parts) == 1 and member.isfile())
+                require(member.isdir() or member.isfile())
+                destination = relative_parent(root, relative.parts)
+                try:
+                    if member.isdir():
+                        os.mkdir(relative.parts[-1], mode=0o700, dir_fd=destination)
+                    else:
+                        fd = os.open(relative.parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                     mode=0o600, dir_fd=destination)
+                        with archive.extractfile(member) as source, os.fdopen(fd, "wb") as target:
+                            shutil.copyfileobj(source, target, length=1024 * 1024)
+                        files.add(str(relative))
+                finally:
+                    os.close(destination)
+        with read_member(root, "checksums.json") as source:
+            checksums = json.loads(source.read(4 * 1024**2))
+        require(set(checksums) == files - {"checksums.json"})
+        require({"database.dump", "metadata.json", "deployment/.env", "deployment/compose.yaml", "deployment/Caddyfile"}.issubset(files))
+        for relative, expected in checksums.items():
+            require(re.fullmatch(r"[0-9a-f]{64}", expected))
+            with read_member(root, relative) as source:
+                digest = hashlib.sha256()
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                require(digest.hexdigest() == expected)
+        with read_member(root, "metadata.json") as source:
+            metadata = json.loads(source.read(1024**2))
+        require(metadata["format"] == 1 and metadata["project"] == PROJECT)
+        require(stat.S_ISDIR(os.stat("portraits", dir_fd=root, follow_symlinks=False).st_mode))
+        # Refuse a parent/name substitution even though writes remained anchored.
+        info = os.stat(output.name, dir_fd=parent, follow_symlinks=False)
+        require((info.st_dev, info.st_ino) == (os.fstat(root).st_dev, os.fstat(root).st_ino))
+        return metadata
+    finally:
+        if root is not None:
+            os.close(root)
+        os.close(parent)
+
+
+def wait_database(identity, seconds=90):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        status = json.loads(docker("inspect", identity, timeout=10))[0]["State"]
+        require(status["Running"] and not status.get("OOMKilled"))
+        try:
+            # The entrypoint's temporary socket-only server cannot satisfy this.
+            docker("exec", identity, "pg_isready", "-h", "127.0.0.1", "-t", "2",
+                   "-U", "restore_operator", "-d", "mortis_restore", timeout=5)
+            result = docker("exec", identity, "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1",
+                            "-h", "127.0.0.1", "-U", "restore_operator", "-d", "mortis_restore",
+                            "-c", "SELECT current_database();", timeout=5)
+            if result.strip() == b"mortis_restore":
+                return
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            pass
+        time.sleep(min(1, max(0, deadline - time.monotonic())))
+    raise TimeoutError("Database initialization timed out")
 
 
 def assert_isolated():
@@ -90,12 +181,15 @@ def query(identity, sql):
 
 
 def drill(bundle, output, image, confirmed_host):
+    global STAGE
+    unprivileged()
     require(confirmed_host == socket.gethostname())
     require(re.fullmatch(r"[^\s]+@sha256:[0-9a-f]{64}", image))
     resolved = output.resolve()
     require(not any(resolved.is_relative_to(path) for path in
                     ("/opt/mortis-ai", "/var/lib/docker", "/var/lib/mortis-backup")))
     assert_isolated()
+    STAGE = "extraction"
     metadata = extract(bundle, output)
     require(image in metadata["services"]["postgres"]["repository_digests"])
     run = uuid.uuid4().hex
@@ -111,17 +205,13 @@ def drill(bundle, output, image, confirmed_host):
         require(re.fullmatch(r"[0-9a-f]{64}", identity))
         inspect_owned(identity, run)
         docker("start", identity)
-        deadline = time.monotonic() + 90
-        while True:
-            try:
-                docker("exec", identity, "pg_isready", "-U", "restore_operator", "-d", "mortis_restore")
-                break
-            except subprocess.CalledProcessError:
-                require(time.monotonic() < deadline)
-                time.sleep(1)
+        STAGE = "database_readiness"
+        wait_database(identity)
+        STAGE = "database_restore"
         with (output / "database.dump").open("rb") as source:
             docker("exec", "-i", identity, "pg_restore", "--no-owner", "--no-privileges",
-                   "--exit-on-error", "--single-transaction", "-U", "restore_operator", "-d", "mortis_restore", stdin=source)
+                   "--exit-on-error", "--single-transaction", "-h", "127.0.0.1", "-U", "restore_operator", "-d", "mortis_restore", stdin=source)
+        STAGE = "data_verification"
         require(query(identity, "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success;") ==
                 [",".join(str(i) for i in range(1, 16))])
         require(query(identity, "SELECT count(*) FROM flyway_schema_history WHERE NOT success;") == ["0"])
@@ -145,13 +235,16 @@ def drill(bundle, output, image, confirmed_host):
         print("Isolated restore passed: V15, ownership and all referenced portrait sizes verified.")
     finally:
         if identity:
+            previous_stage = STAGE
+            STAGE = "cleanup"
             inspect_owned(identity, run)
             docker("rm", "--force", "--volumes", identity)
             print("Owned isolated restore container removed.")
+            STAGE = previous_stage
 
 
 def interrupted(*_):
-    raise RuntimeError("Interrupted")
+    raise InterruptedError("Interrupted")
 
 
 if __name__ == "__main__":
@@ -166,6 +259,11 @@ if __name__ == "__main__":
     signal.signal(signal.SIGINT, interrupted)
     try:
         drill(args.bundle, args.output, args.postgres_image, args.confirm_isolated_host)
-    except Exception:
-        print("Isolated restore FAILED; inspect the private staging directory/report. No recovery success is implied.", file=sys.stderr)
+    except Exception as error:
+        details = {"event": "failed", "program": "restore", "stage": STAGE,
+                   "code": "interrupted" if isinstance(error, InterruptedError) else
+                   "timeout" if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)) else "operation_failed"}
+        if isinstance(error, subprocess.CalledProcessError):
+            details["subprocess_exit"] = error.returncode
+        print(json.dumps(details), file=sys.stderr)
         sys.exit(1)

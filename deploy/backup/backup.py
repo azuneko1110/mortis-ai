@@ -3,6 +3,7 @@
 
 import datetime
 import fcntl
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -20,13 +21,25 @@ ENV_FILE = Path("/home/deploy/.config/restic/mortis.env")
 PASSWORD = Path("/etc/mortis-backup/restic-password")
 APPROVAL = Path("/etc/mortis-backup/retention-approved.json")
 REPOSITORY = "sftp:mortis-storagebox:/home/mortis-ai-production"
-REPO_ID_PREFIX = "99aee5b309"
 HOST = "mortis-ai-production"
 TAG = "mortis-ai-production"
 COLLECTOR = "/usr/local/sbin/mortis-backup-collect"
 RESTIC = "/usr/bin/restic"
 SSH_COMMAND = ("ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes "
                "-p 23 -i /home/deploy/.ssh/mortis_storagebox_ed25519 mortis-storagebox -s sftp")
+SAFETY = None
+POLICY = None
+
+
+def load_safety():
+    path = Path("/usr/local/lib/mortis-backup/safety.py")
+    for node in (path, *path.parents):
+        info = node.lstat()
+        require(info.st_uid == 0 and not info.st_mode & 0o022 and not stat.S_ISLNK(info.st_mode))
+    spec = importlib.util.spec_from_file_location("mortis_backup_safety", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def require(condition):
@@ -65,9 +78,10 @@ def environment():
 def restic(env, *args):
     # Output can contain private paths. Keep it off the journal and bound memory use.
     output = STATE / "output.json"
+    budget = SAFETY.Budget(STATE, 16 * 1024**2, POLICY["min_free_bytes"])
     with output.open("wb") as target:
-        subprocess.run([RESTIC, "-o", "sftp.command=" + SSH_COMMAND, *args], env=env,
-                       stdout=target, stderr=subprocess.DEVNULL, check=True, timeout=7200)
+        SAFETY.stream_process([RESTIC, "--no-cache", "-o", "sftp.command=" + SSH_COMMAND, *args],
+                              target, budget, env, timeout=7200)
     return output.read_text()
 
 
@@ -95,19 +109,23 @@ def backup(env):
     work = STATE / "work"
     # Only this fixed private staging directory; lock held by caller.
     require(not work.exists() and not work.is_symlink())
+    budget = SAFETY.Budget(STATE, POLICY["max_staging_bytes"] // 2, POLICY["min_free_bytes"])
     work.mkdir(mode=0o700)
     try:
         bundle = work / "bundle.tar"
-        print("Mortis backup: collecting online database, portraits and configuration.", flush=True)
+        SAFETY.stage("collection")
+        print('{"event":"started","stage":"collection"}', flush=True)
         with bundle.open("xb") as output:
-            subprocess.run(["/usr/bin/sudo", "-n", "--", COLLECTOR], stdout=output,
-                           stderr=subprocess.DEVNULL, check=True, timeout=7200,
-                           env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+            SAFETY.stream_process(["/usr/bin/sudo", "-n", "--", COLLECTOR], output, budget,
+                                  {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+                                  timeout=7200, collector=True)
         require(bundle.stat().st_size > 0)
         run_tag = "run-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + uuid.uuid4().hex
+        SAFETY.stage("upload")
         result = restic(env, "backup", "--json", "--host", HOST, "--tag", TAG, "--tag", "candidate",
                         "--tag", run_tag, "--group-by", "host,paths", str(bundle))
         identity = snapshot_id(result)
+        SAFETY.stage("snapshot_verification")
         verify_snapshot(restic(env, "snapshots", "--json", identity), identity, run_tag, bundle)
         # A partial Restic backup may have a snapshot despite a nonzero exit. Only
         # confirmed complete snapshots may participate in normal retention buckets.
@@ -115,18 +133,26 @@ def backup(env):
         promoted = restic(env, "snapshots", "--json", "--host", HOST, "--tag", f"{TAG},{run_tag},verified")
         rows = json.loads(promoted)
         require(len(rows) == 1 and re.fullmatch(r"[0-9a-f]{64}", rows[0].get("id", ""))
-                and "candidate" not in rows[0].get("tags", []))
+                and "candidate" not in rows[0].get("tags", []) and "verified" in rows[0].get("tags", []))
         identity = rows[0]["id"]  # Tagging changes Restic's snapshot ID.
         verify_snapshot(promoted, identity, run_tag, bundle)
-        record = {"snapshot_id": identity, "run_tag": run_tag,
-                  "verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
-        pending = STATE / "last-success.pending"
-        pending.write_text(json.dumps(record) + "\n")
-        pending.replace(STATE / "last-success.json")
-        print(f"Mortis backup verified: {identity}", flush=True)
+        print(json.dumps({"event": "snapshot_uploaded", "snapshot_id": identity,
+                          "job_complete": False}), flush=True)
     finally:
         # Failure cleanup never constitutes backup success; previous success record is unchanged.
+        previous_stage = SAFETY.STAGE
+        SAFETY.stage("cleanup")
         shutil.rmtree(work)
+        (STATE / "output.json").unlink(missing_ok=True)
+        (STATE / "last-success.pending").unlink(missing_ok=True)
+        SAFETY.stage(previous_stage)
+    SAFETY.stage("success_record")
+    record = {"snapshot_id": identity, "run_tag": run_tag,
+              "verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    pending = STATE / "last-success.pending"
+    pending.write_text(json.dumps(record) + "\n")
+    pending.replace(STATE / "last-success.json")
+    print(json.dumps({"event": "backup_complete", "snapshot_id": identity}), flush=True)
 
 
 def retention_approved():
@@ -140,22 +166,28 @@ def retention_approved():
 
 
 def main():
+    global SAFETY, POLICY
     require(len(sys.argv) == 2 and sys.argv[1] in
             ("backup", "retention-preview", "retention-apply", "check", "check-full"))
     os.umask(0o077)
+    SAFETY = load_safety()
+    POLICY = SAFETY.load_policy()
     env = environment()
     info = STATE.lstat()
     require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700)
     with (STATE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        completed_backup = False
         try:
+            SAFETY.stage("repository")
             config = json.loads(restic(env, "cat", "config"))
-            require(re.fullmatch(r"[0-9a-f]{64}", config.get("id", ""))
-                    and config["id"].startswith(REPO_ID_PREFIX))
+            require(config.get("id") == POLICY["expected_repository_id"])
             action = sys.argv[1]
             if action == "backup":
                 backup(env)
+                completed_backup = True
             elif action.startswith("retention-"):
+                SAFETY.stage("retention")
                 # Unique run tags MUST NOT form separate retention groups.
                 args = ["forget", "--json", "--host", HOST, "--tag", TAG + ",verified", "--group-by", "host,paths",
                         "--keep-daily", "7", "--keep-weekly", "4", "--keep-monthly", "3"]
@@ -177,15 +209,23 @@ def main():
                     restic(env, "prune")
                 print(f"Mortis {action} completed; removal candidates: {removed}.")
             else:
+                SAFETY.stage("integrity")
                 args = ["check"] + (["--read-data"] if action == "check-full" else [])
                 restic(env, *args)
                 print(f"Mortis {action} completed.")
         finally:
-            (STATE / "output.json").unlink(missing_ok=True)
-            (STATE / "last-success.pending").unlink(missing_ok=True)
+            # backup() already cleaned required staging before its success marker.
+            if not completed_backup:
+                previous_stage = SAFETY.STAGE
+                SAFETY.stage("cleanup")
+                (STATE / "output.json").unlink(missing_ok=True)
+                (STATE / "last-success.pending").unlink(missing_ok=True)
+                SAFETY.stage(previous_stage)
 
 
 def interrupted(*_):
+    if SAFETY:
+        raise SAFETY.Failure("interrupted")
     raise RuntimeError("Interrupted")
 
 
@@ -194,6 +234,7 @@ if __name__ == "__main__":
     signal.signal(signal.SIGINT, interrupted)
     try:
         main()
-    except Exception:
-        print("Mortis backup operation FAILED. No success is implied; check configuration, access and service status.", file=sys.stderr)
+    except Exception as error:
+        print(SAFETY.diagnostic(error, "backup") if SAFETY else
+              '{"event":"failed","program":"backup","stage":"preflight","code":"validation_failed"}', file=sys.stderr)
         sys.exit(1)

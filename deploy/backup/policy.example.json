@@ -1,0 +1,5 @@
+{
+  "expected_repository_id": "REPLACE_WITH_INDEPENDENTLY_VERIFIED_FULL_64_HEX_REPOSITORY_ID",
+  "max_staging_bytes": 4294967296,
+  "min_free_bytes": 10737418240
+}

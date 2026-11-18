@@ -46,11 +46,14 @@ window with writers stopped and the existing
 [coordinated recovery procedure](../../backend/README.md#coordinated-backup-and-restore).
 Do not describe online daily snapshots as equivalent to that checkpoint.
 
-`backup.py` runs only as `deploy`. It verifies the existing repository ID prefix,
+`backup.py` runs only as `deploy`. It verifies the independently provisioned full repository ID,
 invokes the collector, sends the bundle to Restic, checks exit status **including
 partial-backup exit codes**, and queries the exact returned snapshot ID. Only then
-does it atomically update `/var/lib/mortis-backup/last-success.json`. Logs contain
-fixed messages and snapshot IDs, never raw Docker/Restic/SQL output or payloads.
+does it report `snapshot_uploaded` (not job success). Required plaintext/output cleanup
+then completes before `/var/lib/mortis-backup/last-success.json` is atomically replaced
+and `backup_complete` is logged. Cleanup failure or interruption keeps the previous
+success record and exits nonzero. Logs contain structured stage/code fields and
+snapshot IDs, never raw Docker/Restic/SQL output, exception strings or payloads.
 New snapshots start with a `candidate` tag; only a zero-exit backup and matching
 remote snapshot are promoted to `verified`. Promotion changes Restic's snapshot ID,
 so the success record uses the final ID. Unverified/partial candidates are excluded
@@ -102,10 +105,12 @@ Prerequisites:
   in `deploy`'s known_hosts. The wrapper explicitly enables batch mode, strict host
   checking, port 23 and `/home/deploy/.ssh/mortis_storagebox_ed25519`. SSH config,
   key and parent directories must have appropriate private ownership/permissions.
-  No repository initialization is needed or allowed. Repository ID must start with
-  `99aee5b309`; record its full ID independently before the first run.
-- Sufficient disk for two simultaneous copies of the dump/portraits plus cache,
-  and memory/IO headroom. Root staging and deploy staging are plaintext `0700/0600`;
+  No production repository initialization is needed or allowed. Provision the complete
+  64-hex repository ID from an independently verified operator record into the
+  root-controlled policy below. The previous `99aee5b309` prefix is insufficient;
+  do not automatically populate policy from whichever repository answers first.
+- Sufficient disk for two simultaneous copies of the dump/portraits,
+  and memory/IO headroom. Restic runs with `--no-cache` to avoid unbounded cache growth. Root staging and deploy staging are plaintext `0700/0600`;
   Restic encryption starts when writing the remote repository. Protect host disks
   and swap; deleting staging files is not guaranteed secure erasure.
 
@@ -113,6 +118,14 @@ From the reviewed repository checkout (not a downloaded unreviewed script):
 
 ```sh
 sudo install -d -o root -g root -m 0755 /etc/mortis-backup /etc/mortis-backup/docker
+sudo install -d -o root -g root -m 0755 /usr/local/lib/mortis-backup
+sudo install -o root -g root -m 0644 deploy/backup/safety.py /usr/local/lib/mortis-backup/safety.py
+# First installation only: never overwrite an existing reviewed policy.
+if sudo test ! -e /etc/mortis-backup/policy.json && sudo test ! -L /etc/mortis-backup/policy.json; then
+  sudo install -o root -g root -m 0644 deploy/backup/policy.example.json /etc/mortis-backup/policy.json
+fi
+# Replace the placeholder ID from an independently verified record, not automatic discovery.
+sudoedit /etc/mortis-backup/policy.json
 sudo install -d -o root -g root -m 0700 /var/lib/mortis-backup-root
 sudo install -d -o deploy -g deploy -m 0700 /var/lib/mortis-backup
 sudo install -o root -g root -m 0755 deploy/backup/collect.py /usr/local/sbin/mortis-backup-collect
@@ -128,17 +141,63 @@ sudo systemctl daemon-reload
 
 Keep `/etc/mortis-backup/docker` empty and root-controlled: the collector needs no
 registry credentials and always uses the fixed local Docker socket. Audit that
-`/usr/local/bin`, `/usr/local/sbin`, helper files and their ancestors are not writable
+`/usr/local/bin`, `/usr/local/sbin`, `/usr/local/lib/mortis-backup`, Python system
+import directories, helper/module files, policy and their ancestors are not writable
 by `deploy`. Review `sudo -l -U deploy` for existing broader privileges. The added
 rule authorizes only the collector **with no arguments**; it grants no Docker,
 shell, tar, copy, arbitrary script or restore command. Python runs in isolated mode
-(`-I`) so user imports/environment cannot alter the root helper. This rule still
+(`-I`) so user imports/environment cannot alter the root helper. The shared module
+is loaded only from its fixed installation path after root ownership, symlink and
+write-permission checks on the file and every ancestor; policy is checked likewise. This rule still
 grants read access to all backed-up application secrets; protect the deploy account.
 
 Do not add `NoNewPrivileges=true` to this service: it would disable its necessary
 sudo transition. The collector has no Restic password or SSH key in its input
 environment. Restic, repository pruning and SSH always run as `deploy`, never root.
 No passwordless sudo permission for starting/stopping services is added.
+
+## Capacity policy and memory limits
+
+`/etc/mortis-backup/policy.json` must be a root-owned regular file below trusted,
+non-writable, nonsymlink ancestors. Missing policy or a placeholder/short repository
+ID fails before repository access. No environment/CLI policy override is supported.
+The example defines:
+
+- `max_staging_bytes`: **4294967296 (4 GiB)**, split equally between root payload
+  and deploy archive. Each is capped at 2 GiB; archive overhead means a payload
+  close to 2 GiB may not fit. Configure larger limits only after capacity review.
+- `min_free_bytes`: **10737418240 (10 GiB)**, suitable as a conservative reserve
+  on the approximately 75 GB VPS filesystem. Values below 1 GiB are rejected.
+- `expected_repository_id`: the exact independently verified 64-hex ID.
+
+Checks run before staging, before/after each at-most-1-MiB write, while streaming
+`pg_dump` and the collector, during portrait/configuration copies and while emitting
+archive blocks. Declared oversized source files are refused before copying. A
+10,000-entry ceiling bounds file/directory bookkeeping. Exceeding a limit stops the
+writer, terminates its local subprocess where applicable and removes partial staging;
+no upload/job success is recorded. Stale root `capture-*` or deploy `work/` staging
+fails closed pending operator cleanup. Do not change policy while a job is running.
+
+The 4 GiB limit is a payload-byte budget, not a filesystem quota: allocation metadata,
+up to 16 MiB of bounded command output and small control files are additional. A
+1 MiB allocation margin is reserved at each check. These checks limit this job's
+writes but **cannot guarantee free space against concurrent PostgreSQL/other writers**
+between a check and a write. For hard capacity isolation, place BOTH staging
+locations on dedicated bounded filesystems or apply administrator-managed quotas;
+ensure their combined allocation cannot exhaust the Docker filesystem. Do not use
+large tmpfs staging on this 4 GB RAM VPS. Monitor filesystem/inode pressure, and keep
+PostgreSQL's disk reserve independently protected. Timeout does not guarantee remote
+Docker-exec or provider work has stopped; no application restart is attempted.
+
+The service uses `MemoryHigh=384M`, `MemoryMax=512M`, `MemorySwapMax=0`. These bound
+the backup service cgroup; the `pg_dump` process executed by Docker is charged to the
+PostgreSQL container instead, whose existing limit is unchanged. Restic indexes and
+compression can exceed small-fixture memory demand. Treat these as conservative
+initial limits, not proven production sizing. The Restic-only fixture below runs
+under a 512 MiB container limit and reports peak child RSS. The full VM integration
+harness records actual systemd `MemoryPeak`; review that measurement and then the
+approved first-production-run peak before accepting capacity. OOM is a failed backup,
+not permission to raise limits automatically. SIGKILL can leave private staging.
 
 ## First backup and enabling the timer
 
@@ -223,19 +282,31 @@ Read **only** `metadata.json` from the bundle to select the exact PostgreSQL ima
 tar -xOf "$RECOVERY_DIR/bundle.tar" metadata.json
 RESTORE_PG_IMAGE='pgvector/pgvector@sha256:REPLACE_WITH_RECORDED_DIGEST'
 sudo docker pull "$RESTORE_PG_IMAGE"
-sudo python3 -I deploy/backup/restore-test.py \
+sudo -v  # Existing administrator authorization for Docker actions; no new sudoers grant.
+python3 -I deploy/backup/restore-test.py \
   --bundle "$RECOVERY_DIR/bundle.tar" \
   --output "$RECOVERY_DIR/extracted" \
   --postgres-image "$RESTORE_PG_IMAGE" \
   --confirm-isolated-host "$(hostname)"
 ```
 
-The script refuses an existing output directory or production paths. It validates
+Run the script as the ordinary recovery user: it rejects UID 0. Only Docker actions
+use `sudo -n /usr/bin/docker` under the operator's existing, authenticated sudo
+policy. No Docker-group membership or passwordless Docker rule is added. Keep the
+recovery parent user-owned `0700`; extraction opens each ancestor without following
+symlinks and creates files relative to an anchored directory descriptor. Renaming
+or replacing the output path cannot redirect writes. The script refuses an existing
+output directory or production paths. It validates
 archive paths/types and all checksums, then creates a uniquely labeled container
 with `--network none`, no published ports, and only tmpfs database storage. Trust
 authentication applies only inside this isolated container; production authentication
 is not changed. No production `.env` is sourced. No installer/Flyway migration runs.
 The image must already be present and match a PostgreSQL digest in the archive.
+Readiness requires container-local TCP plus a successful query of `mortis_restore`;
+the temporary socket-only initialization server cannot pass. Startup timeout, stopped
+containers and OOM fail the drill. No ports are published. If sudo authorization
+expires during a long drill, the command fails rather than prompting or broadening
+privileges; reauthorize and inspect the uniquely labeled test container for cleanup.
 
 It runs `pg_restore --exit-on-error --single-transaction --no-owner --no-privileges`
 into the new database, checks V1–V15 success, COMPLETE installation, an ACTIVE ADMIN,
@@ -340,8 +411,13 @@ must confirm no collector/backup process is active, then inspect and remove only
 stale `capture-*` directories under `/var/lib/mortis-backup-root` and the exact
 `/var/lib/mortis-backup/work` directory. Never use a broad `/tmp`, Docker-volume or
 Restic-repository cleanup. Filesystem permissions still protect interrupted staging.
-Inspect the systemd failure and verify configuration/identities first; raw debug
-output, if essential, belongs in a private operator session, not the journal.
+Inspect structured `program`, `stage`, `code` and optional `subprocess_exit` fields.
+Stages identify policy/repository, dump, portraits, archive, upload, verification and
+cleanup failures. Codes distinguish disk reserve, staging size, subprocess failure,
+timeout, interruption and permissions. The collector's allowlisted diagnostic is
+propagated without arbitrary sudo/subprocess text. Verify configuration/identities
+first; raw debug output, if essential, belongs in a private operator session, not
+the journal. `snapshot_uploaded` explicitly does not mean `backup_complete`.
 
 Safe repository checks (no Docker, database, SSH or Restic calls):
 
@@ -351,10 +427,11 @@ git diff --check
 # On Ubuntu, validate units/sudoers before installation as described above.
 ```
 
-Tests default-deny subprocess execution and use temporary fixtures/mocks for dump
+The existing frontend CI workflow now runs the offline deployment tests. Tests
+default-deny service subprocess execution and use temporary fixtures/mocks for dump
 failure, Restic partial failure, snapshot verification, locks, retention gates,
 symlink protection, archive checksums/traversal, and isolated recovery safeguards.
-No Restic repository is initialized by tests. They do not establish real Storage Box
+No Restic repository is initialized by these offline tests. They do not establish real Storage Box
 access, production permissions, backup duration, or actual restore success. Those
 remain explicit first-run/operator acceptance checks.
 
@@ -362,3 +439,73 @@ The bundle format favors a small, auditable privilege boundary over per-file Res
 browsing. Restic can deduplicate chunks, but changed compressed dumps may still add
 substantial data. No backup auto-retry or automatic security weakening is included.
 Source: [Restic JSON scripting contract](https://restic.readthedocs.io/en/v0.16.4/075_scripting.html).
+
+## Explicit disposable integration acceptance
+
+The real integration tests are opt-in, not part of normal CI or production backup.
+No integration harness may run on the live VPS or shared development Docker daemon.
+
+A small Restic 0.16.4 test can run in a disposable Ubuntu 24.04 container, as a
+non-root user, with **no Docker socket, data volumes or credentials mounted**:
+
+```sh
+python3 -B deploy/tests/restic-fixture.py --confirm-local-fixture
+```
+
+It creates only a temporary local repository, backs up 16 MiB of random fixture
+bytes, checks tag-promotion ID changes and exact snapshot identity, restores and
+compares bytes, previews retention, and runs a full integrity check. It reports peak
+child RSS. It does not test SFTP, PostgreSQL, sudo or production sizing.
+
+The implementation check on Ubuntu 24.04/Restic 0.16.4 passed under a 512 MiB
+container limit with peak child RSS of 164,200,448 bytes (about 157 MiB). This is
+a small-fixture process measurement, **not** the systemd service's aggregate
+`MemoryPeak` or evidence that a production repository fits that limit.
+
+For full acceptance, provision a separate disposable Ubuntu 24.04 VM with systemd,
+cgroup v2, at least 8 GiB RAM, Docker Engine 29/Compose, Python 3.12, sudo and Restic
+0.16.4. Require an empty Docker daemon (no containers or volumes), no `deploy`
+account, no `/opt/mortis-ai`, no installed backup files and no production credentials.
+Copy the reviewed repository source there. An administrator must independently
+create a root-owned `0600` `/etc/mortis-backup-integration-approved.json` containing:
+
+```json
+{
+  "purpose": "disposable-backup-test-vm",
+  "hostname": "REPLACE_WITH_DISPOSABLE_HOSTNAME",
+  "machine_id": "REPLACE_WITH_DISPOSABLE_ETC_MACHINE_ID",
+  "allow_fixture_repository_init": true
+}
+```
+
+Do not create this marker on production or a developer machine. The harness checks
+it and rejects production/backup paths before Docker discovery or any mutation.
+On that approved disposable VM only:
+
+```sh
+sudo python3 -I deploy/tests/backup-integration.py \
+  --confirm-disposable-host "$(hostname)"
+```
+
+The harness creates a random `mortis-backup-it-*` Compose project, private local
+Restic repository, test-only credentials and UID/GID-10001 portrait data. It installs
+root-controlled test adapters to point the unchanged collector/runner logic at those
+fixture identities. It tests real sudo success for the no-argument collector and
+denial for added arguments/general Docker commands; deploy never joins the Docker
+group. It executes a real systemd backup under the memory limit and reports its
+`MemoryPeak`, restores the actual custom dump into a fresh network-isolated PostgreSQL
+17/pgvector container, and checks real database/portrait preservation. Extraction is
+performed as deploy. It uses the application's V1–V15 SQL with a synthetic migration
+history fixture: **it does not validate Flyway checksums or the installer engine**.
+
+Only resources bearing that run's ownership labels are removed. Test accounts,
+root-installed fixture adapters and policies remain for private inspection: destroy
+the entire disposable VM afterward. Interrupted runs also require disposal; do not
+reuse it for production. No `down -v`/global prune or Storage Box access is used.
+
+The local repository is an explicitly authorized isolated fixture, not a second
+production repository. SFTP/Storage Box connectivity, real host ownership/ACLs,
+production-scale memory/disk sizing and the full application recovery smoke test
+remain operator acceptance gates. Record actual integration results and measured
+memory before changing the production recommendation to GO; mocked passes alone
+are insufficient. The separate first production backup still requires approval.

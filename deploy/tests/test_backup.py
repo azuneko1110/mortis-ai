@@ -27,9 +27,11 @@ def module(name, file):
     return result
 
 
+safety = module("safety", "safety.py")
 collect = module("collect", "collect.py")
 backup = module("backup", "backup.py")
 restore = module("restore", "restore-test.py")
+POLICY = {"expected_repository_id": "f" * 64, "max_staging_bytes": 64 * 1024**2, "min_free_bytes": 0}
 SNAPSHOT = "a" * 64
 CANDIDATE = "e" * 64
 IMAGE = "pgvector/pgvector@sha256:" + "b" * 64
@@ -39,10 +41,18 @@ class BackupTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.base = Path(self.temp.name)
+        self.base = Path(self.temp.name).resolve()
         self.base.chmod(0o700)
         self.stack = contextlib.ExitStack()
         self.addCleanup(self.stack.close)
+        self.old_umask = os.umask(0o077)
+        self.addCleanup(os.umask, self.old_umask)
+        self.stack.enter_context(patch.object(collect, "SAFETY", safety))
+        self.stack.enter_context(patch.object(backup, "SAFETY", safety))
+        self.stack.enter_context(patch.object(backup, "POLICY", POLICY))
+        self.stack.enter_context(patch.object(backup, "load_safety", return_value=safety))
+        self.stack.enter_context(patch.object(safety, "load_policy", return_value=POLICY))
+        self.stack.enter_context(patch("subprocess.Popen", side_effect=AssertionError("Real process forbidden")))
         # Default-deny ALL real process execution, including accidentally unmocked calls.
         self.stack.enter_context(patch("subprocess.run", side_effect=AssertionError("Real process forbidden")))
         self.stack.enter_context(patch.object(backup, "STATE", self.base))
@@ -69,9 +79,9 @@ class BackupTests(unittest.TestCase):
                 target.addfile(info, io.BytesIO(data))
         return archive
 
-    def fake_collection(self, args, **kwargs):
+    def fake_collection(self, args, output, budget, env, **kwargs):
         self.assertEqual(args, ["/usr/bin/sudo", "-n", "--", backup.COLLECTOR])
-        kwargs["stdout"].write(b"fixture-complete-archive")
+        budget.write(output, b"fixture-complete-archive")
         return types.SimpleNamespace(returncode=0)
 
     def fake_restic(self, env, *args):
@@ -91,14 +101,14 @@ class BackupTests(unittest.TestCase):
                             "paths": [str(self.base / "work/bundle.tar")]}])
 
     def test_success_requires_remote_snapshot_and_cleans_plaintext(self):
-        with patch("subprocess.run", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=self.fake_restic):
+        with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=self.fake_restic):
             backup.backup({})
         self.assertFalse((self.base / "work").exists())
         self.assertEqual(json.loads((self.base / "last-success.json").read_text())["snapshot_id"], SNAPSHOT)
         self.assertEqual((self.base / "last-success.json").stat().st_mode & 0o777, 0o600)
 
     def test_collection_failure_never_invokes_restic(self):
-        with patch("subprocess.run", side_effect=subprocess.CalledProcessError(1, "collector")), patch.object(backup, "restic") as restic:
+        with patch.object(safety, "stream_process", side_effect=subprocess.CalledProcessError(1, "collector")), patch.object(backup, "restic") as restic:
             with self.assertRaises(subprocess.CalledProcessError):
                 backup.backup({})
             restic.assert_not_called()
@@ -108,7 +118,7 @@ class BackupTests(unittest.TestCase):
     def test_restic_partial_exit_is_failure_and_preserves_old_success(self):
         previous = self.base / "last-success.json"
         previous.write_text("previous-success")
-        with patch("subprocess.run", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=subprocess.CalledProcessError(3, "restic")):
+        with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=subprocess.CalledProcessError(3, "restic")):
             with self.assertRaises(subprocess.CalledProcessError):
                 backup.backup({})
         self.assertEqual(previous.read_text(), "previous-success")
@@ -117,7 +127,7 @@ class BackupTests(unittest.TestCase):
     def test_missing_remote_snapshot_cannot_record_success(self):
         def restic(env, *args):
             return json.dumps({"message_type": "summary", "snapshot_id": SNAPSHOT}) if args[0] == "backup" else "[]"
-        with patch("subprocess.run", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=restic):
+        with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=restic):
             with self.assertRaises(RuntimeError):
                 backup.backup({})
         self.assertFalse((self.base / "last-success.json").exists())
@@ -154,7 +164,7 @@ class BackupTests(unittest.TestCase):
         def restic(env, *args):
             calls.append(args)
             if args[:2] == ("cat", "config"):
-                return json.dumps({"id": backup.REPO_ID_PREFIX + "a" * (64 - len(backup.REPO_ID_PREFIX))})
+                return json.dumps({"id": POLICY["expected_repository_id"]})
             if args[0] == "snapshots":
                 return json.dumps([{"id": SNAPSHOT, "hostname": backup.HOST,
                                     "tags": [backup.TAG, "run-fixture"],
@@ -226,7 +236,7 @@ class BackupTests(unittest.TestCase):
         fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY)
         try:
             with self.assertRaises(OSError):
-                collect.copy_tree(fd, self.base / "copied")
+                collect.copy_tree(fd, self.base / "copied", safety.Budget(self.base, 8 * 1024**2, 0))
         finally:
             os.close(fd)
 
@@ -240,7 +250,7 @@ class BackupTests(unittest.TestCase):
         before = original.stat()
         fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            collect.copy_tree(fd, self.base / "copied")
+            collect.copy_tree(fd, self.base / "copied", safety.Budget(self.base, 8 * 1024**2, 0))
         finally:
             os.close(fd)
         copied = self.base / "copied/nested/image.png"
@@ -256,9 +266,9 @@ class BackupTests(unittest.TestCase):
                 return types.SimpleNamespace(stdout=b"pg_dump (PostgreSQL) 17.12")
             kwargs["stdout"].write(b"PGDMPpartial")
             raise subprocess.CalledProcessError(1, "dump")
-        with patch.object(collect, "inventory", return_value=inventory), patch.object(collect, "command", side_effect=command), patch.object(collect, "copy_tree") as tree:
+        with patch.object(collect, "inventory", return_value=inventory), patch.object(collect, "command", side_effect=command), patch.object(collect, "copy_tree") as tree, patch.object(safety, "stream_process", side_effect=subprocess.CalledProcessError(1, "dump")):
             with self.assertRaises(subprocess.CalledProcessError):
-                collect.capture(self.base)
+                collect.capture(self.base, safety.Budget(self.base, 8 * 1024**2, 0))
             tree.assert_not_called()
 
     def inventory_fixture(self, change=None):
@@ -327,8 +337,8 @@ class BackupTests(unittest.TestCase):
             if "pg_restore" not in args:
                 kwargs["stdout"].write(b"PGDMPfixture")
             return types.SimpleNamespace(returncode=0)
-        with patch.object(collect, "PORTRAITS", source), patch.object(collect, "DEPLOY", deployment), patch.object(collect, "command", side_effect=command), patch.object(collect, "inventory", return_value={"postgres": {"container_id": "a" * 64}}):
-            collect.capture(output)
+        with patch.object(collect, "PORTRAITS", source), patch.object(collect, "DEPLOY", deployment), patch.object(collect, "command", side_effect=command), patch.object(collect, "inventory", return_value={"postgres": {"container_id": "a" * 64}}), patch.object(safety, "stream_process", side_effect=lambda args, output, *rest: output.write(b"PGDMPfixture")):
+            collect.capture(output, safety.Budget(self.base, 8 * 1024**2, 0))
         self.assertTrue(any("pg_restore" in args for args in calls))
         self.assertIn("deployment/.env", json.loads((output / "checksums.json").read_text()))
         self.assertNotIn("private-fixture", (output / "metadata.json").read_text())
@@ -351,7 +361,7 @@ class BackupTests(unittest.TestCase):
             if "storage_key" in sql:
                 return ["a" * 36 + "|5"]
             return ["1"]
-        with patch.object(restore, "assert_isolated"), patch.object(restore, "inspect_owned") as owned, patch.object(restore, "docker", side_effect=docker), patch.object(restore, "query", side_effect=query):
+        with patch.object(restore, "wait_database"), patch.object(restore, "assert_isolated"), patch.object(restore, "inspect_owned") as owned, patch.object(restore, "docker", side_effect=docker), patch.object(restore, "query", side_effect=query):
             restore.drill(bundle, self.base / "restore", IMAGE, socket.gethostname())
         self.assertEqual(calls[-1], ("rm", "--force", "--volumes", identity))
         self.assertEqual(owned.call_count, 2)
@@ -370,7 +380,7 @@ class BackupTests(unittest.TestCase):
             if "pg_restore" in args:
                 raise subprocess.CalledProcessError(1, "pg_restore")
             return identity.encode() if args[0] == "create" else b""
-        with patch.object(restore, "assert_isolated"), patch.object(restore, "inspect_owned") as owned, patch.object(restore, "docker", side_effect=docker):
+        with patch.object(restore, "wait_database"), patch.object(restore, "assert_isolated"), patch.object(restore, "inspect_owned") as owned, patch.object(restore, "docker", side_effect=docker):
             with self.assertRaises(subprocess.CalledProcessError):
                 restore.drill(bundle, self.base / "restore", IMAGE, socket.gethostname())
         self.assertEqual(calls[-1], ("rm", "--force", "--volumes", identity))
@@ -431,6 +441,207 @@ class BackupTests(unittest.TestCase):
         self.assertNotIn("retention-apply", service + timer)
         self.assertIn("RandomizedDelaySec=45m", timer)
         self.assertIn('NOPASSWD: /usr/local/sbin/mortis-backup-collect ""', sudo)
+
+    def test_low_space_refused_before_any_write(self):
+        with patch.object(safety.shutil, "disk_usage", return_value=types.SimpleNamespace(free=100)):
+            with self.assertRaises(safety.Failure) as error:
+                safety.Budget(self.base, 1000, 200)
+        self.assertEqual(error.exception.code, "disk_reserve")
+
+    def test_reserve_checked_during_writes(self):
+        free = types.SimpleNamespace(free=10 * 1024**2)
+        output = io.BytesIO()
+        with patch.object(safety.shutil, "disk_usage", return_value=free):
+            budget = safety.Budget(self.base, 100, 0)
+            budget.write(output, b"first")
+            free.free = 1
+            with self.assertRaises(safety.Failure):
+                budget.write(output, b"must-not-write")
+        self.assertEqual(output.getvalue(), b"first")
+
+    def test_archive_and_dump_byte_limit(self):
+        output = io.BytesIO()
+        budget = safety.Budget(self.base, 5, 0)
+        writer = safety.Writer(output, budget)
+        writer.write(b"12345")
+        with self.assertRaises(safety.Failure) as error:
+            writer.write(b"6")
+        self.assertEqual(error.exception.code, "staging_limit")
+        self.assertEqual(output.getvalue(), b"12345")
+
+    def test_oversized_portrait_refused_before_copy(self):
+        source = self.base / "photos"
+        source.mkdir()
+        (source / "large.png").write_bytes(b"123456")
+        fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            with self.assertRaises(safety.Failure):
+                collect.copy_tree(fd, self.base / "copied", safety.Budget(self.base, 5, 0))
+        finally:
+            os.close(fd)
+        self.assertFalse((self.base / "copied/large.png").exists())
+
+    def test_partial_collection_limit_failure_cleans_plaintext(self):
+        def oversized(args, output, budget, env, **kwargs):
+            budget.write(output, b"partial")
+            raise safety.Failure("staging_limit")
+        with patch.object(safety, "stream_process", side_effect=oversized), patch.object(backup, "restic") as restic:
+            with self.assertRaises(safety.Failure):
+                backup.backup({})
+            restic.assert_not_called()
+        self.assertFalse((self.base / "work").exists())
+        self.assertFalse((self.base / "last-success.json").exists())
+
+    def test_cleanup_failure_cannot_advance_success(self):
+        marker = self.base / "last-success.json"
+        marker.write_text("previous")
+        output = io.StringIO()
+        with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=self.fake_restic), patch.object(backup.shutil, "rmtree", side_effect=OSError("PRIVATE_ERROR")), contextlib.redirect_stdout(output):
+            with self.assertRaises(OSError):
+                backup.backup({})
+        self.assertEqual(marker.read_text(), "previous")
+        self.assertIn('"snapshot_uploaded"', output.getvalue())
+        self.assertNotIn('"backup_complete"', output.getvalue())
+        self.assertEqual(safety.STAGE, "cleanup")
+
+    def test_interruption_after_upload_does_not_record_success(self):
+        real_remove = backup.shutil.rmtree
+        def interrupted(path):
+            real_remove(path)
+            backup.interrupted()
+        with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=self.fake_restic), patch.object(backup.shutil, "rmtree", side_effect=interrupted):
+            with self.assertRaises(safety.Failure):
+                backup.backup({})
+        self.assertFalse((self.base / "last-success.json").exists())
+
+    def test_policy_requires_full_independent_id(self):
+        for identity in ("99aee5b309", "REPLACE_ME", "", "g" * 64):
+            with self.assertRaises(safety.Failure):
+                safety.validate_policy({"expected_repository_id": identity})
+        valid = safety.validate_policy({"expected_repository_id": "f" * 64})
+        self.assertEqual(valid["min_free_bytes"], 10 * 1024**3)
+        self.assertEqual(valid["max_staging_bytes"], 4 * 1024**3)
+
+    def test_same_prefix_wrong_repository_rejected(self):
+        wrong = POLICY["expected_repository_id"][:10] + "a" * 54
+        with patch.object(backup, "environment", return_value={}), patch.object(backup, "restic", return_value=json.dumps({"id": wrong})), patch.object(backup, "backup") as capture, patch("sys.argv", ["backup", "backup"]):
+            with self.assertRaises(RuntimeError):
+                backup.main()
+            capture.assert_not_called()
+
+    def test_diagnostics_never_include_exception_text_or_arguments(self):
+        safety.stage("upload")
+        error = subprocess.CalledProcessError(3, ["tool", "PRIVATE_ARGUMENT"], stderr=b"PRIVATE_CONTENT")
+        text = safety.diagnostic(error, "backup")
+        self.assertNotIn("PRIVATE", text)
+        self.assertEqual(json.loads(text)["subprocess_exit"], 3)
+        self.assertEqual(json.loads(text)["stage"], "upload")
+
+    def test_readiness_requires_tcp_and_successful_database_query(self):
+        calls, attempts = [], [0]
+        def docker(*args, **kwargs):
+            calls.append(args)
+            if args[0] == "inspect":
+                return json.dumps([{"State": {"Running": True}}]).encode()
+            if "pg_isready" in args:
+                self.assertIn("127.0.0.1", args)
+                attempts[0] += 1
+                if attempts[0] == 1:
+                    raise subprocess.CalledProcessError(2, "pg_isready")
+                return b"ready"
+            self.assertIn("psql", args)
+            return b"mortis_restore\n"
+        with patch.object(restore, "docker", side_effect=docker), patch.object(restore.time, "sleep"):
+            restore.wait_database("a" * 64)
+        self.assertEqual(attempts[0], 2)
+        self.assertIn("psql", calls[-1])
+
+    def test_readiness_stopped_container_and_timeout_fail(self):
+        with patch.object(restore, "docker", return_value=b'[{"State":{"Running":false}}]'):
+            with self.assertRaises(RuntimeError):
+                restore.wait_database("fixture")
+        with self.assertRaises(TimeoutError):
+            restore.wait_database("fixture", seconds=0)
+
+    def test_readiness_rejects_failed_query_and_wrong_database(self):
+        results = iter([subprocess.CalledProcessError(1, "psql"), b"wrong_database\n", b"mortis_restore\n"])
+        queries = []
+        def docker(*args, **kwargs):
+            if args[0] == "inspect":
+                return b'[{"State":{"Running":true}}]'
+            if "pg_isready" in args:
+                return b"ready"
+            queries.append(args)
+            result = next(results)
+            if isinstance(result, Exception):
+                raise result
+            return result
+        with patch.object(restore, "docker", side_effect=docker), patch.object(restore.time, "sleep"):
+            restore.wait_database("fixture")
+        self.assertEqual(len(queries), 3)
+
+    def test_trusted_module_rejects_writable_ancestor(self):
+        path = Path("/usr/local/lib/mortis-backup/safety.py")
+        def info(node):
+            return types.SimpleNamespace(st_uid=0, st_mode=0o40777 if node == path.parent else 0o100644)
+        with patch.object(Path, "lstat", info):
+            with self.assertRaises(safety.Failure):
+                safety.trusted_path(path)
+
+    def test_root_extraction_is_refused(self):
+        with patch.object(restore.os, "geteuid", return_value=0):
+            with self.assertRaises(RuntimeError):
+                restore.extract(Path("unused"), self.base / "root-output")
+        self.assertFalse((self.base / "root-output").exists())
+
+    def test_extraction_rejects_symlink_parent(self):
+        bundle = self.fixture_archive()
+        parent = self.base / "link"
+        parent.symlink_to(self.base, target_is_directory=True)
+        with self.assertRaises(OSError):
+            restore.extract(bundle, parent / "redirected")
+        self.assertFalse((self.base / "redirected").exists())
+
+    def test_stream_limit_terminates_child(self):
+        process = unittest.mock.MagicMock()
+        process.__enter__.return_value = process
+        process.poll.return_value = None
+        selector = unittest.mock.MagicMock()
+        selector.__enter__.return_value = selector
+        selector.select.return_value = [object()]
+        budget = safety.Budget(self.base, 2, 0)
+        with patch.object(safety.subprocess, "Popen", return_value=process), patch.object(safety.selectors, "DefaultSelector", return_value=selector), patch.object(safety.os, "read", return_value=b"too-large"):
+            with self.assertRaises(safety.Failure):
+                safety.stream_process(["fixture"], io.BytesIO(), budget, {})
+        process.terminate.assert_called_once()
+
+    def test_integration_missing_approval_never_discovers_docker(self):
+        spec = importlib.util.spec_from_file_location("integration", ROOT / "tests/backup-integration.py")
+        integration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(integration)
+        with patch.object(integration, "APPROVAL", self.base / "missing-approval"), patch.object(integration.os, "geteuid", return_value=0), patch.object(integration, "docker") as docker:
+            with self.assertRaises(FileNotFoundError):
+                integration.host_preflight(socket.gethostname())
+            docker.assert_not_called()
+
+    def test_extraction_parent_rename_does_not_redirect_writes(self):
+        bundle = self.fixture_archive()
+        output = self.base / "extracted"
+        replacement = self.base / "attacker"
+        replacement.mkdir(mode=0o700)
+        original = restore.relative_parent
+        moved = [False]
+        def swap(root, parts):
+            if not moved[0]:
+                moved[0] = True
+                output.rename(self.base / "original-root")
+                output.symlink_to(replacement, target_is_directory=True)
+            return original(root, parts)
+        with patch.object(restore, "relative_parent", side_effect=swap):
+            with self.assertRaises(RuntimeError):
+                restore.extract(bundle, output)
+        self.assertEqual(list(replacement.iterdir()), [])
+        self.assertTrue((self.base / "original-root/database.dump").exists())
 
 
 if __name__ == "__main__":
