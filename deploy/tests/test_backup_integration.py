@@ -1,6 +1,7 @@
 """Offline harness regressions: no Docker, systemd, database or repository calls."""
 
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -17,6 +19,120 @@ harness = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(harness)
 PROJECT = "mortis-backup-it-" + "a" * 12
 REAL_RUN = subprocess.run
+
+
+class AdapterTests(unittest.TestCase):
+    """Run only local Python fixtures, never installed executables or services."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name)
+        self.safety = harness.load("adapter_test_safety", harness.ROOT / "deploy/backup/safety.py")
+
+    def adapter(self, program, body, setup="", before_main=""):
+        source = self.base / (program + "_module.py")
+        production = harness.ROOT / "deploy/backup" / ("collect.py" if program == "collector" else "backup.py")
+        source.write_text(f'''import importlib.util
+import os
+import signal
+import subprocess
+import sys
+
+def load(path):
+    spec = importlib.util.spec_from_file_location("test_module", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+production = load({str(production)!r})
+SAFETY = load({str(harness.ROOT / "deploy/backup/safety.py")!r})
+production.SAFETY = SAFETY
+interrupted = production.interrupted
+{before_main}
+def main():
+{textwrap.indent(body, '    ')}
+''')
+        adapter = self.base / (program + "_adapter.py")
+        adapter.write_text(harness.adapter_source(source, program, setup))
+        return [sys.executable, "-I", "-B", str(adapter)]
+
+    def execute(self, args):
+        return REAL_RUN(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                        env={"PATH": "/usr/bin:/bin"}, timeout=10)
+
+    def diagnostic(self, result, program, stage, code):
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b"")
+        self.assertNotIn(b"SECRET_SENTINEL", result.stderr)
+        self.assertNotIn(b"Traceback", result.stderr)
+        self.assertNotIn(str(self.base).encode(), result.stderr)
+        row = json.loads(result.stderr)
+        self.assertLessEqual(set(row), {"event", "program", "stage", "code", "subprocess_exit"})
+        self.assertEqual((row["event"], row["program"], row["stage"], row["code"]),
+                         ("failed", program, stage, code))
+        return row
+
+    def test_generated_collector_and_runner_report_only_safe_fields(self):
+        for program in ("collector", "backup"):
+            with self.subTest(program=program):
+                args = self.adapter(program, 'SAFETY.stage("dump")\nraise subprocess.CalledProcessError(7, ["SECRET_SENTINEL"], stderr=b"SECRET_SENTINEL")')
+                row = self.diagnostic(self.execute(args), program, "dump", "process_failed")
+                self.assertEqual(row["subprocess_exit"], 7)
+
+    def test_import_and_safety_initialization_failures_have_safe_fallback(self):
+        for program in ("collector", "backup"):
+            for before_main in ('raise ImportError("SECRET_SENTINEL")', "SAFETY = None"):
+                with self.subTest(program=program, before_main=before_main):
+                    args = self.adapter(program, 'raise ImportError("SECRET_SENTINEL")', before_main=before_main)
+                    self.diagnostic(self.execute(args), program, "preflight", "validation_failed")
+
+    def test_missing_module_and_override_failure_have_safe_fallback(self):
+        for missing in (False, True):
+            args = self.adapter("collector", "pass", setup='raise RuntimeError("SECRET_SENTINEL")', before_main="SAFETY = None")
+            if missing:
+                (self.base / "collector_module.py").unlink()
+            self.diagnostic(self.execute(args), "collector", "preflight", "validation_failed")
+
+    def test_collector_success_preserves_binary_stdout_and_overrides(self):
+        binary = bytes(range(256)) * 100
+        args = self.adapter("collector", "assert fixture_identity == 'isolated'\nsys.stdout.buffer.write(bytes(range(256)) * 100)",
+                            setup="m.fixture_identity = 'isolated'")
+        result = self.execute(args)
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        self.assertEqual(result.stdout, binary)
+
+    def test_real_signals_use_production_handlers_and_unwind_cleanup(self):
+        marker = self.base / "cleanup"
+        for program in ("collector", "backup"):
+            for signum in (signal.SIGINT, signal.SIGTERM):
+                with self.subTest(program=program, signum=signum):
+                    marker.unlink(missing_ok=True)
+                    args = self.adapter(program, f'''SAFETY.stage("portraits")
+try:
+    os.kill(os.getpid(), {int(signum)})
+finally:
+    with open({str(marker)!r}, "w") as output:
+        output.write("unwound")''')
+                    self.diagnostic(self.execute(args), program, "portraits", "interrupted")
+                    self.assertEqual(marker.read_text(), "unwound")
+
+    def test_collector_diagnostics_survive_real_stream_process_forwarding(self):
+        for stage, code in (("inventory", "validation_failed"), ("dump", "process_failed"),
+                            ("portraits", "permission_denied"), ("archive", "staging_limit"),
+                            ("cleanup", "io_failed")):
+            with self.subTest(stage=stage):
+                args = self.adapter("collector", f'SAFETY.stage({stage!r})\nraise SAFETY.Failure({code!r}, 7)')
+                output = io.BytesIO()
+                budget = self.safety.Budget(self.base, 1024, 0)
+                with self.assertRaises(self.safety.Failure) as raised:
+                    self.safety.stream_process(args, output, budget, {"PATH": "/usr/bin:/bin"},
+                                               timeout=10, collector=True)
+                row = json.loads(self.safety.diagnostic(raised.exception, "backup"))
+                self.assertEqual((row["stage"], row["code"]), (stage, code))
+                # The existing transport reports the collector exit, not its nested process exit.
+                self.assertEqual(row["subprocess_exit"], 1)
+                self.assertEqual(output.getvalue(), b"")
 
 
 class HarnessTests(unittest.TestCase):

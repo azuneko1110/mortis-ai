@@ -94,6 +94,32 @@ def load(name, path):
     return module
 
 
+def adapter_source(path, program, setup):
+    """Keep fixture identity overrides inside the production-equivalent entry guard."""
+    require(program in ("collector", "backup"))
+    fallback = json.dumps({"event": "failed", "program": program,
+                           "stage": "preflight", "code": "validation_failed"})
+    setup = "".join("    " + line + "\n" for line in setup.splitlines())
+    return f'''#!/usr/bin/python3 -I
+import importlib.util
+import signal
+import sys
+
+m = None
+try:
+    spec = importlib.util.spec_from_file_location("fixture", {str(path)!r})
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+{setup}    signal.signal(signal.SIGTERM, m.interrupted)
+    signal.signal(signal.SIGINT, m.interrupted)
+    m.main()
+except Exception as error:
+    print(m.SAFETY.diagnostic(error, {program!r}) if getattr(m, "SAFETY", None) else
+          {fallback!r}, file=sys.stderr)
+    sys.exit(1)
+'''
+
+
 def prepare_code(base):
     code = base / "code"
     code.mkdir(mode=0o755)
@@ -247,12 +273,12 @@ def exercise(base, project, postgres_image, unit):
     # Production executables accept no fixture flags, environment overrides or extra sudo args.
     loader = "import importlib.util\nspec=importlib.util.spec_from_file_location('fixture', {!r})\nm=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(m)\n"
     collector = Path("/usr/local/sbin/mortis-backup-collect")
-    collector.write_text("#!/usr/bin/python3 -I\n" + loader.format(str(code / "collect.py")) +
-        f"m.PROJECT={project!r}\nm.DEPLOY=m.Path({str(deployment)!r})\nm.PORTRAITS=m.Path('/var/lib/docker/volumes/{project}_portraits/_data')\nm.main()\n")
+    collector.write_text(adapter_source(code / "collect.py", "collector",
+        f"m.PROJECT={project!r}\nm.DEPLOY=m.Path({str(deployment)!r})\nm.PORTRAITS=m.Path('/var/lib/docker/volumes/{project}_portraits/_data')"))
     collector.chmod(0o755)
     runner = Path("/usr/local/bin/mortis-backup")
-    runner.write_text("#!/usr/bin/python3 -I\n" + loader.format(str(code / "backup.py")) +
-        f"m.REPOSITORY={str(repository)!r}\nm.PASSWORD=m.Path({str(password)!r})\nm.ENV_FILE=m.Path({str(environment)!r})\nm.HOST=m.TAG={project!r}\nm.main()\n")
+    runner.write_text(adapter_source(code / "backup.py", "backup",
+        f"m.REPOSITORY={str(repository)!r}\nm.PASSWORD=m.Path({str(password)!r})\nm.ENV_FILE=m.Path({str(environment)!r})\nm.HOST=m.TAG={project!r}"))
     runner.chmod(0o755)
     install(ROOT / "deploy/backup/mortis-backup.sudoers", "/etc/sudoers.d/mortis-backup", 0o440)
     run(["/usr/sbin/visudo", "-cf", "/etc/sudoers.d/mortis-backup"])

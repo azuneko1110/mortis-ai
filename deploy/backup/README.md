@@ -497,6 +497,17 @@ private `0700/0600` directories/files. Before starting the backup, a Python prob
 running as `deploy` imports all three backup modules and verifies that code and
 ancestor directories are traversable but not writable by that user.
 
+The adapters retain the production exception guards and SIGINT/SIGTERM handlers.
+Failures emit safe JSON to stderr, including collector `stage` and `code`, while
+collector stdout remains the binary archive. Import/initialization failures before
+the safety module loads report `preflight` / `validation_failed`. The runner forwards
+allowlisted collector diagnostics; its `subprocess_exit` is the collector exit status,
+not the exit status of a nested Docker or PostgreSQL command. Inventory validation
+still reports a stage rather than an individual assertion. Do not enable raw exception,
+environment or Docker-inspection logging to investigate failures. A diagnostic fix
+does not establish that the original collection failure is resolved; a fresh approved
+disposable acceptance run is still required, with no automatic retry.
+
 It tests real sudo success for the no-argument collector and
 denial for added arguments/general Docker commands; deploy never joins the Docker
 group. It executes a real systemd backup under the memory limit. The exact transient
