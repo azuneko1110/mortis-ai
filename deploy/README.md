@@ -185,8 +185,8 @@ The successful run summary/artifact is the preferred digest source. To independe
 inspect a particular run-specific tag, after authenticating if private:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/azuneko1110/mortis-ai-frontend:sha-<SHA>-run-<RUN_ID>-<ATTEMPT>
-docker buildx imagetools inspect ghcr.io/azuneko1110/mortis-ai-backend:sha-<SHA>-run-<RUN_ID>-<ATTEMPT>
+docker buildx imagetools inspect 'ghcr.io/azuneko1110/mortis-ai-frontend:sha-<SHA>-run-<RUN_ID>-<ATTEMPT>'
+docker buildx imagetools inspect 'ghcr.io/azuneko1110/mortis-ai-backend:sha-<SHA>-run-<RUN_ID>-<ATTEMPT>'
 ```
 
 Use the top-level `Digest:` value (the image index may also contain provenance),
@@ -362,12 +362,19 @@ native memory, image decoding, Node RSS, database query concurrency, and SSE loa
 before release; heap limits are not process-memory limits. Logs use the Docker
 local driver with three 10 MB files per container.
 
-PostgreSQL and portrait backups must be coordinated with writers stopped. Encrypt
-and copy them off-server, protect Caddy state/configuration and operator secrets,
-define retention and alerts, and verify restoration into an isolated empty target.
-Session tables contain sensitive data. A local volume or VPS snapshot alone is not
-an off-server backup. Automation and restore drills are planned, not implemented.
-See [backup/recovery responsibilities](../backend/README.md#coordinated-backup-and-restore).
+The [production backup and recovery runbook](backup/README.md) provides an online
+PostgreSQL logical dump, portrait/configuration collection, encrypted off-server
+Restic snapshots, a daily systemd timer and an isolated restore drill. Installation
+and the first production backup remain manual operator actions. Restic runs as
+`deploy`; a fixed root collector handles Docker/private volume access without Docker
+group membership. Retention is non-destructive until backup/restore approval.
+
+Online SQL and portrait copies are not one atomic checkpoint: concurrent portrait
+replacement/deletion can leave missing images. For a strict rollback checkpoint,
+coordinate backups with writers stopped using the
+[backend procedure](../backend/README.md#coordinated-backup-and-restore).
+Session tables and runtime configuration contain secrets; a local volume or VPS
+snapshot alone is not an off-server backup. Keep recovery credentials independently.
 
 ## Isolated image verification
 
@@ -544,6 +551,7 @@ initialization feedback remains visible, with no automatic unsafe retry.
    approving release. Interactive operator bootstrap also needs a terminal-based
    acceptance check; the automated run used the supported protected-file input.
 
-Public production use also requires the planned encrypted off-server backup and
-restore workflow. Local verification never pushes images, changes DNS, or deploys.
+Production operations also require installing and accepting the encrypted off-server
+[backup and restore workflow](backup/README.md). Local verification never pushes
+images, changes DNS, or deploys.
 Image publishing is a separate manual workflow described above.
