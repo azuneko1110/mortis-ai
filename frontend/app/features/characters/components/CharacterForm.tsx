@@ -274,7 +274,7 @@ export function CharacterForm({
                       setSection(sections[next]);
                       nav.current[next]?.focus();
                     }}
-                    className="flex min-h-11 shrink-0 items-center gap-2 rounded-control px-3 py-2 text-left text-sm"
+                    className="flex min-h-11 shrink-0 items-center gap-2 rounded-button-md px-3 py-2 text-left text-sm"
                   >
                     <Icon size={18} aria-hidden="true" />
                     <span className="hidden lg:inline">

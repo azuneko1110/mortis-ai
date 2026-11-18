@@ -23,6 +23,7 @@ for (const [width, theme] of [
     });
     const button = composer.getByRole("button");
     await expect(button).toHaveCount(1);
+    await expect(button).toHaveCSS("border-radius", "9999px");
     await expect(button).toHaveAccessibleName("Send message");
     await expect(button).toBeDisabled();
     await expect(button.locator("svg")).toHaveAttribute("fill", "none");

@@ -29,6 +29,9 @@ test("workspace retains drafts across sections, protects Cancel, and saves exact
   await section(page, "examples");
   const add = page.getByRole("button", { name: "Add example", exact: true });
   await add.click();
+  await expect(
+    page.locator('button[aria-controls$="-panel"]').first(),
+  ).toHaveCSS("border-radius", "8px");
   await page
     .getByRole("textbox", { name: "User Message", exact: true })
     .fill("Question one");
@@ -114,6 +117,7 @@ for (const width of [1440, 320])
     await page.goto("/characters/new");
     const save = page.getByRole("button", { name: "Save", exact: true });
     await expect(save).toHaveCount(1);
+    await expect(save).toHaveCSS("border-radius", "8px");
     await expect(save).toBeInViewport();
     const name = page.getByRole("textbox", { name: /Character Name/ });
     await name.focus();
@@ -128,6 +132,7 @@ for (const width of [1440, 320])
     await expect(initiative).toHaveCSS("border-color", "rgb(153, 133, 207)");
     await section(page, "basic");
     const basic = page.locator('[role="tab"][id$="-tab-basic"]');
+    await expect(basic).toHaveCSS("border-radius", "6px");
     await basic.focus();
     await page.keyboard.press("End");
     await expect(page.locator('[role="tab"][id$="-tab-system"]')).toBeFocused();

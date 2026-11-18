@@ -27,6 +27,11 @@
   --color-brand-active: #684fa5;
   --color-brand-soft: #9985cf;
   --color-brand-disabled: #d8d0ea;
+  --color-brand-outline-text: #55515f;
+  --color-brand-outline-text-hover: #40394d;
+  --color-brand-outline-icon: #777381;
+  --color-brand-outline-surface: #ffffff;
+  --color-brand-outline-hover: #f8f6fc;
   --color-danger: #b42318;
   --color-on-brand: #ffffff;
   --color-on-brand-disabled: #534567;
@@ -41,7 +46,10 @@
   --color-field-placeholder: #777381;
   --radius-dialogue: 10px;
   --radius-field: 12px;
-  --radius-cta: 14px;
+  --radius-cta: var(--radius-button-lg);
+  --radius-button-sm: 4px;
+  --radius-button-md: 6px;
+  --radius-button-lg: 8px;
   --radius-card: 20px;
   --radius-composer: 20px;
   --radius-round: 9999px;
@@ -188,7 +196,7 @@ textarea:focus-visible {
     margin-inline-end: 0.75rem;
     padding: 0.4rem 0.65rem;
     border: 1px solid var(--color-input-line);
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-button-sm);
     color: var(--color-ink);
     background: var(--color-surface-raised);
     font: inherit;
@@ -240,7 +248,7 @@ textarea:focus-visible {
     @apply bg-chat-accent text-character-dialogue;
   }
   .sidebar-action {
-    @apply flex min-h-11 w-full shrink-0 items-center gap-3 rounded-control border-0 bg-transparent px-3 py-2.5 text-left text-sm text-ink shadow-none motion-safe:transition-colors disabled:cursor-not-allowed disabled:text-muted disabled:opacity-60;
+    @apply flex min-h-11 w-full shrink-0 items-center gap-3 rounded-button-md border-0 bg-transparent px-3 py-2.5 text-left text-sm text-ink shadow-none motion-safe:transition-colors disabled:cursor-not-allowed disabled:text-muted disabled:opacity-60;
   }
   .sidebar-action:not(:disabled):hover {
     background-color: var(--color-hover);
@@ -250,7 +258,7 @@ textarea:focus-visible {
     background-color: var(--color-active);
   }
   .secondary-button {
-    @apply inline-flex items-center justify-center rounded-control border border-input-line px-4 py-2 text-sm text-ink disabled:cursor-not-allowed disabled:border-line disabled:text-muted motion-safe:transition-colors;
+    @apply inline-flex items-center justify-center rounded-button-md border border-input-line px-4 py-2 text-sm text-ink disabled:cursor-not-allowed disabled:border-line disabled:text-muted motion-safe:transition-colors;
   }
   .secondary-button:not(:disabled):hover {
     background: var(--color-hover);
@@ -259,15 +267,15 @@ textarea:focus-visible {
     background: var(--color-active);
   }
   .icon-button {
-    @apply flex size-9 shrink-0 items-center justify-center rounded-control text-muted motion-safe:transition-colors enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-active disabled:cursor-not-allowed;
+    @apply flex size-9 shrink-0 items-center justify-center rounded-button-sm text-muted motion-safe:transition-colors enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-active disabled:cursor-not-allowed;
   }
 
   .primary-button {
-    @apply rounded-control border border-primary bg-primary font-medium text-on-primary motion-safe:transition-colors enabled:hover:border-primary-hover enabled:hover:bg-primary-hover enabled:active:brightness-90 disabled:cursor-not-allowed;
+    @apply rounded-button-md border border-primary bg-primary font-medium text-on-primary motion-safe:transition-colors enabled:hover:border-primary-hover enabled:hover:bg-primary-hover enabled:active:brightness-90 disabled:cursor-not-allowed;
   }
 
   .conversation-item {
-    @apply flex w-full items-center gap-3 rounded-control border border-transparent px-3 py-3 text-left text-sm text-muted motion-safe:transition-colors hover:bg-hover disabled:cursor-not-allowed aria-[current=true]:font-medium aria-[current=true]:text-ink;
+    @apply flex w-full items-center gap-3 rounded-button-md border border-transparent px-3 py-3 text-left text-sm text-muted motion-safe:transition-colors hover:bg-hover disabled:cursor-not-allowed aria-[current=true]:font-medium aria-[current=true]:text-ink;
   }
 }
 
@@ -432,12 +440,27 @@ textarea:focus-visible {
   box-shadow: var(--shadow-brand-focus);
 }
 
+.secondary-button.brand-outline-button:not(:disabled) {
+  color: var(--color-brand-outline-text);
+  background: var(--color-brand-outline-surface);
+}
+
+.secondary-button.brand-outline-button:not(:disabled):hover {
+  color: var(--color-brand-outline-text-hover);
+  background: var(--color-brand-outline-hover);
+}
+
+.secondary-button.brand-outline-button:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-brand-focus);
+}
+
 @layer components {
   .brand-button-page {
-    @apply inline-flex h-action items-center justify-center rounded-cta px-5 text-base font-semibold;
+    @apply inline-flex h-action items-center justify-center rounded-button-lg px-5 text-base font-semibold;
   }
   .brand-button-compact {
-    @apply h-action-compact rounded-field px-action-inset text-card-action font-semibold;
+    @apply h-action-compact rounded-button-md px-action-inset text-card-action font-semibold;
   }
 }
 
@@ -458,10 +481,27 @@ textarea:focus-visible {
   padding-bottom: calc(1rem + env(safe-area-inset-bottom));
   background: var(--color-card);
 }
-.character-detail-start > button {
-  max-width: 760px;
+.character-chat-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.character-chat-actions > button {
+  min-width: 0;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: var(--spacing-action-compact);
+  overflow-wrap: anywhere;
+}
+.character-detail-start > .character-chat-actions {
+  max-width: 760px;
+  flex-wrap: nowrap;
   margin-inline: auto;
+}
+.character-detail-start .character-chat-actions > button {
+  flex: 1 1 0;
+  min-height: var(--spacing-action);
+  padding-inline: 0.75rem;
 }
 .character-detail-tabs [aria-selected="true"] {
   border-color: var(--color-brand-soft);
@@ -474,6 +514,24 @@ textarea:focus-visible {
 .character-detail .brand-button:focus-visible {
   outline: none;
   box-shadow: var(--shadow-brand-focus);
+}
+.character-management-action {
+  color: var(--color-brand-outline-text);
+  background-color: transparent;
+}
+.character-management-action svg {
+  color: var(--color-brand-outline-icon);
+}
+.character-management-action:hover {
+  color: var(--color-brand-outline-text-hover);
+  background-color: var(--color-brand-outline-hover);
+}
+.character-management-action:hover svg {
+  color: var(--color-brand-primary);
+}
+.character-management-action:active,
+.character-management-action[aria-current="page"] {
+  background-color: var(--color-active);
 }
 .character-delete-action {
   color: var(--color-danger);
@@ -557,13 +615,11 @@ textarea:focus-visible {
   .character-profile-management a {
     min-height: 44px;
     border: 1px solid var(--color-border-subtle);
-    border-radius: var(--radius-field);
     padding: 8px;
     font-size: 13px;
     line-height: 1.5;
   }
   .character-profile-management svg {
-    color: var(--color-brand-soft);
     width: 16px;
     height: 16px;
   }
@@ -605,6 +661,9 @@ textarea:focus-visible {
 }
 
 @media (min-width: 1024px) {
+  .character-detail-start > .character-chat-actions {
+    flex-direction: column;
+  }
   .character-detail-scroll {
     padding-bottom: 2rem;
   }

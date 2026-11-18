@@ -36,6 +36,19 @@ test("cancel preserves data; confirming deletion selects the remaining conversat
   await send(page, "Delete this history");
   await rename(page, "New chat", "Remove");
   const cancelled = await openDelete(page, "Remove");
+  await expect(cancelled).toHaveCSS("border-radius", "12px");
+  for (const action of ["Cancel", "Delete"]) {
+    await expect(
+      cancelled.getByRole("button", { name: action, exact: true }),
+    ).toHaveCSS("border-radius", "6px");
+  }
+  await expect(page.locator(".icon-button").first()).toHaveCSS(
+    "border-radius",
+    "4px",
+  );
+  await expect(
+    page.getByRole("button", { name: "New chat", exact: true }),
+  ).toHaveCSS("border-radius", "6px");
   await cancelled.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(conversation(page, "Remove")).toBeVisible();
   await expect(userMessages(page)).toContainText("Delete this history");

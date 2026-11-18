@@ -175,14 +175,14 @@ export function ChatSearchDialog({
           <div className="mt-6 flex justify-end gap-2">
             <button
               type="button"
-              className="h-11 rounded-[10px] px-4 text-sm text-muted hover:bg-hover hover:text-ink"
+              className="h-11 rounded-button-md px-4 text-sm text-muted hover:bg-hover hover:text-ink"
               onClick={() => dialog.current?.close()}
             >
               {t("archive.cancel")}
             </button>
             <button
               type="submit"
-              className="primary-button h-11 rounded-[10px] px-4 text-sm disabled:opacity-50"
+              className="primary-button h-11 rounded-button-md px-4 text-sm disabled:opacity-50"
               disabled={busy || !query.trim()}
             >
               {t("archive.submit")}

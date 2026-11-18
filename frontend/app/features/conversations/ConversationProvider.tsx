@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useConversationManager } from "./hooks/useConversationManager";
 import type { Conversation } from "./types/conversation";
+import type { UiError } from "~/lib/api/types";
 const ConversationContext = createContext<ReturnType<
   typeof useConversationManager
 > | null>(null);
@@ -8,12 +9,14 @@ export function ConversationProvider({
   children,
   conversations,
   ready,
+  error = null,
 }: {
   children: ReactNode;
   conversations: Conversation[];
   ready: boolean;
+  error?: UiError | null;
 }) {
-  const manager = useConversationManager(conversations, ready);
+  const manager = useConversationManager(conversations, ready, error);
   return (
     <ConversationContext.Provider value={manager}>
       {children}

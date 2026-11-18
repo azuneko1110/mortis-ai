@@ -265,6 +265,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(avatar).toHaveCSS("width", "56px");
       await expect(avatar).toHaveCSS("height", "56px");
       await expect(avatar).toHaveCSS("border-radius", "12px");
+      await expect(links.first()).toHaveCSS("border-radius", "6px");
       await expect(title).toHaveCSS("font-size", "20px");
       const p = (await profile.boundingBox())!;
       expect(p.height).toBeLessThan(280);
@@ -349,5 +350,42 @@ for (const colorScheme of ["light", "dark"] as const) {
       "position",
       "static",
     );
+  });
+}
+
+for (const width of [1440, 320]) {
+  test(`management action colors, focus and active treatment at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await seed(page);
+    const actions = page.locator(".character-management-action");
+    await expect(actions).toHaveCount(5);
+    for (const action of await actions.all()) {
+      await action.scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+      await expect(action).toHaveCSS("color", "rgb(85, 81, 95)");
+      await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(action.locator("svg")).toHaveCSS(
+        "color",
+        "rgb(119, 115, 129)",
+      );
+      await action.hover();
+      await expect(action).toHaveCSS("color", "rgb(64, 57, 77)");
+      await expect(action.locator("svg")).toHaveCSS(
+        "color",
+        "rgb(127, 104, 187)",
+      );
+      await expect(action).toHaveCSS("background-color", "rgb(248, 246, 252)");
+      await page.mouse.down();
+      await expect(action).toHaveCSS("background-color", "rgb(231, 231, 231)");
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      await page.keyboard.press("Tab");
+      await action.focus();
+      await expect(action).toHaveCSS("outline-color", "rgb(153, 133, 207)");
+      await expect(action).toHaveCSS("outline-style", "solid");
+      await expect(action).toHaveCSS("border-radius", "6px");
+    }
   });
 }
