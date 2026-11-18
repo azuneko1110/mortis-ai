@@ -385,3 +385,30 @@ textarea:focus-visible {
 .login-page .login-error {
   border-color: var(--color-chat-accent);
 }
+
+/* Opt-in shared-button variant for the Character Library's primary actions. */
+.character-library-primary {
+  background: var(--color-character-bubble);
+  color: #ffffff;
+  border: none;
+  box-shadow: none;
+}
+
+.character-library-primary:not(:disabled):hover {
+  background: #725bae;
+}
+
+.character-library-primary:not(:disabled):active {
+  background: #684fa5;
+  filter: none;
+}
+
+.character-library-primary:disabled {
+  background: #d8d0ea;
+  color: #ffffff;
+}
+
+.character-library-primary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(127 104 187 / 0.18);
+}

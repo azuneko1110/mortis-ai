@@ -584,6 +584,80 @@ test("multiple empty chats and different characters retain their original associ
   ).toBeDefined();
 });
 
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`library primary actions use lavender states and sizing in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await createCharacter(page);
+    // The shared Start Chat on the detail page keeps its original styling.
+    await expect(
+      page.getByRole("button", { name: "Start Chat", exact: true }),
+    ).not.toHaveClass(/character-library-primary/);
+    await library(page);
+    const create = page.getByRole("link", {
+      name: "Create Character",
+      exact: true,
+    });
+    const start = page.getByRole("button", { name: "Start Chat", exact: true });
+    await expect(start).toBeEnabled();
+    for (const [action, height, radius, fontSize] of [
+      [create, "48px", "14px", "16px"],
+      [start, "44px", "12px", "15px"],
+    ] as const) {
+      await page.mouse.move(0, 0);
+      await expect(action).toHaveCSS("background-color", "rgb(127, 104, 187)");
+      await expect(action).toHaveCSS("color", "rgb(255, 255, 255)");
+      await expect(action).toHaveCSS("border-width", "0px");
+      await expect(action).toHaveCSS("height", height);
+      await expect(action).toHaveCSS("border-radius", radius);
+      await expect(action).toHaveCSS("font-size", fontSize);
+      await expect(action).toHaveCSS("font-weight", "600");
+      const bounds = await action.boundingBox();
+      await action.hover();
+      await expect(action).toHaveCSS("background-color", "rgb(114, 91, 174)");
+      await page.mouse.down();
+      await expect(action).toHaveCSS("background-color", "rgb(104, 79, 165)");
+      await expect(action).toHaveCSS("filter", "none");
+      expect(await action.boundingBox()).toEqual(bounds);
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      await page.keyboard.press("Tab");
+      await action.focus();
+      await expect(action).toHaveCSS("outline-style", "none");
+      await expect(action).toHaveCSS(
+        "box-shadow",
+        "rgba(127, 104, 187, 0.18) 0px 0px 0px 3px",
+      );
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(create).toBeInViewport();
+    await expect(start).toBeInViewport();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/resources/mutations", async (route) => {
+      if (route.request().method() === "POST") await pending;
+      await route.continue();
+    });
+    await start.click();
+    try {
+      await expect(start).toBeDisabled();
+      await expect(start).toHaveCSS("background-color", "rgb(216, 208, 234)");
+      await expect(start).toHaveCSS("color", "rgb(255, 255, 255)");
+    } finally {
+      release();
+    }
+    await expect(chatCharacter(page)).toHaveText("Luna");
+  });
+}
+
 test.describe("mobile character library", () => {
   test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   test("drawer navigation, responsive cards, and creation use the existing shell", async ({

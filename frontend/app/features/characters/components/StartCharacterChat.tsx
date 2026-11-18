@@ -5,7 +5,13 @@ import { useCharacters } from "../CharacterProvider";
 import { useConversations } from "../../conversations/ConversationProvider";
 import type { Character } from "../types/character";
 
-export function StartCharacterChat({ character }: { character: Character }) {
+export function StartCharacterChat({
+  character,
+  className = "min-h-11 px-4 py-2 text-sm",
+}: {
+  character: Character;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const characters = useCharacters();
   const conversations = useConversations();
@@ -15,7 +21,7 @@ export function StartCharacterChat({ character }: { character: Character }) {
     <>
       <button
         type="button"
-        className="primary-button min-h-11 px-4 py-2 text-sm"
+        className={`primary-button ${className}`}
         disabled={
           !characters.isReady || !conversations.isReady || conversations.busy
         }
