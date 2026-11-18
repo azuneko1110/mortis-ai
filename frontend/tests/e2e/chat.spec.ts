@@ -81,8 +81,11 @@ test("click saves a message, clears input, and shows exactly one delayed reply",
   await expect(page.getByRole("status")).toHaveText("Assistant is typing…");
   await input(page).fill("A draft while waiting");
   await expect(
-    page.getByRole("button", { name: "Send message" }),
-  ).toBeDisabled();
+    page.getByRole("button", { name: "Stop generating", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Send message", exact: true }),
+  ).toHaveCount(0);
   await input(page).press("Enter");
   await expect(userMessages(page)).toHaveCount(1);
   await finishReply(page);

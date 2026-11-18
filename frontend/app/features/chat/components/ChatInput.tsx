@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 interface ChatInputProps {
@@ -9,6 +9,7 @@ interface ChatInputProps {
   loading: boolean;
   onStop: () => void;
   canStop: boolean;
+  cancelling: boolean;
   onSend: (content: string) => Promise<boolean>;
 }
 
@@ -20,6 +21,7 @@ export function ChatInput({
   onSend,
   onStop,
   canStop,
+  cancelling,
 }: ChatInputProps) {
   const { t } = useTranslation();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -28,7 +30,9 @@ export function ChatInput({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const submitting = useRef(false);
   const [saving, setSaving] = useState(false);
-  const canSend = Boolean(value.trim()) && !isResponding && !saving && !loading;
+  const showStop = canStop || cancelling;
+  const canSend =
+    Boolean(value.trim()) && !isResponding && !saving && !loading && !showStop;
 
   useLayoutEffect(() => {
     const element = textarea.current;
@@ -75,7 +79,7 @@ export function ChatInput({
       aria-label={t("chat.composer")}
       className="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pt-2 sm:px-8 sm:pb-6"
     >
-      <div className="chat-composer flex items-end gap-2 rounded-[20px] border border-line bg-surface-raised p-2.5 focus-within:border-focus focus-within:ring-1 focus-within:ring-input-line">
+      <div className="chat-composer flex items-end gap-2 rounded-[20px] border bg-surface-raised p-2.5">
         <label htmlFor="chat-message" className="sr-only">
           {t("chat.label")}
         </label>
@@ -107,25 +111,27 @@ export function ChatInput({
           }
           className="my-1.5 block max-h-40 min-h-6 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-0 text-base leading-6 text-ink placeholder:text-muted"
         />
-        <div className="flex shrink-0 items-center justify-end gap-2">
-          {canStop && (
-            <button
-              type="button"
-              onClick={onStop}
-              className="secondary-button min-h-9 rounded-full text-xs"
-            >
-              {t("chat.stop")}
-            </button>
-          )}
-          <button
-            type="submit"
-            disabled={!canSend}
-            aria-label={t("chat.send")}
-            className="chat-send"
-          >
+        <button
+          type={showStop ? "button" : "submit"}
+          disabled={showStop ? cancelling : !canSend}
+          aria-label={t(showStop ? "chat.stop" : "chat.send")}
+          aria-busy={cancelling || undefined}
+          onClick={
+            showStop
+              ? (event) => {
+                  event.preventDefault();
+                  if (canStop && !cancelling) onStop();
+                }
+              : undefined
+          }
+          className="chat-send"
+        >
+          {showStop ? (
+            <Square size={14} fill="currentColor" aria-hidden="true" />
+          ) : (
             <ArrowUp size={18} aria-hidden="true" />
-          </button>
-        </div>
+          )}
+        </button>
       </div>
     </form>
   );

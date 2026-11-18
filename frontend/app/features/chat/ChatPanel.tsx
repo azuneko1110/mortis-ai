@@ -103,6 +103,7 @@ export function ChatPanel() {
         onSend={sendMessage}
         onStop={stopGeneration}
         canStop={isGenerating}
+        cancelling={cancellation === "pending"}
       />
     </div>
   );
