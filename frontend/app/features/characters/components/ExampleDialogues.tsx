@@ -91,7 +91,7 @@ export function ExampleDialogues({
               id={`${key}-toggle`}
               aria-expanded={open === key}
               aria-controls={`${key}-panel`}
-              className="flex min-h-12 w-full items-center justify-between gap-3 rounded-field p-3 text-left"
+              className="flex min-h-12 w-full items-center justify-between gap-3 rounded-button-lg p-3 text-left"
               onClick={() => setOpen(open === key ? null : key)}
             >
               <span className="min-w-0">

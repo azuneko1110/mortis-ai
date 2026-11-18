@@ -155,7 +155,7 @@ export function ConversationList({
                 >
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
+                    className="flex w-full items-center gap-2 rounded-button-md px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
                     onClick={(event) => {
                       const details = event.currentTarget.closest("details");
                       if (details)
@@ -172,7 +172,7 @@ export function ConversationList({
                   </button>
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
+                    className="flex w-full items-center gap-2 rounded-button-md px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
                     onClick={(event) => {
                       const details = event.currentTarget.closest("details");
                       if (details)
@@ -299,7 +299,7 @@ export function ConversationList({
             <button
               ref={cancel}
               type="button"
-              className="rounded-control border border-line px-4 py-2 text-sm hover:bg-hover motion-safe:transition-colors"
+              className="rounded-button-md border border-line px-4 py-2 text-sm hover:bg-hover motion-safe:transition-colors"
               onClick={() => dialog.current?.close()}
             >
               {t("conversations.cancel")}

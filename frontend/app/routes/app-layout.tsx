@@ -111,6 +111,7 @@ function AuthenticatedApplication({
         <ConversationProvider
           conversations={loaderData.conversations}
           ready={!loaderData.error}
+          error={loaderData.error}
         >
           <CharacterProvider
             characters={loaderData.characters}

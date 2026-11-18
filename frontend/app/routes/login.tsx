@@ -182,7 +182,7 @@ export default function Login({ loaderData }: Route.ComponentProps) {
               />
               <button
                 type="button"
-                className="login-password-toggle absolute inset-y-0 right-1 flex w-11 items-center justify-center rounded-lg"
+                className="login-password-toggle absolute inset-y-0 right-1 flex w-11 items-center justify-center rounded-button-sm"
                 aria-label={t(
                   visible ? "auth.hidePassword" : "auth.showPassword",
                 )}
@@ -228,7 +228,7 @@ export default function Login({ loaderData }: Route.ComponentProps) {
           <button
             type="submit"
             disabled={busy || !csrf}
-            className="brand-button brand-button-page w-full rounded-field"
+            className="brand-button brand-button-page w-full"
           >
             {t(busy ? "auth.signingIn" : "auth.login")}
           </button>

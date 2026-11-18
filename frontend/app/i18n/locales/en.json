@@ -89,6 +89,8 @@
     "personality": "Personality",
     "systemPrompt": "System Prompt",
     "startChat": "Start Chat",
+    "continueChat": "Continue Conversation",
+    "newChat": "New Conversation",
     "save": "Save",
     "cancel": "Cancel",
     "backToLibrary": "Back to Character Library",

@@ -88,6 +88,7 @@ for (const theme of ["light", "dark"] as const) {
       "rgba(127, 104, 187, 0.18) 0px 0px 0px 3px",
     );
     await expect(submit).toHaveCSS("height", "48px");
+    await expect(submit).toHaveCSS("border-radius", "8px");
     await expect(submit).toHaveCSS("background-color", "rgb(127, 104, 187)");
     await submit.hover();
     await expect(submit).toHaveCSS("background-color", "rgb(114, 91, 174)");

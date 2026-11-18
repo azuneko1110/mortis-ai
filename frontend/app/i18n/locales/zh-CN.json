@@ -89,6 +89,8 @@
     "personality": "性格",
     "systemPrompt": "系统提示词",
     "startChat": "开始对话",
+    "continueChat": "继续对话",
+    "newChat": "新建对话",
     "save": "保存",
     "cancel": "取消",
     "backToLibrary": "返回角色库",

@@ -73,7 +73,7 @@ export default function Characters() {
               <div className="mt-4">
                 <StartCharacterChat
                   character={character}
-                  className="brand-button brand-button-compact"
+                  className="brand-button-compact"
                 />
               </div>
             </li>

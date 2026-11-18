@@ -6,7 +6,7 @@ import {
   appendSegments,
   type ExpressionSegment,
 } from "../../chat/expression/parser";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useNavigate,
   useRevalidator,
@@ -27,7 +27,18 @@ import type { ChatMessage } from "../../chat/types/chat";
 export function useConversationManager(
   conversations: Conversation[],
   ready: boolean,
+  availabilityError: UiError | null = null,
 ) {
+  const latestByCharacter = useMemo(() => {
+    const latest = new Map<string, Conversation>();
+    // The owner-scoped API returns every eligible conversation ordered by
+    // updatedAt DESC, id DESC. Preserve its microsecond precision and tie-breaker.
+    for (const conversation of conversations) {
+      if (conversation.characterId && !latest.has(conversation.characterId))
+        latest.set(conversation.characterId, conversation);
+    }
+    return latest;
+  }, [conversations]);
   const navigate = useNavigate();
   const { token: csrfToken } = useCsrf();
   const session = useProtectedSession();
@@ -133,7 +144,7 @@ export function useConversationManager(
     }
   }
   function selectConversation(id: string) {
-    void navigate(`/?conversation=${encodeURIComponent(id)}`);
+    return navigate(`/?conversation=${encodeURIComponent(id)}`);
   }
   async function renameConversation(id: string, title: string) {
     const result = await mutation.submit<Conversation>({
@@ -410,6 +421,8 @@ export function useConversationManager(
   }
   return {
     conversations,
+    latestByCharacter,
+    availabilityError,
     cancellations,
     activeConversationId,
     isReady: ready,

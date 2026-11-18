@@ -220,6 +220,12 @@ test("character deletion supports Cancel and Escape, and confirmation persists",
     exact: true,
   });
   await trigger.click();
+  await expect(deleteDialog(page)).toHaveCSS("border-radius", "12px");
+  for (const name of ["Cancel", "Delete Character"]) {
+    await expect(
+      deleteDialog(page).getByRole("button", { name, exact: true }),
+    ).toHaveCSS("border-radius", "6px");
+  }
   await expect(
     deleteDialog(page).getByRole("button", { name: "Cancel", exact: true }),
   ).toBeFocused();
@@ -253,7 +259,9 @@ test("one character has multiple independent conversations; navigation preserves
   await input(page).press("Enter");
   await expect(page.getByRole("status")).toBeVisible();
   await library(page);
-  await page.getByRole("button", { name: "Start Chat", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Conversation", exact: true })
+    .click();
   await expect(chatCharacter(page)).toHaveText("Luna");
   await expect(userMessages(page)).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveCount(0);
@@ -289,7 +297,9 @@ test("deleting the active character keeps all conversations, titles, messages, a
   await send(page, "First retained history");
   await library(page);
   await page.getByRole("link", { name: "Luna", exact: true }).click();
-  await page.getByRole("button", { name: "Start Chat", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Conversation", exact: true })
+    .click();
   await input(page).fill("Reply pending during character deletion");
   await input(page).press("Enter");
   await expect(page.getByRole("status")).toBeVisible();
@@ -566,7 +576,9 @@ test("multiple empty chats and different characters retain their original associ
   const luna = await createCharacter(page);
   await page.getByRole("button", { name: "Start Chat", exact: true }).click();
   await library(page);
-  await page.getByRole("button", { name: "Start Chat", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Conversation", exact: true })
+    .click();
   await expect
     .poll(
       async () =>
@@ -629,8 +641,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     const start = page.getByRole("button", { name: "Start Chat", exact: true });
     await expect(start).toBeEnabled();
     for (const [action, height, radius, fontSize] of [
-      [create, "48px", "14px", "16px"],
-      [start, "44px", "12px", "15px"],
+      [create, "48px", "8px", "16px"],
+      [start, "44px", "6px", "15px"],
     ] as const) {
       await page.mouse.move(0, 0);
       await expect(action).toHaveCSS("background-color", "rgb(127, 104, 187)");

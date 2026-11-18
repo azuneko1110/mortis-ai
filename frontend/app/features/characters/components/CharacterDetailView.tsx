@@ -102,7 +102,7 @@ export function CharacterDetailView({
               <div ref={start} className="character-detail-start">
                 <StartCharacterChat
                   character={character}
-                  className="brand-button brand-button-page w-full"
+                  className="brand-button-page w-full"
                 />
               </div>
               <nav
@@ -113,7 +113,7 @@ export function CharacterDetailView({
                   <Link
                     key={path}
                     to={`${base}/${path}`}
-                    className="sidebar-action gap-2 font-medium"
+                    className="sidebar-action character-management-action gap-2 font-medium"
                   >
                     <Icon size={18} className="shrink-0" aria-hidden="true" />
                     <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -132,7 +132,7 @@ export function CharacterDetailView({
                 }}
               >
                 <summary
-                  className="sidebar-action list-none [&::-webkit-details-marker]:hidden"
+                  className="sidebar-action character-management-action list-none [&::-webkit-details-marker]:hidden"
                   aria-label={t("characters.detail.more")}
                 >
                   <MoreHorizontal size={18} aria-hidden="true" />
@@ -191,7 +191,7 @@ export function CharacterDetailView({
                   type="button"
                   aria-pressed={source}
                   onClick={() => setSource(!source)}
-                  className="min-h-11 rounded-control px-2 text-sm text-muted underline underline-offset-4"
+                  className="min-h-11 rounded-button-md px-2 text-sm text-muted underline underline-offset-4"
                 >
                   {t("characters.detail.source")}
                 </button>
