@@ -77,7 +77,18 @@ const chatCharacter = (page: Page) =>
 const deleteDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Delete character?", exact: true });
 
+async function moreActions(page: Page) {
+  const summary = page.locator('summary[aria-label="More character actions"]');
+  if (
+    !(await summary
+      .locator("..")
+      .evaluate((el) => (el as HTMLDetailsElement).open))
+  )
+    await summary.click();
+}
+
 async function deleteCharacter(page: Page) {
+  await moreActions(page);
   await page
     .getByRole("button", { name: "Delete Character", exact: true })
     .click();
@@ -133,6 +144,9 @@ test("create, refresh, edit all fields, and cancel editing without losing identi
   const id = await createCharacter(page);
   const [before] = await savedCharacters(page);
   await page.reload();
+  await page
+    .getByRole("tab", { name: "Generation Rules", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Luna", exact: true }),
   ).toBeVisible();
@@ -192,6 +206,7 @@ test("character deletion supports Cancel and Escape, and confirmation persists",
   page,
 }) => {
   await createCharacter(page);
+  await moreActions(page);
   const trigger = page.getByRole("button", {
     name: "Delete Character",
     exact: true,
@@ -386,6 +401,9 @@ test("Chinese forms and library preserve all user-created content", async ({
   await expect(
     page.getByText("User text stays original", { exact: true }),
   ).toBeVisible();
+  await page
+    .getByRole("tab", { name: "Generation Rules", exact: true })
+    .click();
   await expect(
     page.getByText("保持原文 / configuration", { exact: true }),
   ).toBeVisible();
@@ -451,6 +469,7 @@ test("keyboard form navigation, validation focus, saving, and delete-dialog focu
   await expect(
     page.getByRole("heading", { name: "Keyboard companion", exact: true }),
   ).toBeVisible();
+  await moreActions(page);
   const trigger = page.getByRole("button", {
     name: "Delete Character",
     exact: true,
@@ -590,10 +609,10 @@ for (const colorScheme of ["light", "dark"] as const) {
   }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await createCharacter(page);
-    // The shared Start Chat on the detail page keeps its original styling.
+    // Detail and Library opt into the same shared primary styling.
     await expect(
       page.getByRole("button", { name: "Start Chat", exact: true }),
-    ).not.toHaveClass(/brand-button/);
+    ).toHaveClass(/brand-button/);
     await library(page);
     const create = page.getByRole("link", {
       name: "Create Character",

@@ -27,6 +27,7 @@
   --color-brand-active: #684fa5;
   --color-brand-soft: #9985cf;
   --color-brand-disabled: #d8d0ea;
+  --color-danger: #b42318;
   --color-on-brand: #ffffff;
   --color-on-brand-disabled: #534567;
   --color-page: #f8f7fb;
@@ -82,6 +83,7 @@ html {
   html {
     color-scheme: dark;
     --color-page: #121212;
+    --color-danger: #fda29b;
     --color-card: #202020;
     --color-text-primary: #f5f5f5;
     --color-text-secondary: #b8b1c8;
@@ -438,5 +440,189 @@ textarea:focus-visible {
   }
   .brand-button-compact {
     @apply h-action-compact rounded-field px-action-inset text-card-action font-semibold;
+  }
+}
+
+/* Character details scroll inside the application shell, below its header. */
+.character-detail {
+  background: var(--color-page);
+}
+.character-detail-scroll {
+  padding-bottom: calc(var(--detail-action-height, 6.5rem) + 1.5rem);
+}
+.character-detail-start {
+  position: absolute;
+  z-index: 10;
+  inset-inline: 0;
+  bottom: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  padding: 1rem;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  background: var(--color-card);
+}
+.character-detail-start > button {
+  max-width: 760px;
+  display: flex;
+  margin-inline: auto;
+}
+.character-detail-tabs [aria-selected="true"] {
+  border-color: var(--color-brand-soft);
+  color: var(--color-ink);
+}
+.character-detail :is(a, button, summary, [role="tabpanel"]):focus-visible {
+  outline: 2px solid var(--color-brand-soft);
+  outline-offset: 2px;
+}
+.character-detail .brand-button:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-brand-focus);
+}
+.character-delete-action {
+  color: var(--color-danger);
+}
+.character-delete-action:disabled {
+  color: var(--color-muted);
+}
+.character-document,
+.character-document-source {
+  overflow-wrap: anywhere;
+}
+.character-document > * + * {
+  margin-top: 1rem;
+}
+.character-document :is(p, li, blockquote),
+.character-document-source {
+  white-space: pre-wrap;
+}
+.character-document :is(h3, h4, h5, h6) {
+  color: var(--color-ink);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.character-document :is(ul, ol) {
+  padding-inline-start: 1.5rem;
+}
+.character-document ul {
+  list-style: disc;
+}
+.character-document ol {
+  list-style: decimal;
+}
+.character-document li + li {
+  margin-top: 0.375rem;
+}
+.character-document blockquote {
+  border-inline-start: 2px solid var(--color-line);
+  padding-inline-start: 1rem;
+}
+.character-document pre {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  padding: 1rem;
+  font-size: 0.875rem;
+}
+.character-document-source {
+  font: inherit;
+}
+@media (max-width: 1023px) {
+  .character-profile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    column-gap: 8px;
+    padding: 16px;
+    border-color: var(--color-border-subtle);
+  }
+  .character-profile-identity {
+    grid-area: 1 / 1;
+    gap: 12px;
+  }
+  .character-profile-identity > span {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-field);
+  }
+  .character-profile-identity img {
+    border-radius: inherit;
+  }
+  .character-profile-identity h1 {
+    font-size: 20px;
+  }
+  .character-profile-management {
+    grid-area: 2 / 1 / auto / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .character-profile-management a {
+    min-height: 44px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-field);
+    padding: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .character-profile-management svg {
+    color: var(--color-brand-soft);
+    width: 16px;
+    height: 16px;
+  }
+  .character-profile-more {
+    position: relative;
+    grid-area: 1 / 2;
+    margin: 0;
+    border: none;
+    padding: 0;
+  }
+  .character-profile-more > summary {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+  .character-profile-more > summary:focus {
+    outline: 2px solid var(--color-brand-soft);
+    outline-offset: 2px;
+  }
+  .character-profile-more-label {
+    display: none;
+  }
+  .character-profile-more-content {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(240px, calc(100vw - 64px));
+    padding: 8px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-field);
+    background: var(--color-card);
+    box-shadow: var(--shadow-soft);
+  }
+  .character-profile-more-content > button {
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  .character-detail-scroll {
+    padding-bottom: 2rem;
+  }
+  .character-profile {
+    position: sticky;
+    top: 0;
+    /* The shell header is 64px; leave room around the independently scrollable panel. */
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .character-detail-start {
+    position: static;
+    border: none;
+    padding: 0;
+    margin-top: 1.5rem;
+    background: transparent;
   }
 }
