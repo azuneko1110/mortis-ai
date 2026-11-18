@@ -593,7 +593,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     // The shared Start Chat on the detail page keeps its original styling.
     await expect(
       page.getByRole("button", { name: "Start Chat", exact: true }),
-    ).not.toHaveClass(/character-library-primary/);
+    ).not.toHaveClass(/brand-button/);
     await library(page);
     const create = page.getByRole("link", {
       name: "Create Character",
@@ -650,7 +650,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     try {
       await expect(start).toBeDisabled();
       await expect(start).toHaveCSS("background-color", "rgb(216, 208, 234)");
-      await expect(start).toHaveCSS("color", "rgb(255, 255, 255)");
+      await expect(start).toHaveCSS("color", "rgb(83, 69, 103)");
     } finally {
       release();
     }

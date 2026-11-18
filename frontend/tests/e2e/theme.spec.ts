@@ -2,6 +2,64 @@ import { test, expect, navigation, actions, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 const api = "http://127.0.0.1:4199/__seed/api/v1";
 const capture = process.env.THEME_REVIEW_PHASE;
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`mini design system contrast in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    const colors = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      document.body.append(probe);
+      const values = Object.fromEntries(
+        [
+          "brand-primary",
+          "brand-hover",
+          "brand-active",
+          "brand-soft",
+          "brand-disabled",
+          "on-brand",
+          "on-brand-disabled",
+          "text-secondary",
+          "card",
+          "page",
+          "field-placeholder",
+        ].map((name) => {
+          probe.style.color = `var(--color-${name})`;
+          const rgb = getComputedStyle(probe).color.match(/\d+/g)!.slice(0, 3);
+          return [
+            name,
+            "#" +
+              rgb.map((v) => Number(v).toString(16).padStart(2, "0")).join(""),
+          ];
+        }),
+      );
+      probe.remove();
+      return values;
+    });
+    for (const background of ["brand-primary", "brand-hover", "brand-active"])
+      expect(
+        contrast(colors[background], colors["on-brand"]),
+      ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(colors["brand-soft"], colors["on-brand"]),
+    ).toBeGreaterThanOrEqual(3);
+    expect(contrast(colors["brand-soft"], colors["on-brand"])).toBeLessThan(
+      4.5,
+    );
+    expect(
+      contrast(colors["brand-disabled"], colors["on-brand-disabled"]),
+    ).toBeGreaterThanOrEqual(4.5);
+    for (const background of ["page", "card"])
+      expect(
+        contrast(colors["text-secondary"], colors[background]),
+      ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(colors["field-placeholder"], colors.card),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
 function hex(value: string) {
   return value.length === 4
     ? "#" + [...value.slice(1)].map((c) => c + c).join("")

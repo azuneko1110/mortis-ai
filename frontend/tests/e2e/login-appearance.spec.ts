@@ -82,7 +82,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(password).toHaveValue("fixture-password");
     await page.keyboard.press("Tab");
     await expect(submit).toBeFocused();
-    await expect(submit).toHaveCSS("outline-color", "rgb(153, 133, 207)");
+    await expect(submit).toHaveCSS("outline-style", "none");
+    await expect(submit).toHaveCSS(
+      "box-shadow",
+      "rgba(127, 104, 187, 0.18) 0px 0px 0px 3px",
+    );
     await expect(submit).toHaveCSS("height", "48px");
     await expect(submit).toHaveCSS("background-color", "rgb(127, 104, 187)");
     await submit.hover();

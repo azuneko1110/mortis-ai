@@ -79,7 +79,7 @@ export function ChatInput({
       aria-label={t("chat.composer")}
       className="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pt-2 sm:px-8 sm:pb-6"
     >
-      <div className="chat-composer flex items-end gap-2 rounded-[20px] border bg-surface-raised p-2.5">
+      <div className="chat-composer flex items-end gap-2 rounded-composer border bg-surface-raised p-2.5">
         <label htmlFor="chat-message" className="sr-only">
           {t("chat.label")}
         </label>
