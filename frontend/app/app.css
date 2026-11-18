@@ -21,11 +21,51 @@
   --color-focus: #171717;
   --color-overlay: #000000;
   --color-assistant-bubble: #ffffff;
-  --color-chat-accent: #9985cf;
+  /* Mini design system: opt-in accents; neutral application tokens stay intact. */
+  --color-brand-primary: #7f68bb;
+  --color-brand-hover: #725bae;
+  --color-brand-active: #684fa5;
+  --color-brand-soft: #9985cf;
+  --color-brand-disabled: #d8d0ea;
+  --color-on-brand: #ffffff;
+  --color-on-brand-disabled: #534567;
+  --color-page: #f8f7fb;
+  --color-card: #ffffff;
+  --color-text-primary: #202024;
+  --color-text-secondary: #6f6a7d;
+  --color-field-text: #35323c;
+  --color-border-subtle: #eae7f0;
+  --color-border-input: #dcd9e5;
+  --color-border-input-hover: #c9c4d8;
+  --color-field-placeholder: #777381;
+  --radius-dialogue: 10px;
+  --radius-field: 12px;
+  --radius-cta: 14px;
+  --radius-card: 20px;
+  --radius-composer: 20px;
+  --radius-round: 9999px;
+  --text-message: 1rem;
+  --text-message--line-height: 1.65;
+  --text-auth-title: 1.875rem;
+  --text-auth-title--line-height: 1.3;
+  --text-auth-title-mobile: 1.75rem;
+  --text-auth-title-mobile--line-height: 1.3;
+  --text-card-action: 0.9375rem;
+  --spacing-action: 3rem;
+  --spacing-action-compact: 2.75rem;
+  --spacing-action-inset: 1.125rem;
+  --spacing-auth-padding: 2.25rem;
+  --spacing-dialogue-y: 0.75rem;
+  --spacing-dialogue-x: 1rem;
+  --spacing-composer-action: 2.375rem;
+  --shadow-field-focus: 0 0 0 3px rgb(153 133 207 / 0.16);
+  --shadow-brand-focus: 0 0 0 3px rgb(127 104 187 / 0.18);
+  --shadow-composer-focus: 0 0 0 2px rgb(153 133 207 / 0.22);
+  --color-chat-accent: var(--color-brand-soft);
   --color-composer-line: #e7e7eb;
-  --color-character-bubble: #7f68bb;
-  --color-character-dialogue: #ffffff;
-  --color-character-narration: #6f6a7d;
+  --color-character-bubble: var(--color-brand-primary);
+  --color-character-dialogue: var(--color-on-brand);
+  --color-character-narration: var(--color-text-secondary);
   --color-user-bubble: #efeff1;
   --color-user-dialogue: #242424;
   --radius-control: 0.5rem;
@@ -41,6 +81,15 @@ html {
 @media (prefers-color-scheme: dark) {
   html {
     color-scheme: dark;
+    --color-page: #121212;
+    --color-card: #202020;
+    --color-text-primary: #f5f5f5;
+    --color-text-secondary: #b8b1c8;
+    --color-field-text: #e5e0eb;
+    --color-border-subtle: #39343f;
+    --color-border-input: #625c70;
+    --color-border-input-hover: #82788f;
+    --color-field-placeholder: #b7b2c0;
     --color-canvas: #121212;
     --color-surface: #171717;
     --color-sidebar: #171717;
@@ -96,7 +145,7 @@ textarea:focus-visible {
 
 .chat-composer:focus-within {
   border-color: var(--color-chat-accent);
-  box-shadow: 0 0 0 2px rgb(153 133 207 / 0.22);
+  box-shadow: var(--shadow-composer-focus);
 }
 
 .chat-composer .chat-send:focus-visible {
@@ -168,13 +217,22 @@ textarea:focus-visible {
     @apply rounded-panel px-4 py-3.5 text-left text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere];
   }
   .character-bubble {
-    @apply rounded-[10px] bg-character-bubble px-4 py-3 text-sm leading-[1.65] text-character-dialogue;
+    @apply rounded-dialogue bg-character-bubble px-dialogue-x py-dialogue-y text-message text-character-dialogue;
   }
   .character-narration {
-    @apply px-4 text-sm leading-[1.65] italic text-character-narration;
+    @apply px-dialogue-x text-message italic text-character-narration;
   }
   .chat-send {
-    @apply flex size-[38px] shrink-0 items-center justify-center rounded-full bg-chat-accent text-character-dialogue enabled:hover:brightness-95 enabled:active:brightness-90 disabled:bg-active disabled:text-muted;
+    @apply flex size-composer-action shrink-0 items-center justify-center rounded-round bg-chat-accent text-character-dialogue enabled:hover:brightness-95 enabled:active:brightness-90 disabled:bg-active disabled:text-muted;
+  }
+  .chat-send {
+    position: relative;
+  }
+  .chat-send::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: inherit;
   }
   .chat-send[aria-busy="true"] {
     @apply bg-chat-accent text-character-dialogue;
@@ -284,71 +342,49 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
-/* Login-only palette and focus treatment; shared form controls stay unchanged. */
+/* Login layout uses the central theme; fields and CTAs are reusable variants. */
 .login-page {
-  --login-canvas: #f8f7fb;
-  --login-surface: #ffffff;
-  --login-line: #eae7f0;
-  --login-heading: #202024;
-  --login-text: #35323c;
-  --login-muted: #777381;
-  --login-input-line: #dcd9e5;
-  --login-input-hover: #c9c4d8;
-  --login-placeholder: #aaa6b1;
-  background: var(--login-canvas);
-  color: var(--login-text);
-}
-
-@media (prefers-color-scheme: dark) {
-  .login-page {
-    --login-canvas: var(--color-canvas);
-    --login-surface: var(--color-surface-raised);
-    --login-line: #39343f;
-    --login-heading: var(--color-ink);
-    --login-text: #e5e0eb;
-    --login-muted: #b7b2c0;
-    --login-input-line: #625c70;
-    --login-input-hover: #82788f;
-  }
+  background: var(--color-page);
+  color: var(--color-field-text);
 }
 
 .login-card {
-  background: var(--login-surface);
-  border-color: var(--login-line);
+  background: var(--color-card);
+  border-color: var(--color-border-subtle);
 }
 
 .login-heading {
-  color: var(--login-heading);
+  color: var(--color-text-primary);
 }
 
 .login-muted,
 .login-password-toggle {
-  color: var(--login-muted);
+  color: var(--color-text-secondary);
 }
 
-.login-page .login-field {
-  @apply block h-12 w-full rounded-xl border px-4 text-base;
-  background: var(--login-surface);
-  border-color: var(--login-input-line);
-  color: var(--login-text);
+.text-field {
+  @apply block h-action w-full rounded-field border px-4 text-base;
+  background: var(--color-card);
+  border-color: var(--color-border-input);
+  color: var(--color-field-text);
 }
 
 .login-page .login-password {
   padding-right: 3rem;
 }
 
-.login-page .login-field::placeholder {
-  color: var(--login-placeholder);
+.text-field::placeholder {
+  color: var(--color-field-placeholder);
 }
 
-.login-page .login-field:enabled:hover:not(:focus) {
-  border-color: var(--login-input-hover);
+.text-field:enabled:hover:not(:focus) {
+  border-color: var(--color-border-input-hover);
 }
 
-.login-page .login-field:focus {
+.text-field:focus {
   border-color: var(--color-chat-accent);
   outline: none;
-  box-shadow: 0 0 0 3px rgb(153 133 207 / 0.16);
+  box-shadow: var(--shadow-field-focus);
 }
 
 .login-page button:focus-visible {
@@ -361,54 +397,46 @@ textarea:focus-visible {
 }
 
 .login-password-toggle:hover {
-  color: var(--login-heading);
-}
-
-.login-submit {
-  background: var(--color-character-bubble);
-  color: #ffffff;
-}
-
-.login-submit:enabled:hover {
-  background: #725bae;
-}
-
-.login-submit:enabled:active {
-  background: #66509e;
-}
-
-.login-submit:disabled {
-  background: var(--color-active);
-  color: var(--color-muted);
+  color: var(--color-text-primary);
 }
 
 .login-page .login-error {
   border-color: var(--color-chat-accent);
 }
 
-/* Opt-in shared-button variant for the Character Library's primary actions. */
-.character-library-primary {
-  background: var(--color-character-bubble);
-  color: #ffffff;
+/* Opt-in primary variant for Login and Character Library only. */
+.brand-button {
+  background: var(--color-brand-primary);
+  color: var(--color-on-brand);
   border: none;
   box-shadow: none;
 }
 
-.character-library-primary:not(:disabled):hover {
-  background: #725bae;
+.brand-button:not(:disabled):hover {
+  background: var(--color-brand-hover);
 }
 
-.character-library-primary:not(:disabled):active {
-  background: #684fa5;
+.brand-button:not(:disabled):active {
+  background: var(--color-brand-active);
   filter: none;
 }
 
-.character-library-primary:disabled {
-  background: #d8d0ea;
-  color: #ffffff;
+.brand-button:disabled {
+  background: var(--color-brand-disabled);
+  color: var(--color-on-brand-disabled);
 }
 
-.character-library-primary:focus-visible {
+.brand-button:focus-visible,
+.login-page .brand-button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgb(127 104 187 / 0.18);
+  box-shadow: var(--shadow-brand-focus);
+}
+
+@layer components {
+  .brand-button-page {
+    @apply inline-flex h-action items-center justify-center rounded-cta px-5 text-base font-semibold;
+  }
+  .brand-button-compact {
+    @apply h-action-compact rounded-field px-action-inset text-card-action font-semibold;
+  }
 }

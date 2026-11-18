@@ -14,22 +14,22 @@
 
 ## 2. Color foundations
 
-| Proposed token | Hex | Intended role |
-|---|---|---|
-| `--color-brand-primary` | `#7F68BB` | Primary CTA backgrounds, character dialogue bubbles |
-| `--color-brand-hover` | `#725BAE` | Primary button hover |
-| `--color-brand-active` | `#684FA5` | Primary button pressed state |
-| `--color-brand-soft` | `#9985CF` | Composer icon button, light accents, input focus border |
-| `--color-brand-disabled` | `#D8D0EA` | Disabled primary button background |
-| `--color-page` | `#F8F7FB` | Light page canvas where appropriate |
-| `--color-surface` | `#FFFFFF` | Cards, inputs, composer |
-| `--color-text-primary` | `#202024` | Titles and body text on white |
-| `--color-text-secondary` | `#6F6A7D` | Subtitles, explanatory text, narration |
-| `--color-border-subtle` | `#EAE7F0` | Card borders and subtle separators |
-| `--color-border-input` | `#DCD9E5` | Default field border; *soft aesthetic, requires accessibility inspection* |
-| `--color-bubble-user` | `#EFEFF1` | User message background |
-| `--color-text-user` | `#242424` | User message text |
-| `--color-text-on-brand` | `#FFFFFF` | Text on `brand-primary` |
+| Proposed token           | Hex       | Intended role                                                             |
+| ------------------------ | --------- | ------------------------------------------------------------------------- |
+| `--color-brand-primary`  | `#7F68BB` | Primary CTA backgrounds, character dialogue bubbles                       |
+| `--color-brand-hover`    | `#725BAE` | Primary button hover                                                      |
+| `--color-brand-active`   | `#684FA5` | Primary button pressed state                                              |
+| `--color-brand-soft`     | `#9985CF` | Composer icon button, light accents, input focus border                   |
+| `--color-brand-disabled` | `#D8D0EA` | Disabled primary button background                                        |
+| `--color-page`           | `#F8F7FB` | Light page canvas where appropriate                                       |
+| `--color-surface`        | `#FFFFFF` | Cards, inputs, composer                                                   |
+| `--color-text-primary`   | `#202024` | Titles and body text on white                                             |
+| `--color-text-secondary` | `#6F6A7D` | Subtitles, explanatory text, narration                                    |
+| `--color-border-subtle`  | `#EAE7F0` | Card borders and subtle separators                                        |
+| `--color-border-input`   | `#DCD9E5` | Default field border; _soft aesthetic, requires accessibility inspection_ |
+| `--color-bubble-user`    | `#EFEFF1` | User message background                                                   |
+| `--color-text-user`      | `#242424` | User message text                                                         |
+| `--color-text-on-brand`  | `#FFFFFF` | Text on `brand-primary`                                                   |
 
 **Accessibility notes** (WCAG contrast, approximate):
 
@@ -43,15 +43,15 @@
 
 Do not introduce a new font family just to implement v1. Preserve the existing app font stack and language-specific rendering.
 
-| Role | Suggested size | Weight | Line height |
-|---|---:|---:|---:|
-| Page heading | 28–32px | 650–700 | 1.25–1.35 |
-| Auth heading | 30px | 650–700 | 1.3 |
-| Brand wordmark | 20px | 600–700 | 1.35 |
-| Body / dialogue | 16px | 400 | 1.6–1.7 |
-| Narration | 16px | 400 italic | 1.6–1.7 |
-| Labels and secondary copy | 14px | 500–600 labels / 400 copy | 1.4–1.5 |
-| Timestamp / helper | 12px | 400 | 1.4 |
+| Role                      | Suggested size |                    Weight | Line height |
+| ------------------------- | -------------: | ------------------------: | ----------: |
+| Page heading              |        28–32px |                   650–700 |   1.25–1.35 |
+| Auth heading              |           30px |                   650–700 |         1.3 |
+| Brand wordmark            |           20px |                   600–700 |        1.35 |
+| Body / dialogue           |           16px |                       400 |     1.6–1.7 |
+| Narration                 |           16px |                400 italic |     1.6–1.7 |
+| Labels and secondary copy |           14px | 500–600 labels / 400 copy |     1.4–1.5 |
+| Timestamp / helper        |           12px |                       400 |         1.4 |
 
 Chinese and Japanese text should have comfortable line breaking; never create artificial whitespace by padding every paragraph.
 
@@ -59,13 +59,13 @@ Chinese and Japanese text should have comfortable line breaking; never create ar
 
 **Spacing scale:** `4 / 8 / 12 / 16 / 20 / 24 / 32 / 40px`.
 
-| Token | Value | Role |
-|---|---:|---|
-| `--radius-dialogue` | `10px` | Character spoken-dialogue bubbles |
-| `--radius-control` | `12px` | Inputs and solid CTAs |
-| `--radius-card` | `20px` | Auth and other main cards |
-| `--radius-composer` | `20px` | Chat text composer |
-| `--radius-round` | `9999px` | Circular icon controls |
+| Token               |    Value | Role                              |
+| ------------------- | -------: | --------------------------------- |
+| `--radius-dialogue` |   `10px` | Character spoken-dialogue bubbles |
+| `--radius-control`  |   `12px` | Inputs and solid CTAs             |
+| `--radius-card`     |   `20px` | Auth and other main cards         |
+| `--radius-composer` |   `20px` | Chat text composer                |
+| `--radius-round`    | `9999px` | Circular icon controls            |
 
 Prefer spacing tokens to arbitrary per-page gaps. Avoid using giant paragraph margins inside message bubbles.
 
@@ -85,7 +85,7 @@ Prefer spacing tokens to arbitrary per-page gaps. Avoid using giant paragraph ma
 
 - Height `48px`, surface white, radius `12px`, padding inline `14–16px`.
 - Normal border `#DCD9E5`; hover border can darken slightly.
-- Focus border `#9985CF`, with e.g. `0 0 0 3px rgba(153,133,207,.16)` *in addition to* a clearly visible keyboard focus treatment.
+- Focus border `#9985CF`, with e.g. `0 0 0 3px rgba(153,133,207,.16)` _in addition to_ a clearly visible keyboard focus treatment.
 - Avoid stacked browser/framework focus borders and heavy black double outlines; scope changes to the field components.
 - Visible label; correct `autocomplete`, errors, password managers, IME, and accessible labels.
 - Password reveal control uses an accessible icon button without creating a new form flow.

@@ -101,7 +101,7 @@ export default function Login({ loaderData }: Route.ComponentProps) {
     <main className="login-page flex min-h-dvh items-center justify-center px-4 py-6 sm:py-10">
       <section
         aria-labelledby="login-title"
-        className="login-card w-full max-w-[420px] rounded-[20px] border p-6 sm:p-9"
+        className="login-card w-full max-w-[420px] rounded-card border p-6 sm:p-auth-padding"
       >
         <div className="login-heading mb-6 flex items-center gap-3">
           <img
@@ -117,7 +117,7 @@ export default function Login({ loaderData }: Route.ComponentProps) {
         </div>
         <h1
           id="login-title"
-          className="login-heading text-[28px] leading-tight font-semibold tracking-tight sm:text-[30px]"
+          className="login-heading text-auth-title-mobile font-semibold tracking-tight sm:text-auth-title"
         >
           {t("auth.welcomeBack")}
         </h1>
@@ -152,7 +152,7 @@ export default function Login({ loaderData }: Route.ComponentProps) {
               disabled={busy}
               aria-invalid={error === "invalid_request"}
               aria-describedby={error ? "login-error" : undefined}
-              className="login-field"
+              className="text-field"
             />
           </div>
           <div className="mb-6">
@@ -178,7 +178,7 @@ export default function Login({ loaderData }: Route.ComponentProps) {
                 disabled={busy}
                 aria-invalid={error === "invalid_request"}
                 aria-describedby={error ? "login-error" : undefined}
-                className="login-field login-password"
+                className="text-field login-password"
               />
               <button
                 type="button"
@@ -228,7 +228,7 @@ export default function Login({ loaderData }: Route.ComponentProps) {
           <button
             type="submit"
             disabled={busy || !csrf}
-            className="login-submit h-12 w-full rounded-xl px-4 text-base font-semibold"
+            className="brand-button brand-button-page w-full rounded-field"
           >
             {t(busy ? "auth.signingIn" : "auth.login")}
           </button>

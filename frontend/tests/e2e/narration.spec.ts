@@ -65,7 +65,7 @@ for (const theme of ["light", "dark"] as const) {
         whiteSpace: computed.whiteSpace,
       };
     });
-    expect(style.size).toBe(14);
+    expect(style.size).toBe(16);
     expect(style.color).toBe(
       theme === "light" ? "rgb(111, 106, 125)" : "rgb(184, 177, 200)",
     );

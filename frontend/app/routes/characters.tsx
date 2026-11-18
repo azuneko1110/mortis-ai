@@ -20,7 +20,7 @@ export default function Characters() {
         </p>
         <Link
           to="/characters/new"
-          className="primary-button character-library-primary inline-flex h-12 items-center justify-center rounded-[14px] px-5 text-base font-semibold"
+          className="primary-button brand-button brand-button-page"
         >
           {t("characters.create")}
         </Link>
@@ -73,7 +73,7 @@ export default function Characters() {
               <div className="mt-4">
                 <StartCharacterChat
                   character={character}
-                  className="character-library-primary h-11 rounded-xl px-[18px] text-[15px] font-semibold"
+                  className="brand-button brand-button-compact"
                 />
               </div>
             </li>

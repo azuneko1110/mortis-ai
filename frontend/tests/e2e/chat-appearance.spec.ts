@@ -118,6 +118,7 @@ for (const theme of ["light", "dark"] as const) {
         await expect(bubble).toHaveCSS("color", "rgb(255, 255, 255)");
         await expect(bubble).toHaveCSS("border-radius", "10px");
         await expect(bubble).toHaveCSS("padding", "12px 16px");
+        await expect(bubble).toHaveCSS("font-size", "16px");
         expect(
           await bubble.evaluate((el) => el.scrollWidth <= el.clientWidth),
         ).toBe(true);
@@ -132,6 +133,7 @@ for (const theme of ["light", "dark"] as const) {
         theme === "light" ? "rgb(36, 36, 36)" : "rgb(245, 245, 245)",
       );
       await expect(user).toHaveCSS("padding", "14px 16px");
+      await expect(user).toHaveCSS("font-size", "16px");
       await expect(user).toHaveCSS("border-radius", "12px");
       await expect(user).toContainText("*Keep my text literal.*");
       for (const time of await page.locator("time").all()) {

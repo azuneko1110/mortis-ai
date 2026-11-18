@@ -44,6 +44,9 @@ for (const appearance of ["light", "dark"] as const) {
       exact: true,
     });
     expect((await send.boundingBox())!.width).toBe(38);
+    expect(
+      await send.evaluate((el) => getComputedStyle(el, "::before").inset),
+    ).toBe("-3px");
     await expect(send).toBeDisabled();
     await expect(send).toHaveCSS(
       "background-color",

@@ -58,7 +58,7 @@ export function ChatMessage({
         <div
           className={
             isUser
-              ? "message-bubble bg-user-bubble text-user-dialogue"
+              ? "message-bubble rounded-field bg-user-bubble text-message text-user-dialogue"
               : characterResponse
                 ? undefined
                 : "message-bubble bg-assistant-bubble"
