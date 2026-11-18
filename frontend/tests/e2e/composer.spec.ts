@@ -100,9 +100,12 @@ for (const appearance of ["light", "dark"] as const) {
       exact: true,
     });
     await other.focus();
-    expect(
-      await other.evaluate((el) => getComputedStyle(el).outlineStyle),
-    ).not.toBe("none");
+    await expect(other).toHaveCSS("outline-style", "none");
+    await expect(other).toHaveCSS("border-color", "rgb(153, 133, 207)");
+    await expect(other).toHaveCSS(
+      "box-shadow",
+      "rgba(153, 133, 207, 0.16) 0px 0px 0px 3px",
+    );
   });
 }
 test("IME Enter does not send Chinese/Japanese drafts, while ordinary Enter still sends", async ({

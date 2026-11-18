@@ -23,7 +23,7 @@ function FilePreview({ file, alt }: { file: File; alt: string }) {
     <img
       ref={image}
       alt={alt}
-      className="max-h-48 max-w-full rounded-control object-contain"
+      className="max-h-64 max-w-[180px] rounded-field object-contain"
     />
   );
 }
@@ -39,7 +39,7 @@ function StoredPreview({ portrait, alt }: { portrait: Portrait; alt: string }) {
         if (image?.complete && image.naturalWidth === 0) setMissing(true);
       }}
       alt={alt}
-      className="max-h-48 max-w-full rounded-control object-contain"
+      className="max-h-64 max-w-[180px] rounded-field object-contain"
       onError={() => setMissing(true)}
     />
   );
@@ -76,120 +76,136 @@ function SlotEditor({
   return (
     <section
       aria-label={t(`portraits.slots.${slot}`)}
-      className="space-y-3 rounded-control border border-line p-3"
+      className="portrait-slot grid gap-4 rounded-field border border-line p-4 sm:grid-cols-[180px_minmax(0,1fr)]"
     >
-      <h3 className="text-sm font-medium">{t(`portraits.slots.${slot}`)}</h3>
-      {file ? (
-        <FilePreview
-          file={file}
-          alt={t("portraits.previewAlt", {
-            expression: t(`portraits.slots.${slot}`),
-          })}
-        />
-      ) : portrait && source ? (
-        <StoredPreview
-          portrait={portrait}
-          alt={t("portraits.previewAlt", {
-            expression: t(`portraits.slots.${slot}`),
-          })}
-        />
-      ) : (
-        <p className="text-sm text-muted">{t("portraits.none")}</p>
-      )}
-      <CsrfForm
-        fetcher={upload}
-        method="post"
-        encType="multipart/form-data"
-        action={`/resources/portraits/${id}/${slot}`}
-        onSubmit={(event) => {
-          if (busy || pending.current) {
-            event.preventDefault();
-            return;
-          }
-          pending.current = true;
-        }}
-        className="space-y-2"
-      >
-        <label className="block text-sm">
-          {t("portraits.choose")}
-          <input
-            ref={input}
-            name="file"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            required
-            disabled={busy}
-            className="mt-2 block max-w-full text-sm"
-            onChange={(event) => {
-              const next = event.target.files?.[0] ?? null;
-              setInvalid(!!next && !validUpload(next));
-              setFile(next && validUpload(next) ? next : null);
-              pending.current = false;
-            }}
+      <h3 className="text-sm font-medium sm:col-span-2">
+        {t(`portraits.slots.${slot}`)}
+      </h3>
+      <div className="flex min-h-24 items-center justify-center">
+        {file ? (
+          <FilePreview
+            file={file}
+            alt={t("portraits.previewAlt", {
+              expression: t(`portraits.slots.${slot}`),
+            })}
           />
-        </label>
-        <button
-          type="submit"
-          disabled={busy || !file || invalid}
-          className="secondary-button"
+        ) : portrait && source ? (
+          <StoredPreview
+            portrait={portrait}
+            alt={t("portraits.previewAlt", {
+              expression: t(`portraits.slots.${slot}`),
+            })}
+          />
+        ) : (
+          <p className="text-sm text-muted">{t("portraits.none")}</p>
+        )}
+      </div>
+      <div className="min-w-0 space-y-3">
+        <CsrfForm
+          fetcher={upload}
+          method="post"
+          encType="multipart/form-data"
+          action={`/resources/portraits/${id}/${slot}`}
+          onSubmit={(event) => {
+            if (busy || pending.current) {
+              event.preventDefault();
+              return;
+            }
+            pending.current = true;
+          }}
+          className="space-y-2"
         >
-          {t(
-            busy
-              ? "portraits.uploading"
-              : portrait
-                ? "portraits.replace"
-                : "portraits.upload",
-          )}
-        </button>
-      </CsrfForm>
-      {invalid && <p role="alert">{t("portraits.invalid")}</p>}
-      <ApiFeedback error={upload.data?.error} />
-      <ApiFeedback error={remove.data?.error} />
-      {upload.data?.ok && (
-        <p role="status" className="text-sm">
-          {t("portraits.saved")}
-        </p>
-      )}
-      {portrait && (
-        <button
-          ref={opener}
-          type="button"
-          className="secondary-button"
-          disabled={busy}
-          onClick={() => dialog.current?.showModal()}
-        >
-          {t("portraits.remove")}
-        </button>
-      )}
-      <dialog
-        ref={dialog}
-        aria-label={t("portraits.confirmTitle")}
-        onClose={() => opener.current?.focus()}
-        className="m-auto rounded-panel border border-line bg-surface-raised p-6 text-ink backdrop:bg-overlay/50"
-      >
-        <ApiFeedback error={remove.data?.error} />
-        <p className="mb-4">{t("portraits.confirmTitle")}</p>
-        <div className="flex gap-3">
+          <label className="sr-only">
+            {t("portraits.choose")}
+            <input
+              ref={input}
+              name="file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              required
+              disabled={busy}
+              tabIndex={-1}
+              className="sr-only"
+              onChange={(event) => {
+                const next = event.target.files?.[0] ?? null;
+                setInvalid(!!next && !validUpload(next));
+                setFile(next && validUpload(next) ? next : null);
+                pending.current = false;
+              }}
+            />
+          </label>
           <button
             type="button"
-            autoFocus
-            className="secondary-button"
-            onClick={() => dialog.current?.close()}
+            disabled={busy}
+            className="secondary-button min-h-11"
+            onClick={() => input.current?.click()}
           >
-            {t("characters.cancel")}
+            {t("portraits.choose")}
           </button>
-          <CsrfForm
-            fetcher={remove}
-            method="post"
-            action={`/resources/portraits/${id}/${slot}`}
+          {file && <p className="break-all text-xs text-muted">{file.name}</p>}
+          <button
+            type="submit"
+            disabled={busy || !file || invalid}
+            className="secondary-button"
           >
-            <input type="hidden" name="intent" value="delete" />
-            <button className="primary-button px-4 py-2" disabled={busy}>
-              {t("portraits.confirm")}
+            {t(
+              busy
+                ? "portraits.uploading"
+                : portrait
+                  ? "portraits.replace"
+                  : "portraits.upload",
+            )}
+          </button>
+        </CsrfForm>
+        {invalid && <p role="alert">{t("portraits.invalid")}</p>}
+        <ApiFeedback error={upload.data?.error} />
+        <ApiFeedback error={remove.data?.error} />
+        {upload.data?.ok && (
+          <p role="status" className="text-sm">
+            {t("portraits.saved")}
+          </p>
+        )}
+        {portrait && (
+          <button
+            ref={opener}
+            type="button"
+            className="secondary-button character-delete-action min-h-11"
+            disabled={busy}
+            onClick={() => dialog.current?.showModal()}
+          >
+            {t("portraits.remove")}
+          </button>
+        )}
+        <dialog
+          ref={dialog}
+          aria-label={t("portraits.confirmTitle")}
+          onClose={() => opener.current?.focus()}
+          className="m-auto rounded-panel border border-line bg-surface-raised p-6 text-ink backdrop:bg-overlay/50"
+        >
+          <ApiFeedback error={remove.data?.error} />
+          <p className="mb-4">{t("portraits.confirmTitle")}</p>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              autoFocus
+              className="secondary-button"
+              onClick={() => dialog.current?.close()}
+            >
+              {t("characters.cancel")}
             </button>
-          </CsrfForm>
-        </div>
-      </dialog>
+            <CsrfForm
+              fetcher={remove}
+              method="post"
+              action={`/resources/portraits/${id}/${slot}`}
+            >
+              <input type="hidden" name="intent" value="delete" />
+              <button className="primary-button px-4 py-2" disabled={busy}>
+                {t("portraits.confirm")}
+              </button>
+            </CsrfForm>
+          </div>
+        </dialog>
+      </div>
     </section>
   );
 }
@@ -208,12 +224,10 @@ export function PortraitEditor({
     previous: typeof settings.data;
   } | null>(null);
   return (
-    <section
-      aria-label={t("portraits.title")}
-      className="mt-8 max-w-2xl space-y-4 rounded-panel border border-line p-4"
-    >
+    <section aria-label={t("portraits.title")} className="space-y-4">
       <h2 className="text-lg font-medium">{t("portraits.title")}</h2>
       <p className="text-sm text-muted">{t("portraits.hint")}</p>
+      <p className="text-sm text-muted">{t("characters.editor.mediaSaved")}</p>
       {view && (
         <p role="status" className="text-xs text-muted">
           {t("portraits.count", { count: view.portraits.length })}
@@ -238,7 +252,15 @@ export function PortraitEditor({
             action={`/resources/portraits/${id}/DEFAULT`}
           >
             <input type="hidden" name="intent" value="settings" />
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-12 items-center justify-between gap-4 text-sm">
+              <span>
+                <span className="block font-medium">
+                  {t("portraits.enabled")}
+                </span>
+                <span className="mt-1 block text-muted">
+                  {t("portraits.fallback")}
+                </span>
+              </span>
               <input
                 type="checkbox"
                 checked={
@@ -267,13 +289,11 @@ export function PortraitEditor({
                   );
                 }}
               />
-              {t("portraits.enabled")}
             </label>
           </CsrfForm>
           <ApiFeedback error={settings.data?.error} />
-          <p className="text-sm text-muted">{t("portraits.fallback")}</p>
           {view.expressionVariantsEnabled && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-4">
               {portraitSlots
                 .filter((s) => s !== "DEFAULT")
                 .map((slot) => {

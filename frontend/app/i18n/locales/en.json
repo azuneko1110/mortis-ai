@@ -161,6 +161,40 @@
       "noExamples": "No example dialogues added.",
       "enabled": "Enabled",
       "disabled": "Disabled"
+    },
+    "editor": {
+      "basic": {
+        "title": "Basic Information",
+        "short": "Basics",
+        "description": "Define the character’s identity, background, and personality."
+      },
+      "appearance": {
+        "title": "Character Appearance",
+        "short": "Appearance",
+        "description": "Manage portraits and expression variants."
+      },
+      "behavior": {
+        "title": "Behavior & Expression",
+        "short": "Behavior",
+        "description": "Adjust conversation behavior and expression."
+      },
+      "examples": {
+        "title": "Dialogue Examples",
+        "short": "Examples",
+        "description": "Guide speaking style through example conversations."
+      },
+      "system": {
+        "title": "System Configuration",
+        "short": "System",
+        "description": "Edit the character’s advanced system instructions."
+      },
+      "navigation": "Editor sections",
+      "discard": "Discard unsaved character changes?",
+      "unsaved": "Unsaved character changes",
+      "saved": "No unsaved character changes",
+      "expand": "Expand editor",
+      "collapse": "Collapse editor",
+      "mediaSaved": "Portrait uploads, removals, and expression-variant settings save immediately and are separate from Save. Selecting a file alone does not upload it."
     }
   },
   "api": {

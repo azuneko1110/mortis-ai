@@ -131,3 +131,10 @@ export async function setLanguage(
     await expect(page).toHaveURL(previous);
   }
 }
+
+export async function editorSection(
+  page: Page,
+  name: "basic" | "appearance" | "behavior" | "examples" | "system",
+) {
+  await page.locator(`[role="tab"][id$="-tab-${name}"]`).click();
+}

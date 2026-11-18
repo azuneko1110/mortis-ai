@@ -1,3 +1,4 @@
+import { editorSection } from "./fixtures";
 import { test, expect, send, setLanguage } from "./fixtures";
 import { readFileSync } from "node:fs";
 const api = "http://127.0.0.1:4199";
@@ -9,6 +10,7 @@ async function character(page: import("@playwright/test").Page) {
     })
   ).json();
   await page.goto(`/characters/${c.id}/edit`);
+  await editorSection(page, "appearance");
   return c;
 }
 test("default portrait previews, uploads, replaces, removes with keyboard confirmation and Chinese labels", async ({
@@ -60,6 +62,7 @@ test("default portrait previews, uploads, replaces, removes with keyboard confir
     /resources\/portraits/,
   );
   await page.reload();
+  await editorSection(page, "appearance");
   await expect(defaultSlot.getByRole("img")).toBeVisible();
   const trigger = defaultSlot.getByRole("button", {
     name: "Remove portrait",
@@ -77,6 +80,7 @@ test("default portrait previews, uploads, replaces, removes with keyboard confir
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();
   await setLanguage(page, "zh-CN");
+  await editorSection(page, "appearance");
   const chinese = page.getByRole("region", { name: "角色立绘", exact: true });
   await chinese
     .getByRole("region", { name: "默认立绘", exact: true })
@@ -119,6 +123,7 @@ test("optional variants persist while disabled and current mood chooses the smal
     expect(result.ok()).toBe(true);
   }
   await page.reload();
+  await editorSection(page, "appearance");
   await panel
     .getByRole("checkbox", { name: "Enable Expression Variants" })
     .check();

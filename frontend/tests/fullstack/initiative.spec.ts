@@ -19,6 +19,7 @@ test("initiative persists in the editor and reaches the provider once per turn a
     }[];
   for (const level of ["LOW", "MEDIUM", "HIGH"]) {
     await page.goto(`/characters/${character.id}/edit`);
+    await page.locator('[role="tab"][id$="-tab-behavior"]').click();
     await page
       .getByRole("combobox", { name: "Character Initiative" })
       .selectOption(level);
@@ -31,6 +32,7 @@ test("initiative persists in the editor and reaches the provider once per turn a
         .initiative,
     ).toBe(level);
     await page.goto(`/characters/${character.id}/edit`);
+    await page.locator('[role="tab"][id$="-tab-behavior"]').click();
     await expect(
       page.getByRole("combobox", { name: "Character Initiative" }),
     ).toHaveValue(level);

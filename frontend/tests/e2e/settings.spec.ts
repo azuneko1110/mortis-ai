@@ -1,3 +1,4 @@
+import { editorSection } from "./fixtures";
 import { test, expect } from "@playwright/test";
 import { authenticate } from "./fixtures";
 const api = "http://127.0.0.1:4199";
@@ -218,6 +219,7 @@ test("automatic language updates preserve unsaved character fields and the curre
   await page.goto("/characters/new");
   await page.locator('input[name="name"]').fill("Unsaved character / 草稿");
   await page.locator('textarea[name="personality"]').fill("Keep this draft");
+  await editorSection(page, "behavior");
   await page
     .getByRole("checkbox", {
       name: "Fictional Internal Monologue",

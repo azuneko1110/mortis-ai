@@ -1,3 +1,4 @@
+import { editorSection } from "./fixtures";
 import type { Page } from "@playwright/test";
 import type { Character } from "../../app/features/characters/types/character";
 import type { ConversationState } from "../../app/features/conversations/types/conversation";
@@ -35,6 +36,7 @@ async function createCharacter(page: Page, name = "Luna") {
   await page
     .getByRole("textbox", { name: "Personality", exact: true })
     .fill("Thoughtful and kind");
+  await editorSection(page, "system");
   await page
     .getByRole("textbox", { name: "System Prompt", exact: true })
     .fill("<script>Configuration, never executed</script>");
@@ -121,7 +123,11 @@ test("empty library, required validation, field limits, and duplicate submission
   await expect(page.getByRole("alert")).toHaveText("This field is required.");
   await expect(name).toHaveAttribute("maxlength", "80");
   await expect(
-    page.getByRole("textbox", { name: "System Prompt", exact: true }),
+    page.getByRole("textbox", {
+      name: "System Prompt",
+      exact: true,
+      includeHidden: true,
+    }),
   ).toHaveAttribute("maxlength", "4000");
   await name.fill("  Luna  ");
   // Two submissions in one browser event turn must create only one record.
@@ -167,6 +173,7 @@ test("create, refresh, edit all fields, and cancel editing without losing identi
   await page
     .getByRole("textbox", { name: "Personality", exact: true })
     .fill("  Updated personality  ");
+  await editorSection(page, "system");
   await page
     .getByRole("textbox", { name: "System Prompt", exact: true })
     .fill("  Updated configuration  ");
@@ -189,6 +196,7 @@ test("create, refresh, edit all fields, and cancel editing without losing identi
   await page
     .getByRole("textbox", { name: /Character Name/ })
     .fill("Unsaved name");
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("link", { name: "Cancel", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "星光", exact: true }),
@@ -390,6 +398,7 @@ test("Chinese forms and library preserve all user-created content", async ({
   await page
     .getByRole("textbox", { name: "角色简介", exact: true })
     .fill("User text stays original");
+  await editorSection(page, "system");
   await page
     .getByRole("textbox", { name: "系统提示词", exact: true })
     .fill("保持原文 / configuration");
@@ -425,6 +434,8 @@ test("keyboard form navigation, validation focus, saving, and delete-dialog focu
     page.getByRole("heading", { name: "Create Character", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(page.locator('[role="tab"][id$="-tab-basic"]')).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("textbox", { name: /Character Name/ }),
   ).toBeFocused();
@@ -437,15 +448,8 @@ test("keyboard form navigation, validation focus, saving, and delete-dialog focu
   await expect(
     page.getByRole("textbox", { name: "Personality", exact: true }),
   ).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("textbox", { name: "System Prompt", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Add example", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Tab");
+  await editorSection(page, "behavior");
+  await page.getByRole("combobox", { name: "Character Initiative" }).focus();
   await expect(
     page.getByRole("combobox", { name: "Character Initiative" }),
   ).toBeFocused();
@@ -460,6 +464,10 @@ test("keyboard form navigation, validation focus, saving, and delete-dialog focu
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("checkbox", { name: "Fictional Internal Monologue" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Cancel", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(

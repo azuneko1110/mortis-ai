@@ -304,9 +304,7 @@ textarea:focus-visible {
 }
 
 /* Compact settings controls retain a visible, restrained keyboard indicator. */
-.select-control select:focus-visible,
-.character-form input[type="text"]:focus-visible,
-.character-form textarea:focus-visible {
+.select-control select:focus-visible {
   outline: 1px solid var(--color-input-line);
   outline-offset: 2px;
   border-color: var(--color-focus);
@@ -625,4 +623,51 @@ textarea:focus-visible {
     margin-top: 1.5rem;
     background: transparent;
   }
+}
+
+/* Editor-only shared field variant: retain native input/select semantics. */
+.character-editor .editor-field,
+.character-editor .select-control select {
+  width: 100%;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-field);
+  background: var(--color-card);
+  color: var(--color-field-text);
+  padding: 12px 16px;
+  font-size: 16px;
+  line-height: 1.75;
+}
+.character-editor .select-control select {
+  height: 48px;
+  padding: 8px 44px 8px 16px;
+}
+.character-editor textarea {
+  resize: vertical;
+}
+.character-editor .editor-field:focus,
+.character-editor .select-control select:focus {
+  border-color: var(--color-brand-soft);
+  outline: none;
+  box-shadow: var(--shadow-field-focus);
+}
+.character-editor :is(button, a, input[type="checkbox"]):focus-visible {
+  outline: 2px solid var(--color-brand-soft);
+  outline-offset: 2px;
+}
+.character-editor input[type="checkbox"] {
+  accent-color: var(--color-brand-primary);
+}
+.editor-navigation [aria-selected="true"] {
+  background: color-mix(in srgb, var(--color-brand-soft) 16%, transparent);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.editor-navigation [aria-selected="true"] svg {
+  color: var(--color-brand-primary);
+}
+.editor-save-bar {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.editor-prompt-expanded textarea {
+  min-height: 60dvh;
 }
