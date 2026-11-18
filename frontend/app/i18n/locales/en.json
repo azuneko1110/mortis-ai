@@ -149,6 +149,18 @@
       "add": "Add example",
       "remove": "Remove",
       "removeNumber": "Remove example {{count}}"
+    },
+    "detail": {
+      "management": "Character management",
+      "more": "More character actions",
+      "information": "Character information",
+      "profile": "Profile",
+      "examples": "Example Dialogues",
+      "rules": "Generation Rules",
+      "source": "Show Markdown source",
+      "noExamples": "No example dialogues added.",
+      "enabled": "Enabled",
+      "disabled": "Disabled"
     }
   },
   "api": {

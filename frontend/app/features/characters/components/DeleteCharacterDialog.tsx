@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { Character } from "../types/character";
 import { useCharacters } from "../CharacterProvider";
+import { Trash2 } from "lucide-react";
 
 export function DeleteCharacterDialog({ character }: { character: Character }) {
   const { t } = useTranslation();
@@ -18,12 +19,13 @@ export function DeleteCharacterDialog({ character }: { character: Character }) {
     <>
       <button
         type="button"
-        className="secondary-button"
+        className="character-delete-action sidebar-action mt-1"
         onClick={() => {
           dialog.current?.showModal();
           cancel.current?.focus();
         }}
       >
+        <Trash2 size={18} aria-hidden="true" />
         {t("characters.delete")}
       </button>
       <dialog
@@ -72,7 +74,7 @@ export function DeleteCharacterDialog({ character }: { character: Character }) {
           <button
             type="button"
             disabled={manager.busy}
-            className="primary-button px-4 py-2 text-sm"
+            className="character-delete-action secondary-button min-h-11 font-semibold"
             onClick={async () => {
               if (deleting.current) return;
               deleting.current = true;

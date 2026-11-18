@@ -149,6 +149,18 @@
       "add": "添加示例",
       "remove": "移除",
       "removeNumber": "移除示例 {{count}}"
+    },
+    "detail": {
+      "management": "角色管理",
+      "more": "更多角色操作",
+      "information": "角色信息",
+      "profile": "角色资料",
+      "examples": "示例对话",
+      "rules": "生成规则",
+      "source": "显示 Markdown 原文",
+      "noExamples": "尚未添加示例对话。",
+      "enabled": "已启用",
+      "disabled": "未启用"
     }
   },
   "api": {
