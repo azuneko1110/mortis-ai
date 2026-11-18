@@ -7,7 +7,7 @@ test("isolated SSR and same-origin auth resources are ready", async ({
   const response = await page.goto("/login");
   expect(response?.status()).toBe(200);
   await expect(
-    page.getByRole("heading", { name: "Sign in", exact: true }),
+    page.getByRole("heading", { name: "Welcome back", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Sign in", exact: true }),

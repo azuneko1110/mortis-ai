@@ -283,3 +283,105 @@ textarea:focus-visible {
   outline: 1px solid var(--search-field-focus);
   outline-offset: 2px;
 }
+
+/* Login-only palette and focus treatment; shared form controls stay unchanged. */
+.login-page {
+  --login-canvas: #f8f7fb;
+  --login-surface: #ffffff;
+  --login-line: #eae7f0;
+  --login-heading: #202024;
+  --login-text: #35323c;
+  --login-muted: #777381;
+  --login-input-line: #dcd9e5;
+  --login-input-hover: #c9c4d8;
+  --login-placeholder: #aaa6b1;
+  background: var(--login-canvas);
+  color: var(--login-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  .login-page {
+    --login-canvas: var(--color-canvas);
+    --login-surface: var(--color-surface-raised);
+    --login-line: #39343f;
+    --login-heading: var(--color-ink);
+    --login-text: #e5e0eb;
+    --login-muted: #b7b2c0;
+    --login-input-line: #625c70;
+    --login-input-hover: #82788f;
+  }
+}
+
+.login-card {
+  background: var(--login-surface);
+  border-color: var(--login-line);
+}
+
+.login-heading {
+  color: var(--login-heading);
+}
+
+.login-muted,
+.login-password-toggle {
+  color: var(--login-muted);
+}
+
+.login-page .login-field {
+  @apply block h-12 w-full rounded-xl border px-4 text-base;
+  background: var(--login-surface);
+  border-color: var(--login-input-line);
+  color: var(--login-text);
+}
+
+.login-page .login-password {
+  padding-right: 3rem;
+}
+
+.login-page .login-field::placeholder {
+  color: var(--login-placeholder);
+}
+
+.login-page .login-field:enabled:hover:not(:focus) {
+  border-color: var(--login-input-hover);
+}
+
+.login-page .login-field:focus {
+  border-color: var(--color-chat-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(153 133 207 / 0.16);
+}
+
+.login-page button:focus-visible {
+  outline: 2px solid var(--color-chat-accent);
+  outline-offset: 3px;
+}
+
+.login-page .login-password-toggle:focus-visible {
+  outline-offset: -5px;
+}
+
+.login-password-toggle:hover {
+  color: var(--login-heading);
+}
+
+.login-submit {
+  background: var(--color-character-bubble);
+  color: #ffffff;
+}
+
+.login-submit:enabled:hover {
+  background: #725bae;
+}
+
+.login-submit:enabled:active {
+  background: #66509e;
+}
+
+.login-submit:disabled {
+  background: var(--color-active);
+  color: var(--color-muted);
+}
+
+.login-page .login-error {
+  border-color: var(--color-chat-accent);
+}

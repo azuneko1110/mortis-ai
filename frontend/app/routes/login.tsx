@@ -98,33 +98,43 @@ export default function Login({ loaderData }: Route.ComponentProps) {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12">
+    <main className="login-page flex min-h-dvh items-center justify-center px-4 py-6 sm:py-10">
       <section
         aria-labelledby="login-title"
-        className="w-full max-w-sm rounded-panel border border-line bg-surface-raised p-6 sm:p-8"
+        className="login-card w-full max-w-[420px] rounded-[20px] border p-6 sm:p-9"
       >
-        <div className="mb-6 flex items-center gap-3">
-          <img src="/mortis.png" alt="" width={32} height={32} />
-          <span className="text-lg font-semibold tracking-tight">
+        <div className="login-heading mb-6 flex items-center gap-3">
+          <img
+            src="/mortis.png"
+            alt=""
+            width={40}
+            height={40}
+            className="size-10 shrink-0 object-contain"
+          />
+          <span className="text-xl font-semibold tracking-tight">
             {t("app.name")}
           </span>
         </div>
         <h1
           id="login-title"
-          className="mb-6 text-2xl font-semibold tracking-tight"
+          className="login-heading text-[28px] leading-tight font-semibold tracking-tight sm:text-[30px]"
         >
-          {t("auth.login")}
+          {t("auth.welcomeBack")}
         </h1>
+        <p className="login-muted mt-2 text-sm">{t("auth.subtitle")}</p>
         <form
           method="post"
           action="/auth/login"
           noValidate
           onSubmit={submit}
           aria-busy={busy}
-          className="space-y-5"
+          className="mt-7 sm:mt-8"
         >
-          <div>
-            <label htmlFor="login-email" className="text-sm font-medium">
+          <div className="mb-5">
+            <label
+              htmlFor="login-email"
+              className="mb-2 block text-sm font-medium"
+            >
               {t("auth.email")}
             </label>
             <input
@@ -142,14 +152,17 @@ export default function Login({ loaderData }: Route.ComponentProps) {
               disabled={busy}
               aria-invalid={error === "invalid_request"}
               aria-describedby={error ? "login-error" : undefined}
-              className="mt-1 block w-full rounded-control border border-input-line bg-surface-raised px-3 py-2.5 text-sm"
+              className="login-field"
             />
           </div>
-          <div>
-            <label htmlFor="login-password" className="text-sm font-medium">
+          <div className="mb-6">
+            <label
+              htmlFor="login-password"
+              className="mb-2 block text-sm font-medium"
+            >
               {t("auth.password")}
             </label>
-            <div className="relative mt-1">
+            <div className="relative">
               <input
                 id="login-password"
                 name="password"
@@ -165,11 +178,11 @@ export default function Login({ loaderData }: Route.ComponentProps) {
                 disabled={busy}
                 aria-invalid={error === "invalid_request"}
                 aria-describedby={error ? "login-error" : undefined}
-                className="block w-full rounded-control border border-input-line bg-surface-raised py-2.5 pl-3 pr-12 text-sm"
+                className="login-field login-password"
               />
               <button
                 type="button"
-                className="icon-button absolute right-0 top-0 h-full min-w-11"
+                className="login-password-toggle absolute inset-y-0 right-1 flex w-11 items-center justify-center rounded-lg"
                 aria-label={t(
                   visible ? "auth.hidePassword" : "auth.showPassword",
                 )}
@@ -190,20 +203,20 @@ export default function Login({ loaderData }: Route.ComponentProps) {
               ref={alert}
               tabIndex={-1}
               role="alert"
-              className="text-sm text-ink outline-none"
+              className="login-error mb-4 px-3 text-sm outline-none"
             >
               {t(`auth.errors.${error}`)}
             </p>
           )}
           {!csrf && !error && (
-            <p role="status" className="text-sm text-muted">
+            <p role="status" className="login-muted mb-4 text-sm">
               {t("auth.initializing")}
             </p>
           )}
           {!csrf && error && (
             <button
               type="button"
-              className="text-sm underline underline-offset-4"
+              className="mb-4 text-sm underline underline-offset-4"
               onClick={() => {
                 setError(null);
                 setInitialization((n) => n + 1);
@@ -215,12 +228,14 @@ export default function Login({ loaderData }: Route.ComponentProps) {
           <button
             type="submit"
             disabled={busy || !csrf}
-            className="primary-button min-h-11 w-full px-4 py-2.5 text-sm disabled:opacity-60"
+            className="login-submit h-12 w-full rounded-xl px-4 text-base font-semibold"
           >
             {t(busy ? "auth.signingIn" : "auth.login")}
           </button>
           <noscript>
-            <p className="text-sm text-muted">{t("auth.requiresJavaScript")}</p>
+            <p className="login-muted mt-4 text-sm">
+              {t("auth.requiresJavaScript")}
+            </p>
           </noscript>
         </form>
       </section>
