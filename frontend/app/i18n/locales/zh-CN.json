@@ -35,6 +35,7 @@
   "chat": {
     "label": "你的消息",
     "placeholder": "此刻，你在想些什么？",
+    "characterPlaceholder": "给{{name}}发消息…",
     "send": "发送消息",
     "composer": "消息输入区",
     "empty": "暂无对话",

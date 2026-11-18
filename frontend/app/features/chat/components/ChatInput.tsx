@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 interface ChatInputProps {
   conversationId: string | null;
+  characterName?: string;
   isResponding: boolean;
   loading: boolean;
   onStop: () => void;
@@ -13,6 +14,7 @@ interface ChatInputProps {
 
 export function ChatInput({
   conversationId,
+  characterName,
   isResponding,
   loading,
   onSend,
@@ -73,7 +75,7 @@ export function ChatInput({
       aria-label={t("chat.composer")}
       className="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pt-2 sm:px-8 sm:pb-6"
     >
-      <div className="chat-composer rounded-[22px] border border-input-line bg-surface-raised p-3 focus-within:border-focus focus-within:ring-1 focus-within:ring-input-line motion-safe:transition-colors">
+      <div className="chat-composer flex items-end gap-2 rounded-[20px] border border-line bg-surface-raised p-2.5 focus-within:border-focus focus-within:ring-1 focus-within:ring-input-line">
         <label htmlFor="chat-message" className="sr-only">
           {t("chat.label")}
         </label>
@@ -98,10 +100,14 @@ export function ChatInput({
           maxLength={16000}
           readOnly={saving || loading}
           rows={1}
-          placeholder={t("chat.placeholder")}
-          className="block max-h-40 min-h-6 w-full resize-none overflow-y-auto bg-transparent px-1 py-0 text-base leading-6 text-ink placeholder:text-muted"
+          placeholder={
+            characterName
+              ? t("chat.characterPlaceholder", { name: characterName })
+              : t("chat.placeholder")
+          }
+          className="my-1.5 block max-h-40 min-h-6 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-0 text-base leading-6 text-ink placeholder:text-muted"
         />
-        <div className="mt-1 flex items-center justify-end gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-2">
           {canStop && (
             <button
               type="button"
@@ -115,7 +121,7 @@ export function ChatInput({
             type="submit"
             disabled={!canSend}
             aria-label={t("chat.send")}
-            className="primary-button flex size-9 shrink-0 items-center justify-center rounded-full disabled:border-line disabled:bg-surface disabled:text-muted"
+            className="chat-send"
           >
             <ArrowUp size={18} aria-hidden="true" />
           </button>

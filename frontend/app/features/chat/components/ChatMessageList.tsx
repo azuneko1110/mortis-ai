@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage as Message } from "../types/chat";
 import { ChatMessage } from "./ChatMessage";
+import { ChatAvatar } from "./ChatAvatar";
 import { TypingIndicator } from "./TypingIndicator";
 import type { AvatarPreset } from "../../characters/types/character";
 
@@ -113,17 +114,19 @@ export function ChatMessageList({
             />
           ))}
           {streamingText && (
-            <li className="flex justify-start">
+            <li className="flex min-w-0 items-start justify-start gap-2.5">
+              <ChatAvatar avatar={avatar} portrait={portrait} />
               <article
                 aria-label={t("chat.streamingResponse")}
                 aria-busy="true"
-                className="assistant-bubble max-w-full whitespace-pre-wrap text-sm [overflow-wrap:anywhere]"
+                className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${characterResponse ? "" : "message-bubble bg-assistant-bubble"}`}
                 aria-live="off"
               >
                 <ExpressionRenderer
                   segments={streamingSegments}
                   characterResponse={characterResponse}
                   content={streamingText}
+                  streaming
                 />
               </article>
             </li>

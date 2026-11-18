@@ -35,6 +35,7 @@
   "chat": {
     "label": "Your message",
     "placeholder": "What’s on your mind?",
+    "characterPlaceholder": "Message {{name}}…",
     "send": "Send message",
     "composer": "Message composer",
     "empty": "Empty conversation",

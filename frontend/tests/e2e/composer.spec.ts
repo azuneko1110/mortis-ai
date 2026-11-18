@@ -17,8 +17,8 @@ for (const appearance of ["light", "dark"] as const) {
       });
     if (capture === "before") return;
     const shell = composer.locator(".chat-composer");
-    expect((await shell.boundingBox())!.height).toBeGreaterThanOrEqual(88);
-    expect((await shell.boundingBox())!.height).toBeLessThanOrEqual(104);
+    expect((await shell.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+    expect((await shell.boundingBox())!.height).toBeLessThanOrEqual(64);
     const styles = await input(page).evaluate((el) => {
       const s = getComputedStyle(el);
       return {
@@ -44,12 +44,21 @@ for (const appearance of ["light", "dark"] as const) {
       exact: true,
     });
     expect((await send.boundingBox())!.width).toBe(36);
+    await expect(send).toBeDisabled();
+    await expect(send).toHaveCSS(
+      "background-color",
+      appearance === "light" ? "rgb(231, 231, 231)" : "rgb(51, 51, 51)",
+    );
     expect(
       await send.evaluate((el) =>
         parseFloat(getComputedStyle(el).borderRadius),
       ),
     ).toBeGreaterThanOrEqual(18);
     await input(page).fill("One\nTwo\nThree");
+    await expect(send).toBeEnabled();
+    await expect(send).toHaveCSS("background-color", "rgb(153, 133, 207)");
+    await send.focus();
+    await expect(send).toHaveCSS("outline-style", "solid");
     expect((await input(page).boundingBox())!.height).toBeGreaterThan(24);
     await input(page).fill(
       Array(30).fill("Long multiline message 中文 日本語").join("\n"),
@@ -58,7 +67,7 @@ for (const appearance of ["light", "dark"] as const) {
     expect(
       await input(page).evaluate((el) => el.scrollHeight > el.clientHeight),
     ).toBe(true);
-    for (const width of [1280, 768, 390]) {
+    for (const width of [1280, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 600 });
       await expect(send).toBeInViewport();
       expect(

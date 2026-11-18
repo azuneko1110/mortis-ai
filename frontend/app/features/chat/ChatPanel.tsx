@@ -97,6 +97,7 @@ export function ChatPanel() {
       )}
       <ChatInput
         conversationId={conversationId}
+        characterName={character?.name}
         isResponding={isResponding || Boolean(historyError)}
         loading={loading}
         onSend={sendMessage}
