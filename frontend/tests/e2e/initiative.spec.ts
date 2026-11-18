@@ -1,9 +1,11 @@
+import { editorSection } from "./fixtures";
 import { test, expect, setLanguage } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 test("initiative has accessible keyboard controls, translations and persisted settings", async ({
   page,
 }) => {
   await page.goto("/characters/new");
+  await editorSection(page, "behavior");
   const selector = page.getByRole("combobox", { name: "Character Initiative" });
   await expect(selector).toHaveValue("MEDIUM");
   await expect(selector).toHaveAccessibleDescription(
@@ -21,18 +23,23 @@ test("initiative has accessible keyboard controls, translations and persisted se
   // Native popup key handling varies by OS; selection uses Playwright's native select API.
   await selector.selectOption("HIGH");
   await expect(selector).toHaveValue("HIGH");
+  await editorSection(page, "basic");
   await page
     .getByRole("textbox", { name: /Character Name/ })
     .fill("Initiative test");
+  await editorSection(page, "behavior");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Initiative test", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Edit Character", exact: true }).click();
+  await editorSection(page, "behavior");
   await expect(selector).toHaveValue("HIGH");
   await page.reload();
+  await editorSection(page, "behavior");
   await expect(selector).toHaveValue("HIGH");
   await setLanguage(page, "zh-CN");
+  await editorSection(page, "behavior");
   const chinese = page.getByRole("combobox", { name: "角色主动性" });
   await expect(chinese).toHaveValue("HIGH");
   await expect(chinese.getByRole("option", { name: /低/ })).toBeAttached();
@@ -54,9 +61,12 @@ test("failed saves retain selection and pending saves disable initiative", async
   page,
 }) => {
   await page.goto("/characters/new");
+  await editorSection(page, "behavior");
+  await editorSection(page, "basic");
   await page
     .getByRole("textbox", { name: /Character Name/ })
     .fill("Error test");
+  await editorSection(page, "behavior");
   const selector = page.getByRole("combobox", { name: "Character Initiative" });
   await selector.selectOption("HIGH");
   await page.request.post(`${api}/__fault`, {

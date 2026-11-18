@@ -1,3 +1,4 @@
+import { editorSection } from "./fixtures";
 import { test, expect, setLanguage } from "./fixtures";
 import { readFileSync } from "node:fs";
 const api = "http://127.0.0.1:4199/__seed/api/v1";
@@ -40,6 +41,7 @@ for (const appearance of ["light", "dark"] as const) {
         name: "Response Length",
         exact: true,
       });
+    await editorSection(page, "behavior");
     await style.scrollIntoViewIfNeeded();
     await page.setViewportSize({ width: 1280, height: 900 });
     const a = await style.boundingBox(),
@@ -53,7 +55,7 @@ for (const appearance of ["light", "dark"] as const) {
     ]) {
       await expect(select).toHaveCSS("appearance", "none");
       await expect(select).toHaveCSS("padding-right", "44px");
-      expect((await select.boundingBox())!.height).toBe(40);
+      expect((await select.boundingBox())!.height).toBe(48);
       const arrow = select.locator("..").locator("svg");
       await expect(arrow).toHaveAttribute("aria-hidden", "true");
       expect(
@@ -116,6 +118,7 @@ for (const appearance of ["light", "dark"] as const) {
     await page
       .getByRole("link", { name: "Edit Character", exact: true })
       .click();
+    await editorSection(page, "behavior");
     await expect(
       page.getByRole("checkbox", {
         name: "Fictional Internal Monologue",
@@ -123,6 +126,7 @@ for (const appearance of ["light", "dark"] as const) {
       }),
     ).toBeChecked();
     await setLanguage(page, "zh-CN");
+    await editorSection(page, "behavior");
     await expect(
       page.getByRole("combobox", { name: "表达风格", exact: true }),
     ).toHaveValue("ROLEPLAY");

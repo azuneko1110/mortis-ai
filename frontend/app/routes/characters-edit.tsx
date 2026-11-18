@@ -25,21 +25,21 @@ export default function EditCharacter({ loaderData }: Route.ComponentProps) {
     );
   const detailPath = `/characters/${encodeURIComponent(character.id)}`;
   return (
-    <CharacterPage title={t("characters.edit")}>
-      <ApiFeedback error={manager.error} />
-      <CharacterForm
-        key={character.id}
-        initial={character}
-        disabled={!manager.isReady}
-        cancelTo={detailPath}
-        onSave={async (input) => {
-          if (!(await manager.updateCharacter(character.id, input)))
-            return false;
-          void navigate(detailPath);
-          return true;
-        }}
-      />
-      <PortraitEditor id={character.id} view={portraits} />
-    </CharacterPage>
+    <CharacterForm
+      title={t("characters.edit")}
+      appearance={<PortraitEditor id={character.id} view={portraits} />}
+      feedback={<ApiFeedback error={manager.error} />}
+      onSaved={() => {
+        void navigate(detailPath);
+      }}
+      key={character.id}
+      initial={character}
+      disabled={!manager.isReady}
+      cancelTo={detailPath}
+      onSave={async (input) => {
+        if (!(await manager.updateCharacter(character.id, input))) return false;
+        return true;
+      }}
+    />
   );
 }

@@ -161,6 +161,40 @@
       "noExamples": "尚未添加示例对话。",
       "enabled": "已启用",
       "disabled": "未启用"
+    },
+    "editor": {
+      "basic": {
+        "title": "基础资料",
+        "short": "基础",
+        "description": "定义角色的基本身份、背景和性格。"
+      },
+      "appearance": {
+        "title": "角色形象",
+        "short": "形象",
+        "description": "管理角色立绘与表情差分。"
+      },
+      "behavior": {
+        "title": "行为与表达",
+        "short": "行为",
+        "description": "调整角色在对话中的行为及表达方式。"
+      },
+      "examples": {
+        "title": "对话示例",
+        "short": "示例",
+        "description": "通过示例引导角色的对话风格。"
+      },
+      "system": {
+        "title": "系统设定",
+        "short": "设定",
+        "description": "编辑角色的高级系统指令。"
+      },
+      "navigation": "编辑器分区",
+      "discard": "放弃未保存的角色修改？",
+      "unsaved": "角色修改尚未保存",
+      "saved": "没有未保存的角色修改",
+      "expand": "展开编辑器",
+      "collapse": "收起编辑器",
+      "mediaSaved": "立绘上传、移除和表情差分设置会立即保存，与下方的保存操作独立。仅选择文件不会上传。"
     }
   },
   "api": {

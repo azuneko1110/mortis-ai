@@ -11,6 +11,7 @@ test("portraits stay outside provider payloads while real upload, mood, SSE and 
     })
   ).json();
   await page.goto(`/characters/${c.id}/edit`);
+  await page.locator('[role="tab"][id$="-tab-appearance"]').click();
   const panel = page.getByRole("region", {
       name: "Character Portraits",
       exact: true,

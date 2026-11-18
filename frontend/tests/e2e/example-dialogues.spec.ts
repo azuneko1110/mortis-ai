@@ -1,3 +1,4 @@
+import { editorSection } from "./fixtures";
 import { test, expect, setLanguage } from "./fixtures";
 
 for (const mobile of [false, true]) {
@@ -18,19 +19,18 @@ for (const mobile of [false, true]) {
     await page
       .getByRole("textbox", { name: mobile ? /角色名称/ : /Character Name/ })
       .fill("Example companion");
+    await editorSection(page, "examples");
     await add.click();
     await save.click();
     await expect(page.getByRole("alert")).toContainText(
       mobile ? "非空" : "nonblank",
     );
-    const users = page.getByRole("textbox", {
-      name: mobile ? "用户消息" : "User Message",
-      exact: true,
-    });
-    const replies = page.getByRole("textbox", {
-      name: mobile ? "角色回复" : "Character Response",
-      exact: true,
-    });
+    const users = page.locator(
+      'textarea[name^="exampleDialogues."][name$=".user"]',
+    );
+    const replies = page.locator(
+      'textarea[name^="exampleDialogues."][name$=".assistant"]',
+    );
     await expect(users.first()).toBeFocused();
     await expect(users.first()).toHaveAttribute("maxlength", "1000");
     await users.first().fill("First question / 你好");
@@ -44,10 +44,13 @@ for (const mobile of [false, true]) {
     ).toBeVisible();
     const path = new URL(page.url()).pathname;
     await page.goto(`${path}/edit`);
+    await editorSection(page, "examples");
     await expect(users).toHaveCount(2);
     await expect(users.first()).toHaveValue("First question / 你好");
     await expect(replies.nth(1)).toHaveValue("Second reply");
+    await page.locator('button[id$="-toggle"]').nth(1).click();
     await replies.nth(1).fill("Edited reply");
+    await page.locator('button[id$="-toggle"]').first().click();
     await page
       .getByRole("button", {
         name: mobile ? "移除示例 1" : "Remove example 1",
@@ -58,6 +61,7 @@ for (const mobile of [false, true]) {
     await save.click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await page.goto(`${path}/edit`);
+    await editorSection(page, "examples");
     await expect(replies.first()).toHaveValue("Edited reply");
     expect(
       await page.evaluate(
@@ -73,6 +77,7 @@ for (const mobile of [false, true]) {
     await save.click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await page.goto(`${path}/edit`);
+    await editorSection(page, "examples");
     await expect(users).toHaveCount(0);
   });
 }
@@ -84,16 +89,17 @@ test("example count is bounded and switching cards does not reuse examples", asy
   await page
     .getByRole("textbox", { name: /Character Name/ })
     .fill("Bounded examples");
+  await editorSection(page, "examples");
   const add = page.getByRole("button", { name: "Add example", exact: true });
   for (let i = 0; i < 10; i++) {
     await add.click();
     await page
       .getByRole("textbox", { name: "User Message", exact: true })
-      .nth(i)
+      .first()
       .fill(`Question ${i}`);
     await page
       .getByRole("textbox", { name: "Character Response", exact: true })
-      .nth(i)
+      .first()
       .fill(`Reply ${i}`);
   }
   await expect(add).toBeDisabled();
@@ -108,6 +114,7 @@ test("example count is bounded and switching cards does not reuse examples", asy
   await expect(
     page.getByRole("textbox", { name: "User Message", exact: true }),
   ).toHaveCount(0);
+  await editorSection(page, "examples");
   await expect(
     page.getByText("0 / 10 examples", { exact: true }),
   ).toBeVisible();

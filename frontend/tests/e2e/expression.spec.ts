@@ -1,9 +1,11 @@
+import { editorSection } from "./fixtures";
 import { test, expect, setLanguage } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 test("expression settings persist with keyboard controls, Chinese labels, pending state and recoverable errors", async ({
   page,
 }) => {
   await page.goto("/characters/new");
+  await editorSection(page, "behavior");
   const style = page.getByRole("combobox", { name: "Expression Style" });
   const length = page.getByRole("combobox", { name: "Response Length" });
   const monologue = page.getByRole("checkbox", {
@@ -22,9 +24,11 @@ test("expression settings persist with keyboard controls, Chinese labels, pendin
   await expect(monologue).toBeChecked();
   await style.selectOption("LIGHT_NOVEL");
   await length.selectOption("DETAILED");
+  await editorSection(page, "basic");
   await page
     .getByRole("textbox", { name: /Character Name/ })
     .fill("Expression test");
+  await editorSection(page, "behavior");
   await page.request.post(`${api}/__fault`, {
     data: { method: "POST", path: "/characters", status: 503 },
   });
@@ -43,11 +47,14 @@ test("expression settings persist with keyboard controls, Chinese labels, pendin
     page.getByRole("heading", { name: "Expression test", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Edit Character", exact: true }).click();
+  await editorSection(page, "behavior");
   await expect(style).toHaveValue("LIGHT_NOVEL");
   await page.reload();
+  await editorSection(page, "behavior");
   await expect(length).toHaveValue("DETAILED");
   await expect(monologue).toBeChecked();
   await setLanguage(page, "zh-CN");
+  await editorSection(page, "behavior");
   await expect(page.getByRole("region", { name: "角色表达" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "表达风格" })).toHaveValue(
     "LIGHT_NOVEL",

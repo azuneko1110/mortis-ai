@@ -1,3 +1,4 @@
+import { editorSection } from "./fixtures";
 import { test, expect, navigation, actions, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 const api = "http://127.0.0.1:4199/__seed/api/v1";
@@ -242,6 +243,7 @@ for (const appearance of ["light", "dark"] as const) {
       await page.keyboard.press("Escape");
     }
     await page.goto(`/characters/${character.id}/edit`);
+    await editorSection(page, "behavior");
     await expect(
       page.getByRole("heading", { name: "Edit Character", exact: true }),
     ).toBeVisible();
@@ -251,6 +253,7 @@ for (const appearance of ["light", "dark"] as const) {
         name: "Character Portraits",
         exact: true,
       });
+      await editorSection(page, "appearance");
       await portrait.scrollIntoViewIfNeeded();
       await expect(portrait).toBeVisible();
       await screenshot(page, `${appearance}-portraits`);
