@@ -6,9 +6,12 @@ export interface NarrationPart {
 /** Presentation only: recognize whole asterisk-emphasis paragraphs, not general Markdown.
  * Keep whitespace, code, inline emphasis and incomplete delimiters literal.
  */
-export function parseNarration(text: string): NarrationPart[] {
+export function parseNarration(
+  text: string,
+  streaming = false,
+): NarrationPart[] {
   let fence: { marker: string; length: number } | undefined;
-  return text.split(/(\r?\n(?:[ \t]*\r?\n)+)/).map((part) => {
+  return text.split(/(\r?\n(?:[ \t]*\r?\n)+)/).map((part, index, parts) => {
     let code = Boolean(fence);
     for (const line of part.split(/\r?\n/)) {
       const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
@@ -29,6 +32,7 @@ export function parseNarration(text: string): NarrationPart[] {
     const body = trimmed.slice(1, -1);
     if (
       !code &&
+      (!streaming || index < parts.length - 1) &&
       trimmed.startsWith("*") &&
       trimmed.endsWith("*") &&
       body.length > 0 &&

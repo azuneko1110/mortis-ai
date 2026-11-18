@@ -17,8 +17,8 @@ for (const appearance of ["light", "dark"] as const) {
       });
     if (capture === "before") return;
     const shell = composer.locator(".chat-composer");
-    expect((await shell.boundingBox())!.height).toBeGreaterThanOrEqual(88);
-    expect((await shell.boundingBox())!.height).toBeLessThanOrEqual(104);
+    expect((await shell.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+    expect((await shell.boundingBox())!.height).toBeLessThanOrEqual(64);
     const styles = await input(page).evaluate((el) => {
       const s = getComputedStyle(el);
       return {
@@ -43,13 +43,29 @@ for (const appearance of ["light", "dark"] as const) {
       name: "Send message",
       exact: true,
     });
-    expect((await send.boundingBox())!.width).toBe(36);
+    expect((await send.boundingBox())!.width).toBe(38);
+    await expect(send).toBeDisabled();
+    await expect(send).toHaveCSS(
+      "background-color",
+      appearance === "light" ? "rgb(231, 231, 231)" : "rgb(51, 51, 51)",
+    );
     expect(
       await send.evaluate((el) =>
         parseFloat(getComputedStyle(el).borderRadius),
       ),
     ).toBeGreaterThanOrEqual(18);
     await input(page).fill("One\nTwo\nThree");
+    await expect(send).toBeEnabled();
+    await expect(send).toHaveCSS("background-color", "rgb(153, 133, 207)");
+    await send.focus();
+    await expect(send).toHaveCSS("outline-style", "solid");
+    await expect(send).toHaveCSS("outline-color", "rgb(153, 133, 207)");
+    await expect(shell).toHaveCSS("border-color", "rgb(153, 133, 207)");
+    await expect(shell).toHaveCSS("border-width", "1px");
+    await expect(shell).toHaveCSS(
+      "box-shadow",
+      "rgba(153, 133, 207, 0.22) 0px 0px 0px 2px",
+    );
     expect((await input(page).boundingBox())!.height).toBeGreaterThan(24);
     await input(page).fill(
       Array(30).fill("Long multiline message 中文 日本語").join("\n"),
@@ -58,7 +74,7 @@ for (const appearance of ["light", "dark"] as const) {
     expect(
       await input(page).evaluate((el) => el.scrollHeight > el.clientHeight),
     ).toBe(true);
-    for (const width of [1280, 768, 390]) {
+    for (const width of [1280, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 600 });
       await expect(send).toBeInViewport();
       expect(
@@ -69,6 +85,12 @@ for (const appearance of ["light", "dark"] as const) {
     }
     await input(page).fill("");
     expect((await input(page).boundingBox())!.height).toBe(24);
+    await input(page).evaluate((el) => el.blur());
+    await expect(shell).toHaveCSS(
+      "border-color",
+      appearance === "light" ? "rgb(231, 231, 235)" : "rgb(64, 64, 71)",
+    );
+    await expect(shell).toHaveCSS("box-shadow", "none");
     await page.goto("/characters/new");
     const other = page.getByRole("textbox", {
       name: "Description",

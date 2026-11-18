@@ -225,11 +225,18 @@ no examples. Existing character APIs preserve examples; submitting an empty list
 clears them. Legacy import preserves the optional field and old snapshots remain
 compatible. Conversation export is a transcript, not a character-card export.
 Assistant replies in character conversations recognize standalone `*narration*`
-paragraphs as smaller, muted italic text. Inline emphasis, code blocks, incomplete
+paragraphs as transparent italic blocks, separate from dialogue bubbles. Inline emphasis, code blocks, incomplete
 asterisks and other Markdown remain literal; chat does not use a general Markdown
-renderer. Structured action/narration segments use the same visual distinction.
-User messages and generic chats retain their rendering. Streaming and loaded
-history share presentation logic without rewriting stored content.
+renderer. Structured action/thought/narration segments use the same visual distinction.
+User text stays literal in neutral bubbles; generic chats do not parse narration. Streaming and loaded
+history share presentation logic without rewriting stored content. Consecutive dialogue
+paragraphs share a bubble, with one avatar and timestamp for the entire message.
+Streaming waits for a paragraph boundary or completion before classifying italic text.
+Chat colors are centralized in `app/app.css`: dialogue uses `#7F68BB` with white text;
+narration uses `#6F6A7D` in light mode and `#B8B1C8` in dark mode. The Send button
+keeps its independent `#9985CF` accent. User bubbles adapt to dark mode.
+The compact composer preserves multiline/IME handling and uses a
+localized character-name placeholder when available.
 
 The backend uses bounded, untrusted demonstrations to guide tone without adding
 fake messages to history; see [prompt and persistence rules](../backend/README.md#character-system).

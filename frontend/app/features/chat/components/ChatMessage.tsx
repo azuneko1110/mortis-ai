@@ -56,7 +56,13 @@ export function ChatMessage({
         className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${isUser ? "text-right" : "text-left"}`}
       >
         <div
-          className={`rounded-panel px-4 py-3 text-left text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] ${isUser ? "bg-user-bubble" : "bg-assistant-bubble"}`}
+          className={
+            isUser
+              ? "message-bubble bg-user-bubble text-user-dialogue"
+              : characterResponse
+                ? undefined
+                : "message-bubble bg-assistant-bubble"
+          }
         >
           {isUser ? (
             message.content
@@ -68,7 +74,7 @@ export function ChatMessage({
             />
           )}
         </div>
-        <div className="mt-1.5 px-1 text-[11px] text-muted">
+        <div className="mt-1.5 px-1 text-xs text-muted">
           <span className="sr-only">{t("chat.sentAt")} </span>
           <time dateTime={message.createdAt}>{time}</time>
         </div>

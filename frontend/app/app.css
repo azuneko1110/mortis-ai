@@ -21,7 +21,13 @@
   --color-focus: #171717;
   --color-overlay: #000000;
   --color-assistant-bubble: #ffffff;
-  --color-user-bubble: #f0f0f0;
+  --color-chat-accent: #9985cf;
+  --color-composer-line: #e7e7eb;
+  --color-character-bubble: #7f68bb;
+  --color-character-dialogue: #ffffff;
+  --color-character-narration: #6f6a7d;
+  --color-user-bubble: #efeff1;
+  --color-user-dialogue: #242424;
   --radius-control: 0.5rem;
   --radius-panel: 0.75rem;
   --shadow-soft: 0 2px 8px rgb(0 0 0 / 0.06);
@@ -51,6 +57,9 @@ html {
     --color-focus: #f5f5f5;
     --color-assistant-bubble: #121212;
     --color-user-bubble: #262626;
+    --color-user-dialogue: #f5f5f5;
+    --color-composer-line: #404047;
+    --color-character-narration: #b8b1c8;
     --shadow-soft: 0 2px 8px rgb(0 0 0 / 0.2);
   }
 }
@@ -81,6 +90,20 @@ textarea:focus-visible {
 }
 
 /* The shared composer owns its focus boundary; other textarea outlines remain. */
+.chat-composer {
+  border-color: var(--color-composer-line);
+}
+
+.chat-composer:focus-within {
+  border-color: var(--color-chat-accent);
+  box-shadow: 0 0 0 2px rgb(153 133 207 / 0.22);
+}
+
+.chat-composer .chat-send:focus-visible {
+  outline: 2px solid var(--color-chat-accent);
+  outline-offset: 3px;
+}
+
 .chat-composer textarea,
 .chat-composer textarea:focus-visible {
   border: none;
@@ -141,6 +164,21 @@ textarea:focus-visible {
 }
 
 @layer components {
+  .message-bubble {
+    @apply rounded-panel px-4 py-3.5 text-left text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere];
+  }
+  .character-bubble {
+    @apply rounded-[10px] bg-character-bubble px-4 py-3 text-sm leading-[1.65] text-character-dialogue;
+  }
+  .character-narration {
+    @apply px-4 text-sm leading-[1.65] italic text-character-narration;
+  }
+  .chat-send {
+    @apply flex size-[38px] shrink-0 items-center justify-center rounded-full bg-chat-accent text-character-dialogue enabled:hover:brightness-95 enabled:active:brightness-90 disabled:bg-active disabled:text-muted;
+  }
+  .chat-send[aria-busy="true"] {
+    @apply bg-chat-accent text-character-dialogue;
+  }
   .sidebar-action {
     @apply flex min-h-11 w-full shrink-0 items-center gap-3 rounded-control border-0 bg-transparent px-3 py-2.5 text-left text-sm text-ink shadow-none motion-safe:transition-colors disabled:cursor-not-allowed disabled:text-muted disabled:opacity-60;
   }

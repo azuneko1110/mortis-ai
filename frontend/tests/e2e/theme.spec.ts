@@ -120,7 +120,9 @@ for (const appearance of ["light", "dark"] as const) {
         appearance === "dark" ? "#f5f5f5" : "#171717",
       );
       expect(values.scheme).toBe(appearance);
-      for (const value of Object.values(values.colors)) {
+      // The neutral user bubble intentionally has a slight cool tint.
+      for (const [name, value] of Object.entries(values.colors)) {
+        if (name === "user-bubble") continue;
         const c = hex(value).slice(1).match(/../g)!;
         expect(c[0]).toBe(c[1]);
         expect(c[1]).toBe(c[2]);
