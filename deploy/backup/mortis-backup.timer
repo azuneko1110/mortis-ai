@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Mortis AI production backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+RandomizedDelaySec=45m
+Persistent=true
+Unit=mortis-backup.service
+
+[Install]
+WantedBy=timers.target
