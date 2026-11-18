@@ -18,7 +18,10 @@ export default function Characters() {
         <p className="max-w-xl text-sm leading-6 text-muted">
           {t("characters.libraryDescription")}
         </p>
-        <Link to="/characters/new" className="primary-button px-4 py-2 text-sm">
+        <Link
+          to="/characters/new"
+          className="primary-button character-library-primary inline-flex h-12 items-center justify-center rounded-[14px] px-5 text-base font-semibold"
+        >
           {t("characters.create")}
         </Link>
       </div>
@@ -68,7 +71,10 @@ export default function Characters() {
                 </p>
               )}
               <div className="mt-4">
-                <StartCharacterChat character={character} />
+                <StartCharacterChat
+                  character={character}
+                  className="character-library-primary h-11 rounded-xl px-[18px] text-[15px] font-semibold"
+                />
               </div>
             </li>
           ))}
