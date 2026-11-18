@@ -504,6 +504,25 @@ class BackupTests(unittest.TestCase):
         self.assertNotIn('"backup_complete"', output.getvalue())
         self.assertEqual(safety.STAGE, "cleanup")
 
+    def test_collector_stage_failures_never_upload_or_advance_success(self):
+        marker = self.base / "last-success.json"
+        marker.write_text("previous")
+        for stage in ("inventory", "dump", "portraits", "archive", "cleanup"):
+            with self.subTest(stage=stage):
+                output = io.StringIO()
+                def failed_collection(args, target, budget, env, **kwargs):
+                    budget.write(target, b"partial archive")
+                    raise safety.Failure("process_failed", 1, stage)
+                with patch.object(safety, "stream_process", side_effect=failed_collection), patch.object(backup, "restic") as restic, contextlib.redirect_stdout(output):
+                    with self.assertRaises(safety.Failure) as raised:
+                        backup.backup({})
+                self.assertEqual(raised.exception.stage, stage)
+                restic.assert_not_called()
+                self.assertEqual(marker.read_text(), "previous")
+                self.assertFalse((self.base / "last-success.pending").exists())
+                self.assertFalse((self.base / "work").exists())
+                self.assertNotIn("backup_complete", output.getvalue())
+
     def test_interruption_after_upload_does_not_record_success(self):
         real_remove = backup.shutil.rmtree
         def interrupted(path):
