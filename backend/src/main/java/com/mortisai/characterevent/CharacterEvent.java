@@ -4,6 +4,7 @@ import com.mortisai.characterstate.CharacterState.Stage;
 import com.mortisai.characterstate.CharacterState.View;
 import java.time.Instant;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Objects;
@@ -26,15 +27,55 @@ public final class CharacterEvent {
     public record Choice(String id, String text, String outcomeKey) {
         public Choice { identifier(id); identifier(outcomeKey); content(text,500); }
     }
-    public record Presentation(String title, String introduction, List<Choice> choices, Map<String,String> outcomeNarration) {
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record Block(String type,String speaker,String text) {
+        public Block {
+            content(text,4000);
+            if (!("narration".equals(type) && speaker==null) && !("dialogue".equals(type) && "character".equals(speaker)))
+                throw new IllegalArgumentException("Unsupported authored event block.");
+        }
+        public static Block narration(String text){return new Block("narration",null,text);}
+        public static Block dialogue(String text){return new Block("dialogue","character",text);}
+    }
+    public record LocalizedContent(String title,List<Block> blocks,Map<String,String> choices) {
+        public LocalizedContent {
+            content(title,160);blocks=List.copyOf(blocks);choices=Map.copyOf(choices);
+            if(blocks.isEmpty() || blocks.size()>32 || blocks.stream().mapToInt(b->b.text().length()).sum()>8000 || choices.size()>32)
+                throw new IllegalArgumentException("Invalid authored event content bounds.");
+            choices.forEach((key,text)->{identifier(key);content(text,500);});
+        }
+    }
+    /** Complete authored language bundles; UI translations never translate story text. */
+    public record Content(String defaultLanguage,Map<String,LocalizedContent> locales) {
+        public Content {
+            locales=Map.copyOf(locales);
+            if(locales.isEmpty() || !Set.of("en","zh-CN").containsAll(locales.keySet()) || !locales.containsKey(defaultLanguage))
+                throw new IllegalArgumentException("Invalid authored event languages.");
+        }
+        public LocalizedContent fallback(){return locales.get(defaultLanguage);}
+        public Map<String,String> titles(){var result=new TreeMap<String,String>();locales.forEach((language,value)->result.put(language,value.title()));return Map.copyOf(result);}
+    }
+    public record Presentation(String title, String introduction, List<Choice> choices, Map<String,String> outcomeNarration,
+            Content sceneContent,Map<String,Content> outcomeContent) {
+        public Presentation(String title,String introduction,List<Choice> choices,Map<String,String> outcomeNarration){this(title,introduction,choices,outcomeNarration,null,Map.of());}
         public Presentation {
             content(title,160); content(introduction,4000);
-            choices=List.copyOf(choices); outcomeNarration=Map.copyOf(outcomeNarration);
-            if(choices.isEmpty() || choices.size()>32 || outcomeNarration.size()>32)
+            choices=List.copyOf(choices); outcomeNarration=Map.copyOf(outcomeNarration);outcomeContent=Map.copyOf(outcomeContent);
+            if(choices.isEmpty() || choices.size()>32 || outcomeNarration.size()>32 || outcomeContent.size()>32)
                 throw new IllegalArgumentException("Invalid event presentation bounds.");
             var ids=new HashSet<String>();
             for(var choice:choices) if(!ids.add(choice.id())) throw new IllegalArgumentException("Duplicate event choice ID.");
             outcomeNarration.forEach((key,text)->{identifier(key);content(text,4000);});
+            if(sceneContent!=null) {
+                if(!title.equals(sceneContent.fallback().title()))throw new IllegalArgumentException("Inconsistent authored title.");
+                for(var locale:sceneContent.locales().values())if(!locale.choices().keySet().equals(ids))throw new IllegalArgumentException("Incomplete authored choices.");
+            }
+            outcomeContent.forEach((key,value)->{
+                identifier(key);
+                if(sceneContent==null || !value.defaultLanguage().equals(sceneContent.defaultLanguage()) || !value.locales().keySet().equals(sceneContent.locales().keySet()))
+                    throw new IllegalArgumentException("Incomplete authored outcome languages.");
+                for(var locale:value.locales().values())if(!locale.choices().isEmpty())throw new IllegalArgumentException("Outcome cannot contain choices.");
+            });
         }
     }
 
@@ -59,7 +100,7 @@ public final class CharacterEvent {
             if(presentation!=null) {
                 for(var choice:presentation.choices()) if(!outcomes.containsKey(choice.outcomeKey()))
                     throw new IllegalArgumentException("Choice references an unknown event outcome.");
-                if(!outcomes.keySet().containsAll(presentation.outcomeNarration().keySet()))
+                if(!outcomes.keySet().containsAll(presentation.outcomeNarration().keySet()) || !outcomes.keySet().containsAll(presentation.outcomeContent().keySet()))
                     throw new IllegalArgumentException("Narration references an unknown event outcome.");
             }
             prerequisites.forEach(CharacterEvent::identifier);

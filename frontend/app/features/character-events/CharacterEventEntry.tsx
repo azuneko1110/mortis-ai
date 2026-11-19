@@ -1,3 +1,4 @@
+import { localized, eventTitle } from "./model";
 import { useEffect, useId, useRef, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -119,7 +120,7 @@ function CharacterEventPanel({
   characterId: string;
   accountId: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const model = useCharacterEvents(characterId, accountId);
   const heading = useRef<HTMLHeadingElement>(null);
   const sceneId = model.scene?.event.eventId,
@@ -162,7 +163,12 @@ function CharacterEventPanel({
               tabIndex={-1}
               className="min-w-0 break-words text-base font-semibold outline-none"
             >
-              {model.scene.event.title}
+              {model.scene.content || model.scene.resolution?.content
+                ? localized(
+                    (model.scene.content ?? model.scene.resolution?.content)!,
+                    i18n.resolvedLanguage ?? "en",
+                  ).title
+                : eventTitle(model.scene.event, i18n.resolvedLanguage ?? "en")}
             </h3>
             <button
               type="button"

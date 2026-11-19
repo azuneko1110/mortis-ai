@@ -29,14 +29,14 @@ public class CharacterEventService {
         var state = states.get(character);
         var progress = progress(character);
         var completed = completed(progress, epoch);
-        return registry.forCharacter(character).stream().map(definition -> availability(definition, epoch, state, progress.get(definition.id()), completed)).toList();
+        return registry.forCharacter(character).stream().map(definition -> availability(progress.containsKey(definition.id())?registry.forVersion(character,definition.id(),progress.get(definition.id()).definitionVersion()):definition, epoch, state, progress.get(definition.id()), completed)).toList();
     }
     public Availability get(UUID character, String eventId) {
         states.require(character, false);
         var definition = registry.require(character, eventId);
         long epoch = epoch(character);
         var progress = progress(character);
-        return availability(definition, epoch, states.get(character), progress.get(eventId), completed(progress, epoch));
+        return availability(progress.containsKey(eventId)?registry.forVersion(character,eventId,progress.get(eventId).definitionVersion()):definition, epoch, states.get(character), progress.get(eventId), completed(progress, epoch));
     }
     @Transactional
     public Progress start(UUID character, String eventId, long expectedEpoch, UUID attemptId) {
@@ -71,6 +71,7 @@ public class CharacterEventService {
             if (!Objects.equals(active.outcomeKey(), outcomeKey)) throw new EventConflict();
             return active; // Committed receipt wins over conditions changed by its own reward.
         }
+        definition=registry.forVersion(character,eventId,active.definitionVersion());
         if (active.definitionVersion() != definition.version()) throw new EventConflict();
         var outcome = outcomeKey == null ? null : definition.outcomes().get(outcomeKey);
         if (outcome == null) throw new InvalidReferenceException("Unknown event resolution.");

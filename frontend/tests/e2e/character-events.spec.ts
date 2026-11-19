@@ -627,3 +627,176 @@ test("a cached Continue action cannot become a new start after an external reset
     ),
   ).toHaveLength(1);
 });
+
+for (const width of [1440, 320]) {
+  test(`structured authored narration dialogue and outcomes preserve language safety and layout at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+    const unsafe = '<img src=x onerror="window.EVENT_ATTACK=1">';
+    const content = {
+      defaultLanguage: "zh-CN",
+      locales: {
+        en: {
+          title: "Practice together",
+          blocks: [
+            { type: "narration", text: "A quiet pause.\n\nThe music stops." },
+            {
+              type: "dialogue",
+              speaker: "character",
+              text: `Try again? ${unsafe}`,
+            },
+            { type: "narration", text: "They wait for the beat." },
+            {
+              type: "dialogue",
+              speaker: "character",
+              text: "We can take our time. ".repeat(70),
+            },
+          ],
+          choices: { together: "Stay in rhythm", listen: "Listen" },
+        },
+        "zh-CN": {
+          title: "一起练习",
+          blocks: [
+            { type: "narration", text: "乐声停了下来。\n\n对方翻开谱子。" },
+            {
+              type: "dialogue",
+              speaker: "character",
+              text: "再来一次吗？".repeat(70),
+            },
+          ],
+          choices: { together: "一起数拍", listen: "听一听" },
+        },
+      },
+    };
+    const outcome = {
+      defaultLanguage: "zh-CN",
+      locales: {
+        en: {
+          title: "Practice together",
+          blocks: [
+            { type: "narration", text: "The last chord fades." },
+            {
+              type: "dialogue",
+              speaker: "character",
+              text: "That felt steadier.",
+            },
+          ],
+          choices: {},
+        },
+        "zh-CN": {
+          title: "一起练习",
+          blocks: [
+            { type: "narration", text: "最后一个和弦落下。" },
+            {
+              type: "dialogue",
+              speaker: "character",
+              text: "比刚才顺一点了。",
+            },
+          ],
+          choices: {},
+        },
+      },
+    };
+    const { conversation } = await setup(page, [
+      {
+        ...story,
+        content,
+        choices: story.choices.map((choice) => ({
+          ...choice,
+          content: outcome,
+        })),
+      },
+    ]);
+    await start(page);
+    const blocks = panel(page).locator(
+      ".character-narration, .character-bubble",
+    );
+    await expect(blocks).toHaveCount(4);
+    expect(
+      await blocks.evaluateAll((elements) =>
+        elements.map((element) =>
+          element.classList.contains("character-bubble"),
+        ),
+      ),
+    ).toEqual([false, true, false, true]);
+    await expect(blocks.nth(1)).toHaveText(`Try again? ${unsafe}`);
+    await expect(blocks.nth(1)).toHaveCSS(
+      "background-color",
+      "rgb(127, 104, 187)",
+    );
+    await expect(blocks.nth(1)).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(blocks.nth(1)).toHaveCSS("border-radius", "10px");
+    await expect(blocks.nth(0)).toHaveCSS("font-style", "italic");
+    await expect(panel(page).locator("img,script")).toHaveCount(0);
+    expect(await page.evaluate(() => "EVENT_ATTACK" in window)).toBe(false);
+    expect(
+      await panel(page).evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+    const button = panel(page).getByRole("button", {
+      name: "Stay in rhythm",
+      exact: true,
+    });
+    await expect(button).toHaveCSS("border-radius", "6px");
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await panel(page)
+      .getByRole("button", { name: "Close character events" })
+      .focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      panel(page).getByRole("button", { name: "Listen", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(entry(page)).toBeFocused();
+    await setLanguage(page, "zh-CN");
+    await page.getByRole("button", { name: "角色事件", exact: true }).click();
+    const translated = page.getByRole("dialog", {
+      name: "角色事件",
+      exact: true,
+    });
+    await translated
+      .getByRole("button", { name: "继续事件", exact: true })
+      .click();
+    await expect(
+      translated.getByRole("heading", { name: "一起练习", exact: true }),
+    ).toBeVisible();
+    await expect(translated.locator(".character-bubble")).toHaveText(
+      "再来一次吗？".repeat(70),
+    );
+    await expect(
+      translated.getByText("A quiet pause.", { exact: false }),
+    ).toHaveCount(0);
+    expect(
+      await translated.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath(`structured-event-${width}.png`),
+    });
+    await translated
+      .getByRole("button", { name: "一起数拍", exact: true })
+      .click();
+    await expect(
+      translated.getByRole("region", { name: "事件结果" }),
+    ).toContainText("最后一个和弦落下。");
+    await expect(
+      translated
+        .getByRole("region", { name: "事件结果" })
+        .locator(".character-bubble"),
+    ).toHaveText("比刚才顺一点了。");
+    expect(
+      await (
+        await page.request.get(
+          `${api}/__seed/api/v1/conversations/${conversation.id}/messages`,
+        )
+      ).json(),
+    ).toEqual([]);
+    expect(
+      (await (await page.request.get(`${api}/__generation-stats`)).json())
+        .starts,
+    ).toBe(0);
+  });
+}
