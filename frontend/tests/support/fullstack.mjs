@@ -482,7 +482,7 @@ async function main() {
       readyServer.listen(plan.ports.ready, "127.0.0.1", done);
     });
     console.log(
-      "Isolated full-stack readiness passed: PostgreSQL 17, V15, actual backend/SSR, two identities and ownership. Credentials and session values were not printed.",
+      "Isolated full-stack readiness passed: PostgreSQL 17, current application schema, actual backend/SSR, two identities and ownership. Credentials and session values were not printed.",
     );
     if (mode === "--serve") {
       console.log(

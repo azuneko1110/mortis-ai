@@ -33,6 +33,9 @@ class RuntimeStartupIT {
         finally{failed.destroyForcibly();}
         var ds=new DriverManagerDataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword());
         InstallationCommand.flyway(ds,"12").migrate();var install=new InstallationService(ds);install.bootstrap("operator@example.test","Operator","disposable-test-passphrase".toCharArray());install.backfill();InstallationCommand.flyway(ds,"15").migrate();
+        Path oldSchema=directory.resolve("old-schema.log");var outdated=start(oldSchema,0);
+        try{assertThat(outdated.waitFor(20,TimeUnit.SECONDS)).isTrue();assertThat(outdated.exitValue()).isNotZero();assertThat(Files.readString(oldSchema)).doesNotContain("Tomcat started");}finally{outdated.destroyForcibly();}
+        InstallationCommand.flyway(ds,InstallationCommand.APPLICATION_SCHEMA_VERSION).migrate();
         Path disabled=directory.resolve("disabled-flyway.log");var unsafe=start(disabled,0,"--spring.flyway.enabled=false");
         try{assertThat(unsafe.waitFor(20,TimeUnit.SECONDS)).isTrue();assertThat(unsafe.exitValue()).isNotZero();assertThat(Files.readString(disabled)).doesNotContain("Tomcat started");}finally{unsafe.destroyForcibly();}
         int port;try(var socket=new java.net.ServerSocket(0)){port=socket.getLocalPort();}

@@ -13,7 +13,7 @@ public class AuthTestConfiguration {
             InstallationCommand.flyway(source,"12").migrate();
             var installation=new InstallationService(source);
             installation.bootstrap("Operator@Example.test","Operator","disposable-test-passphrase".toCharArray());
-            installation.backfill();InstallationCommand.flyway(source,"15").migrate();installation.validate(true);
+            installation.backfill();InstallationCommand.flyway(source,InstallationCommand.APPLICATION_SCHEMA_VERSION).migrate();installation.validate(true);
         };
     }
 }

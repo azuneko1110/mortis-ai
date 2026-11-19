@@ -232,6 +232,12 @@ never provider reasoning; disabling them does not retrospectively rewrite histor
 
 ### Relationship and mood
 
+See the [Relationship Progression Persistence Contract](RELATIONSHIP_PERSISTENCE.md)
+for ownership, cross-conversation persistence, reset, and evaluation guarantees.
+The [Character Event Engine Foundation](CHARACTER_EVENTS.md) documents the internal
+event lifecycle, validated outcomes, idempotency, and reset epochs; no event UI or
+production story definitions are enabled.
+
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.
 Writes/reset require expected relationship, emotion, and settings versions;
@@ -439,7 +445,7 @@ mines browser storage, deletes originals, or generates replies.
 
 ## PostgreSQL and Flyway migrations
 
-Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15),
+Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V16),
 [db/ownership-finalization](src/main/resources/db/ownership-finalization) (V13), and
 [db/authentication](src/main/resources/db/authentication) (V14). Keep all three in
 validation. Never edit applied migrations or use Hibernate schema updates.
@@ -447,9 +453,10 @@ validation. Never edit applied migrations or use Hibernate schema updates.
 V1–V3 cover core CRUD/import/generation; V4–V7 memory/vectors/state/summaries;
 V8–V11 initiative/expression/lore/portraits; V12 users/nullable ownership/journal;
 V13 seals owner constraints and completion; V14 provides JDBC session tables;
-V15 adds optional character example dialogues.
+V15 adds optional character example dialogues; V16 adds character event progress
+and reset epochs.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
-COMPLETE ownership, a valid recorded initial administrator, constraints, and V15
+COMPLETE ownership, a valid recorded initial administrator, constraints, and V16
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
 
 ### Coordinated backup and restore
@@ -533,8 +540,8 @@ java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
 hidden password confirmation; use a terminal and packaged JAR, not Maven launching.
 Backfill assigns only NULL roots to that administrator and rejects conflicting
 owners. Finalize applies V13 atomically with COMPLETE; upgrade-security applies V14.
-`upgrade-schema` applies the current application schema (V15) after ownership
-completion; `verify-schema` validates it without migrating. Already verified V14
+`upgrade-schema` applies the current application schema (V16) after ownership
+completion; `verify-schema` validates it without migrating. Already verified V14 or V15
 installations need only these last two commands, after coordinated verified backups
 and with writers stopped. Do not repeat bootstrap/backfill or run migrations from
 normal startup. No migration has to be run to build or unit-test the application.
@@ -549,7 +556,7 @@ Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` re
 the journal, not completion safety. Recover by checking target/backups and resuming
 prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
 `verify` checks ownership through V13; `verify-security` checks V14 security;
-**verify-schema** is the current V15 deployment gate. Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
+**verify-schema** is the current V16 deployment gate. Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
 truncate tables, disable constraints, or repair checksums to hide a failure. Never
 run the old unauthenticated runtime against a migrated multi-user database.
 
@@ -583,7 +590,7 @@ establishes contracts/persistence, not live account access or model quality.
 ## Troubleshooting and operational notes
 
 - Startup validation failure: inspect confirmed target, Flyway locations/checksums,
-  installation state and V15; use explicit maintenance, not automatic migration.
+  installation state and V16; use explicit maintenance, not automatic migration.
 - Local login does not persist: check loopback bind and local-only Secure override;
   keep HttpOnly/SameSite and production Secure. Restart to apply environment changes.
 - 403: distinguish csrf_invalid from forbidden; obtain fresh CSRF after login/logout.
