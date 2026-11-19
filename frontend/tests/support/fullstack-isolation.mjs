@@ -24,9 +24,15 @@ export function validateEnvironment(env) {
     "MORTIS_FULLSTACK_PROVIDER_PORT",
     "MORTIS_FULLSTACK_READY_PORT",
     "MORTIS_FULLSTACK_LLM_PROVIDER",
+    "MORTIS_FULLSTACK_PILOT_EVENT",
   ]);
   for (const key of Object.keys(env))
     if (key.startsWith("MORTIS_FULLSTACK_") && !allowed.has(key)) reject();
+  if (
+    env.MORTIS_FULLSTACK_PILOT_EVENT !== undefined &&
+    env.MORTIS_FULLSTACK_PILOT_EVENT !== "1"
+  )
+    reject();
   if (env.MORTIS_FULLSTACK_FIXTURE_USERS !== "jdbc")
     throw new Error(
       "Account B requires explicit approval of the test-only JDBC fixture approach; no supported user-provisioning API exists.",

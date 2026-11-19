@@ -2,6 +2,7 @@ package com.mortisai;
 
 import static com.mortisai.characterstate.CharacterState.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.awaitility.Awaitility.await;
 import com.mortisai.character.CharacterService;
 import com.mortisai.character.dto.CharacterRequest;
 import com.mortisai.characterevent.*;
@@ -299,11 +300,40 @@ class ConversationProgressionIT {
         UUID c=character();enabled(c,true);UUID conv=conversation(c),client=UUID.randomUUID();calls.allowGeneration=true;expectedCalls=1;
         var body=Map.of("requestId",client,"content",TEXTS.getFirst());
         var first=http.postForEntity("/api/v1/conversations/"+conv+"/generate",body,String.class);
-        assertThat(first.getStatusCode().value()).isEqualTo(200);assertThat(first.getBody()).contains("event:completed");worker.tick();
+        assertThat(first.getStatusCode().value()).isEqualTo(200);assertThat(first.getBody()).contains("event:completed");
+        UUID internal=generations.key(conv,client);
+        assertThat(row(internal).get("status")).isEqualTo("PENDING");
+        // Completion queues durable work, but optional memory extraction can
+        // briefly hold the character lock. SKIP LOCKED may defer the first tick.
+        // Wait only for background scheduling, without advancing gameplay time
+        // or replaying generation/provider requests.
+        await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(50)).untilAsserted(()->{
+            worker.tick();assertThat(row(internal).get("status")).isEqualTo("APPLIED");
+        });
         assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);
         var replay=http.postForEntity("/api/v1/conversations/"+conv+"/generate",body,String.class);assertThat(replay.getBody()).contains("event:completed");worker.tick();
         assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);assertThat(calls.calls.get()).isEqualTo(1);
-        UUID internal=generations.key(conv,client);assertThat(internal).isNotEqualTo(client);assertThat(row(internal).get("credited")).isEqualTo(true);
+        assertThat(internal).isNotEqualTo(client);assertThat(row(internal).get("credited")).isEqualTo(true);
+    }
+
+    @Test void workerDefersALockedCharacterAndAppliesItsRewardOnceAfterRelease() throws Exception {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0);
+        // A separate physical connection reproduces post-completion contention
+        // deterministically instead of relying on the memory worker's timing.
+        try(var connection=jdbc.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try(var statement=connection.prepareStatement("SELECT id FROM characters WHERE id=? FOR UPDATE")) {
+                    statement.setObject(1,c);try(var result=statement.executeQuery()){assertThat(result.next()).isTrue();}
+                }
+                worker.tick();
+                assertThat(row(id).get("status")).isEqualTo("PENDING");
+                assertThat(states.get(c).relationship().familiarity()).isZero();
+            } finally {connection.rollback();}
+        }
+        worker.tick();assertThat(row(id).get("status")).isEqualTo("APPLIED");
+        worker.tick();assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);
+        assertThat(row(id).get("credited")).isEqualTo(true);
     }
 
     @Test void aMultiDayWorkerBacklogCannotExceedTheAppliedRollingBudget() {

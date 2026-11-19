@@ -379,8 +379,9 @@ An open Events panel updates its current relationship and refreshes eligibility 
 confirmed reads, preserving scenes, attempts, uncertain retries and completion
 receipts. Versions/request ordering reject older responses. Reopening the panel
 always reads fresh state. A worker exceeding the finite window needs reopening or
-explicit Refresh; there is no continuous polling. Production event definitions remain
-empty and scores never auto-promote Stage.
+explicit Refresh; there is no continuous polling. The default production event catalog remains
+empty; the explicitly configured First Practice Together pilot uses this same UI.
+Scores never auto-promote Stage.
 
 See [backend policy and consent contract](../backend/CONVERSATION_PROGRESSION.md).
 
@@ -587,12 +588,22 @@ or markup characters; they are not parsed as chat expressions or HTML. A future
 validated dialogue-content contract can reuse `character-bubble` styling without
 inferring speakers or fabricating assistant messages.
 
-Tests use the isolated in-memory backend fixture, not a local PostgreSQL database
-or paid provider. Existing installations still require the explicit V17 maintenance
-procedure in the backend guide. Production registration remains empty; the opt-in
-sample requires the development profile, enable flag, and exact character UUID
-[documented here](../backend/CHARACTER_EVENTS.md#development-sample-and-registration-policy).
-Automatic triggers, evaluation/scoring, generated events, branching, and authoring
-are outside this implementation. The next integration step is to verify authored
-content with the explicit development sample and define any typed dialogue contract
-before considering automatic triggers.
+Mocked event browser tests use the isolated in-memory backend. The actual authored
+First Practice Together pilot also has a separate real-stack check:
+
+```sh
+# From the repository root, using the same clean environment and prerequisites as above.
+env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
+  pnpm --dir frontend exec playwright test --config playwright.pilot.config.ts
+```
+
+The guarded harness creates one synthetic UUID-scoped character in its disposable
+PostgreSQL database and enables only that pilot through explicit configuration.
+The spec verifies chat-driven unlock, scene resume after reload, choice resolution,
+retries, ownership, conversation deletion, Reset/replay and provider request counts.
+The normal full-stack configuration excludes the pilot spec and keeps registration
+disabled. No paid provider or personal database is used. See the
+[pilot setup and content contract](../backend/CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a).
+The development sample retains its existing profile/flag/UUID requirements.
+Automatic triggers, generated events, complex branching and user-facing authoring
+remain outside this milestone.

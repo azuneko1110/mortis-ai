@@ -41,26 +41,34 @@ export async function login(request: APIRequestContext, account: Account) {
   expect(response.status()).toBe(200);
   return (await (await request.get("/auth/csrf")).json()).token as string;
 }
+export async function fixtureData(request: APIRequestContext) {
+  const ready = await (
+    await request.get(
+      `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_READY_PORT ?? 54175}/ready`,
+    )
+  ).json();
+  const dir = ready.directory;
+  const stat = lstatSync(dir);
+  if (
+    !ready.ready ||
+    !stat.isDirectory() ||
+    stat.isSymbolicLink() ||
+    stat.uid !== process.getuid!() ||
+    stat.mode & 0o077
+  )
+    throw new Error("Unverified private fixture directory");
+  const value = JSON.parse(
+    readFileSync(join(dir, "identities.json"), "utf8"),
+  ) as {
+    accounts: Account[];
+    pool: Account[][];
+    pilotCharacter: string | null;
+  };
+  return { ...value, directory: dir };
+}
 export const test = base.extend<{ accounts: Account[]; token: string }>({
   accounts: async ({ context }, use) => {
-    const ready = await (
-      await context.request.get(
-        `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_READY_PORT ?? 54175}/ready`,
-      )
-    ).json();
-    const dir = ready.directory;
-    const stat = lstatSync(dir);
-    if (
-      !ready.ready ||
-      !stat.isDirectory() ||
-      stat.isSymbolicLink() ||
-      stat.uid !== process.getuid!() ||
-      stat.mode & 0o077
-    )
-      throw new Error("Unverified private fixture directory");
-    const pool: Account[][] = JSON.parse(
-      readFileSync(join(dir, "identities.json"), "utf8"),
-    ).pool;
+    const { pool, directory: dir } = await fixtureData(context.request);
     for (let index = 0; index < pool.length; index++) {
       try {
         mkdirSync(join(dir, `claimed-${index}`));

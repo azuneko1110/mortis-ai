@@ -82,6 +82,10 @@ async function main() {
     shutdownTask;
   const controlKey = randomBytes(32).toString("hex");
   const password = randomBytes(32).toString("hex");
+  const pilotCharacter =
+    process.env.MORTIS_FULLSTACK_PILOT_EVENT === "1"
+      ? plan.id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
+      : null;
   const accounts = [
     {
       email: "fullstack-a@example.test",
@@ -364,6 +368,9 @@ async function main() {
         ...env,
         MORTIS_FULLSTACK_RUN_ID: plan.id,
         MORTIS_FULLSTACK_FIXTURE_USERS: "jdbc",
+        ...(pilotCharacter
+          ? { MORTIS_FULLSTACK_PILOT_CHARACTER: pilotCharacter }
+          : {}),
       },
       input: [accounts[1], ...pool.flat()]
         .map((a) => `${a.email}\n${a.name}\n${a.password}\n`)
@@ -391,7 +398,16 @@ async function main() {
     stage = "backend startup";
     const app = await background(
       java,
-      ["-jar", jar],
+      [
+        "-jar",
+        jar,
+        ...(pilotCharacter
+          ? [
+              "--mortis.events.first-practice.enabled=true",
+              `--mortis.events.first-practice.character-id=${pilotCharacter}`,
+            ]
+          : []),
+      ],
       env,
       directory,
       "backend",
@@ -433,7 +449,7 @@ async function main() {
     const fixtures = await verifyAccounts(plan, accounts);
     writeFileSync(
       join(directory, "identities.json"),
-      JSON.stringify({ accounts, fixtures, pool, controlKey }),
+      JSON.stringify({ accounts, fixtures, pool, controlKey, pilotCharacter }),
       { mode: 0o600 },
     );
     readyServer = httpServer(async (request, response) => {

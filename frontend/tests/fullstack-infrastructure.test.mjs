@@ -50,6 +50,13 @@ function inspect() {
 }
 test("isolation requires explicit disposable and JDBC fixture opt-ins", () => {
   assert.doesNotThrow(() => validateEnvironment(env));
+  assert.doesNotThrow(() =>
+    validateEnvironment({ ...env, MORTIS_FULLSTACK_PILOT_EVENT: "1" }),
+  );
+  for (const value of ["0", "true", "false", "arbitrary-character"])
+    assert.throws(() =>
+      validateEnvironment({ ...env, MORTIS_FULLSTACK_PILOT_EVENT: value }),
+    );
   assert.throws(() => validateEnvironment({}));
   assert.throws(() =>
     validateEnvironment({ MORTIS_FULLSTACK_DISPOSABLE: "1" }),

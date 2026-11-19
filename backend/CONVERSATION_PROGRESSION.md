@@ -182,8 +182,9 @@ Scores alone never change Stage or start/complete events. Existing event eligibi
 reads current scores, required Stage and prerequisites when queried. Thresholds
 remain 10/10 Acquaintance, 35/25 Familiar, 70/60 Close. Progression event completion
 remains the normal gameplay promotion path; existing advanced manual selection is
-still an explicit override. No story definitions were added and the production
-catalog remains empty.
+still an explicit override. The default production catalog remains empty. The
+[First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)
+can be registered explicitly for one character UUID, without changing scoring rules.
 
 The dashboard switch participates in its existing dirty-draft, Save/Refresh,
 conflict and Reset lifecycle. The saved status (Disabled / Enabled / Paused by OFF)
@@ -230,6 +231,9 @@ rollback, Reset, ownership, event thresholds/rewards and concurrent state writes
 `ConversationProgressionMigrationIT` verifies populated V17 upgrades preserve state
 and keep progression disabled. `RuntimeStartupIT` rejects V17 startup and starts a
 separate packaged JVM to process durable work without a user session/provider key.
-Gameplay timing tests advance the injected clock; only external packaged-runtime
-readiness uses bounded wall-clock polling. Existing state/event/evaluation tests
-remain regression gates.
+Gameplay timing tests advance the injected clock. Streaming/background lock
+scheduling and external packaged-runtime readiness use bounded wall-clock polling;
+these waits do not advance cooldowns or retry provider requests. A separate
+connection deterministically verifies that a locked character is deferred until a
+later worker tick and credited once. Existing state/event/evaluation tests remain
+regression gates.

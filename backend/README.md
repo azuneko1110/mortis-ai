@@ -237,7 +237,9 @@ for ownership, cross-conversation persistence, reset, and evaluation guarantees.
 The [Character Event Engine Foundation](CHARACTER_EVENTS.md) documents the authenticated
 event/choice APIs, lifecycle, validated outcomes, idempotency, reset epochs, and
 explicit development fixture. A character-scoped Chat event panel presents choices
-and results; production story definitions and automatic triggers remain disabled.
+and results. The [First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)
+requires an explicit enable flag and exact character UUID; the default catalog stays
+empty. Automatic triggers remain disabled.
 The [deterministic conversation progression guide](CONVERSATION_PROGRESSION.md)
 documents the durable scoring ledger, participation/anti-farming policy, reset/lock
 guarantees and default-disabled owner opt-in. Character State settings expose
