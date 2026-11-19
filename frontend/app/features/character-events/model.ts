@@ -8,9 +8,22 @@ export const statuses = [
 ] as const;
 export type Status = (typeof statuses)[number];
 export type Relationship = StateView["relationship"];
+export type EventBlock =
+  | { type: "narration"; text: string }
+  | { type: "dialogue"; speaker: "character"; text: string };
+export interface LocalizedContent {
+  title: string;
+  blocks: EventBlock[];
+  choices: Record<string, string>;
+}
+export interface EventContent {
+  defaultLanguage: "en" | "zh-CN";
+  locales: Partial<Record<"en" | "zh-CN", LocalizedContent>>;
+}
 export interface EventSummary {
   eventId: string;
   title: string;
+  titles?: Record<string, string>;
   definitionVersion: number;
   epoch: number;
   status: Status;
@@ -29,6 +42,7 @@ export interface Resolution {
   choiceId: string;
   outcomeId: string;
   narration: string | null;
+  content?: EventContent;
   familiarityChange: number;
   trustChange: number;
   relationship: Relationship;
@@ -37,6 +51,7 @@ export interface Resolution {
 export interface EventDetail {
   event: EventSummary;
   introduction: string | null;
+  content?: EventContent;
   choices: { id: string; text: string }[];
   resolution: Resolution | null;
 }
@@ -69,6 +84,75 @@ const date = (v: unknown): v is string =>
   typeof v === "string" && Number.isFinite(Date.parse(v));
 function invalid(): never {
   throw new Error("Invalid event response");
+}
+const languages = ["en", "zh-CN"] as const;
+export function content(value: unknown): EventContent {
+  if (
+    !object(value) ||
+    !languages.includes(value.defaultLanguage as "en" | "zh-CN") ||
+    !object(value.locales) ||
+    !Object.hasOwn(value.locales, value.defaultLanguage as string) ||
+    Object.keys(value.locales).some(
+      (key) => !languages.includes(key as "en" | "zh-CN"),
+    )
+  )
+    return invalid();
+  const locales: EventContent["locales"] = {};
+  for (const [language, raw] of Object.entries(value.locales)) {
+    if (
+      !object(raw) ||
+      !text(raw.title, 160) ||
+      !Array.isArray(raw.blocks) ||
+      !raw.blocks.length ||
+      raw.blocks.length > 32 ||
+      !object(raw.choices) ||
+      Object.keys(raw.choices).length > 32
+    )
+      return invalid();
+    let length = 0;
+    const blocks: EventBlock[] = raw.blocks.map((block) => {
+      if (
+        !object(block) ||
+        !text(block.text, 4000) ||
+        block.text.includes("\0") ||
+        Object.keys(block).some(
+          (key) => !["type", "speaker", "text"].includes(key),
+        )
+      )
+        return invalid();
+      length += block.text.length;
+      if (block.type === "narration" && block.speaker == null)
+        return { type: "narration", text: block.text };
+      if (block.type === "dialogue" && block.speaker === "character")
+        return { type: "dialogue", speaker: "character", text: block.text };
+      return invalid();
+    });
+    if (length > 8000) return invalid();
+    const choices: Record<string, string> = {};
+    for (const [id, label] of Object.entries(raw.choices)) {
+      if (!identifier(id) || !text(label, 500)) return invalid();
+      choices[id] = label;
+    }
+    locales[language as "en" | "zh-CN"] = { title: raw.title, blocks, choices };
+  }
+  return { defaultLanguage: value.defaultLanguage as "en" | "zh-CN", locales };
+}
+export function localized(value: EventContent, language: string) {
+  const key = /^zh(?:-|$)/i.test(language)
+    ? "zh-CN"
+    : /^en(?:-|$)/i.test(language)
+      ? "en"
+      : null;
+  const selected = key && value.locales[key] ? key : value.defaultLanguage;
+  return { language: selected, ...value.locales[selected]! };
+}
+export function eventTitle(value: EventSummary, language: string) {
+  const key = /^zh(?:-|$)/i.test(language)
+    ? "zh-CN"
+    : /^en(?:-|$)/i.test(language)
+      ? "en"
+      : language;
+  return value.titles?.[key] ?? value.title;
 }
 export function relationship(value: unknown): Relationship {
   if (
@@ -126,6 +210,7 @@ export function summary(value: unknown): EventSummary {
   return {
     eventId: value.eventId,
     title: value.title,
+    ...(value.titles === undefined ? {} : { titles: titles(value.titles) }),
     definitionVersion: value.definitionVersion,
     epoch: value.epoch,
     status: value.status as Status,
@@ -133,6 +218,17 @@ export function summary(value: unknown): EventSummary {
     completed: value.completed as boolean,
     attemptId: value.attemptId as string | null,
   };
+}
+function titles(value: unknown): Record<string, string> {
+  if (
+    !object(value) ||
+    Object.entries(value).some(
+      ([language, title]) =>
+        !languages.includes(language as "en" | "zh-CN") || !text(title, 160),
+    )
+  )
+    return invalid();
+  return value as Record<string, string>;
 }
 export function summaries(value: unknown): EventSummary[] {
   if (!Array.isArray(value)) return invalid();
@@ -158,6 +254,14 @@ export function resolution(value: unknown): Resolution {
   )
     return invalid();
   const identity = operation(value);
+  const authored = value.content == null ? undefined : content(value.content);
+  if (
+    authored &&
+    Object.values(authored.locales).some(
+      (locale) => Object.keys(locale.choices).length,
+    )
+  )
+    return invalid();
   return {
     ...identity,
     characterId: value.characterId,
@@ -166,6 +270,7 @@ export function resolution(value: unknown): Resolution {
     choiceId: value.choiceId,
     outcomeId: value.outcomeId,
     narration: value.narration as string | null,
+    ...(authored ? { content: authored } : {}),
     familiarityChange: value.familiarityChange,
     trustChange: value.trustChange,
     relationship: relationship(value.relationship),
@@ -181,6 +286,7 @@ export function detail(value: unknown): EventDetail {
   )
     return invalid();
   const event = summary(value.event);
+  const authored = value.content == null ? undefined : content(value.content);
   const choices = value.choices.map((item) => {
     if (!object(item) || !identifier(item.id) || !text(item.text, 500))
       return invalid();
@@ -190,6 +296,16 @@ export function detail(value: unknown): EventDetail {
     return invalid();
   const receipt =
     value.resolution === null ? null : resolution(value.resolution);
+  if (
+    authored &&
+    (event.status !== "IN_PROGRESS" ||
+      Object.values(authored.locales).some(
+        (locale) =>
+          Object.keys(locale.choices).length !== choices.length ||
+          choices.some((choice) => !Object.hasOwn(locale.choices, choice.id)),
+      ))
+  )
+    return invalid();
   if (
     (event.status === "COMPLETED") !== !!receipt ||
     (event.status !== "IN_PROGRESS" &&
@@ -206,6 +322,7 @@ export function detail(value: unknown): EventDetail {
   return {
     event,
     introduction: value.introduction as string | null,
+    ...(authored ? { content: authored } : {}),
     choices,
     resolution: receipt,
   };

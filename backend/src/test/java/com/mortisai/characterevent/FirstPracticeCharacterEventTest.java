@@ -24,7 +24,7 @@ class FirstPracticeCharacterEventTest {
                     .run(c->assertThat(c).hasFailed());
         context().withInitializer(c->c.getEnvironment().setActiveProfiles("production"))
                 .withPropertyValues("mortis.events.first-practice.enabled=true","mortis.events.first-practice.character-id="+character,"mortis.events.sample.enabled=true","mortis.events.sample.character-id="+character)
-                .run(c->{assertThat(c).hasNotFailed().hasSingleBean(Definition.class);var registry=c.getBean(CharacterEventRegistry.class);
+                .run(c->{assertThat(c).hasNotFailed();assertThat(c.getBeansOfType(Definition.class)).hasSize(2);var registry=c.getBean(CharacterEventRegistry.class);
                     assertThat(registry.forCharacter(character)).extracting(Definition::id).containsExactly(FirstPracticeCharacterEvent.ID);
                     assertThat(registry.forCharacter(UUID.randomUUID())).isEmpty();});
         context().withInitializer(c->c.getEnvironment().setActiveProfiles("development"))

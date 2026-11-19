@@ -692,6 +692,15 @@ createServer(async (req, res) => {
         return {
           eventId: definition.eventId,
           title: definition.title,
+          ...(definition.content
+            ? {
+                titles: Object.fromEntries(
+                  Object.entries(definition.content.locales).map(
+                    ([key, value]) => [key, value.title],
+                  ),
+                ),
+              }
+            : {}),
           definitionVersion: definition.definitionVersion ?? 1,
           epoch,
           status,
@@ -717,6 +726,9 @@ createServer(async (req, res) => {
             ? definition.choices.map(({ id, text }) => ({ id, text }))
             : [],
         resolution: progress?.resolution ?? null,
+        ...(view(definition).status === "IN_PROGRESS" && definition.content
+          ? { content: definition.content }
+          : {}),
       });
       if (!action && req.method === "GET") return reply(200, detail());
       eventRequests.push({ characterId: id, eventId, action, body });
@@ -771,6 +783,7 @@ createServer(async (req, res) => {
         choiceId: choice.id,
         outcomeId: choice.outcomeId,
         narration: choice.narration ?? null,
+        ...(choice.content ? { content: choice.content } : {}),
         familiarityChange:
           relationship.familiarity - before.relationship.familiarity,
         trustChange: relationship.trust - before.relationship.trust,

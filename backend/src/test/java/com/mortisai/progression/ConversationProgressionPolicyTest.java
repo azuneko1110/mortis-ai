@@ -26,11 +26,21 @@ class ConversationProgressionPolicyTest {
         assertThat(original.fingerprint()).doesNotContain("castle");
     }
     @Test void obviousNearDuplicatesAreRejectedWithoutEquatingDifferentTopics() {
-        var first=facts("We explore the ancient mountain castle and describe its peaceful courtyard beneath the silver moonlight.");
-        var second=facts("We explore the ancient mountain castle and describe its peaceful courtyard beneath the bright moonlight.");
-        var prior=List.of(new ConversationProgressionPolicy.Prior(first.fingerprint(),first.shingles()));
-        assertThat(policy.repeated(second,prior)).isTrue();
-        assertThat(policy.repeated(facts("Baking fragrant bread requires patience and careful attention to the oven temperature."),prior)).isFalse();
+        // A fixture above the shingle cap can cross the similarity threshold
+        // depending on which keyed hashes are retained. Exercise complete sets
+        // across fixed keys instead of accidentally relying on the all-zero key.
+        for(int index=0;index<128;index++) {
+            byte[] variedKey=new byte[32];variedKey[31]=(byte)index;
+            var first=policy.prepare("We explore the ancient castle and describe its calm courtyard.",assistant,variedKey);
+            var second=policy.prepare("We explore the ancient castle and describe its calm courtyards.",assistant,variedKey);
+            assertThat(first.shingles()).hasSizeLessThan(ConversationProgressionPolicy.SHINGLE_LIMIT);
+            assertThat(second.shingles()).hasSizeLessThan(ConversationProgressionPolicy.SHINGLE_LIMIT);
+            assertThat(second.fingerprint()).isNotEqualTo(first.fingerprint());
+            var prior=List.of(new ConversationProgressionPolicy.Prior(first.fingerprint(),first.shingles()));
+            assertThat(policy.repeated(second,prior)).as("near duplicate, key %s",index).isTrue();
+            var different=policy.prepare("Baking fragrant bread requires patience and careful attention to the oven temperature.",assistant,variedKey);
+            assertThat(policy.repeated(different,prior)).as("different topic, key %s",index).isFalse();
+        }
     }
     @Test void fingerprintsAreKeyedAndLongInputsHaveBoundedDerivedStorage() {
         byte[] other=new byte[32];other[0]=1;

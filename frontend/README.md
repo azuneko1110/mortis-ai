@@ -582,11 +582,23 @@ The dialog uses existing lavender, surface, card, focus, narration, and button
 styles, with 44px touch targets, keyboard focus trapping/restoration, scrollable
 content, and mobile safe-area padding. Both English and Simplified Chinese UI
 strings are bundled; authored event text is preserved in its supplied language.
-The V17 API has literal introduction/outcome narration strings, **no typed dialogue
-or speaker model**. Those strings render as narration/plain text, including quotes
-or markup characters; they are not parsed as chat expressions or HTML. A future
-validated dialogue-content contract can reuse `character-bubble` styling without
-inferring speakers or fabricating assistant messages.
+Event content supports optional ordered narration/dialogue blocks with complete
+`en` and `zh-CN` authored bundles. The UI selects one whole bundle using the resolved
+UI language or the explicitly authored fallback (Chinese for the pilot). Titles,
+blocks and choices switch together. UI translations do not translate story content.
+
+Typed narration reuses `character-narration`; character speech reuses
+`character-bubble` and its violet/white/10px design tokens. Both preserve line breaks
+and wrap long text. Authored text is rendered literally, without HTML, Markdown
+execution, punctuation-based speaker inference or the ordinary chat parser.
+Legacy plain introduction/narration strings remain supported. Event content is
+never persisted as ordinary conversation messages.
+
+The pilot now advertises version 2 for new attempts and retains version 1 for
+unfinished attempts. Completion receipts snapshot typed outcome bundles; legacy
+receipts retain their original plain text. The UI preserves the advertised/pinned
+version in attempt/choice retries and renders either format. Reset remains the
+existing epoch boundary. See the [typed content and compatibility contract](../backend/CHARACTER_EVENTS.md#structured-authored-content-step-6b).
 
 Mocked event browser tests use the isolated in-memory backend. The actual authored
 First Practice Together pilot also has a separate real-stack check:

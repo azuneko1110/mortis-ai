@@ -89,7 +89,7 @@ test("real chat unlocks the authored pilot and its choice promotes once across c
     .getByRole("button", { name: "Start event", exact: true })
     .click();
   await expect(panel()).toContainText(
-    "「你现在有空吗？陪我把这几小节过一遍就好，不用从头来。」",
+    "Do you have a moment? Could you go through these few bars with me?",
   );
   const choices = panel()
     .getByRole("group", { name: "Event choices" })
@@ -111,20 +111,26 @@ test("real chat unlocks the authored pilot and its choice promotes once across c
     .getByRole("button", { name: "Continue event", exact: true })
     .click();
   const active = await (await request.get(eventPath)).json();
+  expect(active.event.definitionVersion).toBe(2);
   const choice = active.choices.find(
     (c: { id: string }) => c.id === "keep-time",
   );
-  await panel().getByRole("button", { name: choice.text, exact: true }).click();
+  await panel()
+    .getByRole("button", {
+      name: active.content.locales.en.choices[choice.id],
+      exact: true,
+    })
+    .click();
   await expect(
     panel().getByRole("region", { name: "Event result" }),
-  ).toContainText("谱子留在两个人都看得见的地方。");
+  ).toContainText("The sheet music stays where you can both see it.");
   expect((await read()).relationship).toMatchObject({
     familiarity: 12,
     trust: 11,
     stage: "ACQUAINTANCE",
   });
   const identity = {
-    definitionVersion: 1,
+    definitionVersion: active.event.definitionVersion,
     epoch: 0,
     attemptId: active.event.attemptId,
     choiceId: "keep-time",
@@ -184,7 +190,7 @@ test("real chat unlocks the authored pilot and its choice promotes once across c
     .click();
   await expect(
     panel().getByRole("region", { name: "Event result" }),
-  ).toContainText(receipt.narration);
+  ).toContainText(receipt.content.locales.en.blocks.at(-1).text);
   await page.goto(`/characters/${id}/state`);
   await page
     .getByRole("button", { name: "Reset character state", exact: true })

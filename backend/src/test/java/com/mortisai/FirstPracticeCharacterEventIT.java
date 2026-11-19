@@ -50,8 +50,8 @@ class FirstPracticeCharacterEventIT {
     void save(int f,int t,Stage stage,boolean enabled){var state=states.get(CHARACTER);states.update(CHARACTER,new Input(f,t,stage,Mood.NEUTRAL,0,Mode.MANUAL,state.relationship().version(),state.emotion().version(),state.settings().version(),enabled));}
     void reset(){var s=states.get(CHARACTER);states.reset(CHARACTER,new Versions(s.relationship().version(),s.emotion().version(),s.settings().version()));}
     UUID conversation(){return conversations.create(new CreateConversationRequest("Disposable practice",CHARACTER)).id();}
-    EventGameplay.StartRequest start(UUID attempt,long epoch){return new EventGameplay.StartRequest(1,epoch,attempt);}
-    EventGameplay.ChoiceRequest choice(UUID attempt,long epoch,String choice){return new EventGameplay.ChoiceRequest(1,epoch,attempt,choice);}
+    EventGameplay.StartRequest start(UUID attempt,long epoch){return new EventGameplay.StartRequest(FirstPracticeCharacterEvent.VERSION,epoch,attempt);}
+    EventGameplay.ChoiceRequest choice(UUID attempt,long epoch,String choice){return new EventGameplay.ChoiceRequest(FirstPracticeCharacterEvent.VERSION,epoch,attempt,choice);}
     @Test void actualBasicCreditsUnlockThePilotWithoutPromotingOrStartingIt() {
         save(8,9,Stage.STRANGER,true);
         assertThat(gameplay.get(CHARACTER,EVENT).event().status()).isEqualTo(Status.LOCKED);
@@ -106,7 +106,7 @@ class FirstPracticeCharacterEventIT {
         save(10,10,Stage.ACQUAINTANCE,false);assertThat(gameplay.get(CHARACTER,EVENT).event().status()).isEqualTo(Status.LOCKED);
         save(10,10,Stage.STRANGER,false);UUID attempt=UUID.randomUUID();
         assertThat(http.postForEntity(base+"/start",start(attempt,0),String.class).getStatusCode().value()).isEqualTo(200);
-        var forged=Map.of("definitionVersion",1,"epoch",0,"attemptId",attempt,"choiceId","encourage","familiarityDelta",100);
+        var forged=Map.of("definitionVersion",FirstPracticeCharacterEvent.VERSION,"epoch",0,"attemptId",attempt,"choiceId","encourage","familiarityDelta",100);
         assertThat(http.postForEntity(base+"/choices",forged,String.class).getStatusCode().value()).isEqualTo(400);
         var security=SecurityContextHolder.getContext();try {
             var foreign=SecurityContextHolder.createEmptyContext();foreign.setAuthentication(CurrentUser.authentication(new CurrentUser.Identity(UUID.randomUUID(),"MEMBER",0,"other")));SecurityContextHolder.setContext(foreign);
@@ -115,4 +115,35 @@ class FirstPracticeCharacterEventIT {
         } finally {SecurityContextHolder.setContext(security);}
         assertThat(states.get(CHARACTER).relationship().familiarity()).isEqualTo(10);
     }
+    @Test void aVersionOneAttemptResumesAndCompletesAfterVersionTwoIsRegistered() {
+        save(10,10,Stage.STRANGER,false);UUID attempt=UUID.randomUUID();
+        jdbc.update("INSERT INTO character_event_epochs(character_id) VALUES (?)",CHARACTER);
+        jdbc.update("INSERT INTO character_event_progress(character_id,event_id,definition_version,epoch,attempt_id,status,started_at) VALUES (?,?,1,0,?,'IN_PROGRESS',?)",CHARACTER,EVENT,attempt,java.sql.Timestamp.from(clock.instant()));
+        var scene=gameplay.get(CHARACTER,EVENT);
+        assertThat(scene.event().definitionVersion()).isEqualTo(1);assertThat(scene.content()).isNull();
+        assertThat(scene.introduction()).isEqualTo(FirstPracticeCharacterEvent.definition(CHARACTER).presentation().introduction());
+        assertThat(gameplay.start(CHARACTER,EVENT,new EventGameplay.StartRequest(1,0L,attempt))).isEqualTo(scene);
+        var oldChoice=new EventGameplay.ChoiceRequest(1,0L,attempt,"encourage");
+        var receipt=gameplay.choose(CHARACTER,EVENT,oldChoice);assertThat(receipt.content()).isNull();assertThat(receipt.definitionVersion()).isEqualTo(1);
+        assertThat(receipt.title()).isEqualTo(FirstPracticeCharacterEvent.definition(CHARACTER).presentation().title());
+        String stored=jdbc.queryForObject("SELECT resolution::text FROM character_event_progress WHERE character_id=? AND event_id=?",String.class,CHARACTER,EVENT);
+        assertThat(stored).doesNotContain("\"content\"");
+        save(25,30,Stage.ACQUAINTANCE,false);
+        assertThat(gameplay.get(CHARACTER,EVENT).resolution()).isEqualTo(receipt);
+        assertThat(gameplay.choose(CHARACTER,EVENT,oldChoice)).isEqualTo(receipt);
+        assertThat(jdbc.queryForObject("SELECT resolution::text FROM character_event_progress WHERE character_id=? AND event_id=?",String.class,CHARACTER,EVENT)).isEqualTo(stored);
+        reset();save(10,10,Stage.STRANGER,false);assertThat(gameplay.get(CHARACTER,EVENT).event().definitionVersion()).isEqualTo(2);
+    }
+    @Test void versionTwoSceneAndHistoricalOutcomeAreTypedLocalizedAndStoredAtomically() {
+        save(10,10,Stage.STRANGER,false);UUID attempt=UUID.randomUUID();var scene=gameplay.start(CHARACTER,EVENT,start(attempt,0));
+        assertThat(scene.content()).isEqualTo(FirstPracticeCharacterEvent.structuredDefinition(CHARACTER).presentation().sceneContent());
+        assertThat(scene.content().locales().get("en").blocks()).extracting(Block::type).containsExactly("narration","dialogue","narration","dialogue");
+        var receipt=gameplay.choose(CHARACTER,EVENT,choice(attempt,0,"keep-time"));
+        assertThat(receipt.content()).isEqualTo(FirstPracticeCharacterEvent.structuredDefinition(CHARACTER).presentation().outcomeContent().get("in-time"));
+        String stored=jdbc.queryForObject("SELECT resolution::text FROM character_event_progress WHERE character_id=? AND event_id=?",String.class,CHARACTER,EVENT);
+        save(30,30,Stage.ACQUAINTANCE,false);
+        assertThat(gameplay.get(CHARACTER,EVENT).resolution()).isEqualTo(receipt);assertThat(gameplay.choose(CHARACTER,EVENT,choice(attempt,0,"keep-time"))).isEqualTo(receipt);
+        assertThat(jdbc.queryForObject("SELECT resolution::text FROM character_event_progress WHERE character_id=? AND event_id=?",String.class,CHARACTER,EVENT)).isEqualTo(stored);
+    }
+
 }

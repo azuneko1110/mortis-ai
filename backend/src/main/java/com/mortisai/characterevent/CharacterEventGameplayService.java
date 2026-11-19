@@ -29,20 +29,22 @@ public class CharacterEventGameplayService {
         states.require(character,false);
         var receipts=receipts(character);
         return engine.list(character).stream()
-                .filter(item->registry.require(character,item.eventId()).presentation()!=null)
-                .map(item->summary(registry.require(character,item.eventId()),item,receipts.get(item.eventId())))
+                .filter(item->registry.forVersion(character,item.eventId(),item.definitionVersion()).presentation()!=null)
+                .map(item->summary(registry.forVersion(character,item.eventId(),item.definitionVersion()),item,receipts.get(item.eventId())))
                 .toList();
     }
     public Detail get(UUID character,String eventId) {
         states.require(character,false);
         var definition=definition(character,eventId);
-        return detail(definition,engine.get(character,eventId),receipts(character).get(eventId));
+        var availability=engine.get(character,eventId);
+        return detail(pinned(character,eventId,availability),availability,receipts(character).get(eventId));
     }
     @Transactional
     public Detail start(UUID character,String eventId,StartRequest input) {
         states.require(character,true);
-        var definition=definition(character,eventId);
+        definition(character,eventId);
         var availability=engine.get(character,eventId);
+        var definition=pinned(character,eventId,availability);
         checkEpoch(availability,input.epoch());
         var active=availability.progress();
         if(active!=null && active.status()==Status.COMPLETED) {
@@ -63,8 +65,9 @@ public class CharacterEventGameplayService {
     @Transactional
     public Resolution choose(UUID character,String eventId,ChoiceRequest input) {
         states.require(character,true);
-        var definition=definition(character,eventId);
+        definition(character,eventId);
         var availability=engine.get(character,eventId);
+        var definition=pinned(character,eventId,availability);
         checkEpoch(availability,input.epoch());
         var active=availability.progress();
         if(active==null || !active.attemptId().equals(input.attemptId())) throw new EventProblem(STALE_ATTEMPT);
@@ -88,12 +91,17 @@ public class CharacterEventGameplayService {
         var relationship=states.get(character).relationship();
         var receipt=new Resolution(character,eventId,definition.presentation().title(),active.definitionVersion(),input.epoch(),active.attemptId(),
                 Status.COMPLETED,choice.id(),choice.outcomeKey(),definition.presentation().outcomeNarration().get(choice.outcomeKey()),
-                relationship.familiarity()-before.relationship().familiarity(),relationship.trust()-before.relationship().trust(),relationship,progress.completedAt());
+                relationship.familiarity()-before.relationship().familiarity(),relationship.trust()-before.relationship().trust(),relationship,progress.completedAt(),definition.presentation().outcomeContent().get(choice.outcomeKey()));
         // Joining the engine transaction makes receipt failure roll back completion and rewards too.
         if(jdbc.update("UPDATE character_event_progress SET choice_id=?,resolution=?::jsonb WHERE character_id=? AND event_id=? AND epoch=? AND attempt_id=? AND status='COMPLETED' AND choice_id IS NULL AND resolution IS NULL",
                 choice.id(),json.writeValueAsString(receipt),character,eventId,input.epoch(),input.attemptId())!=1)
             throw new EventProblem(RESOLUTION_CONFLICT);
         return receipt;
+    }
+    private Definition pinned(UUID character,String eventId,Availability availability) {
+        var value=registry.forVersion(character,eventId,availability.definitionVersion());
+        if(value.presentation()==null)throw new EventProblem(NOT_FOUND);
+        return value;
     }
     private Definition definition(UUID character,String eventId) {
         Definition definition;
@@ -127,7 +135,8 @@ public class CharacterEventGameplayService {
     private static Summary summary(Definition definition,Availability availability,Resolution receipt) {
         return new Summary(definition.id(),receipt==null?definition.presentation().title():receipt.title(),availability.definitionVersion(),availability.epoch(),
                 availability.status(),availability.status()==Status.AVAILABLE,availability.status()==Status.COMPLETED,
-                availability.progress()==null?null:availability.progress().attemptId());
+                availability.progress()==null?null:availability.progress().attemptId(),
+                receipt!=null ? (receipt.content()==null?Map.of():receipt.content().titles()) : (definition.presentation().sceneContent()==null?Map.of():definition.presentation().sceneContent().titles()));
     }
     private static Detail detail(Definition definition,Availability availability,Resolution receipt) {
         var summary=summary(definition,availability,receipt);
@@ -137,6 +146,6 @@ public class CharacterEventGameplayService {
         }
         if(availability.status()!=Status.IN_PROGRESS) return new Detail(summary,null,List.of(),null);
         checkVersion(availability.definitionVersion(),definition.version());
-        return new Detail(summary,definition.presentation().introduction(),definition.presentation().choices().stream().map(choice->new ChoiceView(choice.id(),choice.text())).toList(),null);
+        return new Detail(summary,definition.presentation().introduction(),definition.presentation().choices().stream().map(choice->new ChoiceView(choice.id(),choice.text())).toList(),null,definition.presentation().sceneContent());
     }
 }

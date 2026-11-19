@@ -25,15 +25,16 @@ target. An optional immutable `Presentation` contains a title, introduction,
 ordered `Choice(id,text,outcomeKey)` records, and optional outcome narration. Choice
 IDs must be unique and reference registered outcomes. Authored text is literal,
 not a prompt or template: title up to 160 characters, introduction/narration up
-to 4000, and choice text up to 500. Presentation requires 1–32 choices. Render it
-as plain text in a future UI. There is no dialogue renderer or free-text resolver.
+to 4000, and choice text up to 500. Presentation requires 1–32 choices. Legacy strings render as plain narration. Optional structured narration/dialogue
+bundles are described under Step 6B below. There is no free-text resolver.
 Definitions without presentation remain internal and are omitted from gameplay APIs.
 Identifiers use lowercase letters, digits, dots, underscores, and hyphens, start
 with a letter, and contain at most 80 characters. Definitions allow at most 32
 prerequisites and 32 outcomes. Individual configured deltas are within -100..100.
 
 `CharacterEventRegistry` collects trusted Spring `Definition` beans at startup.
-It rejects duplicate IDs, unknown prerequisites, and prerequisite cycles. Tests
+It rejects duplicate ID/version pairs, scope changes between versions, unknown
+prerequisites, and prerequisite cycles across registered versions. Tests
 register synthetic definitions; production registers none unless the explicit
 UUID-scoped First Practice Together pilot is enabled (see below). This keeps content
 registration separate from progression persistence without adding an authoring
@@ -41,10 +42,10 @@ platform. A future validated definition loader can supply custom-character
 content; registration is currently immutable for the process lifetime.
 
 Bump the definition version when authored content, eligibility, resolution keys, or rewards change.
-An in-progress attempt pins its definition version and cannot complete against a
-changed version. Completed receipts retain their version and rewards; a new
-version of the same ID does not award it again. Unfinished obsolete attempts
-currently require an explicit state reset. Keep IDs registered to support receipt
+An in-progress attempt pins its definition version and resumes/completes through
+that registered version, while new attempts use the latest version. Completed receipts retain their version and rewards; a new
+version of the same ID does not award it again. Retain older definitions while attempts may be in progress; an unregistered
+version still produces a definition mismatch rather than silently using new content. Keep IDs registered to support receipt
 lookups and replays; definition retirement and per-event cancellation are deferred.
 
 ## Lifecycle and internal interface
@@ -312,15 +313,15 @@ resolver, runtime authoring, or paid evaluation is added.
 
 ## First Practice Together pilot (Step 6A)
 
-`first-practice-together`, definition version **1**, is an authored introductory
+`first-practice-together`, current definition version **2** (version **1** retained), is an authored introductory
 `RELATIONSHIP_PROGRESSION` event. Its title is **第一次一起练琴 / First Practice
-Together**. The Chinese introduction and three outcomes portray a short, patient
+Together**. The authored English and Chinese scenes and three outcomes portray a short, patient
 shared guitar practice. All three responses succeed without forced romance or a
 failure branch. Pick a character whose established personality and musical setting
 fit this scene; registration does not rewrite their personality or infer suitability
-from their name. Text is fixed literal narration, including quoted speech, not
-model-generated dialogue. The bilingual title and Chinese body are the same in
-both UI locales; automatic story translation and typed speaker fields are deferred.
+from their name. Version 2 has explicit narration and character-dialogue blocks in complete English
+and Chinese bundles. Chinese is the authored fallback. Version 1 retains its exact
+bilingual title and Chinese plain text. Content is authored, never model-generated.
 
 Unlock requires exactly **STRANGER**, Familiarity **>=10**, Trust **>=10**, and the
 configured character UUID. There are no prerequisite events. Scores alone never
@@ -404,3 +405,104 @@ no user-editable event authoring interface. A future natural-discovery milestone
 could offer a dismissible availability hint after confirmed state refresh, retaining
 server-side eligibility and an explicit player start. Automatic triggering is not
 implemented here.
+
+## Structured authored content (Step 6B)
+
+Presentation can now include an optional `sceneContent` and an `outcomeContent` map
+keyed by the existing server-owned outcome IDs. These are presentation data only;
+no content field chooses rewards, authorizes completion or changes progression.
+The existing plain introduction/narration fields remain valid and are retained as
+fallbacks for older clients. The development sample continues to use plain text.
+
+A content bundle has this shape (illustrative, not an additional registered event):
+
+```json
+{
+  "defaultLanguage": "zh-CN",
+  "locales": {
+    "zh-CN": {
+      "title": "一起练习",
+      "blocks": [
+        { "type": "narration", "text": "对方翻开谱子。\n\n乐声停了下来。" },
+        { "type": "dialogue", "speaker": "character", "text": "再来一次吗？" }
+      ],
+      "choices": { "encourage": "按你的速度再试一次。" }
+    },
+    "en": {
+      "title": "Practice together",
+      "blocks": [
+        {
+          "type": "narration",
+          "text": "They open the sheet music.\n\nThe music stops."
+        },
+        { "type": "dialogue", "speaker": "character", "text": "Try again?" }
+      ],
+      "choices": { "encourage": "Let's try again at your pace." }
+    }
+  }
+}
+```
+
+Only `narration` without a speaker and `dialogue` with `speaker: character` are
+supported. Order and authored line breaks are preserved; punctuation never infers
+block types or speakers. Strings are rendered literally, including HTML-looking
+text. No HTML, Markdown execution, scripting or chat-expression parser is involved.
+Each locale has 1–32 blocks, each text up to 4000 UTF-16 units and at most 8000 total;
+titles are bounded to 160 and choice text to 500. Empty/NUL text, invalid types,
+speakers, languages and incomplete choice maps are rejected. Supported authored
+languages are currently `en` and `zh-CN`, with an explicit registered fallback.
+Every scene locale must supply all choice IDs; outcome locales supply no choices.
+Typed outcomes retain the scene's locale set and fallback language.
+
+The additive gameplay fields are:
+
+- Summaries: optional `titles` contains localized titles only, including while locked.
+- Started/resumed detail: optional `content` contains the scene bundle.
+- Locked/available detail: no content bundle, introduction or choices is disclosed.
+- Completion receipts: optional `content` snapshots the selected outcome's complete
+  language bundle in the existing JSONB `resolution`, alongside authoritative rewards.
+
+The frontend chooses one complete bundle using the resolved UI language, then its
+explicit fallback if unavailable. It switches titles, blocks and choices together;
+UI translation keys never translate story text. Receipts contain the original
+language variants, so switching UI language does not re-fetch, re-translate or
+rewrite their authored results. Legacy receipts remain in their original language.
+Narration reuses `character-narration`; dialogue reuses `character-bubble` (violet,
+white text, existing 10px dialogue radius). Choice buttons retain their 6px radius.
+
+### Version compatibility
+
+The registry stores immutable `(event ID, definition version)` pairs and lists one
+latest definition per ID. All versions of an ID retain the same character scope.
+An existing progress row selects its pinned definition for eligibility, choices,
+content and rewards. New attempts must request the latest advertised version;
+clients cannot start an older version by submitting a stale version number.
+Completed attempts still return their stored receipt before checking current
+eligibility. No new version grants another completion in the same reset epoch.
+
+The pilot registers version 1 unchanged plus version 2. The three choice IDs,
+outcome IDs, thresholds, rewards and promotion are identical. Old version 1
+attempts resume/complete as plain text; version 1 JSON receipts without `content`
+deserialize and replay unchanged. After Reset, new attempts use version 2. No
+existing row is rewritten or migrated, and schema V18 remains sufficient.
+
+Do not remove archived definitions while unfinished attempts need them. Missing
+archives retain the existing safe definition-mismatch behavior. Retirement and
+cancellation tooling remain deferred. Definition registration still requires an
+explicit enable flag and exact private character UUID.
+
+### Verification and next milestone
+
+Backend tests cover malformed blocks, immutable ordered text, locale completeness,
+version archives, unchanged outcomes, pre-upgrade version 1 attempts and old/new
+stored receipts. Browser tests cover literal unsafe-looking strings, both UI
+languages, fallback adapters, desktop/mobile wrapping, focus, touch targets and
+legacy scenes. The disposable real-stack pilot test uses version 2 and verifies
+normal-chat unlock, resume, outcome/replay, deletion, Reset and provider counts.
+No migration or personal database is used by these tests.
+
+Step 6C could add a dismissible availability hint after authoritative state refresh,
+with deduplication by character/event/epoch, quiet failure handling and an explicit
+player start. Keep version-aware scene/resolution handling and existing retry
+identity. No automatic triggering, semantic evaluation or event authoring is part
+of Step 6B.

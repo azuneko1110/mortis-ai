@@ -1,6 +1,13 @@
 import { Check, LockKeyhole } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { EventDetail, EventSummary, Relationship } from "./model";
+import {
+  localized,
+  eventTitle,
+  type EventContent,
+  type EventDetail,
+  type EventSummary,
+  type Relationship,
+} from "./model";
 export function CharacterEventList({
   events,
   disabled,
@@ -10,7 +17,7 @@ export function CharacterEventList({
   disabled: boolean;
   onOpen: (event: EventSummary) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (!events.length)
     return (
       <p role="status" className="py-8 text-center text-sm text-text-secondary">
@@ -25,7 +32,7 @@ export function CharacterEventList({
           className="rounded-card border border-border-subtle bg-card p-4"
         >
           <h3 className="break-words font-medium text-text-primary">
-            {event.title}
+            {eventTitle(event, i18n.resolvedLanguage ?? "en")}
           </h3>
           <p className="mt-2 flex items-center gap-2 text-sm text-text-secondary">
             {event.status === "LOCKED" && (
@@ -72,15 +79,17 @@ export function CharacterEventScene({
   selected?: string;
   onChoose: (id: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <section aria-label={t("characterEvents.scene")} className="space-y-6">
-      {/* V17 exposes plain narration only. Never infer speakers or parse authored
-        content as chat expressions, HTML, or generated assistant messages. */}
-      {scene.introduction && (
-        <p className="character-narration whitespace-pre-wrap leading-7 [overflow-wrap:anywhere]">
-          {scene.introduction}
-        </p>
+      {scene.content ? (
+        <AuthoredEventContent content={scene.content} />
+      ) : (
+        scene.introduction && (
+          <p className="character-narration whitespace-pre-wrap leading-7 [overflow-wrap:anywhere]">
+            {scene.introduction}
+          </p>
+        )
       )}
       <div
         role="group"
@@ -95,7 +104,11 @@ export function CharacterEventScene({
             onClick={() => onChoose(choice.id)}
             className="secondary-button brand-outline-button min-h-11 whitespace-pre-wrap px-4 py-3 text-left text-sm leading-6 [overflow-wrap:anywhere]"
           >
-            {choice.text}
+            {scene.content
+              ? localized(scene.content, i18n.resolvedLanguage ?? "en").choices[
+                  choice.id
+                ]
+              : choice.text}
             {selected === choice.id && (
               <span className="ml-2">{t("characterEvents.selected")}</span>
             )}
@@ -118,10 +131,14 @@ export function CharacterEventResult({ scene }: { scene: EventDetail }) {
         <Check size={18} aria-hidden="true" />
         {t("characterEvents.completed")}
       </p>
-      {receipt.narration && (
-        <p className="character-narration whitespace-pre-wrap leading-7 [overflow-wrap:anywhere]">
-          {receipt.narration}
-        </p>
+      {receipt.content ? (
+        <AuthoredEventContent content={receipt.content} />
+      ) : (
+        receipt.narration && (
+          <p className="character-narration whitespace-pre-wrap leading-7 [overflow-wrap:anywhere]">
+            {receipt.narration}
+          </p>
+        )
       )}
       <div className="rounded-card border border-border-subtle bg-card p-4 text-sm text-text-secondary">
         <p>
@@ -164,5 +181,23 @@ export function CurrentRelationship({ value }: { value: Relationship }) {
         })}
       </p>
     </section>
+  );
+}
+
+/** Author-provided type only; never parse punctuation, HTML or chat expressions. */
+export function AuthoredEventContent({ content }: { content: EventContent }) {
+  const { i18n } = useTranslation();
+  const value = localized(content, i18n.resolvedLanguage ?? "en");
+  return (
+    <div lang={value.language} className="min-w-0 space-y-4">
+      {value.blocks.map((block, index) => (
+        <p
+          key={index}
+          className={`${block.type === "dialogue" ? "character-bubble" : "character-narration"} max-w-full whitespace-pre-wrap leading-7 [overflow-wrap:anywhere]`}
+        >
+          {block.text}
+        </p>
+      ))}
+    </div>
   );
 }
