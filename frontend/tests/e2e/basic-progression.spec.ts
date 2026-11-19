@@ -12,6 +12,11 @@ const toggle = (page: Page) =>
   page.getByRole("switch", { name: "Enable basic progression", exact: true });
 const save = (page: Page) =>
   page.getByRole("button", { name: "Save character state", exact: true });
+const saveStatus = (page: Page) =>
+  page
+    .getByRole("region", { name: "Relationship and mood", exact: true })
+    .locator("footer")
+    .getByRole("status");
 async function create(page: Page) {
   const c = await (
     await page.request.post(`${api}/__seed/api/v1/characters`, {
@@ -72,9 +77,7 @@ test("progression is a saved draft, preserves OFF preference and reset disables 
     data: { method: "PUT", path: "/state", delay: 600 },
   });
   await save(page).click();
-  await expect(page.getByRole("status")).toContainText(
-    "Updating character state",
-  );
+  await expect(saveStatus(page)).toContainText("Updating character state");
   await expect(
     page.getByText("Saved status: Enabled", { exact: true }),
   ).toBeVisible();
@@ -146,8 +149,32 @@ for (const width of [1440, 320])
     await page.setViewportSize({ width, height: 740 });
     const first = await create(page);
     await toggle(page).check();
-    await save(page).click();
-    await expect(page.getByRole("status")).toHaveText("All changes saved");
+    // Keep revalidation open so the layout and Save Bar both expose status
+    // messages, reproducing the overlapping live regions seen in CI.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const revalidation = page.waitForRequest(
+      (request) =>
+        request.method() === "GET" &&
+        new URL(request.url()).pathname === `/characters/${first}/state.data`,
+    );
+    await page.route(`**/characters/${first}/state.data*`, async (route) => {
+      if (route.request().method() === "GET") await gate;
+      await route.continue();
+    });
+    try {
+      await save(page).click();
+      await revalidation;
+      await expect(
+        page.getByRole("status").filter({ hasText: /^Loading…$/ }),
+      ).toBeVisible();
+      await expect(saveStatus(page)).toContainText("Updating character state");
+    } finally {
+      release();
+    }
+    await expect(saveStatus(page)).toHaveText("All changes saved");
     await create(page);
     await expect(toggle(page)).not.toBeChecked();
     await page.goto(`/characters/${first}/state`);
