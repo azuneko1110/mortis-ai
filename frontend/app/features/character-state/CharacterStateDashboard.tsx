@@ -115,8 +115,10 @@ export function CharacterStateDashboard({
     if (!busy) submitting.current = false;
   }, [busy, requestId, actionError]);
   useEffect(() => {
-    if (savedState && dialog.current?.open) dialog.current.close();
-  }, [savedState]);
+    // Action data can arrive before loader revalidation finishes. Wait until
+    // controls are enabled so onClose can restore focus to the trigger.
+    if (savedState && !busy && dialog.current?.open) dialog.current.close();
+  }, [savedState, busy]);
   useBeforeUnload((event) => {
     if (dirty) {
       event.preventDefault();
