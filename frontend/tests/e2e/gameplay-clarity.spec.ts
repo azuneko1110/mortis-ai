@@ -22,6 +22,17 @@ for (const width of [1440, 320])
         exact: true,
       });
       await expect(select).toBeEnabled();
+      for (const [label, values] of [
+        [zh ? "初识" : "Acquaintance", ["10", "5"]],
+        [zh ? "熟悉" : "Familiar", ["35", "25"]],
+        [zh ? "亲近" : "Close", ["70", "60"]],
+      ] as const) {
+        const row = page.getByRole("row").filter({
+          has: page.getByRole("rowheader", { name: label, exact: true }),
+        });
+        await expect(row.getByRole("cell")).toHaveText([...values]);
+      }
+
       await expect(
         page.getByText(
           zh

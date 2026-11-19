@@ -185,7 +185,7 @@ Routine diagnostics log exception classes only, without conversation content.
 
 Scores alone never change Stage or start/complete events. Existing event eligibility
 reads current scores, required Stage and prerequisites when queried. Thresholds
-remain 10/10 Acquaintance, 35/25 Familiar, 70/60 Close. Progression event completion
+remain 10/5 Acquaintance, 35/25 Familiar, 70/60 Close. Progression event completion
 remains the normal gameplay promotion path; existing advanced manual selection is
 still an explicit override. The default production catalog remains empty. The
 [First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)

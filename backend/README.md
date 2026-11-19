@@ -256,7 +256,7 @@ stale writes return 409 `state_conflict`. Defaults: STRANGER, familiarity/trust 
 NEUTRAL intensity 0, MANUAL mode. Modes are OFF, MANUAL, LLM_ASSISTED.
 
 Scores are 0–100. Manual stage changes are adjacent; promotion requires minimum
-familiarity/trust: ACQUAINTANCE 10/10, FAMILIAR 35/25, CLOSE 70/60. Evaluation never
+familiarity/trust: ACQUAINTANCE 10/5, FAMILIAR 35/25, CLOSE 70/60. Evaluation never
 promotes a stage. Mood is NEUTRAL/HAPPY/SAD/WORRIED/FRUSTRATED/CALM; nonneutral
 intensity is 1–100, decaying ten points per elapsed 30 minutes on reads without writes.
 Reset preserves chats/memories/checkpoints and returns mode to MANUAL.

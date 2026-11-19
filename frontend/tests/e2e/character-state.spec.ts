@@ -339,7 +339,7 @@ test("score validation stays bounded and high scores never auto-promote the stag
     page.getByLabel("Relationship stage", { exact: true }),
   ).toHaveValue("STRANGER");
   for (const [stage, values] of [
-    ["Acquaintance", "1010"],
+    ["Acquaintance", "105"],
     ["Familiar", "3525"],
     ["Close", "7060"],
   ]) {

@@ -24,7 +24,7 @@ class FirstPracticeCharacterEventTest {
                     .run(c->assertThat(c).hasFailed());
         context().withInitializer(c->c.getEnvironment().setActiveProfiles("production"))
                 .withPropertyValues("mortis.events.first-practice.enabled=true","mortis.events.first-practice.character-id="+character,"mortis.events.sample.enabled=true","mortis.events.sample.character-id="+character)
-                .run(c->{assertThat(c).hasNotFailed();assertThat(c.getBeansOfType(Definition.class)).hasSize(3);var registry=c.getBean(CharacterEventRegistry.class);
+                .run(c->{assertThat(c).hasNotFailed();assertThat(c.getBeansOfType(Definition.class)).hasSize(4);var registry=c.getBean(CharacterEventRegistry.class);
                     assertThat(registry.forCharacter(character)).extracting(Definition::id).containsExactly(FirstPracticeCharacterEvent.ID);
                     assertThat(registry.forCharacter(UUID.randomUUID())).isEmpty();});
         context().withInitializer(c->c.getEnvironment().setActiveProfiles("development"))
@@ -52,4 +52,13 @@ class FirstPracticeCharacterEventTest {
             assertThat(event.presentation().outcomeNarration().get(choice.outcomeKey())).isNotBlank();
         }
     }
+    @Test void balancedVersionSharesPromotionMinimumsAndRetainsAllAuthoredContent(){
+        var old=FirstPracticeCharacterEvent.invitingDefinition(character);var latest=FirstPracticeCharacterEvent.balancedDefinition(character);
+        assertThat(old.version()).isEqualTo(3);assertThat(old.minimumTrust()).isEqualTo(10);
+        assertThat(latest.version()).isEqualTo(4);assertThat(latest.minimumTrust()).isEqualTo(5);
+        assertThat(latest.presentation()).isEqualTo(old.presentation());assertThat(latest.outcomes()).isEqualTo(old.outcomes());assertThat(latest.invitation()).isEqualTo(old.invitation());
+        assertThat(latest.eligible(state(character,10,5,STRANGER),Set.of())).isTrue();
+        for(var view:List.of(state(character,9,5,STRANGER),state(character,10,4,STRANGER),state(character,10,5,ACQUAINTANCE),state(UUID.randomUUID(),10,5,STRANGER)))assertThat(latest.eligible(view,Set.of())).isFalse();
+    }
+
 }

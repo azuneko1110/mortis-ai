@@ -34,10 +34,10 @@ implicit sample registration or automatic opt-in. Unlike the separate
 Spring development profile. Keep the pilot disabled unless intentionally configured.
 
 First Practice Together requires stage STRANGER, Familiarity >=10 and Trust
->=10, and has no prerequisite event. Version **3** adds optional invitation metadata;
+>=5 for new version 4 attempts, and has no prerequisite event. Version **3** adds optional invitation metadata;
 its scene, choices, outcomes, thresholds and promotion match version 2. Versions
 1 and 2 remain registered unchanged for pinned attempts and historical receipts.
-New attempts use version 3; an old active/completed event prevents another invite.
+New attempts use version 4; an old active/completed event prevents another invite.
 
 ## Trigger and timing policy
 
@@ -212,7 +212,7 @@ Existing components/contracts updated:
   locale dictionaries.
 - Test fixture cleanup lists now include the independent tables. Older migration
   tests explicitly pin their original migration boundary; startup tests reject
-  V18. First Practice tests expect latest version 3 while retaining old archives.
+  V18. First Practice tests expect latest version 4 while retaining old archives.
   Frontend State tests, in-memory backend fixture and real-stack pilot were extended.
 - Backend README, Character Events guide and frontend README link the new behavior
   and current schema requirements.
@@ -255,3 +255,8 @@ metadata has character-lifetime retention; and only the explicitly configured pi
 has invitation authoring. No semantic, AI-generated or transcript-integrated event
 introductions were implemented. The recommended next milestone remains authored
 scenario/trigger usability review before considering a separately scoped AI design.
+
+Step 6G retains invitation version 3 as an archive and adds version 4 with the
+shared 10/5 introductory gate. Versions 1–3 still require 10/10; invitation
+content, timing, matching and idempotency are unchanged. See the Character Events
+guide for compatibility and pacing details.
