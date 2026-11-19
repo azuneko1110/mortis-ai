@@ -44,7 +44,10 @@ evaluation mode to `MANUAL`. Reset advances the three versions and retains the
 character, conversations, memories, and existing evaluation checkpoints. It also
 clears character event progress and advances its durable reset epoch atomically,
 so old attempts cannot apply rewards afterward. Pending
-evaluations based on the previous versions cannot overwrite the reset.
+evaluations based on the previous versions cannot overwrite the reset. Basic
+progression is disabled again; old generation scopes and queued work cannot restore
+scores. Current-epoch Trust pairing resets, while durable idempotency receipts,
+rolling credited-interaction limits, cooldown history and recent fingerprints remain.
 
 Deleting the character follows the existing deletion lifecycle: character state,
 memories, and evaluations cascade with the character. Conversations are detached
@@ -53,7 +56,9 @@ from it and their history remains. This differs from deleting a conversation.
 ## Evaluation and concurrency
 
 Evaluation remains an explicit operation in saved `LLM_ASSISTED` mode. Ordinary
-chat completion does not score relationships or start state evaluation. Eligible
+chat completion does not start state evaluation. Step 5B can enqueue deterministic
+score progression only when its separate internal basic flag is enabled; that flag
+defaults to false for both existing and new characters. OFF vetoes it. Eligible
 turns must belong to conversations for the authorized character; another owner's
 completed turns cannot qualify it for evaluation.
 
@@ -62,6 +67,11 @@ completion applies a validated result once, and changes such as reset invalidate
 incompatible pending results. Replaying a completed evaluation does not apply its
 changes again, including after source conversation deletion. Scores alone do not
 automatically promote a relationship stage.
+
+See [deterministic progression](CONVERSATION_PROGRESSION.md) for V18's completion
+handoff, relationship-only writes, retention, leases and conservative evaluation
+compatibility. Applied basic receipts and pending derived facts survive conversation
+deletion; private representations expire after seven days.
 
 ## Character events
 

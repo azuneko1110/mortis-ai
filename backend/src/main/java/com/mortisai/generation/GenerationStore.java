@@ -28,15 +28,17 @@ public class GenerationStore {
     private final MessageRepository messages;
     private final MessageService service;
     private final JdbcTemplate jdbc;
+    private final com.mortisai.progression.ProgressionScope progression;
+    private final com.mortisai.progression.ConversationProgressionStore progressionStore;
     private final ConversationContextBuilder builder;
     private final LlmSettings settings;
     private final com.mortisai.memory.MemoryService memories;
     private final com.mortisai.characterstate.CharacterStateService states;
-    public GenerationStore(ConversationRepository conversations, CharacterRepository characters, MessageRepository messages, MessageService service, JdbcTemplate jdbc, ConversationContextBuilder builder, LlmSettings settings, com.mortisai.memory.MemoryService memories,com.mortisai.characterstate.CharacterStateService states ) {
-        this.conversations=conversations; this.characters=characters; this.messages=messages; this.service=service; this.jdbc=jdbc; this.builder=builder; this.settings=settings;this.memories=memories;this.states=states;
+    public GenerationStore(ConversationRepository conversations, CharacterRepository characters, MessageRepository messages, MessageService service, JdbcTemplate jdbc, ConversationContextBuilder builder, LlmSettings settings, com.mortisai.memory.MemoryService memories,com.mortisai.characterstate.CharacterStateService states,com.mortisai.progression.ProgressionScope progression,com.mortisai.progression.ConversationProgressionStore progressionStore ) {
+        this.progression=progression;this.progressionStore=progressionStore;this.conversations=conversations; this.characters=characters; this.messages=messages; this.service=service; this.jdbc=jdbc; this.builder=builder; this.settings=settings;this.memories=memories;this.states=states;
     }
     @Transactional public Start begin(UUID conversationId, UUID requestId, String content) {
-        var conversation=conversations.findLockedByIdAndOwnerId(conversationId,com.mortisai.security.CurrentUser.id()).orElseThrow(() -> new ResourceNotFoundException("Conversation"));
+        var conversation=lockConversation(conversationId);
         var previous=jdbc.queryForList("SELECT * FROM chat_generations WHERE request_id=?",requestId);
         MessageResponse user=null;
         if (!previous.isEmpty()) {
@@ -56,9 +58,10 @@ public class GenerationStore {
         }
         if (jdbc.queryForObject("SELECT count(*) FROM chat_generations WHERE conversation_id=? AND status='running'",Integer.class,conversationId)>0) throw new GenerationFailure("busy");
         if (user==null) {
+            var scope=progression.capture(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id());
             user=service.create(conversationId,new MessageRequest(MessageRole.USER,content));
             messages.flush();
-            jdbc.update("INSERT INTO chat_generations(request_id,conversation_id,user_message_id,status) VALUES (?,?,?,'running')",requestId,conversationId,user.id());
+            jdbc.update("INSERT INTO chat_generations(request_id,conversation_id,user_message_id,status,progression_character_id,progression_owner_id,progression_epoch,progression_revision,progression_policy,progression_enabled) VALUES (?,?,?,'running',?,?,?,?,?,?)",requestId,conversationId,user.id(),scope==null?null:scope.character(),scope==null?null:scope.owner(),scope==null?null:scope.epoch(),scope==null?null:scope.revision(),scope==null?null:scope.policy(),scope!=null && scope.enabled());
         } else jdbc.update("UPDATE chat_generations SET status='running' WHERE request_id=?",requestId);
         var recent=new ArrayList<>(messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,settings.historyLimit)));
         Collections.reverse(recent);
@@ -67,7 +70,7 @@ public class GenerationStore {
         return new Start(user,null,context,character==null?null:character.getId());
     }
     @Transactional public MessageResponse complete(UUID conversationId, UUID requestId, String content) {
-        conversations.findLockedByIdAndOwnerId(conversationId,com.mortisai.security.CurrentUser.id()).orElseThrow(() -> new ResourceNotFoundException("Conversation"));
+        var conversation=lockConversation(conversationId);
         var rows=jdbc.queryForList("SELECT * FROM chat_generations WHERE request_id=? AND conversation_id=?",requestId,conversationId);
         if (rows.isEmpty() || !"running".equals(rows.getFirst().get("status"))) throw new GenerationFailure("cancelled");
         var latest=messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,1));
@@ -75,7 +78,20 @@ public class GenerationStore {
         var saved=service.create(conversationId,new MessageRequest(MessageRole.ASSISTANT,content));
         messages.flush();
         jdbc.update("UPDATE chat_generations SET status='completed',assistant_message_id=?,completed_sequence=nextval('completed_turn_sequence') WHERE request_id=?",saved.id(),requestId);
+        var user=messages.findById((UUID)rows.getFirst().get("user_message_id")).orElseThrow(() -> new GenerationFailure("stale"));
+        progressionStore.enqueue(requestId,conversation.getCharacterId(),rows.getFirst(),saved.createdAt(),user.getContent(),content);
         return saved;
+    }
+    /** Discover without a conversation lock, then lock character -> conversation and recheck the association. */
+    private com.mortisai.conversation.Conversation lockConversation(UUID conversationId) {
+        UUID owner=com.mortisai.security.CurrentUser.id();
+        var scope=jdbc.queryForList("SELECT character_id FROM conversations WHERE id=? AND owner_id=?",conversationId,owner);
+        if(scope.isEmpty())throw new ResourceNotFoundException("Conversation");
+        UUID character=(UUID)scope.getFirst().get("character_id");
+        if(character!=null)com.mortisai.security.OwnerAccess.character(jdbc,character,true);
+        var locked=conversations.findLockedByIdAndOwnerId(conversationId,owner).orElseThrow(() -> new ResourceNotFoundException("Conversation"));
+        if(!Objects.equals(character,locked.getCharacterId()))throw new GenerationFailure("stale");
+        return locked;
     }
     @Transactional public void fail(UUID conversationId,UUID requestId,boolean cancelled) {
         jdbc.update("UPDATE chat_generations SET status=? WHERE request_id=? AND conversation_id=? AND status='running'",cancelled?"cancelled":"failed",requestId,conversationId);

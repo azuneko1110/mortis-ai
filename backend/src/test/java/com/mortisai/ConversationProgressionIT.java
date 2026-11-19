@@ -1,0 +1,262 @@
+package com.mortisai;
+
+import static com.mortisai.characterstate.CharacterState.*;
+import static org.assertj.core.api.Assertions.*;
+import com.mortisai.character.CharacterService;
+import com.mortisai.character.dto.CharacterRequest;
+import com.mortisai.characterevent.*;
+import com.mortisai.characterstate.*;
+import com.mortisai.common.exception.*;
+import com.mortisai.conversation.*;
+import com.mortisai.conversation.dto.CreateConversationRequest;
+import com.mortisai.generation.*;
+import com.mortisai.message.*;
+import com.mortisai.message.dto.MessageRequest;
+import com.mortisai.progression.*;
+import com.mortisai.security.CurrentUser;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.*;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.context.annotation.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.*;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.*;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+@Testcontainers
+@AutoConfigureTestRestTemplate
+@Import({AuthTestConfiguration.class,ConversationProgressionIT.Beans.class})
+@TestExecutionListeners(listeners=AuthenticatedFixture.class,mergeMode=TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"mortis.security.cookie-secure=false","mortis.progression.worker.enabled=false"})
+class ConversationProgressionIT {
+    @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));
+    @DynamicPropertySource static void database(DynamicPropertyRegistry p){p.add("spring.datasource.url",postgres::getJdbcUrl);p.add("spring.datasource.username",postgres::getUsername);p.add("spring.datasource.password",postgres::getPassword);}
+    static class Time extends Clock {
+        private final AtomicReference<Instant> value=new AtomicReference<>(Instant.parse("2026-11-19T00:00:00Z"));
+        public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId ignored){return this;}public Instant instant(){return value.get();}
+        void advance(Duration delta){value.updateAndGet(now->now.plus(delta));}void reset(){value.set(Instant.parse("2026-11-19T00:00:00Z"));}
+    }
+    @TestConfiguration static class Beans {
+        @Bean @Primary Time progressionClock(){return new Time();}
+        @Bean @Primary Calls noPaidCalls(){return new Calls();}
+        @Bean @Primary CharacterStateEvaluator noEvaluation(Calls calls){return (state,personality,turns,cancel)->{calls.calls.incrementAndGet();throw new AssertionError("Unexpected evaluation");};}
+        @Bean @Primary com.mortisai.memory.EmbeddingProvider noEmbeddings(Calls calls){return new com.mortisai.memory.EmbeddingProvider(){
+            public String model(){return "test/no-requests";}public int dimensions(){return 3;}
+            public double[] embed(String text,Cancellation cancellation){calls.calls.incrementAndGet();throw new AssertionError("Unexpected embedding");}
+        };}
+        @Bean CharacterEvent.Definition progressionEvent(){return new CharacterEvent.Definition("basic-threshold",1,null,Stage.STRANGER,10,10,Set.of(),CharacterEvent.Type.RELATIONSHIP_PROGRESSION,Map.of("done",new CharacterEvent.Outcome(1,1,Stage.ACQUAINTANCE)));}
+    }
+    static class Calls implements LlmProvider {
+        final AtomicInteger calls=new AtomicInteger();boolean allowGeneration;public void checkConfiguration(){if(!allowGeneration)throw new AssertionError("Unexpected configuration");}
+        public String generate(ConversationContextBuilder.Context c,Cancellation x,java.util.function.Consumer<String> d){calls.incrementAndGet();if(!allowGeneration)throw new AssertionError("Unexpected generation");d.accept(ASSISTANT);return ASSISTANT;}
+        public String extract(ConversationContextBuilder.Context c,Cancellation x,Map<String,Object> s){calls.incrementAndGet();throw new AssertionError("Unexpected extraction");}
+    }
+    @Autowired GenerationStore generations;@Autowired CharacterService characters;@Autowired ConversationService conversations;@Autowired CharacterStateService states;
+    @Autowired ConversationProgressionStore store;@Autowired ConversationProgressionWorker worker;@Autowired StateEvaluationStore evaluations;@Autowired CharacterEventService events;
+    @Autowired JdbcTemplate jdbc;@Autowired Time time;@Autowired Calls calls;@Autowired PlatformTransactionManager transactions;@Autowired MessageService messages;
+    static final String ASSISTANT="The thoughtful discussion provides enough details to reflect on our surroundings.";
+    static final List<String> TEXTS=List.of(
+        "Exploring ancient ruins beneath the silver desert reveals buried stories.",
+        "Baking fragrant bread requires careful attention to the temperature of the oven.",
+        "Observing constellations makes patterns visible across the northern evening sky.",
+        "Painting a colorful landscape captures changing shadows along a peaceful river.",
+        "Listening to a distant orchestra brings memories of an autumn festival.",
+        "Repairing a wooden bookshelf involves measuring every plank with patience.",
+        "Walking through snowy pine forests offers surprising tracks beside frozen lakes.",
+        "Studying ocean creatures introduces remarkable adaptations in coral habitats.",
+        "Collecting smooth pebbles near the waterfall inspires an unusual sculpture.",
+        "Designing a small vegetable garden includes pathways and different growing seasons.",
+        "Reading historical letters uncovers forgotten journeys between distant cities.",
+        "Watching migrating birds cross the valley suggests a change in weather.",
+        "Writing a detective mystery begins with an unexpected clue beside the railway.",
+        "Learning a difficult piano melody requires listening carefully to each phrase.",
+        "Inventing a playful board game combines colorful pieces with surprising challenges.",
+        "Visiting a mountain observatory reveals how researchers measure distant galaxies.",
+        "Choosing wool for a warm winter scarf involves comparing textures and colors.",
+        "Restoring an old photograph preserves a family celebration beside a lighthouse.",
+        "Planning a theatrical performance needs costumes and imaginative lighting.",
+        "Investigating a medieval marketplace uncovers interesting traditions of local merchants."
+    );
+    int expectedCalls;
+    @Autowired org.springframework.boot.resttestclient.TestRestTemplate http;
+    @BeforeEach void clean(){jdbc.execute("TRUNCATE characters,conversations,messages CASCADE");time.reset();calls.calls.set(0);calls.allowGeneration=false;expectedCalls=0;}
+    @AfterEach void noAdditionalCalls(){assertThat(calls.calls.get()).isEqualTo(expectedCalls);}
+    UUID character(){return characters.create(new CharacterRequest("Progression fixture","","moon","Stable personality","Stable guidance")).id();}
+    UUID conversation(UUID character){return conversations.create(new CreateConversationRequest("Progression test",character)).id();}
+    void enabled(UUID character,boolean enabled){new TransactionTemplate(transactions).executeWithoutResult(tx->{states.require(character,true);states.ensure(character);jdbc.update("INSERT INTO character_progression_controls(character_id,basic_enabled,revision) VALUES (?,?,1) ON CONFLICT(character_id) DO UPDATE SET basic_enabled=EXCLUDED.basic_enabled,revision=character_progression_controls.revision+1",character,enabled);});}
+    UUID begin(UUID conversation,String content){UUID id=generations.key(conversation,UUID.randomUUID());generations.begin(conversation,id,content);return id;}
+    UUID turn(UUID character,int index){UUID conversation=conversation(character),id=begin(conversation,TEXTS.get(index));generations.complete(conversation,id,ASSISTANT);return id;}
+    void drain(){for(int i=0;i<100;i++){var work=store.claimNext();if(work==null)return;store.process(work);}throw new AssertionError("Unbounded work");}
+    Map<String,Object> row(UUID generation){return jdbc.queryForMap("SELECT * FROM character_turn_progression WHERE generation_id=?",generation);}
+    void later(){time.advance(Duration.ofSeconds(121));}
+    Versions versions(View view){return new Versions(view.relationship().version(),view.emotion().version(),view.settings().version());}
+    Input input(View view,int f,int t,Stage stage,Mode mode){return new Input(f,t,stage,view.emotion().mood(),view.emotion().intensity(),mode,view.relationship().version(),view.emotion().version(),view.settings().version());}
+    void scores(UUID character,int f,int t,Mode mode){states.update(character,input(states.get(character),f,t,Stage.STRANGER,mode));}
+    void reset(UUID character){states.reset(character,versions(states.get(character)));}
+    @Test void allModesAreDefaultDisabledAndDoNotQueuePaidEvaluation() {
+        for(Mode mode:Mode.values()){UUID c=character();scores(c,0,0,mode);turn(c,0);drain();assertThat(states.get(c).relationship().familiarity()).isZero();}
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression",Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluations",Integer.class)).isZero();
+    }
+    @Test void twoQualifiedTurnsAcrossConversationsChangeOnlyRelationshipAndNeverStage() {
+        UUID c=character();enabled(c,true);var emotion=jdbc.queryForMap("SELECT * FROM character_emotions WHERE character_id=?",c);var settings=jdbc.queryForMap("SELECT * FROM character_state_settings WHERE character_id=?",c);
+        UUID first=turn(c,0);drain();assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);assertThat(states.get(c).relationship().trust()).isZero();later();UUID second=turn(c,1);drain();
+        var after=states.get(c);assertThat(after.relationship().familiarity()).isEqualTo(2);assertThat(after.relationship().trust()).isEqualTo(1);assertThat(after.relationship().stage()).isEqualTo(Stage.STRANGER);
+        assertThat(row(first).get("credited")).isEqualTo(true);assertThat(row(second).get("trust_change")).isEqualTo(1);
+        assertThat(jdbc.queryForMap("SELECT * FROM character_emotions WHERE character_id=?",c)).isEqualTo(emotion);assertThat(jdbc.queryForMap("SELECT * FROM character_state_settings WHERE character_id=?",c)).isEqualTo(settings);
+    }
+    @Test void familiarityClampsAndTrustStillGrowsAfterFamiliarityReachesOneHundred() {
+        UUID c=character();scores(c,99,99,Mode.MANUAL);enabled(c,true);turn(c,0);drain();assertThat(states.get(c).relationship().familiarity()).isEqualTo(100);later();UUID second=turn(c,1);drain();assertThat(states.get(c).relationship().trust()).isEqualTo(100);assertThat(row(second).get("familiarity_change")).isEqualTo(0);assertThat(row(second).get("trust_change")).isEqualTo(1);
+        long version=states.get(c).relationship().version();later();UUID third=turn(c,2);drain();assertThat(row(third).get("credited")).isEqualTo(true);assertThat(states.get(c).relationship().version()).isEqualTo(version);
+    }
+    @Test void failedCancelledIncompleteUnboundAndManualMessagesCannotEarnRewards() {
+        UUID c=character();enabled(c,true);
+        for(boolean cancelled:List.of(false,true)){UUID conv=conversation(c),id=begin(conv,TEXTS.get(0));generations.fail(conv,id,cancelled);}
+        begin(conversation(c),TEXTS.get(1));UUID free=conversation(null),id=begin(free,TEXTS.get(2));generations.complete(free,id,ASSISTANT);
+        UUID manual=conversation(c);messages.create(manual,new MessageRequest(MessageRole.USER,TEXTS.get(3)));messages.create(manual,new MessageRequest(MessageRole.ASSISTANT,ASSISTANT));drain();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression",Integer.class)).isZero();assertThat(states.get(c).relationship().familiarity()).isZero();
+    }
+    @Test void enablementIsCapturedAtStartAndCannotBackfillEarlierOrDisabledTurns() {
+        UUID c=character(),conv=conversation(c);UUID old=begin(conv,TEXTS.get(0));enabled(c,true);generations.complete(conv,old,ASSISTANT);assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression",Integer.class)).isZero();
+        later();UUID next=begin(conv,TEXTS.get(1));enabled(c,false);generations.complete(conv,next,ASSISTANT);drain();assertThat(row(next).get("status")).isEqualTo("STALE");assertThat(states.get(c).relationship().familiarity()).isZero();
+        enabled(c,true);UUID pending=turn(c,2);enabled(c,false);drain();assertThat(row(pending).get("status")).isEqualTo("STALE");
+    }
+    @Test void offVetoesBasicWhileLlmAssistedNeverCreatesAutomaticPaidJobs() {
+        UUID c=character();scores(c,0,0,Mode.OFF);enabled(c,true);turn(c,0);drain();assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression",Integer.class)).isZero();
+        scores(c,0,0,Mode.LLM_ASSISTED);turn(c,1);drain();assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);assertThat(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluations",Integer.class)).isZero();
+    }
+    @Test void cooldownSkipsPermanentlyAndCandidatesCannotBankDeferredRewards() {
+        UUID c=character();enabled(c,true);turn(c,0);drain();UUID skipped=turn(c,1);drain();assertThat(row(skipped).get("reason")).isEqualTo("COOLDOWN");later();UUID repeated=turn(c,1);drain();assertThat(row(repeated).get("reason")).isEqualTo("REPEAT");assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);
+    }
+    @Test void normalizedAndNearRepetitionsAcrossConversationsAreRejected() {
+        UUID c=character();enabled(c,true);UUID conv=conversation(c);String first="We explore the ancient mountain castle and describe its peaceful courtyard beneath the silver moonlight.";
+        UUID id=begin(conv,first);generations.complete(conv,id,ASSISTANT);drain();later();
+        UUID exact=begin(conversation(c),first.toUpperCase(Locale.ROOT)+"!!! 123");UUID exactConv=jdbc.queryForObject("SELECT conversation_id FROM chat_generations WHERE request_id=?",UUID.class,exact);generations.complete(exactConv,exact,ASSISTANT);drain();assertThat(row(exact).get("reason")).isEqualTo("REPEAT");later();
+        UUID nearConv=conversation(c),near=begin(nearConv,first.replace("silver","bright"));generations.complete(nearConv,near,ASSISTANT);drain();assertThat(row(near).get("reason")).isEqualTo("REPEAT");
+    }
+    @Test void shortAndTrivialContentProducesSafeTerminalReceiptsWithoutTranscripts() {
+        UUID c=character();enabled(c,true);for(String text:List.of("hello","thank you very much","你好你好你好你好你好你好","abcdefghijklabcdefghijkl")){UUID conv=conversation(c),id=begin(conv,text);generations.complete(conv,id,ASSISTANT);drain();assertThat(row(id).get("reason")).isEqualTo("CONTENT");assertThat(row(id).get("fingerprint")).isNull();}
+        UUID id=turn(c,0);drain();assertThat(row(id).toString()).doesNotContain(TEXTS.get(0),ASSISTANT);
+    }
+    @Test void twelveCreditsCapBothDimensionsAcrossConversationsAndResetDoesNotRefillTheBudget() {
+        UUID c=character();enabled(c,true);for(int i=0;i<12;i++){turn(c,i);drain();later();}
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(12);assertThat(states.get(c).relationship().trust()).isEqualTo(6);
+        UUID capped=turn(c,12);drain();assertThat(row(capped).get("reason")).isEqualTo("ROLLING_LIMIT");reset(c);enabled(c,true);later();UUID after=turn(c,13);drain();assertThat(row(after).get("reason")).isEqualTo("ROLLING_LIMIT");assertThat(states.get(c).relationship().familiarity()).isZero();
+        time.advance(Duration.ofHours(24).plusSeconds(1));UUID renewed=turn(c,14);drain();assertThat(row(renewed).get("credited")).isEqualTo(true);assertThat(states.get(c).relationship().trust()).isZero();
+    }
+    @Test void resetClearsPairingButPreservesCooldownAndFingerprintHistory() {
+        UUID c=character();enabled(c,true);turn(c,0);drain();reset(c);assertThat(jdbc.queryForObject("SELECT basic_enabled FROM character_progression_controls WHERE character_id=?",Boolean.class,c)).isFalse();enabled(c,true);
+        UUID fast=turn(c,1);drain();assertThat(row(fast).get("reason")).isEqualTo("COOLDOWN");later();UUID old=turn(c,0);drain();assertThat(row(old).get("reason")).isEqualTo("REPEAT");UUID fresh=turn(c,2);drain();assertThat(row(fresh).get("trust_change")).isEqualTo(0);later();turn(c,3);drain();assertThat(states.get(c).relationship().trust()).isEqualTo(1);
+    }
+    @Test void completedReplaysAndReusedKeysAfterConversationDeletionNeverRewardAgain() {
+        UUID c=character();enabled(c,true);UUID conv=conversation(c),client=UUID.randomUUID(),id=generations.key(conv,client);generations.begin(conv,id,TEXTS.get(0));generations.complete(conv,id,ASSISTANT);drain();var receipt=row(id);assertThat(generations.begin(conv,id,TEXTS.get(0)).assistant()).isNotNull();assertThatThrownBy(()->generations.complete(conv,id,ASSISTANT)).isInstanceOf(GenerationFailure.class);drain();assertThat(row(id)).isEqualTo(receipt);
+        conversations.delete(conv);later();UUID other=conversation(c),same=generations.key(other,client);assertThat(same).isEqualTo(id);generations.begin(other,same,TEXTS.get(1));generations.complete(other,same,ASSISTANT);drain();assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);assertThat(row(id)).isEqualTo(receipt);
+    }
+    @Test void durableWorkAndAppliedReceiptsSurviveConversationDeletionWithoutASession() {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0),conv=jdbc.queryForObject("SELECT conversation_id FROM chat_generations WHERE request_id=?",UUID.class,id);conversations.delete(conv);
+        var previous=SecurityContextHolder.getContext();try{SecurityContextHolder.clearContext();drain();}finally{SecurityContextHolder.setContext(previous);}
+        assertThat(row(id).get("status")).isEqualTo("APPLIED");assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);assertThat(conversations.get(conversation(c)).characterId()).isEqualTo(c);
+    }
+    @Test void startedBeforeResetAndClaimedBeforeResetCannotRestoreValues() {
+        UUID c=character();enabled(c,true);UUID pending=turn(c,0);var claim=store.claimNext();UUID conv=conversation(c),old=begin(conv,TEXTS.get(1));reset(c);enabled(c,true);generations.complete(conv,old,ASSISTANT);
+        assertThat(store.process(claim)).isFalse();drain();assertThat(row(pending).get("status")).isEqualTo("STALE");assertThat(row(old).get("status")).isEqualTo("STALE");assertThat(row(old).get("epoch")).isEqualTo(0L);assertThat(states.get(c).relationship().familiarity()).isZero();
+    }
+    @Test void manualWritesAndEventRewardsInvalidateOlderPendingWork() {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0);scores(c,10,10,Mode.MANUAL);drain();assertThat(row(id).get("status")).isEqualTo("STALE");
+        UUID next=turn(c,1);var event=events.start(c,"basic-threshold",0,UUID.randomUUID());events.complete(c,"basic-threshold",0,event.attemptId(),"done");drain();assertThat(row(next).get("status")).isEqualTo("STALE");assertThat(states.get(c).relationship().familiarity()).isEqualTo(11);assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);
+    }
+    @Test void basicThresholdsOnlyUnlockEventsAndPromotionStillRequiresEventCompletion() {
+        UUID c=character();scores(c,9,9,Mode.MANUAL);enabled(c,true);turn(c,0);drain();assertThat(events.get(c,"basic-threshold").status()).isEqualTo(CharacterEvent.Status.LOCKED);later();turn(c,1);drain();assertThat(events.get(c,"basic-threshold").status()).isEqualTo(CharacterEvent.Status.AVAILABLE);assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.STRANGER);
+        var event=events.start(c,"basic-threshold",0,UUID.randomUUID());events.complete(c,"basic-threshold",0,event.attemptId(),"done");assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);
+    }
+    @Test void explicitEvaluationRetainsConservativeStalenessAndConsumedReservations() {
+        UUID c=character();scores(c,0,0,Mode.LLM_ASSISTED);enabled(c,true);for(int i=0;i<3;i++){turn(c,i);later();}UUID job=UUID.randomUUID();evaluations.prepare(c,job);var batch=evaluations.start(c,job);assertThat(batch).isNotNull();drain();evaluations.complete(c,job,new StateEvidence.Proposal(0,0,Mood.NEUTRAL,0,List.of()));assertThat(evaluations.get(c,job).status()).isEqualTo("stale");assertThat(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluation_turns",Integer.class)).isEqualTo(3);
+    }
+    @Test void anExplicitEvaluationCommittingFirstInvalidatesOlderBasicWork() {
+        UUID c=character();scores(c,0,0,Mode.LLM_ASSISTED);enabled(c,true);for(int i=0;i<3;i++){turn(c,i);later();}UUID job=UUID.randomUUID();evaluations.prepare(c,job);evaluations.start(c,job);evaluations.complete(c,job,new StateEvidence.Proposal(0,0,Mood.NEUTRAL,0,List.of()));drain();assertThat(evaluations.get(c,job).status()).isEqualTo("completed");assertThat(states.get(c).relationship().familiarity()).isZero();assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression WHERE status='STALE'",Integer.class)).isEqualTo(3);
+    }
+    @Test void leasesRecoverAfterRestartAndOldClaimsCannotCommit() {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0);var abandoned=store.claimNext();assertThat(store.claimNext()).isNull();time.advance(Duration.ofSeconds(31));var recovered=store.claimNext();assertThat(recovered.generation()).isEqualTo(id);assertThat(recovered.claim()).isNotEqualTo(abandoned.claim());assertThat(store.process(abandoned)).isFalse();assertThat(store.process(recovered)).isTrue();assertThat(store.process(recovered)).isFalse();assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);
+    }
+    @Test void retriesAreBoundedAndDoNotBusyLoopOrBlockLaterWorkForever() {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0);for(int i=0;i<3;i++){assertThat(store.claimNext()).isNotNull();time.advance(Duration.ofSeconds(31));}assertThat(store.claimNext()).isNull();assertThat(row(id).get("status")).isEqualTo("FAILED");assertThat(row(id).get("attempts")).isEqualTo(3);assertThat(states.get(c).relationship().familiarity()).isZero();
+    }
+    @Test void failedReceiptPersistenceRollsBackScoresAndRetriesWithBackoff() {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0);var work=store.claimNext();jdbc.execute("ALTER TABLE character_turn_progression ADD CONSTRAINT test_progression_failure CHECK(status<>'APPLIED')");
+        try{assertThatThrownBy(()->store.process(work)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);assertThat(states.get(c).relationship().familiarity()).isZero();assertThat(row(id).get("status")).isEqualTo("RUNNING");}
+        finally{jdbc.execute("ALTER TABLE character_turn_progression DROP CONSTRAINT test_progression_failure");}
+        store.retry(work);assertThat(store.claimNext()).isNull();time.advance(Duration.ofSeconds(3));drain();assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);
+    }
+    @Test void failedEnqueueRollsBackAssistantAndCompletedReceiptTogether() {
+        UUID c=character();enabled(c,true);UUID conv=conversation(c),id=begin(conv,TEXTS.get(0));jdbc.execute("ALTER TABLE character_turn_progression ADD CONSTRAINT test_enqueue_failure CHECK(completed_sequence<0)");
+        try{assertThatThrownBy(()->generations.complete(conv,id,ASSISTANT)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);assertThat(messages.list(conv)).hasSize(1);assertThat(jdbc.queryForObject("SELECT status FROM chat_generations WHERE request_id=?",String.class,id)).isEqualTo("running");}
+        finally{jdbc.execute("ALTER TABLE character_turn_progression DROP CONSTRAINT test_enqueue_failure");}
+        generations.complete(conv,id,ASSISTANT);drain();assertThat(messages.list(conv)).hasSize(2);assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);
+    }
+    @Test void policyVersionNeverBecomesAnotherIdempotencyIdentity() {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0);jdbc.update("UPDATE character_turn_progression SET policy_version=99 WHERE generation_id=?",id);drain();assertThat(row(id).get("reason")).isEqualTo("POLICY_CHANGED");assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression WHERE generation_id=?",Integer.class,id)).isEqualTo(1);assertThat(states.get(c).relationship().familiarity()).isZero();
+    }
+    @Test void derivedDataExpiresButReceiptsAndResetIdempotencyRemain() {
+        UUID c=character();enabled(c,true);UUID applied=turn(c,0);drain();later();UUID pending=turn(c,1);time.advance(Duration.ofDays(8));drain();store.purgeExpiredFingerprints();assertThat(row(applied).get("fingerprint")).isNull();assertThat(row(applied).get("shingles")).isNull();assertThat(row(applied).get("credited")).isEqualTo(true);assertThat(row(pending).get("reason")).isEqualTo("RETENTION_EXPIRED");assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression",Integer.class)).isEqualTo(2);
+    }
+    @Test void deletingCharacterCascadesProgressionButRetainsDetachedConversationHistory() {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0),conv=jdbc.queryForObject("SELECT conversation_id FROM chat_generations WHERE request_id=?",UUID.class,id);characters.delete(c);assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression",Integer.class)).isZero();assertThat(jdbc.queryForObject("SELECT count(*) FROM character_progression_controls",Integer.class)).isZero();assertThat(conversations.get(conv).characterId()).isNull();assertThat(messages.list(conv)).hasSize(2);
+    }
+    @Test void ownershipChecksDoNotUseAnImpersonatedUserOrTrustSuppliedWorkerOwners() {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0);var work=store.claimNext();assertThat(store.process(new ConversationProgressionStore.Work(work.generation(),c,UUID.randomUUID(),work.claim()))).isFalse();assertThatThrownBy(()->states.applyBasicProgression(c,UUID.randomUUID(),0,1,0)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(()->jdbc.update("UPDATE character_turn_progression SET owner_id=? WHERE generation_id=?",UUID.randomUUID(),id)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);assertThat(store.process(work)).isTrue();
+    }
+    @Test void concurrentWorkersAndConversationsCreditOnlyOnceWithoutDeadlock() throws Exception {
+        UUID c=character();enabled(c,true);UUID id=turn(c,0);var work=store.claimNext();
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var first=pool.submit(()->store.process(work));var second=pool.submit(()->store.process(work));assertThat(List.of(first.get(10,TimeUnit.SECONDS),second.get(10,TimeUnit.SECONDS))).containsExactlyInAnyOrder(true,false);}
+        later();UUID a=conversation(c),b=conversation(c),ga=begin(a,TEXTS.get(1)),gb=begin(b,TEXTS.get(2));
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var first=pool.submit(CurrentUser.callable(()->generations.complete(a,ga,ASSISTANT)));var second=pool.submit(CurrentUser.callable(()->generations.complete(b,gb,ASSISTANT)));first.get(10,TimeUnit.SECONDS);second.get(10,TimeUnit.SECONDS);}
+        drain();assertThat(states.get(c).relationship().familiarity()).isEqualTo(2);assertThat(row(id).get("credited")).isEqualTo(true);
+    }
+    @Test void resetRacingGenerationCompletionCannotRestoreOldProgressOrDeadlock() throws Exception {
+        UUID c=character();enabled(c,true);UUID conv=conversation(c),id=begin(conv,TEXTS.get(0));var versions=versions(states.get(c));
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var first=pool.submit(CurrentUser.callable(()->generations.complete(conv,id,ASSISTANT)));var second=pool.submit(CurrentUser.callable(()->states.reset(c,versions)));first.get(10,TimeUnit.SECONDS);second.get(10,TimeUnit.SECONDS);}
+        drain();assertThat(states.get(c).relationship().familiarity()).isZero();assertThat(row(id).get("status")).isEqualTo("STALE");
+    }
+    @Test void manualSaveRacingBasicProcessingCannotOverwriteTheWinningVersion() throws Exception {
+        UUID c=character();enabled(c,true);turn(c,0);var work=store.claimNext();var before=states.get(c);var input=input(before,40,30,Stage.STRANGER,Mode.MANUAL);
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var first=pool.submit(()->store.process(work));var second=pool.submit(CurrentUser.callable(()->{try{states.update(c,input);return true;}catch(StateConflict conflict){return false;}}));first.get(10,TimeUnit.SECONDS);boolean manual=second.get(10,TimeUnit.SECONDS);assertThat(states.get(c).relationship().familiarity()).isEqualTo(manual?40:1);}
+    }
+    @Test void eventRewardRacingBasicProcessingIsNeverOverwrittenOrDuplicated() throws Exception {
+        UUID c=character();scores(c,10,10,Mode.MANUAL);enabled(c,true);turn(c,0);var work=store.claimNext();var event=events.start(c,"basic-threshold",0,UUID.randomUUID());
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var first=pool.submit(()->store.process(work));var second=pool.submit(CurrentUser.callable(()->events.complete(c,"basic-threshold",0,event.attemptId(),"done")));first.get(10,TimeUnit.SECONDS);second.get(10,TimeUnit.SECONDS);}
+        var after=states.get(c);assertThat(after.relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);assertThat(after.relationship().trust()).isEqualTo(11);assertThat(after.relationship().familiarity()).isBetween(11,12);
+    }
+    @Test void actualStreamingCompletionQueuesBasicWorkAndReplayMakesNoAdditionalProviderRequest() {
+        UUID c=character();enabled(c,true);UUID conv=conversation(c),client=UUID.randomUUID();calls.allowGeneration=true;expectedCalls=1;
+        var body=Map.of("requestId",client,"content",TEXTS.getFirst());
+        var first=http.postForEntity("/api/v1/conversations/"+conv+"/generate",body,String.class);
+        assertThat(first.getStatusCode().value()).isEqualTo(200);assertThat(first.getBody()).contains("event:completed");worker.tick();
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);
+        var replay=http.postForEntity("/api/v1/conversations/"+conv+"/generate",body,String.class);assertThat(replay.getBody()).contains("event:completed");worker.tick();
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);assertThat(calls.calls.get()).isEqualTo(1);
+        UUID internal=generations.key(conv,client);assertThat(internal).isNotEqualTo(client);assertThat(row(internal).get("credited")).isEqualTo(true);
+    }
+
+    @Test void aMultiDayWorkerBacklogCannotExceedTheAppliedRollingBudget() {
+        UUID c=character();enabled(c,true);
+        for(int i=0;i<12;i++){turn(c,i);later();}
+        time.advance(Duration.ofHours(24).plusSeconds(1));
+        for(int i=12;i<20;i++){turn(c,i);later();}
+        drain();
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(12);
+        assertThat(states.get(c).relationship().trust()).isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression WHERE credited",Integer.class)).isEqualTo(12);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression WHERE reason='ROLLING_LIMIT'",Integer.class)).isEqualTo(8);
+    }
+
+}
