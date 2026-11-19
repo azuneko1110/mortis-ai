@@ -148,6 +148,8 @@ class CharacterStateIT {
         assertThat(jdbc.queryForList("SELECT * FROM character_memories WHERE character_id=?",character)).isEqualTo(memoriesBefore);
         assertThat(jdbc.queryForList("SELECT * FROM character_state_evaluation_turns WHERE evaluation_id=? ORDER BY request_id",evaluation)).isEqualTo(checkpointsBefore);
         assertThat(jobs.get(character,evaluation).status()).isEqualTo("queued");
+        var nextTurn = generations.begin(conversation, UUID.randomUUID(), "After reset").context();
+        assertThat(nextTurn.input().get(1).content()).endsWith(context(reset)).contains("social distance");
         characters.delete(character);
         for(String table:List.of("character_relationships","character_emotions","character_state_settings","character_state_evaluations"))
             assertThat(jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE character_id=?",Integer.class,character)).isZero();

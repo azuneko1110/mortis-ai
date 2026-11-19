@@ -747,3 +747,13 @@ the invitation or fails, accessible feedback remains visible with a View event
 recovery action. Both locales and existing mobile/keyboard behavior are covered by
 focused tests. This refinement changes no backend contract, gameplay rules, prompt,
 consent, persistence or timing policy.
+
+## First-event pacing (Step 6G)
+
+The existing promotion table now displays Acquaintance 10 Familiarity / 5 Trust;
+Familiar 35/25 and Close 70/60 are unchanged in both UI languages. The backend
+shares one promotion-minimum function between stage validation and the latest
+pilot definition. The frontend keeps its existing static presentation table;
+bilingual browser assertions and the isolated real-stack pilot check 10/5 without
+adding API fields. New pilot attempts use v4; pinned v1–v3 attempts retain 10/10.
+No score threshold automatically changes stage or starts an event.

@@ -313,7 +313,7 @@ resolver, runtime authoring, or paid evaluation is added.
 
 ## First Practice Together pilot (Step 6A)
 
-`first-practice-together`, current definition version **3** (versions **1/2** retained), is an authored introductory
+`first-practice-together`, current definition version **4** (versions **1/2/3** retained), is an authored introductory
 `RELATIONSHIP_PROGRESSION` event. Its title is **第一次一起练琴 / First Practice
 Together**. The authored English and Chinese scenes and three outcomes portray a short, patient
 shared guitar practice. All three responses succeed without forced romance or a
@@ -323,7 +323,7 @@ from their name. Version 2 has explicit narration and character-dialogue blocks 
 and Chinese bundles. Chinese is the authored fallback. Version 1 retains its exact
 bilingual title and Chinese plain text. Content is authored, never model-generated.
 
-Unlock requires exactly **STRANGER**, Familiarity **>=10**, Trust **>=10**, and the
+Unlock requires exactly **STRANGER**, Familiarity **>=10**, Trust **>=5**, and the
 configured character UUID. There are no prerequisite events. Scores alone never
 start this event or change Stage. The player must open Character Events in an
 existing character-bound conversation, start it, and select a displayed choice.
@@ -483,7 +483,7 @@ eligibility. No new version grants another completion in the same reset epoch.
 Step 6B registered version 1 unchanged plus version 2. The three choice IDs,
 outcome IDs, thresholds, rewards and promotion are identical. Old version 1
 attempts resume/complete as plain text; version 1 JSON receipts without `content`
-deserialize and replay unchanged. After Reset, new attempts now use version 3 (Step 6D invitation metadata). No
+deserialize and replay unchanged. After Reset, new attempts now use version 4 (Step 6G introductory balance). No
 existing row is rewritten or migrated, and schema V18 was sufficient for Step 6B; Step 6D now requires V19.
 
 Do not remove archived definitions while unfinished attempts need them. Missing
@@ -497,7 +497,7 @@ Backend tests cover malformed blocks, immutable ordered text, locale completenes
 version archives, unchanged outcomes, pre-upgrade version 1 attempts and old/new
 stored receipts. Browser tests cover literal unsafe-looking strings, both UI
 languages, fallback adapters, desktop/mobile wrapping, focus, touch targets and
-legacy scenes. The disposable real-stack pilot test now uses version 3 and verifies
+legacy scenes. The disposable real-stack pilot test now uses version 4 and verifies
 normal-chat unlock, resume, outcome/replay, deletion, Reset and provider counts.
 No migration or personal database is used by these tests.
 
@@ -515,3 +515,46 @@ AI-generated story authoring remain deferred.
 See [consent, trigger policy, V19 migration, API, retry and verification](EVENT_INVITATIONS.md).
 The immutable version 3 pilot adds bilingual invitation metadata; versions 1/2 and
 all scoring/outcomes remain unchanged. No invitation starts gameplay without Accept.
+
+## First-event pacing (Step 6G)
+
+The shared `CharacterState.promotionMinimum` now sets Acquaintance to Familiarity
+10 / Trust 5. Version 4 of First Practice Together uses that same rule; versions
+1–3 retain their original 10/10 eligibility for pinned attempts. All authored
+scenes, choices, rewards and invitation metadata are unchanged. Historical receipts
+are replayed unchanged, and no attempts or saved scores are migrated. Manual stage
+management now permits adjacent promotion at 10/5; older event attempts still
+require their own 10/10 gate at resolution. Familiar remains 35/25 and Close 70/60.
+
+From zero scores, ten eligible credits yield 10/5 without changing Stage or starting
+an event. With the unchanged 120-second cooldown, the theoretical earliest unlock
+is 18 minutes from the first credited completion, within the 12-credit rolling
+24-hour limit. Rejected interactions and worker/provider delays extend this time.
+No database migration, scoring change or new consent is introduced.
+
+Deployment note: an unaccepted v3 invitation may become stale when availability
+advertises v4. It cannot silently start an older version; manual Sparkles access
+can start v4, and existing invitation cooldown history remains intact. Accepted
+v3 invitations and their pinned attempts/receipts continue using registered v3.
+
+Implementation map: backend `CharacterState.java` centralizes promotion minimums;
+`FirstPracticeCharacterEvent.java` registers the new version and immutable archives.
+The frontend `CharacterStateDashboard.tsx` updates the existing numeric table (shared
+by English/Chinese labels); no translation keys or API fields were necessary.
+`CharacterStateTest`, `FirstPracticeCharacterEventTest`, `FirstPracticeCharacterEventIT`
+and `EventInvitationIT` cover bounds, manual validation, zero-score credit pacing,
+all choices, archives, receipts, invitations and reset/idempotency. Frontend
+`character-state.spec.ts`, `gameplay-clarity.spec.ts` and `pilot-event.pilot.ts`
+assert the displayed thresholds and real-stack unlock. Backend README, progression
+and invitation guides, and frontend README describe the updated contract.
+
+Step 6G verification: final backend reports contain 265 unit and 223 integration
+passes (after correcting and rerunning the one-credit and archived-v2 fixtures).
+The final focused rerun passed 10 unit and 32 integration cases. Frontend results:
+317 unit tests, 268 Chromium tests, and one guarded disposable full-stack pilot
+passed; typecheck, lint, formatting and translation checks passed. The pilot uses
+9/5 plus a real fake-provider chat credit; the backend pacing test separately starts
+at zero and earns all ten credits with injected time, reaching 10/5 at 18 minutes.
+No production cooldowns were weakened. The full-stack test verifies exactly one
+fake chat request and zero additional embeddings. No personal database was used,
+no schema change was introduced, and no relationship-aware dialogue was implemented.

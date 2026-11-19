@@ -43,8 +43,16 @@ test("real chat unlocks a contextual invitation and its choice promotes once acr
     ).status(),
   ).toBe(404);
   await page.goto(`/characters/${id}/state`);
+  await expect(
+    page
+      .getByRole("row")
+      .filter({
+        has: page.getByRole("rowheader", { name: "Acquaintance", exact: true }),
+      })
+      .getByRole("cell"),
+  ).toHaveText(["10", "5"]);
   await page.getByLabel("Familiarity", { exact: true }).fill("9");
-  await page.getByLabel("Trust", { exact: true }).fill("10");
+  await page.getByLabel("Trust", { exact: true }).fill("5");
   await page
     .getByRole("switch", { name: "Enable basic progression", exact: true })
     .check();
@@ -104,7 +112,7 @@ test("real chat unlocks a contextual invitation and its choice promotes once acr
   );
   expect((await read()).relationship).toMatchObject({
     familiarity: 10,
-    trust: 10,
+    trust: 5,
     stage: "STRANGER",
   });
   const pending = (
@@ -143,7 +151,7 @@ test("real chat unlocks a contextual invitation and its choice promotes once acr
     .getByRole("button", { name: "Continue event", exact: true })
     .click();
   const active = await (await request.get(eventPath)).json();
-  expect(active.event.definitionVersion).toBe(3);
+  expect(active.event.definitionVersion).toBe(4);
   const choice = active.choices.find(
     (c: { id: string }) => c.id === "keep-time",
   );
@@ -158,7 +166,7 @@ test("real chat unlocks a contextual invitation and its choice promotes once acr
   ).toContainText("The sheet music stays where you can both see it.");
   expect((await read()).relationship).toMatchObject({
     familiarity: 12,
-    trust: 11,
+    trust: 6,
     stage: "ACQUAINTANCE",
   });
   const identity = {
@@ -252,7 +260,7 @@ test("real chat unlocks a contextual invitation and its choice promotes once acr
     status: "LOCKED",
   });
   await page.getByLabel("Familiarity", { exact: true }).fill("10");
-  await page.getByLabel("Trust", { exact: true }).fill("10");
+  await page.getByLabel("Trust", { exact: true }).fill("5");
   await page
     .getByRole("button", { name: "Save character state", exact: true })
     .click();

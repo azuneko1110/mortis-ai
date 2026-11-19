@@ -12,7 +12,8 @@ import org.springframework.context.annotation.*;
 @ConditionalOnProperty(name="mortis.events.first-practice.enabled",havingValue="true")
 public class FirstPracticeCharacterEvent {
     public static final String ID="first-practice-together";
-    public static final int VERSION=3;
+    public static final int VERSION=4;
+    public static final int INVITATION_VERSION=3;
     public static final int STRUCTURED_VERSION=2;
     public static final int LEGACY_VERSION=1;
 
@@ -20,18 +21,25 @@ public class FirstPracticeCharacterEvent {
         // UUID.fromString accepts abbreviated groups; require the complete canonical UUID.
         if(!character.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
             throw new IllegalArgumentException("Set mortis.events.first-practice.character-id to an explicit character UUID.");
-        return invitingDefinition(UUID.fromString(character));
+        return balancedDefinition(UUID.fromString(character));
     }
     @Bean Definition firstPracticeLegacy(@Value("${mortis.events.first-practice.character-id:}") String character) {
         return definition(firstPracticeTogether(character).characterId());
     }
     @Bean Definition firstPracticeStructured(@Value("${mortis.events.first-practice.character-id:}") String character){return structuredDefinition(firstPracticeTogether(character).characterId());}
+    @Bean Definition firstPracticeInvitationArchive(@Value("${mortis.events.first-practice.character-id:}") String character){return invitingDefinition(firstPracticeTogether(character).characterId());}
+    /** New attempts share authoritative promotion minimums; historical definitions stay immutable. */
+    public static Definition balancedDefinition(UUID character) {
+        var previous=invitingDefinition(character);
+        var minimum=com.mortisai.characterstate.CharacterState.promotionMinimum(ACQUAINTANCE);
+        return new Definition(ID,VERSION,character,previous.requiredStage(),minimum.familiarity(),minimum.trust(),previous.prerequisites(),previous.type(),previous.outcomes(),previous.presentation(),previous.invitation());
+    }
     public static Definition invitingDefinition(UUID character) {
         var previous=structuredDefinition(character);
         var content=bilingual(List.of(Block.narration("对方把吉他靠在身边，指尖轻轻点了点谱子的边角。"),Block.dialogue("刚才说到练琴……要不要一起试试那几个小节？不方便的话，下次也行。")),Map.of(),
                 List.of(Block.narration("They rest the guitar beside them and tap the edge of the sheet music."),Block.dialogue("Since we were talking about practice, would you like to try those few bars together? Another time is fine too.")),Map.of());
         var trigger=new EventInvitationPolicy.Trigger(Set.of("guitar","吉他"),Set.of("practice","practise","practicing","practising","play","playing","rhythm","chord","练琴","练习","节奏","一起弹","一起练"),12);
-        return new Definition(ID,VERSION,character,previous.requiredStage(),previous.minimumFamiliarity(),previous.minimumTrust(),previous.prerequisites(),previous.type(),previous.outcomes(),previous.presentation(),new Invitation(content,trigger));
+        return new Definition(ID,INVITATION_VERSION,character,previous.requiredStage(),previous.minimumFamiliarity(),previous.minimumTrust(),previous.prerequisites(),previous.type(),previous.outcomes(),previous.presentation(),new Invitation(content,trigger));
     }
     /** Retained version 1 authoring, including exact historical plain text. */
     public static Definition definition(UUID character) {

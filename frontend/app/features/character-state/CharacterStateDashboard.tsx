@@ -323,7 +323,7 @@ export function CharacterStateDashboard({
                     <tbody>
                       {(
                         [
-                          ["ACQUAINTANCE", 10, 10],
+                          ["ACQUAINTANCE", 10, 5],
                           ["FAMILIAR", 35, 25],
                           ["CLOSE", 70, 60],
                         ] as const

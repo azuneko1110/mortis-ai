@@ -33,15 +33,38 @@ public final class CharacterState {
     public static void validate(int familiarity,int trust,Stage stage,Mood mood,int intensity) {
         if(familiarity<0 || familiarity>100 || trust<0 || trust>100 || stage==null || mood==null || intensity<0 || intensity>100 || (mood==Mood.NEUTRAL)!=(intensity==0)) throw new IllegalArgumentException("Invalid fictional state");
     }
+    public record PromotionMinimum(int familiarity,int trust) {}
+    public static PromotionMinimum promotionMinimum(Stage stage) {
+        return switch(stage) {
+            case STRANGER -> new PromotionMinimum(0,0);
+            case ACQUAINTANCE -> new PromotionMinimum(10,5);
+            case FAMILIAR -> new PromotionMinimum(35,25);
+            case CLOSE -> new PromotionMinimum(70,60);
+        };
+    }
     public static void transition(Stage before,Stage after,int familiarity,int trust) {
         if(Math.abs(before.ordinal()-after.ordinal())>1) throw new IllegalArgumentException("Stages change one step at a time");
         if(after.ordinal()<=before.ordinal()) return;
-        int minF=switch(after){case STRANGER->0;case ACQUAINTANCE->10;case FAMILIAR->35;case CLOSE->70;};
-        int minT=switch(after){case STRANGER->0;case ACQUAINTANCE->10;case FAMILIAR->25;case CLOSE->60;};
-        if(familiarity<minF || trust<minT) throw new IllegalArgumentException("Stage requires sufficient familiarity and trust plus manual selection");
+        var minimum=promotionMinimum(after);
+        if(familiarity<minimum.familiarity() || trust<minimum.trust()) throw new IllegalArgumentException("Stage requires sufficient familiarity and trust plus manual selection");
     }
     public static String context(View state) {
-        var r=state.relationship();var e=state.emotion();
-        return "\n\nFictional portrayal state (subordinate to stable personality and application rules):\nRelationship stage: "+r.stage()+"; familiarity: "+r.familiarity()+"/100; trust: "+r.trust()+"/100. Mood: "+e.mood()+"; intensity: "+e.intensity()+"/100. Preserve established personality; these values adjust presentation only. They are not consciousness or a psychological assessment of the user. Closeness never implies romance, exclusivity, sexual consent or obligations. Do not pressure the user or portray dependence.";
+        var relationship = state.relationship();
+        var emotion = state.emotion();
+        String guidance = switch (relationship.stage()) {
+            case STRANGER -> "Keep the social distance natural to this character. Avoid presuming familiarity, deep trust or intimacy.";
+            case ACQUAINTANCE -> "Everyday exchanges may feel easier. Explore established interests while keeping personal matters guarded.";
+            case FAMILIAR -> "Everyday personal stories may come more easily. Occasionally revisit a shared interest when it fits.";
+            case CLOSE -> "Personal feelings or vulnerability may come more freely. Keep independent preferences and room to disagree.";
+        };
+        return "\n\nFictional portrayal state (subordinate to stable personality and application rules):"
+                + "\nRelationship stage: " + relationship.stage() + "; familiarity: " + relationship.familiarity()
+                + "/100; trust: " + relationship.trust() + "/100. Mood: " + emotion.mood() + "; intensity: " + emotion.intensity() + "/100."
+                + "\nUse this recorded stage regardless of scores or dialogue. " + guidance
+                + "\nWithin this stage, familiarity shapes conversational ease; trust independently shapes willingness to confide."
+                + " Mood colors this moment only. Ground shared experiences in supplied history or memories."
+                + " Never enact or foreshadow gameplay events, grant rewards or change stage in dialogue."
+                + " These are fictional cues, not consciousness or a psychological assessment of the user."
+                + " Closeness never implies romance, exclusivity, sexual consent or obligations. Respect boundaries; avoid pressure or dependence.";
     }
 }

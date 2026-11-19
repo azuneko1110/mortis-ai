@@ -42,7 +42,7 @@ class EventInvitationIT {
         jdbc.update("INSERT INTO characters(id,owner_id,name,description,personality,system_prompt,created_at,updated_at) VALUES (?,?,'Pilot','','Enjoys patient practice','Speak thoughtfully',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",CHARACTER,CurrentUser.id());}
     @AfterEach void noPaidCalls(){assertThat(calls.calls.get()).isEqualTo(expectedCalls);}
     Input input(boolean enabled,Mode mode,int f,int t,boolean basic){var s=states.get(CHARACTER);return new Input(f,t,s.relationship().stage(),s.emotion().mood(),s.emotion().intensity(),mode,s.relationship().version(),s.emotion().version(),s.settings().version(),basic,enabled);}
-    void consent(boolean enabled){states.update(CHARACTER,input(enabled,Mode.MANUAL,10,10,false));}
+    void consent(boolean enabled){states.update(CHARACTER,input(enabled,Mode.MANUAL,10,5,false));}
     UUID conversation(){return conversations.create(new CreateConversationRequest("Invitation fixture",CHARACTER)).id();}
     UUID turn(String text){UUID conv=conversation(),id=generations.key(conv,UUID.randomUUID());generations.begin(conv,id,text);generations.complete(conv,id,ConversationProgressionIT.ASSISTANT);return id;}
     void drain(){for(int i=0;i<32;i++)if(!invitations.processNext())return;throw new AssertionError("Unbounded invitation processing");}
@@ -51,7 +51,7 @@ class EventInvitationIT {
     String path(){return "/api/v1/characters/"+CHARACTER+"/events/invitations";}
     @Test void defaultDisabledAndOwnerVersionedSaveEstablishesConsent(){
         assertThat(states.get(CHARACTER).settings().naturalEventInvitationsEnabled()).isFalse();turn(TEXT);drain();assertThat(invitations.pending(CHARACTER)).isNull();
-        var old=input(true,Mode.MANUAL,10,10,false);
+        var old=input(true,Mode.MANUAL,10,5,false);
         assertThat(http.exchange("/api/v1/characters/"+CHARACTER+"/state",org.springframework.http.HttpMethod.PUT,new org.springframework.http.HttpEntity<>(old),View.class).getBody().settings().naturalEventInvitationsEnabled()).isTrue();
         assertThat(http.exchange("/api/v1/characters/"+CHARACTER+"/state",org.springframework.http.HttpMethod.PUT,new org.springframework.http.HttpEntity<>(old),String.class).getStatusCode().value()).isEqualTo(409);
         var before=states.get(CHARACTER);states.update(CHARACTER,new Input(10,10,Stage.STRANGER,Mood.NEUTRAL,0,Mode.MANUAL,before.relationship().version(),before.emotion().version(),before.settings().version()));
@@ -73,7 +73,7 @@ class EventInvitationIT {
         turn(TEXT);consent(false);consent(true);drain();assertThat(invitations.pending(CHARACTER)).isNull();
     }
     @Test void authoritativeBasicProcessingCanUnlockButCreditIsNotRequired(){
-        states.update(CHARACTER,input(true,Mode.MANUAL,9,10,true));turn(TEXT);assertThat(invitations.processNext()).isFalse();
+        states.update(CHARACTER,input(true,Mode.MANUAL,9,5,true));turn(TEXT);assertThat(invitations.processNext()).isFalse();
         var work=progression.claimNext();assertThat(work).isNotNull();assertThat(progression.process(work)).isTrue();drain();assertThat(invitations.pending(CHARACTER)).isNotNull();
         assertThat(states.get(CHARACTER).relationship().familiarity()).isEqualTo(10);
     }
@@ -94,12 +94,12 @@ class EventInvitationIT {
     @Test void acceptUsesOneServerAttemptAndReconcilesAfterCompletion() throws Exception {
         var offer=offer();EventGameplay.Detail a,b;
         try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var one=pool.submit(CurrentUser.callable(()->invitations.accept(CHARACTER,offer.id())));var two=pool.submit(CurrentUser.callable(()->invitations.accept(CHARACTER,offer.id())));a=one.get(10,TimeUnit.SECONDS);b=two.get(10,TimeUnit.SECONDS);}
-        assertThat(a).isEqualTo(b);assertThat(a.event().attemptId()).isEqualTo(offer.attemptId());assertThat(a.event().definitionVersion()).isEqualTo(3);assertThat(invitations.pending(CHARACTER)).isNull();
-        var receipt=gameplay.choose(CHARACTER,offer.eventId(),new EventGameplay.ChoiceRequest(3,offer.epoch(),offer.attemptId(),"keep-time"));
+        assertThat(a).isEqualTo(b);assertThat(a.event().attemptId()).isEqualTo(offer.attemptId());assertThat(a.event().definitionVersion()).isEqualTo(4);assertThat(invitations.pending(CHARACTER)).isNull();
+        var receipt=gameplay.choose(CHARACTER,offer.eventId(),new EventGameplay.ChoiceRequest(4,offer.epoch(),offer.attemptId(),"keep-time"));
         assertThat(invitations.accept(CHARACTER,offer.id()).resolution()).isEqualTo(receipt);assertThat(states.get(CHARACTER).relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);
     }
     @Test void manualStartsAndOtherActiveEventsBlockIncompatibleInvitations(){
-        var offer=offer();gameplay.start(CHARACTER,offer.eventId(),new EventGameplay.StartRequest(3,0L,UUID.randomUUID()));
+        var offer=offer();gameplay.start(CHARACTER,offer.eventId(),new EventGameplay.StartRequest(4,0L,UUID.randomUUID()));
         assertThat(invitations.pending(CHARACTER)).isNull();assertThatThrownBy(()->invitations.accept(CHARACTER,offer.id())).isInstanceOf(EventProblem.class);turn(TEXT);drain();assertThat(invitations.pending(CHARACTER)).isNull();
     }
     @Test void conversationDeletionRetainsOffersAndResetFencesOldAcceptance(){
@@ -119,7 +119,7 @@ class EventInvitationIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM character_event_invitations",Integer.class)).isEqualTo(1);
     }
     @Test void archivedV2AttemptResumesWithoutInvitationAndCharacterDeletionCleansDerivedRows(){
-        consent(true);UUID attempt=UUID.randomUUID();
+        states.update(CHARACTER,input(true,Mode.MANUAL,10,10,false));UUID attempt=UUID.randomUUID();
         jdbc.update("INSERT INTO character_event_progress(character_id,event_id,definition_version,epoch,attempt_id,status,started_at) VALUES (?,?,2,0,?,'IN_PROGRESS',?)",CHARACTER,FirstPracticeCharacterEvent.ID,attempt,java.sql.Timestamp.from(clock.instant()));
         turn(TEXT);drain();assertThat(invitations.pending(CHARACTER)).isNull();
         var detail=gameplay.get(CHARACTER,FirstPracticeCharacterEvent.ID);assertThat(detail.event().definitionVersion()).isEqualTo(2);assertThat(detail.event().attemptId()).isEqualTo(attempt);
