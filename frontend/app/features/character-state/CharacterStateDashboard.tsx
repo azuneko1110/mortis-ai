@@ -261,7 +261,7 @@ export function CharacterStateDashboard({
                   onChange={(event) =>
                     update("stage", event.target.value as Stage)
                   }
-                  aria-describedby={`${id}-stage-help`}
+                  aria-describedby={`${id}-stage-help ${id}-manual-stage-help`}
                 >
                   {stages.map((stage) => (
                     <option key={stage} value={stage}>
@@ -269,6 +269,12 @@ export function CharacterStateDashboard({
                     </option>
                   ))}
                 </Select>
+                <p
+                  id={`${id}-manual-stage-help`}
+                  className="mt-2 text-sm leading-6 text-text-secondary"
+                >
+                  {t("characterState.manualStageHelp")}
+                </p>
                 <div className="my-5 grid gap-4 sm:grid-cols-2">
                   {(["familiarity", "trust"] as const).map((field) => (
                     <div key={field}>

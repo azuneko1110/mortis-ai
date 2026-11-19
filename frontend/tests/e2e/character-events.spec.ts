@@ -112,7 +112,9 @@ test("entry only appears for character chat; empty catalog and Escape restore fo
   await setup(page, []);
   await open(page);
   await expect(
-    panel(page).getByText("No character events are available yet."),
+    panel(page).getByText(
+      "No character events are currently assigned to this character.",
+    ),
   ).toBeVisible();
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -432,7 +434,9 @@ for (const [status, code, message] of [
       new RegExp(message, "i"),
     );
     await expect(
-      panel(page).getByText("No character events are available yet."),
+      panel(page).getByText(
+        "No character events are currently assigned to this character.",
+      ),
     ).toHaveCount(0);
   });
 }

@@ -30,6 +30,7 @@ import {
   type EventInvitation,
   type EventSummary,
 } from "./model";
+import { eventResponseError } from "./responseError";
 import { createSummaryReader } from "./summaryReader";
 import {
   availableEvents,
@@ -145,7 +146,10 @@ export function CharacterEventDiscovery({
     },
     [],
   );
-  const openDialog = useCallback(() => openDialogRef.current?.(), []);
+  const openDialog = () => {
+    setInvitationAction(null);
+    openDialogRef.current?.();
+  };
   const reader = useMemo(
     () =>
       createSummaryReader<{
@@ -164,16 +168,11 @@ export function CharacterEventDiscovery({
           } catch {
             throw new EventCatalogError({ kind: "network" });
           }
-          const value: unknown = await response.json();
-          if (!response.ok || !object(value) || value.error) {
-            const ui =
-              object(value) &&
-              object(value.error) &&
-              typeof value.error.kind === "string"
-                ? (value.error as unknown as UiError)
-                : { kind: "unexpected" as const };
-            throw new EventCatalogError(ui);
-          }
+          const value: unknown = await response.json().catch(() => null);
+          const error = eventResponseError(response.status, value);
+          if (error) throw new EventCatalogError(error);
+          if (!object(value))
+            throw new EventCatalogError({ kind: "unexpected" });
           const invitation = parseInvitation(value.invitation);
           if (
             invitation &&
@@ -288,52 +287,72 @@ export function CharacterEventDiscovery({
       ? catalog.events
       : [];
   const [invitationAction, setInvitationAction] = useState<{
+    character: string;
+    scope?: AbortSignal;
     id: string;
     busy: boolean;
     error: UiError | null;
   } | null>(null);
+  const currentAction =
+    invitationAction?.character === character &&
+    invitationAction.scope === scope
+      ? invitationAction
+      : null;
   const invitationLock = useRef(false);
   async function dismissInvitation(value: EventInvitation) {
     if (invitationLock.current || !character || scope?.aborted) return;
     invitationLock.current = true;
-    setInvitationAction({ id: value.id, busy: true, error: null });
+    const action = { character, scope, id: value.id };
+    setInvitationAction({ ...action, busy: true, error: null });
+    let error: UiError | null;
     try {
-      const response = await resourceFetch(
-        `/resources/character-events/${encodeURIComponent(character)}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-TOKEN": token ?? "",
+      let response: Response;
+      try {
+        response = await resourceFetch(
+          `/resources/character-events/${encodeURIComponent(character)}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRF-TOKEN": token ?? "",
+            },
+            body: JSON.stringify({
+              intent: "dismissInvitation",
+              invitationId: value.id,
+            }),
+            signal: AbortSignal.any([
+              AbortSignal.timeout(12000),
+              ...(scope ? [scope] : []),
+            ]),
           },
-          body: JSON.stringify({
-            intent: "dismissInvitation",
-            invitationId: value.id,
-          }),
-          signal: AbortSignal.any([
-            AbortSignal.timeout(12000),
-            ...(scope ? [scope] : []),
-          ]),
-        },
-      );
-      if (!response.ok) throw new Error("Invitation dismissal unconfirmed");
+        );
+      } catch {
+        throw new EventCatalogError({ kind: "network" });
+      }
+      const result: unknown = await response.json().catch(() => null);
+      error = eventResponseError(response.status, result);
+    } catch (caught) {
+      error =
+        caught instanceof EventCatalogError
+          ? caught.ui
+          : { kind: "unexpected" };
+    }
+    // Reconcile once after either outcome, including uncertain writes. Never retry POST.
+    try {
       await refresh(true);
+    } catch (caught) {
+      error ??=
+        caught instanceof EventCatalogError
+          ? caught.ui
+          : { kind: "unexpected" };
+    } finally {
+      invitationLock.current = false;
       if (
+        !scope?.aborted &&
         active.current.character === character &&
         active.current.scope === scope
       )
-        setInvitationAction(null);
-    } catch {
-      if (!scope?.aborted && active.current.character === character) {
-        setInvitationAction({
-          id: value.id,
-          busy: false,
-          error: { kind: "network" },
-        });
-        void refresh(true).catch(() => {});
-      }
-    } finally {
-      invitationLock.current = false;
+        setInvitationAction({ ...action, busy: false, error });
     }
   }
   let incompatible = false;
@@ -371,11 +390,13 @@ export function CharacterEventDiscovery({
                   ? catalog.invitation
                   : null,
               invitationBusy:
-                invitationAction?.id === catalog.invitation?.id &&
-                invitationAction?.busy === true,
+                currentAction?.id === catalog.invitation?.id &&
+                currentAction?.busy === true,
               invitationError:
-                invitationAction?.id === catalog.invitation?.id
-                  ? (invitationAction?.error ?? null)
+                !dialogOpen &&
+                (!catalog.invitation ||
+                  catalog.invitation.id === currentAction?.id)
+                  ? (currentAction?.error ?? null)
                   : null,
               acceptInvitation: (value) => {
                 openDialogRef.current?.(value);

@@ -84,3 +84,28 @@ test("accept retry identity includes invitation ID but cannot also submit an eve
   assert.throws(() => operation({ ...op, invitationId: "bad" }));
   assert.throws(() => operation({ ...op, choiceId: "keep-time" }));
 });
+
+test("invitation response errors preserve stale auth and server categories instead of claiming network failure", async () => {
+  const { eventResponseError } =
+    await import("../app/features/character-events/responseError.ts");
+  for (const [status, kind] of [
+    [409, "eventInvitationStale"],
+    [401, "unauthenticated"],
+    [403, "forbidden"],
+    [403, "csrfInvalid"],
+    [500, "unexpected"],
+    [503, "unavailable"],
+    [503, "network"],
+    [503, "timeout"],
+  ])
+    assert.deepEqual(eventResponseError(status, { error: { kind } }), { kind });
+  assert.deepEqual(eventResponseError(409, { error: { kind: "invented" } }), {
+    kind: "unexpected",
+  });
+  assert.deepEqual(eventResponseError(401, null), { kind: "unauthenticated" });
+  assert.deepEqual(eventResponseError(403, null), { kind: "forbidden" });
+  assert.deepEqual(eventResponseError(503, null), { kind: "unavailable" });
+  assert.deepEqual(eventResponseError(500, null), { kind: "unexpected" });
+  assert.deepEqual(eventResponseError(200, null), { kind: "unexpected" });
+  assert.equal(eventResponseError(200, { invitation: null }), null);
+});

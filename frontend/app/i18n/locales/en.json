@@ -8,13 +8,15 @@
     "enable": "Enable natural event invitations",
     "savedEnabled": "Saved invitation preference: Enabled",
     "savedDisabled": "Saved invitation preference: Disabled",
-    "consentHelp": "Separate from basic progression and evaluation mode. No additional AI requests. At most one new offer per character in 24 hours; postponing does not affect your relationship."
+    "consentHelp": "Separate from basic progression and evaluation mode. No additional AI requests. At most one new offer per character in 24 hours; postponing does not affect your relationship.",
+    "postponeHelp": "Maybe later keeps the event and scores unchanged. While available, open it through Sparkles (Character events). Future invitations follow the existing cooldowns."
   },
   "eventHint": {
     "title": "New character event unlocked",
-    "description": "Your relationship has progressed. A new story is available.",
+    "description": "A registered character event is now available.",
     "view": "View event",
-    "dismiss": "Maybe later"
+    "dismiss": "Maybe later",
+    "postponeHelp": "Maybe later does not cancel the event or reduce Familiarity or Trust. While available, find it through Sparkles (Character events). Invitations follow their own cooldowns."
   },
   "app": {
     "name": "Mortis AI",
@@ -342,7 +344,7 @@
   "characterState": {
     "refreshShort": "Refresh",
     "subtitle": "Manage relationship, emotional state, and evaluation settings.",
-    "stageRule": "Stages change one step at a time by explicit selection. Scores alone never promote a stage.",
+    "stageRule": "During normal gameplay, registered progression events can promote Relationship Stage when their requirements are met. Scores alone never promote a stage.",
     "promotionRequirements": "Minimum scores for stage promotion",
     "intensitySlider": "Adjust mood intensity",
     "intensityHelp": "Neutral requires intensity 0; other moods require 1–100.",
@@ -378,7 +380,7 @@
     "resetTitle": "Reset relationship and mood?",
     "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained. Event progress will also be cleared, allowing eligible events to be played again. Basic progression and natural event invitations will be disabled.",
     "confirmReset": "Confirm reset",
-    "stageHelp": "Stages change one step at a time by explicit selection. Promotion minimums (familiarity/trust): acquaintance 10/10, familiar 35/25, close 70/60. Scores alone never promote a stage.",
+    "stageHelp": "During normal gameplay, registered progression events can promote Relationship Stage. Scores alone never promote a stage. Manual selection is an advanced management override and follows the existing promotion minimums.",
     "decayHelp": "Neutral requires intensity 0; other moods require 1–100. Intensity decreases by 10 for each elapsed 30 minutes, calculated on reads with no background timer. Refresh to see the current value.",
     "costHelp": "Manual is the default. LLM assisted requires saving this mode and separately triggering an evaluation after three new completed turns. One additional paid request sends stable personality, current state, and up to three filtered user/assistant excerpts (700 characters each per side) to the selected chat provider. No automatic paid evaluation or retries.",
     "stages": {
@@ -406,7 +408,8 @@
       "completed": "State evaluation completed. Relationship stage requires manual selection.",
       "stale": "Evaluation discarded because state, personality, mode or source messages changed.",
       "failed": "Evaluation failed or was interrupted. Reserved turns are not automatically retried."
-    }
+    },
+    "manualStageHelp": "Manual stage selection is an advanced management override. Changes must meet promotion minimums and move one stage at a time."
   },
   "summaries": {
     "title": "Conversation summary",
@@ -601,7 +604,7 @@
     "title": "Character events",
     "description": "Stories and choices shared across conversations with this character.",
     "close": "Close character events",
-    "empty": "No character events are available yet.",
+    "empty": "No character events are currently assigned to this character.",
     "list": "Character events list",
     "start": "Start event",
     "continue": "Continue event",
@@ -627,11 +630,12 @@
       "AVAILABLE": "Available",
       "IN_PROGRESS": "In progress",
       "COMPLETED": "Completed"
-    }
+    },
+    "lockedHelp": "This event’s requirements have not been met. Unlocking may require relationship progress and prerequisite events; chatting alone does not guarantee access."
   },
   "basicProgression": {
     "title": "Automatic relationship progression",
-    "description": "Allow familiarity and trust to grow gradually through normal conversations.",
+    "description": "When enabled, eligible completed conversations may increase Familiarity and Trust. Scores alone do not promote Relationship Stage.",
     "enable": "Enable basic progression",
     "savedStatus": "Saved status: {{status}}",
     "status": {
@@ -645,6 +649,6 @@
     "afterSave": "Changes take effect after saving.",
     "details": "How basic progression works",
     "policy": "Familiarity: +1 per credited interaction. Trust: +1 every two credits. A minimum 120-second cooldown and a maximum of 12 credits per rolling 24 hours apply across conversations.",
-    "eligibility": "Only eligible newly started and completed turns can earn rewards. Repetition and other limits may result in no change. Relationship stages still require progression events."
+    "eligibility": "Only eligible newly started and completed turns can earn rewards. Repetition and other limits may result in no change. During normal gameplay, registered progression events can promote Relationship Stage when their requirements are met."
   }
 }

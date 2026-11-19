@@ -724,3 +724,26 @@ checks remain finite when invitations are enabled even if scoring is OFF.
 See [backend consent, bounds, limits and V19 operator procedure](../backend/EVENT_INVITATIONS.md).
 `pnpm exec playwright test --config playwright.pilot.config.ts` runs the guarded
 real-stack invitation flow with disposable PostgreSQL and a fake local provider.
+
+## Gameplay explanations and invitation errors (Step 6F)
+
+Character State distinguishes normal progression through registered character
+progression events from the advanced manual stage override. Eligible conversations
+may increase Familiarity and Trust; score thresholds alone never promote stages.
+Existing manual controls and promotion minimums remain in place.
+
+An empty event catalog explains that no events are currently assigned. Locked
+cards use a general unmet-requirements explanation because the existing public
+summary exposes no safe requirement details. No client thresholds or private story
+content are inferred. Hint/invitation helpers explain that Maybe later does not
+cancel gameplay or reduce scores, that available events remain accessible through
+Sparkles, and that invitation cooldowns still apply.
+
+Invitation postponement preserves the existing BFF error classification. Stale
+conflicts, authentication/permission failures, unexpected server errors and genuine
+network failures stay distinct. A single authoritative catalog refresh follows the
+request; no conflicting mutation is automatically retried. If refreshing removes
+the invitation or fails, accessible feedback remains visible with a View event
+recovery action. Both locales and existing mobile/keyboard behavior are covered by
+focused tests. This refinement changes no backend contract, gameplay rules, prompt,
+consent, persistence or timing policy.

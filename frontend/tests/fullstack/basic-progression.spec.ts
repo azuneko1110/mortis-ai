@@ -78,7 +78,9 @@ test("saved opt-in drives real asynchronous progression without extra provider c
   await expect(
     dialog.getByRole("region", { name: "Current relationship" }),
   ).toContainText("Stranger");
-  await expect(dialog).toContainText("No character events are available yet.");
+  await expect(dialog).toContainText(
+    "No character events are currently assigned to this character.",
+  );
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("article", { name: "Assistant message", exact: true }),

@@ -332,3 +332,129 @@ for (const width of [1440, 320])
       path: test.info().outputPath(`invitation-${width}.png`),
     });
   });
+
+for (const language of ["en", "zh-CN"] as const)
+  test(`stale postponement refreshes the offer and keeps recoverable ${language} feedback`, async ({
+    page,
+  }) => {
+    await setLanguage(page, language);
+    const { character, chat, invitation } = await seed(page);
+    await page.goto(`/?conversation=${chat.id}`);
+    const zh = language === "zh-CN",
+      invitationCard = page.getByRole("region", {
+        name: zh ? "角色的邀请" : "A character invitation",
+        exact: true,
+      });
+    await expect(invitationCard).toContainText(
+      zh
+        ? "后续邀请仍受现有冷却规则限制"
+        : "Future invitations follow the existing cooldowns",
+    );
+    await expect(
+      invitationCard.getByRole("button", {
+        name: zh ? "稍后再说" : "Maybe later",
+        exact: true,
+      }),
+    ).toHaveAccessibleDescription(zh ? /冷却规则/ : /cooldowns/);
+    await page.request.post(`${api}/__invitations`, {
+      data: {
+        characterId: character.id,
+        invitation: { ...invitation, status: "EXPIRED" },
+      },
+    });
+    const response = page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" &&
+        r.url().includes(`/resources/character-events/${character.id}`),
+    );
+    await invitationCard
+      .getByRole("button", {
+        name: zh ? "稍后再说" : "Maybe later",
+        exact: true,
+      })
+      .click();
+    expect((await response).status()).toBe(409);
+    await expect(invitationCard).toHaveCount(0);
+    await expect(page.getByRole("alert")).toContainText(
+      zh ? "邀请" : "This invitation is no longer available",
+    );
+    await expect(page.getByRole("alert")).not.toContainText(
+      zh ? "无法连接" : "Cannot connect",
+    );
+    expect(
+      (await mutations(page)).map((v: { action: string }) => v.action),
+    ).toEqual(["dismiss"]);
+    await page
+      .getByRole("button", {
+        name: zh ? "查看事件" : "View event",
+        exact: true,
+      })
+      .click();
+    const panel = page.getByRole("dialog", {
+      name: zh ? "角色事件" : "Character events",
+      exact: true,
+    });
+    await expect(
+      panel.getByRole("button", {
+        name: zh ? "开始事件" : "Start event",
+        exact: true,
+      }),
+    ).toBeEnabled();
+    expect(
+      (await mutations(page)).map((v: { action: string }) => v.action),
+    ).toEqual(["dismiss"]);
+  });
+
+test("a genuine postponement transport failure remains a network error and preserves the draft", async ({
+  page,
+}) => {
+  const { character, chat } = await seed(page);
+  await page.goto(`/?conversation=${chat.id}`);
+  await expect(card(page)).toBeVisible();
+  await input(page).fill("Preserve my invitation draft");
+  await page.route(
+    `**/resources/character-events/${character.id}`,
+    async (route) => {
+      if (route.request().method() === "POST")
+        await route.abort("internetdisconnected");
+      else await route.continue();
+    },
+  );
+  await card(page)
+    .getByRole("button", { name: "Maybe later", exact: true })
+    .click();
+  await expect(card(page).getByRole("alert")).toContainText(
+    "Cannot connect to the backend",
+  );
+  await expect(input(page)).toHaveValue("Preserve my invitation draft");
+  expect(await mutations(page)).toEqual([]);
+});
+for (const [status, code, message] of [
+  [403, "forbidden", "permission"],
+  [500, "internal_test", "The request could not be completed"],
+] as const)
+  test(`postponement ${status} retains its error when reconciliation is unavailable`, async ({
+    page,
+  }) => {
+    const { chat, invitation } = await seed(page);
+    await page.goto(`/?conversation=${chat.id}`);
+    await expect(card(page)).toBeVisible();
+    await page.request.post(`${api}/__fault`, {
+      data: { method: "POST", path: `/${invitation.id}/dismiss`, status, code },
+    });
+    await page.request.post(`${api}/__fault`, {
+      data: { method: "GET", path: "/events", status: 503 },
+    });
+    await card(page)
+      .getByRole("button", { name: "Maybe later", exact: true })
+      .click();
+    await expect(page.getByRole("alert")).toContainText(
+      new RegExp(message, "i"),
+    );
+    await expect(page.getByRole("alert")).not.toContainText("Cannot connect");
+    expect(await mutations(page)).toEqual([]);
+    await page.getByRole("button", { name: "View event", exact: true }).click();
+    await expect(
+      dialog(page).getByRole("button", { name: "Start event", exact: true }),
+    ).toBeEnabled();
+  });
