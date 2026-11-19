@@ -236,7 +236,8 @@ See the [Relationship Progression Persistence Contract](RELATIONSHIP_PERSISTENCE
 for ownership, cross-conversation persistence, reset, and evaluation guarantees.
 The [Character Event Engine Foundation](CHARACTER_EVENTS.md) documents the authenticated
 event/choice APIs, lifecycle, validated outcomes, idempotency, reset epochs, and
-explicit development fixture. No event UI or production story definitions are enabled.
+explicit development fixture. A character-scoped Chat event panel presents choices
+and results; production story definitions and automatic triggers remain disabled.
 
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.

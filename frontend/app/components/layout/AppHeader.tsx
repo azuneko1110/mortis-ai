@@ -8,8 +8,10 @@ import { useConversations } from "~/features/conversations/ConversationProvider"
 import { ConversationList } from "~/features/conversations/components/ConversationList";
 import { CharacterAvatar } from "~/features/characters/components/CharacterAvatar";
 import { portraitSources } from "~/features/portraits/model";
+import { CharacterEventEntry } from "~/features/character-events/CharacterEventEntry";
 
 interface AppHeaderProps {
+  accountId: string;
   sidebarOpen: boolean;
   mobileOpen: boolean;
   onToggleSidebar: () => void;
@@ -17,6 +19,7 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({
+  accountId,
   sidebarOpen,
   mobileOpen,
   onToggleSidebar,
@@ -105,6 +108,13 @@ export function AppHeader({
           </div>
         )}
       </div>
+      {character && history?.conversationId && !history.error && (
+        <CharacterEventEntry
+          key={`${accountId}:${character.id}`}
+          accountId={accountId}
+          characterId={character.id}
+        />
+      )}
       <ConversationList
         actionsFor={history?.conversationId ?? null}
         onFallbackFocus={() =>

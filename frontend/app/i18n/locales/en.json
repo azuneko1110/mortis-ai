@@ -229,7 +229,15 @@
     "loreConflict": "This lore entry changed. Reload before saving or deleting.",
     "unauthenticated": "Your session has expired. Please sign in again.",
     "forbidden": "You do not have permission to perform this action.",
-    "csrfInvalid": "The security token is invalid or expired. Reload the page before trying again."
+    "csrfInvalid": "The security token is invalid or expired. Reload the page before trying again.",
+    "eventNotFound": "This event is no longer available. Refresh the event list.",
+    "eventLocked": "This event’s requirements are not currently met.",
+    "eventInvalidChoice": "This choice is no longer valid. Refresh the event.",
+    "eventStaleAttempt": "This attempt changed or was invalidated by a state reset. Refresh before continuing.",
+    "eventAlreadyCompleted": "This event has already been completed. Refresh to view its result.",
+    "eventResolutionConflict": "This attempt was completed with a different choice. View the saved result.",
+    "eventDefinitionMismatch": "The event definition changed. This attempt cannot continue; refresh the list.",
+    "eventProgressionInvalid": "The current relationship cannot apply this outcome. Review the character state before retrying."
   },
   "legacyImport": {
     "title": "Import legacy browser data",
@@ -350,7 +358,7 @@
     "evaluate": "Evaluate completed turns",
     "reset": "Reset character state",
     "resetTitle": "Reset relationship and mood?",
-    "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained.",
+    "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained. Event progress will also be cleared, allowing eligible events to be played again.",
     "confirmReset": "Confirm reset",
     "stageHelp": "Stages change one step at a time by explicit selection. Promotion minimums (familiarity/trust): acquaintance 10/10, familiar 35/25, close 70/60. Scores alone never promote a stage.",
     "decayHelp": "Neutral requires intensity 0; other moods require 1–100. Intensity decreases by 10 for each elapsed 30 minutes, calculated on reads with no background timer. Refresh to see the current value.",
@@ -570,5 +578,37 @@
     },
     "sessionInitializing": "Preparing secure controls…",
     "sessionReload": "Reload to restore secure controls"
+  },
+  "characterEvents": {
+    "title": "Character events",
+    "description": "Stories and choices shared across conversations with this character.",
+    "close": "Close character events",
+    "empty": "No character events are available yet.",
+    "list": "Character events list",
+    "start": "Start event",
+    "continue": "Continue event",
+    "viewResult": "View result",
+    "scene": "Event scene",
+    "choices": "Event choices",
+    "selected": "Selected",
+    "result": "Event result",
+    "completed": "Event completed",
+    "resultStage": "Relationship after this event: {{stage}}",
+    "changes": "Familiarity change: {{familiarity}} · Trust change: {{trust}}",
+    "historical": "This is the saved event result. Current relationship state may have changed since then.",
+    "currentRelationship": "Current relationship",
+    "currentStage": "Stage: {{stage}}",
+    "scores": "Familiarity: {{familiarity}} · Trust: {{trust}}",
+    "loading": "Loading character events…",
+    "uncertain": "This request has not been confirmed yet. Check its status or retry the same operation before selecting another choice.",
+    "retryOperation": "Check and retry request",
+    "refresh": "Refresh events and state",
+    "back": "Back to events",
+    "status": {
+      "LOCKED": "Locked",
+      "AVAILABLE": "Available",
+      "IN_PROGRESS": "In progress",
+      "COMPLETED": "Completed"
+    }
   }
 }

@@ -519,3 +519,55 @@ There is no public registration/password-reset/account-management UI, distribute
 quota/cost enforcement, or automatic paid retry. Backend coordination is single
 instance. Unit/browser success does not certify production deployment, provider
 permissions, privacy policy, cancellation billing, or cross-browser accessibility.
+
+## Character events in Chat
+
+Character-bound conversations expose **Character events** in the header through
+an accessible Sparkles control. The responsive native dialog lists the backend's
+locked, available, in-progress, and completed events. An empty production catalog
+shows a normal empty state. No event data is fetched until the panel opens.
+
+`features/character-events` separates validated response/operation models, the
+request lifecycle hook, the entry/dialog, and list/scene/result views.
+`lib/api/character-events.server.ts` accesses the documented backend API through
+`routes/character-events.ts`, a same-origin authenticated resource route. It reuses
+request-scoped session/CSRF handling and the existing character-state endpoint.
+Only event ID, definition version, epoch, attempt UUID, and optional choice ID are
+accepted from the browser. Unknown fields, including rewards and target stages,
+are rejected. No event content enters message persistence or generation endpoints.
+
+The client reads current detail before starting or continuing. Pending operations
+retain their original attempt UUID and choice in tab-local `sessionStorage`, scoped
+by account and character. This stores identity only, never tokens, story content,
+rewards, or authoritative state. Closing, rerendering, navigating, and reloading do
+not silently create a replacement operation. An ambiguous response is reconciled
+through GET detail; unresolved choices stay disabled and a retry resends the exact
+identity. Browser storage must permit recording an intent before a mutation is sent.
+A confirmed reset/version/attempt conflict does not automatically restart an event.
+
+Completion displays the server's historical receipt and separately reloads event
+summaries and current character relationship state. A failed state refresh leaves
+the committed receipt visible and offers retry. Current state and the saved event
+result are labeled separately. Requests are canceled on panel/character/account
+disposal, and responses cannot update another character's panel. Server state
+allows resume across conversations, page reloads, and conversation deletion.
+
+The dialog uses existing lavender, surface, card, focus, narration, and button
+styles, with 44px touch targets, keyboard focus trapping/restoration, scrollable
+content, and mobile safe-area padding. Both English and Simplified Chinese UI
+strings are bundled; authored event text is preserved in its supplied language.
+The V17 API has literal introduction/outcome narration strings, **no typed dialogue
+or speaker model**. Those strings render as narration/plain text, including quotes
+or markup characters; they are not parsed as chat expressions or HTML. A future
+validated dialogue-content contract can reuse `character-bubble` styling without
+inferring speakers or fabricating assistant messages.
+
+Tests use the isolated in-memory backend fixture, not a local PostgreSQL database
+or paid provider. Existing installations still require the explicit V17 maintenance
+procedure in the backend guide. Production registration remains empty; the opt-in
+sample requires the development profile, enable flag, and exact character UUID
+[documented here](../backend/CHARACTER_EVENTS.md#development-sample-and-registration-policy).
+Automatic triggers, evaluation/scoring, generated events, branching, and authoring
+are outside this implementation. The next integration step is to verify authored
+content with the explicit development sample and define any typed dialogue contract
+before considering automatic triggers.

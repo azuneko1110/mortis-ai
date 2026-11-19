@@ -76,8 +76,9 @@ Authenticated event APIs expose predefined choices through the same internal
 engine. V17 persists selected choices and stable historical resolution receipts;
 retries do not reapply rewards. The production catalog is empty by default, with
 an explicit UUID-scoped development fixture available. Chat event triggers,
-production story content, choice UI, and automatic relationship scoring are not
-implemented. Manual stage editing remains an explicit management override.
+production story content and automatic relationship scoring are not implemented.
+A character-scoped Chat event panel now displays predefined choices and results
+without adding messages to conversation history. Manual stage editing remains an explicit management override.
 
 ## Implementation and verification
 

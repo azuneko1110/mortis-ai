@@ -2,6 +2,14 @@ import type { LegacySnapshot } from "../../features/legacy-import/snapshot";
 import type { CharacterInput } from "../../features/characters/types/character";
 
 export type ErrorKind =
+  | "eventNotFound"
+  | "eventLocked"
+  | "eventInvalidChoice"
+  | "eventStaleAttempt"
+  | "eventAlreadyCompleted"
+  | "eventResolutionConflict"
+  | "eventDefinitionMismatch"
+  | "eventProgressionInvalid"
   | "unauthenticated"
   | "forbidden"
   | "csrfInvalid"
