@@ -177,17 +177,53 @@ class SecurityIT {
         jdbc.update("UPDATE legacy_import_receipts SET response=? WHERE owner_id=?",first.body(),this.member);
         var corrupted=member.call("POST",path,snapshot,true);assertThat(corrupted.statusCode()).isEqualTo(409);assertThat(corrupted.body()).doesNotContain(firstId.toString());
     }
-    @Test void foreignRelationshipWritesAndPaidOperationsAreRejectedBeforeProviderWork()throws Exception {
-        var client=member();String character="/api/v1/characters/"+adminCharacter,conversation="/api/v1/conversations/"+adminConversation;
-        var state=Map.of("familiarity",0,"trust",0,"stage","STRANGER","mood","NEUTRAL","intensity",0,"mode","MANUAL","relationshipVersion",0,"emotionVersion",0,"settingsVersion",0);
-        assertThat(client.call("PUT",character+"/state",state,true).statusCode()).isEqualTo(404);
+    @Test void foreignRelationshipReadsWritesResetAndPaidOperationsAreRejectedBeforeProviderWork()throws Exception {
+        var client=member();var owner=admin();
+        String character="/api/v1/characters/"+adminCharacter,conversation="/api/v1/conversations/"+adminConversation;
+        var state=Map.of("familiarity",15,"trust",20,"stage","ACQUAINTANCE","mood","CALM","intensity",30,"mode","LLM_ASSISTED","relationshipVersion",0,"emotionVersion",0,"settingsVersion",0);
+        assertThat(owner.call("PUT",character+"/state",state,true).statusCode()).isEqualTo(200);
+        var owned=owner.call("GET",character+"/state",null,false);
+        assertThat(owned.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(owned.body()).path("relationship").path("familiarity").asInt()).isEqualTo(15);
+        assertThat(client.call("GET","/api/v1/characters/"+memberCharacter+"/state",null,false).statusCode()).isEqualTo(200);
+        assertThat(client.call("GET",character+"/state",null,false).statusCode()).isEqualTo(404);
+        assertThat(client.call("GET",character+"/state/evaluations",null,false).statusCode()).isEqualTo(404);
+        var versions=Map.of("relationshipVersion",1,"emotionVersion",1,"settingsVersion",1);
+        var foreignWrite=new HashMap<String,Object>(state);foreignWrite.putAll(versions);
+        assertThat(client.call("PUT",character+"/state",foreignWrite,true).statusCode()).isEqualTo(404);
+        assertThat(client.call("POST",character+"/state/reset",versions,true).statusCode()).isEqualTo(404);
         for(String path:List.of(character+"/memory-extractions",character+"/state/evaluations",conversation+"/summary-generations"))
             assertThat(client.call("POST",path,Map.of("requestId",UUID.randomUUID()),true).statusCode()).as(path).isEqualTo(404);
         assertThat(client.call("POST",character+"/memory-embeddings/backfill",null,true).statusCode()).isEqualTo(404);
         assertThat(client.call("POST",conversation+"/generate",Map.of("requestId",UUID.randomUUID(),"content","Fixture"),true).statusCode()).isEqualTo(404);
         assertThat(client.call("DELETE",conversation+"/generations/"+UUID.randomUUID(),null,true).statusCode()).isEqualTo(404);
         var anonymous=new Client();anonymous.csrf();assertThat(anonymous.call("POST",conversation+"/generate",Map.of("requestId",UUID.randomUUID(),"content","Fixture"),true).statusCode()).isEqualTo(401);
+        assertThat(json.readTree(owner.call("GET",character+"/state",null,false).body())).isEqualTo(json.readTree(owned.body()));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluations",Integer.class)).isZero();
         assertThat(provider.calls).hasValue(0);
+    }
+    @Test void anotherOwnersCompletedConversationsCannotQualifyACharacterForEvaluation()throws Exception {
+        var owner=admin();var other=member();
+        var optIn=Map.of("familiarity",0,"trust",0,"stage","STRANGER","mood","NEUTRAL","intensity",0,"mode","LLM_ASSISTED","relationshipVersion",0,"emotionVersion",0,"settingsVersion",0);
+        String owned="/api/v1/characters/"+adminCharacter+"/state",foreign="/api/v1/characters/"+memberCharacter+"/state";
+        assertThat(owner.call("PUT",owned,optIn,true).statusCode()).isEqualTo(200);
+        assertThat(other.call("PUT",foreign,optIn,true).statusCode()).isEqualTo(200);
+        for(int turn=0;turn<3;turn++) {
+            var generated=other.call("POST","/api/v1/conversations/"+memberConversation+"/generate",Map.of("requestId",UUID.randomUUID(),"content","Owned completed turn "+turn),true);
+            assertThat(generated.statusCode()).isEqualTo(200);
+            assertThat(generated.body()).contains("event:completed");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_generations WHERE status='completed'",Integer.class)).isEqualTo(3);
+        assertThat(owner.call("POST",owned+"/evaluations",Map.of("requestId",UUID.randomUUID()),true).statusCode()).isEqualTo(400);
+        for(var read:List.of(owner.call("GET",owned,null,false),other.call("GET",foreign,null,false))) {
+            assertThat(read.statusCode()).isEqualTo(200);
+            var relationship=json.readTree(read.body()).path("relationship");
+            assertThat(relationship.path("familiarity").asInt()).isZero();
+            assertThat(relationship.path("trust").asInt()).isZero();
+            assertThat(relationship.path("stage").asText()).isEqualTo("STRANGER");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluations",Integer.class)).isZero();
+        assertThat(provider.calls).hasValue(3);
     }
     @Test void authenticatedSseReplaysOnlyOwnedReceiptsAndNamespacesClientKeys()throws Exception {
         var member=member();var admin=admin();UUID key=UUID.randomUUID();var body=Map.of("requestId",key,"content","Fixture");

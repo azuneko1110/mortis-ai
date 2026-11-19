@@ -278,8 +278,9 @@ Run one command at a time and stop on any failure. Bootstrap requires an interac
 terminal; Compose run normally allocates a TTY. Do not use `-T`, pass passwords on
 the command line, or put ADMIN credentials in `.env`. Protected bootstrap-file
 automation is deferred; the CLI checks file/directory ownership and permissions.
-V12 prepares ownership, V13 seals it, V14 creates JDBC sessions, and V15 adds example
-dialogues. Subsequent V15 verification/upgrade does not repeat bootstrap/backfill.
+V12 prepares ownership, V13 seals it, V14 creates JDBC sessions, V15 adds example
+dialogues, and V16 adds character event progress and reset epochs. Subsequent
+application-schema verification/upgrade does not repeat bootstrap/backfill.
 See the [backend installation and recovery guide](../backend/README.md#explicit-installation-and-upgrades).
 
 ## HTTPS, startup, and shutdown
@@ -396,7 +397,7 @@ Verified behavior:
 
 - Normal startup refuses an empty database without creating application tables.
 - The real CLI completes prepare/bootstrap/backfill/finalize/security/schema
-  installation through V15, using a private bootstrap file owned by UID 10001.
+  installation through V16, using a private bootstrap file owned by UID 10001.
   Installation is COMPLETE, with one disposable ACTIVE ADMIN and JDBC session tables.
 - Backend/frontend health checks pass without creating sessions. Migration history
   is unchanged by normal startup and backend recreation.
@@ -461,7 +462,7 @@ python3 deploy/tests/https.py \
 ```
 
 Run these sequentially. Each uses a fresh `mortis-https-<UUID>` project, random
-credentials, tmpfs-only SQL, isolated named volumes, and the real V15 installer.
+credentials, tmpfs-only SQL, isolated named volumes, and the real V16 installer.
 The existing test-only JDBC fixture provides independent ADMIN/MEMBER pairs after
 checking the database name, run marker and completed installation. Every live
 container target/mount and cleanup target is checked against run/project labels

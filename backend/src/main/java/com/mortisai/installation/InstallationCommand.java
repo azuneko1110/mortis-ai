@@ -15,6 +15,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** No application context: no web server, scheduled work, AI providers or cleanup. */
 public final class InstallationCommand {
+    public static final String APPLICATION_SCHEMA_VERSION = "16";
     private static final Set<String> COMMANDS = Set.of("prepare","bootstrap","backfill","finalize","verify","status","upgrade-security","verify-security","upgrade-schema","verify-schema");
     private static final String[] LOCATIONS = {"classpath:db/migration", "classpath:db/ownership-finalization", "classpath:db/authentication"};
     private InstallationCommand() {}
@@ -58,10 +59,10 @@ public final class InstallationCommand {
                     flyway(dataSource, "13").validate();
                     service.validate(true);
                 }
-                case "upgrade-schema" -> {service.validate(true);flyway(dataSource,"15").migrate();}
+                case "upgrade-schema" -> {service.validate(true);flyway(dataSource,APPLICATION_SCHEMA_VERSION).migrate();}
                 case "verify-schema" -> {
-                    flyway(dataSource,"15").validate();service.validate(true);
-                    if(new org.springframework.jdbc.core.JdbcTemplate(dataSource).queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version='15' AND success",Long.class)!=1)throw new IllegalStateException("Application schema upgrade required.");
+                    flyway(dataSource,APPLICATION_SCHEMA_VERSION).validate();service.validate(true);
+                    if(new org.springframework.jdbc.core.JdbcTemplate(dataSource).queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version=? AND success",Long.class,APPLICATION_SCHEMA_VERSION)!=1)throw new IllegalStateException("Application schema upgrade required.");
                 }
                 case "upgrade-security" -> {service.validate(true);flyway(dataSource,"14").migrate();}
                 case "verify-security" -> {
