@@ -417,6 +417,13 @@ for (const [status, code, message] of [
 ] as const) {
   test(`safe feedback for ${code}`, async ({ page }) => {
     await setup(page);
+    // Fault the dialog's explicit read after the initial discovery read settles.
+    await expect(
+      page.getByRole("region", {
+        name: "New character event unlocked",
+        exact: true,
+      }),
+    ).toBeVisible();
     await page.request.post(`${api}/__fault`, {
       data: { method: "GET", path: "/events", status, code },
     });

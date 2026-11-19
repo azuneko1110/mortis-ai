@@ -76,7 +76,20 @@ test("real chat unlocks the authored pilot and its choice promotes once across c
       "We can practise the difficult chord change slowly and listen to the rhythm together.",
     );
   await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await entry().click();
+  const availabilityHint = page.getByRole("region", {
+    name: "New character event unlocked",
+    exact: true,
+  });
+  await expect(availabilityHint).toBeVisible({ timeout: 10_000 });
+  expect((await (await request.get(eventPath)).json()).event.status).toBe(
+    "AVAILABLE",
+  );
+  await availabilityHint
+    .getByRole("button", { name: "View event", exact: true })
+    .click();
+  await expect(
+    panel().getByRole("group", { name: "Event choices" }),
+  ).toHaveCount(0);
   await expect(
     panel().getByRole("button", { name: "Start event", exact: true }),
   ).toBeEnabled({ timeout: 10_000 });
@@ -222,7 +235,10 @@ test("real chat unlocks the authored pilot and its choice promotes once across c
     (await request.post(`${eventPath}/choices`, { data: identity })).status(),
   ).toBe(409);
   await page.goto(`/?conversation=${second.id}`);
-  await entry().click();
+  await expect(availabilityHint).toBeVisible();
+  await availabilityHint
+    .getByRole("button", { name: "View event", exact: true })
+    .click();
   await panel()
     .getByRole("button", { name: "Start event", exact: true })
     .click();

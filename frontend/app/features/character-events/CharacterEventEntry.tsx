@@ -1,5 +1,6 @@
+import { useCharacterEventDiscovery } from "./CharacterEventDiscovery";
 import { localized, eventTitle } from "./model";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Sparkles, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
@@ -24,7 +25,18 @@ export function CharacterEventEntry({
   const dialog = useRef<HTMLDialogElement>(null),
     opener = useRef<HTMLButtonElement>(null),
     close = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const discovery = useCharacterEventDiscovery();
+  const { registerDialog, setDialogOpen } = discovery!;
+  const open = discovery!.dialogOpen;
+  useEffect(
+    () =>
+      registerDialog(() => {
+        setDialogOpen(true);
+        dialog.current?.showModal();
+        close.current?.focus();
+      }),
+    [registerDialog, setDialogOpen],
+  );
   return (
     <>
       <button
@@ -36,7 +48,7 @@ export function CharacterEventEntry({
         aria-haspopup="dialog"
         aria-controls={id}
         onClick={() => {
-          setOpen(true);
+          setDialogOpen(true);
           dialog.current?.showModal();
           close.current?.focus();
         }}
@@ -50,7 +62,7 @@ export function CharacterEventEntry({
         aria-describedby={`${id}-description`}
         className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_1rem)] max-w-[560px] overflow-y-auto rounded-panel border border-border-subtle bg-surface-raised p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-overlay/50 sm:w-[calc(100%_-_2rem)] sm:p-6"
         onClose={() => {
-          setOpen(false);
+          setDialogOpen(false);
           // Native dialog restoration happens before its queued close event.
           // Preserve a deliberate move to the composer or another control.
           const active = document.activeElement;

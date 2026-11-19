@@ -1,3 +1,7 @@
+import {
+  useCharacterEventDiscovery,
+  EventCatalogError,
+} from "./CharacterEventDiscovery";
 import { useEffect, useRef, useState } from "react";
 import { useCsrf } from "~/lib/auth/CsrfForm";
 import { useProtectedSession } from "~/lib/auth/ProtectedSession";
@@ -11,7 +15,6 @@ import {
 import {
   detail,
   resolution,
-  summaries,
   operation,
   object,
   type EventDetail,
@@ -31,7 +34,8 @@ class RequestError extends Error {
 export function useCharacterEvents(characterId: string, accountId: string) {
   const { token } = useCsrf();
   const session = useProtectedSession();
-  const [events, setEvents] = useState<EventSummary[]>([]);
+  const catalog = useCharacterEventDiscovery()!;
+  const events = catalog.events;
   const [scene, setScene] = useState<EventDetail | null>(null);
   const [current, setCurrent] = useState<Relationship | null>(null);
   const [stateError, setStateError] = useState<UiError | null>(null);
@@ -40,7 +44,6 @@ export function useCharacterEvents(characterId: string, accountId: string) {
   const [intent, setIntent] = useState<Operation | null>(null);
   const pending = useRef<Operation | null>(null);
   const currentVersion = useRef(-1),
-    listRevision = useRef(0),
     stateRevision = useRef(0);
   const accountScope = session?.signal;
   function acceptCurrent(value: Relationship) {
@@ -112,10 +115,7 @@ export function useCharacterEvents(characterId: string, accountId: string) {
     return next;
   }
   async function refreshSummaries(signal: AbortSignal) {
-    const revision = ++listRevision.current;
-    const data = await request("", signal);
-    if (!signal.aborted && revision === listRevision.current)
-      setEvents(summaries(data.events));
+    await catalog.read(signal);
   }
   async function refresh(signal: AbortSignal) {
     const revision = ++stateRevision.current;
@@ -146,7 +146,6 @@ export function useCharacterEvents(characterId: string, accountId: string) {
     if (results[0].status === "rejected") throw results[0].reason;
   }
   useEffect(() => {
-    let invalidation: AbortController | undefined;
     const listener = (event: Event) => {
       const value = (event as CustomEvent<ConfirmedState>).detail;
       if (
@@ -166,27 +165,13 @@ export function useCharacterEvents(characterId: string, accountId: string) {
       ++stateRevision.current;
       acceptCurrent(next.relationship);
       setStateError(null);
-      invalidation?.abort();
-      const scope = new AbortController();
-      invalidation = scope;
-      const signal = AbortSignal.any([
-        scope.signal,
-        ...(accountScope ? [accountScope] : []),
-      ]);
-      // Preserve scene, pending operation and historical receipt. Only current
-      // relationship and server-derived list eligibility are refreshed.
-      void refreshSummaries(signal).catch(() => {
-        /* Reopening always reads again. */
-      });
+      // The shared catalog owns the summary invalidation. Keep this panel's
+      // scene, pending operation and historical receipt intact.
     };
     window.addEventListener(confirmedCharacterState, listener);
     return () => {
       window.removeEventListener(confirmedCharacterState, listener);
-      invalidation?.abort();
     };
-    // Character/account scope is fixed for this keyed panel; GET helpers and refs
-    // carry no mutable operation payload or authentication token.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [characterId, accountScope]);
   async function work(run: (signal: AbortSignal) => Promise<void>) {
     if (lock.current || session?.signal.aborted) return;
@@ -204,7 +189,9 @@ export function useCharacterEvents(characterId: string, accountId: string) {
     } catch (caught) {
       if (!signal.aborted)
         setError(
-          caught instanceof RequestError ? caught.ui : { kind: "unexpected" },
+          caught instanceof RequestError || caught instanceof EventCatalogError
+            ? caught.ui
+            : { kind: "unexpected" },
         );
     } finally {
       if (controller.current === scope) {

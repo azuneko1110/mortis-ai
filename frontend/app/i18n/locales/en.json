@@ -1,4 +1,10 @@
 {
+  "eventHint": {
+    "title": "New character event unlocked",
+    "description": "Your relationship has progressed. A new story is available.",
+    "view": "View event",
+    "dismiss": "Maybe later"
+  },
   "app": {
     "name": "Mortis AI",
     "description": "A little space for connection, curiosity, and conversations that matter.",
