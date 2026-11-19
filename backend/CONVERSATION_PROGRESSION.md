@@ -182,8 +182,9 @@ Scores alone never change Stage or start/complete events. Existing event eligibi
 reads current scores, required Stage and prerequisites when queried. Thresholds
 remain 10/10 Acquaintance, 35/25 Familiar, 70/60 Close. Progression event completion
 remains the normal gameplay promotion path; existing advanced manual selection is
-still an explicit override. No story definitions were added and the production
-catalog remains empty.
+still an explicit override. The default production catalog remains empty. The
+[First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)
+can be registered explicitly for one character UUID, without changing scoring rules.
 
 The dashboard switch participates in its existing dirty-draft, Save/Refresh,
 conflict and Reset lifecycle. The saved status (Disabled / Enabled / Paused by OFF)

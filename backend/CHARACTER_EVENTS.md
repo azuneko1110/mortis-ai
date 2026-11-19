@@ -34,12 +34,13 @@ prerequisites and 32 outcomes. Individual configured deltas are within -100..100
 
 `CharacterEventRegistry` collects trusted Spring `Definition` beans at startup.
 It rejects duplicate IDs, unknown prerequisites, and prerequisite cycles. Tests
-register synthetic definitions; production registers none. This keeps content
+register synthetic definitions; production registers none unless the explicit
+UUID-scoped First Practice Together pilot is enabled (see below). This keeps content
 registration separate from progression persistence without adding an authoring
 platform. A future validated definition loader can supply custom-character
 content; registration is currently immutable for the process lifetime.
 
-Bump the definition version when eligibility, resolution keys, or rewards change.
+Bump the definition version when authored content, eligibility, resolution keys, or rewards change.
 An in-progress attempt pins its definition version and cannot complete against a
 changed version. Completed receipts retain their version and rewards; a new
 version of the same ID does not award it again. Unfinished obsolete attempts
@@ -169,12 +170,12 @@ belong to the authenticated session. POST requests require its `X-CSRF-TOKEN`.
 Unknown JSON fields are rejected, including forged rewards, stage, status, or
 outcome IDs.
 
-| Method | Suffix | Response |
-| --- | --- | --- |
-| GET | — | Array of event summaries |
-| GET | `/{eventId}` | Metadata or resumable scene/completion detail |
-| POST | `/{eventId}/start` | New or replayed attempt detail, HTTP 200 |
-| POST | `/{eventId}/choices` | Stable resolution receipt, HTTP 200 |
+| Method | Suffix               | Response                                      |
+| ------ | -------------------- | --------------------------------------------- |
+| GET    | —                    | Array of event summaries                      |
+| GET    | `/{eventId}`         | Metadata or resumable scene/completion detail |
+| POST   | `/{eventId}/start`   | New or replayed attempt detail, HTTP 200      |
+| POST   | `/{eventId}/choices` | Stable resolution receipt, HTTP 200           |
 
 A summary contains `eventId`, `title`, `definitionVersion`, `epoch`, `status`,
 `available`, `completed`, and nullable `attemptId`. It includes registered,
@@ -208,8 +209,8 @@ Started detail has this shape:
   },
   "introduction": "Choose a response to exercise the event flow.",
   "choices": [
-    {"id": "continue", "text": "Continue together"},
-    {"id": "reflect", "text": "Take a moment to reflect"}
+    { "id": "continue", "text": "Continue together" },
+    { "id": "reflect", "text": "Take a moment to reflect" }
   ],
   "resolution": null
 }
@@ -243,17 +244,17 @@ they never execute a new outcome. Unfinished obsolete definitions are rejected.
 
 Errors use the existing `application/problem+json` envelope:
 
-| HTTP | Code | Meaning |
-| --- | --- | --- |
-| 404 | `resource_not_found` | Character missing or not owned; no ownership distinction is disclosed |
-| 404 | `event_not_found` | Event unknown, internal-only, or inapplicable |
-| 409 | `event_locked` | Unlock conditions are not satisfied now |
-| 400 | `event_invalid_choice` | Choice is unregistered for an active event |
-| 409 | `event_stale_attempt` | Epoch/attempt mismatch, missing start, or reused attempt identity |
-| 409 | `event_already_completed` | Another start after completion, or a legacy internal completion |
-| 409 | `event_resolution_conflict` | Completed attempt selected a different choice |
-| 409 | `event_definition_mismatch` | Requested/pinned/current versions are incompatible |
-| 400 | `event_progression_invalid` | Resulting scores cannot support the registered promotion |
+| HTTP | Code                        | Meaning                                                               |
+| ---- | --------------------------- | --------------------------------------------------------------------- |
+| 404  | `resource_not_found`        | Character missing or not owned; no ownership distinction is disclosed |
+| 404  | `event_not_found`           | Event unknown, internal-only, or inapplicable                         |
+| 409  | `event_locked`              | Unlock conditions are not satisfied now                               |
+| 400  | `event_invalid_choice`      | Choice is unregistered for an active event                            |
+| 409  | `event_stale_attempt`       | Epoch/attempt mismatch, missing start, or reused attempt identity     |
+| 409  | `event_already_completed`   | Another start after completion, or a legacy internal completion       |
+| 409  | `event_resolution_conflict` | Completed attempt selected a different choice                         |
+| 409  | `event_definition_mismatch` | Requested/pinned/current versions are incompatible                    |
+| 400  | `event_progression_invalid` | Resulting scores cannot support the registered promotion              |
 
 Authentication, CSRF, malformed bodies, and validation retain existing codes.
 A failed resolution leaves the active attempt and relationship unchanged.
@@ -308,3 +309,98 @@ infer speakers, parse narration as chat expressions, fabricate assistant message
 or insert events into persisted chat history. UI strings are localized separately
 from backend-authored text. No automatic trigger, event notification, free-text
 resolver, runtime authoring, or paid evaluation is added.
+
+## First Practice Together pilot (Step 6A)
+
+`first-practice-together`, definition version **1**, is an authored introductory
+`RELATIONSHIP_PROGRESSION` event. Its title is **第一次一起练琴 / First Practice
+Together**. The Chinese introduction and three outcomes portray a short, patient
+shared guitar practice. All three responses succeed without forced romance or a
+failure branch. Pick a character whose established personality and musical setting
+fit this scene; registration does not rewrite their personality or infer suitability
+from their name. Text is fixed literal narration, including quoted speech, not
+model-generated dialogue. The bilingual title and Chinese body are the same in
+both UI locales; automatic story translation and typed speaker fields are deferred.
+
+Unlock requires exactly **STRANGER**, Familiarity **>=10**, Trust **>=10**, and the
+configured character UUID. There are no prerequisite events. Scores alone never
+start this event or change Stage. The player must open Character Events in an
+existing character-bound conversation, start it, and select a displayed choice.
+
+| Choice ID      | Tone                                  | Outcome ID   | Familiarity | Trust | Promotion    |
+| -------------- | ------------------------------------- | ------------ | ----------- | ----- | ------------ |
+| `encourage`    | Supportive, practise at their pace    | `encouraged` | +1          | +2    | ACQUAINTANCE |
+| `keep-time`    | Collaborative, count a slower beat    | `in-time`    | +2          | +1    | ACQUAINTANCE |
+| `take-it-easy` | Casual, mistakes are part of practice | `easygoing`  | +1          | +1    | ACQUAINTANCE |
+
+The existing server-owned choice mapping, score clamps and adjacent-stage validation
+apply. Clients submit choice/attempt identity only. Exact retries return the stored
+receipt; another choice conflicts and never repeats rewards. Completion is shared
+across conversations and survives conversation deletion. Reset clears event progress,
+returns scores to 0/0 Stranger, disables basic progression, and advances the epoch.
+Old attempts cannot commit afterward. Once thresholds are satisfied again, a new
+attempt in the new epoch can complete the event again.
+
+### Enable for one selected character
+
+First create/select the intended **owned character instance** normally and obtain
+its full UUID from its character page URL or API. Do not use a display name. Restart
+the backend with both explicit options (replace the placeholder):
+
+```sh
+java -jar target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
+  --mortis.events.first-practice.enabled=true \
+  --mortis.events.first-practice.character-id=CHARACTER_UUID
+```
+
+The flag is false/absent by default. Enabling with a missing, malformed or abbreviated
+UUID fails configuration. A valid UUID that does not exist registers no playable
+character until that exact instance exists; no character is created by registration.
+The definition applies only to that UUID, including when other characters share its
+name. Normal authentication, ownership and CSRF still apply. Unlike the development
+sample, this authored pilot supports explicit deployment configuration without
+requiring the development profile. It never enables the sample; the sample retains
+its existing development-only and production-veto rules.
+
+Disable by removing the enable flag or setting
+`--mortis.events.first-practice.enabled=false`, then restart. Removing the definition
+hides it and makes its gameplay endpoints unavailable; this does **not** undo rewards,
+promotions or stored progress. Re-enable with the same UUID/ID/version to resume or
+read its receipt. There is no hot reload or per-event cancellation. Do not retarget
+an existing deployment casually: the prior character's progress remains stored but
+is hidden while the definition targets another UUID.
+
+Normal use can opt in to free basic progression and converse until both thresholds
+are met, under the unchanged cooldown and rolling limits. Reset does not refill
+those limits. Advanced manual score editing remains an explicit alternative.
+No schema change is needed beyond existing V18, and this milestone never upgrades
+a personal database. Use the existing explicit maintenance procedure separately
+if your installation is still on an older schema.
+
+### Isolated verification
+
+Backend tests use disposable PostgreSQL, an injected clock and failing provider
+fakes. They exercise real basic credits unlocking the actual pilot, every choice,
+one-stage promotion, literal text, retries, ownership/UUID isolation, deletion,
+reset and replay. The separate real-stack browser configuration seeds exactly one
+synthetic UUID-scoped character inside the guarded temporary database:
+
+```sh
+# From the repository root, with Node 24/pnpm 10, Java 25 and Docker in PATH.
+env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
+  pnpm --dir frontend exec playwright test --config playwright.pilot.config.ts
+```
+
+This configuration opts into the test-only `MORTIS_FULLSTACK_PILOT_EVENT=1` harness
+flag. The UUID derives from the unique disposable run, the character belongs to its
+synthetic bootstrap account, and JDBC fixture writes remain guarded by database
+identity/provenance checks. The normal full-stack suite excludes this spec and
+continues with an empty default catalog. Providers are local deterministic fakes;
+no existing development database, personal character, or paid service is used.
+
+Additional character-specific events should use separately reviewed, versioned
+trusted definitions with explicit UUID eligibility and authored outcomes. There is
+no user-editable event authoring interface. A future natural-discovery milestone
+could offer a dismissible availability hint after confirmed state refresh, retaining
+server-side eligibility and an explicit player start. Automatic triggering is not
+implemented here.
