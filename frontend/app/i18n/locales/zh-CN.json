@@ -229,7 +229,15 @@
     "loreConflict": "此设定条目已更改。请重新加载后再保存或删除。",
     "unauthenticated": "会话已过期，请重新登录。",
     "forbidden": "你没有执行此操作的权限。",
-    "csrfInvalid": "安全令牌无效或已过期。请刷新页面后重试。"
+    "csrfInvalid": "安全令牌无效或已过期。请刷新页面后重试。",
+    "eventNotFound": "该事件已不可用，请刷新事件列表。",
+    "eventLocked": "当前尚未满足该事件的解锁条件。",
+    "eventInvalidChoice": "此选项已无效，请刷新事件。",
+    "eventStaleAttempt": "本次事件已变更，或已被角色状态重置作废。请刷新后继续。",
+    "eventAlreadyCompleted": "该事件已完成，请刷新以查看结果。",
+    "eventResolutionConflict": "本次事件已通过其他选项完成，请查看已保存的结果。",
+    "eventDefinitionMismatch": "事件定义已变更，本次事件无法继续，请刷新列表。",
+    "eventProgressionInvalid": "当前关系状态无法应用此结果，请检查角色状态后重试。"
   },
   "legacyImport": {
     "title": "导入旧版浏览器数据",
@@ -350,7 +358,7 @@
     "evaluate": "评估已完成的对话",
     "reset": "重置角色状态",
     "resetTitle": "重置关系与情绪？",
-    "resetHelp": "重置熟悉度、信任度、阶段及情绪，并将评估切回手动。保留记忆、对话和评估检查点。",
+    "resetHelp": "重置熟悉度、信任度、阶段及情绪，并将评估切回手动。保留记忆、对话和评估检查点。 事件进度也将被清除，满足条件后可重新开始事件。",
     "confirmReset": "确认重置",
     "stageHelp": "阶段需要明确选择，每次只能变化一级。升级所需最低熟悉度/信任度：初识 10/10、熟悉 35/25、亲近 70/60。分数不会自动提升阶段。",
     "decayHelp": "中性情绪的强度必须为 0，其他情绪为 1–100。每经过 30 分钟强度减少 10，在读取时计算，不运行后台计时器。刷新可查看当前值。",
@@ -570,5 +578,37 @@
     },
     "sessionInitializing": "正在准备安全操作…",
     "sessionReload": "重新加载以恢复安全操作"
+  },
+  "characterEvents": {
+    "title": "角色事件",
+    "description": "与该角色共享的故事与选择，进度跨对话保留。",
+    "close": "关闭角色事件",
+    "empty": "暂无已注册的角色事件。",
+    "list": "角色事件列表",
+    "start": "开始事件",
+    "continue": "继续事件",
+    "viewResult": "查看结果",
+    "scene": "事件场景",
+    "choices": "事件选项",
+    "selected": "已选择",
+    "result": "事件结果",
+    "completed": "事件已完成",
+    "resultStage": "事件完成时的关系阶段：{{stage}}",
+    "changes": "熟悉度变化：{{familiarity}} · 信任度变化：{{trust}}",
+    "historical": "这是已保存的事件结果，当前关系状态可能已发生变化。",
+    "currentRelationship": "当前关系",
+    "currentStage": "阶段：{{stage}}",
+    "scores": "熟悉度：{{familiarity}} · 信任度：{{trust}}",
+    "loading": "正在加载角色事件…",
+    "uncertain": "尚未确认此请求的结果。请选择检查并重试同一操作，确认结果前请勿选择其他选项。",
+    "retryOperation": "检查并重试请求",
+    "refresh": "刷新事件与状态",
+    "back": "返回事件列表",
+    "status": {
+      "LOCKED": "尚未解锁",
+      "AVAILABLE": "可开始",
+      "IN_PROGRESS": "进行中",
+      "COMPLETED": "已完成"
+    }
   }
 }

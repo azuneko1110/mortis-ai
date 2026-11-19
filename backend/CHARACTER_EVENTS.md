@@ -5,8 +5,8 @@ The foundation can derive eligibility, start an attempt, resolve a registered
 outcome, and atomically apply relationship rewards and an optional one-stage
 promotion. Authenticated gameplay APIs expose authored scenes and predefined
 choices through the existing engine. The production definition catalog is empty
-by default; no chat trigger, event UI, automatic evaluation, or provider request
-is added.
+by default; a frontend event panel is available in character-bound Chat. No
+automatic chat trigger, evaluation, or provider request is added.
 
 ## Definitions and registration
 
@@ -294,10 +294,14 @@ verifies V16 data survives V17 without fabricated receipts. Step 3 engine and
 state/evaluation tests remain regression gates. Tests use disposable PostgreSQL
 and provider fakes; no paid requests are needed.
 
-Step 4B can consume summaries, resume via GET detail, start using a retained UUID,
-and submit only a displayed choice ID with its epoch/version. It must handle stale,
-locked, and conflicting results without silently opening a replacement attempt.
-Render authored content as text, refresh current relationship state after resolution,
-and update the reset confirmation to explain event replay. No frontend code,
-automatic trigger, event notification, free-text resolver, or paid evaluation was
-added here.
+Step 4B now provides a responsive Character Events dialog in the Chat header.
+It consumes summaries, resumes via GET detail, retains attempt/choice identity
+through retries and reloads, renders authored content as literal narration, and
+refreshes event summaries and current relationship state after completion. Reset
+confirmation now explains event replay. See [frontend integration details](../frontend/README.md#character-events-in-chat).
+
+The API still provides no typed character-dialogue content. The frontend does not
+infer speakers, parse narration as chat expressions, fabricate assistant messages,
+or insert events into persisted chat history. UI strings are localized separately
+from backend-authored text. No automatic trigger, event notification, free-text
+resolver, runtime authoring, or paid evaluation is added.

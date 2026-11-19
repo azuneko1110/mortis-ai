@@ -10,6 +10,10 @@ const memorySettings = new Map();
 const summaryRows = new Map(),
   summaryJobRows = new Map(),
   summaryEligible = new Map();
+const eventCatalogs = new Map(),
+  eventProgress = new Map(),
+  eventEpochs = new Map();
+let eventRequests = [];
 const characterStates = new Map(),
   stateJobs = new Map();
 let characters = [],
@@ -148,6 +152,10 @@ createServer(async (req, res) => {
       summaryRows.clear();
       summaryJobRows.clear();
       summaryEligible.clear();
+      eventCatalogs.clear();
+      eventProgress.clear();
+      eventEpochs.clear();
+      eventRequests = [];
       characterStates.clear();
       stateJobs.clear();
       conversations = [];
@@ -162,6 +170,11 @@ createServer(async (req, res) => {
       summaryEligible.set(body.conversationId, body.count);
       return reply(200, {});
     }
+    if (path === "/__events" && req.method === "POST") {
+      eventCatalogs.set(body.characterId, body.events);
+      return reply(200, {});
+    }
+    if (path === "/__event-requests") return reply(200, eventRequests);
     if (path === "/__fault" && req.method === "POST") {
       faults.push(body);
       return reply(200, {});
@@ -664,6 +677,111 @@ createServer(async (req, res) => {
         selectedExpression,
       });
     }
+    const eventRoute = path.match(
+      /^\/api\/v1\/characters\/([^/]+)\/events(?:\/([^/]+)(?:\/(start|choices))?)?$/,
+    );
+    if (eventRoute) {
+      const [, id, eventId, action] = eventRoute;
+      if (!characters.some((c) => c.id === id))
+        return fail(404, "resource_not_found");
+      const catalog = eventCatalogs.get(id) ?? [];
+      const epoch = eventEpochs.get(id) ?? 0;
+      const view = (definition) => {
+        const progress = eventProgress.get(`${id}:${definition.eventId}`);
+        const status = progress?.status ?? definition.status ?? "AVAILABLE";
+        return {
+          eventId: definition.eventId,
+          title: definition.title,
+          definitionVersion: definition.definitionVersion ?? 1,
+          epoch,
+          status,
+          available: status === "AVAILABLE",
+          completed: status === "COMPLETED",
+          attemptId: progress?.attemptId ?? null,
+        };
+      };
+      if (!eventId && req.method === "GET")
+        return reply(200, catalog.map(view));
+      const definition = catalog.find((item) => item.eventId === eventId);
+      if (!definition) return fail(404, "event_not_found");
+      const event = view(definition),
+        progress = eventProgress.get(`${id}:${eventId}`);
+      const detail = () => ({
+        event: view(definition),
+        introduction:
+          view(definition).status === "IN_PROGRESS"
+            ? definition.introduction
+            : null,
+        choices:
+          view(definition).status === "IN_PROGRESS"
+            ? definition.choices.map(({ id, text }) => ({ id, text }))
+            : [],
+        resolution: progress?.resolution ?? null,
+      });
+      if (!action && req.method === "GET") return reply(200, detail());
+      eventRequests.push({ characterId: id, eventId, action, body });
+      if (body.epoch !== epoch) return fail(409, "event_stale_attempt");
+      if (body.definitionVersion !== event.definitionVersion)
+        return fail(409, "event_definition_mismatch");
+      if (action === "start") {
+        if (progress && progress.attemptId !== body.attemptId)
+          return fail(409, "event_stale_attempt");
+        if (!progress && event.status !== "AVAILABLE")
+          return fail(409, "event_locked");
+        if (!progress)
+          eventProgress.set(`${id}:${eventId}`, {
+            status: "IN_PROGRESS",
+            attemptId: body.attemptId,
+          });
+        if (lateFault) return fail(lateFault.status, lateFault.code);
+        return reply(200, { ...detail(), event: view(definition) });
+      }
+      if (!progress || progress.attemptId !== body.attemptId)
+        return fail(409, "event_stale_attempt");
+      if (progress.resolution) {
+        if (progress.resolution.choiceId !== body.choiceId)
+          return fail(409, "event_resolution_conflict");
+        return reply(200, progress.resolution);
+      }
+      const choice = definition.choices.find(
+        (choice) => choice.id === body.choiceId,
+      );
+      if (!choice) return fail(400, "event_invalid_choice");
+      const before = characterStates.get(id);
+      const relationship = {
+        ...before.relationship,
+        familiarity: Math.min(
+          100,
+          before.relationship.familiarity + choice.familiarity,
+        ),
+        trust: Math.min(100, before.relationship.trust + choice.trust),
+        stage: choice.stage ?? before.relationship.stage,
+        updatedAt: now(),
+        version: before.relationship.version + 1,
+      };
+      characterStates.set(id, { ...before, relationship });
+      const receipt = {
+        characterId: id,
+        eventId,
+        title: definition.title,
+        definitionVersion: event.definitionVersion,
+        epoch,
+        attemptId: progress.attemptId,
+        status: "COMPLETED",
+        choiceId: choice.id,
+        outcomeId: choice.outcomeId,
+        narration: choice.narration ?? null,
+        familiarityChange:
+          relationship.familiarity - before.relationship.familiarity,
+        trustChange: relationship.trust - before.relationship.trust,
+        relationship,
+        completedAt: now(),
+      };
+      progress.status = "COMPLETED";
+      progress.resolution = receipt;
+      if (lateFault) return fail(lateFault.status, lateFault.code);
+      return reply(200, receipt);
+    }
     const stateRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations))?$/,
     );
@@ -703,6 +821,11 @@ createServer(async (req, res) => {
       )
         return fail(409, "state_conflict");
       const reset = resource === "reset";
+      if (reset) {
+        eventEpochs.set(id, (eventEpochs.get(id) ?? 0) + 1);
+        for (const key of eventProgress.keys())
+          if (key.startsWith(id + ":")) eventProgress.delete(key);
+      }
       if (
         !reset &&
         ((body.mood === "NEUTRAL") !== (body.intensity === 0) ||

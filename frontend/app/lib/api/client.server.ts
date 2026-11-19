@@ -1,4 +1,5 @@
 import { generationCodes } from "../../features/chat/streaming/codes.ts";
+import { eventErrors } from "../../features/character-events/model.ts";
 import type { UiError } from "./types";
 
 export class ApiError extends Error {
@@ -271,6 +272,11 @@ async function performRequest<T>(
           429,
           fields,
           response.headers.get("Retry-After") ?? undefined,
+        );
+      if (typeof code === "string" && Object.hasOwn(eventErrors, code))
+        throw new ApiError(
+          eventErrors[code as keyof typeof eventErrors],
+          response.status,
         );
       const kind =
         response.status === 409 &&
