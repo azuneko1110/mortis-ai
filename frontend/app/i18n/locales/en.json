@@ -1,4 +1,15 @@
 {
+  "invitations": {
+    "title": "A character invitation",
+    "accept": "Accept invitation",
+    "later": "Maybe later",
+    "settingsTitle": "Contextual event invitations",
+    "settingsDescription": "Allow this character to offer authored stories after relevant completed conversations.",
+    "enable": "Enable natural event invitations",
+    "savedEnabled": "Saved invitation preference: Enabled",
+    "savedDisabled": "Saved invitation preference: Disabled",
+    "consentHelp": "Separate from basic progression and evaluation mode. No additional AI requests. At most one new offer per character in 24 hours; postponing does not affect your relationship."
+  },
   "eventHint": {
     "title": "New character event unlocked",
     "description": "Your relationship has progressed. A new story is available.",
@@ -236,6 +247,7 @@
     "unauthenticated": "Your session has expired. Please sign in again.",
     "forbidden": "You do not have permission to perform this action.",
     "csrfInvalid": "The security token is invalid or expired. Reload the page before trying again.",
+    "eventInvitationStale": "This invitation is no longer available. Open Character Events to review current progress.",
     "eventNotFound": "This event is no longer available. Refresh the event list.",
     "eventLocked": "This event’s requirements are not currently met.",
     "eventInvalidChoice": "This choice is no longer valid. Refresh the event.",
@@ -364,7 +376,7 @@
     "evaluate": "Evaluate completed turns",
     "reset": "Reset character state",
     "resetTitle": "Reset relationship and mood?",
-    "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained. Event progress will also be cleared, allowing eligible events to be played again. Basic progression will be disabled.",
+    "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained. Event progress will also be cleared, allowing eligible events to be played again. Basic progression and natural event invitations will be disabled.",
     "confirmReset": "Confirm reset",
     "stageHelp": "Stages change one step at a time by explicit selection. Promotion minimums (familiarity/trust): acquaintance 10/10, familiar 35/25, close 70/60. Scores alone never promote a stage.",
     "decayHelp": "Neutral requires intensity 0; other moods require 1–100. Intensity decreases by 10 for each elapsed 30 minutes, calculated on reads with no background timer. Refresh to see the current value.",

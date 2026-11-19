@@ -96,7 +96,7 @@ export function ChatPanel() {
           {t("chat.retryResponse")}
         </button>
       )}
-      <CharacterEventHint />
+      <CharacterEventHint busy={isGenerating || loading} />
       <ChatInput
         conversationId={conversationId}
         characterName={character?.name}

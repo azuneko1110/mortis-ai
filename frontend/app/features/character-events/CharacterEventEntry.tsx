@@ -1,6 +1,6 @@
 import { useCharacterEventDiscovery } from "./CharacterEventDiscovery";
-import { localized, eventTitle } from "./model";
-import { useEffect, useId, useRef } from "react";
+import { localized, eventTitle, type EventInvitation } from "./model";
+import { useEffect, useId, useRef, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
@@ -28,9 +28,11 @@ export function CharacterEventEntry({
   const discovery = useCharacterEventDiscovery();
   const { registerDialog, setDialogOpen } = discovery!;
   const open = discovery!.dialogOpen;
+  const [invitation, setInvitation] = useState<EventInvitation | undefined>();
   useEffect(
     () =>
-      registerDialog(() => {
+      registerDialog((invitation) => {
+        setInvitation(invitation);
         setDialogOpen(true);
         dialog.current?.showModal();
         close.current?.focus();
@@ -48,6 +50,7 @@ export function CharacterEventEntry({
         aria-haspopup="dialog"
         aria-controls={id}
         onClick={() => {
+          setInvitation(undefined);
           setDialogOpen(true);
           dialog.current?.showModal();
           close.current?.focus();
@@ -119,6 +122,7 @@ export function CharacterEventEntry({
             key={`${accountId}:${characterId}`}
             characterId={characterId}
             accountId={accountId}
+            invitation={invitation}
           />
         )}
       </dialog>
@@ -128,12 +132,14 @@ export function CharacterEventEntry({
 function CharacterEventPanel({
   characterId,
   accountId,
+  invitation,
 }: {
   characterId: string;
   accountId: string;
+  invitation?: EventInvitation;
 }) {
   const { t, i18n } = useTranslation();
-  const model = useCharacterEvents(characterId, accountId);
+  const model = useCharacterEvents(characterId, accountId, invitation);
   const heading = useRef<HTMLHeadingElement>(null);
   const sceneId = model.scene?.event.eventId,
     status = model.scene?.event.status;

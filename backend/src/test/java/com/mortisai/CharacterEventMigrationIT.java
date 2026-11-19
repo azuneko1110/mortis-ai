@@ -31,7 +31,7 @@ class CharacterEventMigrationIT {
         var emotion=jdbc.queryForMap("SELECT * FROM character_emotions WHERE character_id=?",character);
         var settings=jdbc.queryForMap("SELECT * FROM character_state_settings WHERE character_id=?",character);
         var history=jdbc.queryForMap("SELECT * FROM messages WHERE id=?",message);
-        InstallationCommand.flyway(source,InstallationCommand.APPLICATION_SCHEMA_VERSION).migrate();
+        InstallationCommand.flyway(source,"16").migrate();
         assertThat(jdbc.queryForMap("SELECT * FROM character_relationships WHERE character_id=?",character)).isEqualTo(relationship);
         assertThat(jdbc.queryForMap("SELECT * FROM character_emotions WHERE character_id=?",character)).isEqualTo(emotion);
         assertThat(jdbc.queryForMap("SELECT * FROM character_state_settings WHERE character_id=?",character)).isEqualTo(settings);

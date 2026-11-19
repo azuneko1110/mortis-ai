@@ -27,7 +27,7 @@ function valid(value: unknown): value is HintIdentity {
 export function hintIdentity(
   owner: string,
   character: string,
-  event: EventSummary,
+  event: Pick<EventSummary, "eventId" | "epoch">,
 ): HintIdentity {
   const value: HintIdentity = [owner, character, event.eventId, event.epoch];
   if (!valid(value)) throw new Error("Invalid event hint identity");

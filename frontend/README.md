@@ -694,3 +694,33 @@ Step 6D should first specify an opt-in authored invitation/preview flow, includi
 localization, discovery boundaries, rate limits, consent, reset-aware suppression,
 and server-validated attempt identity. Natural triggering, automatic starts and
 LLM-generated introductions remain outside Step 6C.
+
+## Contextual character invitations (Step 6D)
+
+Character State adds a separate **Enable natural event invitations** switch. It is
+false by default and participates in the existing atomic Save/Refresh/Reset flow.
+OFF/MANUAL/LLM_ASSISTED do not grant invitation consent; enabling this preference
+adds no AI calls and Reset disables it. Save errors preserve the unsaved draft.
+
+The character-bound Chat shows server-authored narration and dialogue in the shared
+Step 6C card slot. An invitation takes priority over generic hints; Maybe later
+persists on the backend, preserves manual Sparkles access and changes no scores.
+Accept explicitly opens the existing event dialog and starts its fixed server
+attempt through the existing retry/reconciliation flow. No transcript messages are
+fabricated. Generic hint suppression remains presentation metadata only.
+
+The existing catalog BFF resource composes event summaries and the pending offer;
+discovery/dialog share one reader. Invitation acceptance adds `invitationId` to the
+existing sessionStorage operation identity; an uncertain write reconciles using
+existing event detail and cannot create another attempt. A pending unrelated event
+operation is retained. Dismiss sends only its offer ID and reconciles via GET.
+
+Both locales use typed authored bundles and existing Chinese fallback, narration,
+violet dialogue, 6px buttons and lavender focus styles. The card hides during
+streaming/history loading, preserves drafts, adds no focus movement on appearance,
+and provides 44px touch targets within its bounded mobile scroll area. Post-turn
+checks remain finite when invitations are enabled even if scoring is OFF.
+
+See [backend consent, bounds, limits and V19 operator procedure](../backend/EVENT_INVITATIONS.md).
+`pnpm exec playwright test --config playwright.pilot.config.ts` runs the guarded
+real-stack invitation flow with disposable PostgreSQL and a fake local provider.

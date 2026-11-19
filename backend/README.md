@@ -239,14 +239,15 @@ event/choice APIs, lifecycle, validated outcomes, idempotency, reset epochs, and
 explicit development fixture. A character-scoped Chat event panel presents choices
 and results. The [First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)
 requires an explicit enable flag and exact character UUID; the default catalog stays
-empty. Automatic triggers remain disabled.
+empty. Contextual invitations require a separate default-disabled owner preference; see
+[Step 6D setup, API and limits](EVENT_INVITATIONS.md).
 The [deterministic conversation progression guide](CONVERSATION_PROGRESSION.md)
 documents the durable scoring ledger, participation/anti-farming policy, reset/lock
 guarantees and default-disabled owner opt-in. Character State settings expose
 `basicProgressionEnabled` and `basicProgressionEffective`; the atomic versioned PUT
 accepts the optional saved preference. OFF preserves consent but vetoes progression.
 The dashboard switch and bounded post-completion chat refresh add no provider calls
-or automatic semantic evaluation. V18 remains the required schema.
+or automatic semantic evaluation. V19 is now the required schema, including default-disabled contextual invitations.
 
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.
@@ -551,8 +552,8 @@ java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
 hidden password confirmation; use a terminal and packaged JAR, not Maven launching.
 Backfill assigns only NULL roots to that administrator and rejects conflicting
 owners. Finalize applies V13 atomically with COMPLETE; upgrade-security applies V14.
-`upgrade-schema` applies the current application schema (V18) after ownership
-completion; `verify-schema` validates it without migrating. Already verified V14–V17
+`upgrade-schema` applies the current application schema (V19) after ownership
+completion; `verify-schema` validates it without migrating. Already verified V14–V18
 installations need only these last two commands, after coordinated verified backups
 and with writers stopped. Do not repeat bootstrap/backfill or run migrations from
 normal startup. No migration has to be run to build or unit-test the application.
@@ -567,7 +568,7 @@ Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` re
 the journal, not completion safety. Recover by checking target/backups and resuming
 prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
 `verify` checks ownership through V13; `verify-security` checks V14 security;
-**verify-schema** is the current V18 deployment gate. Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
+**verify-schema** is the current V19 deployment gate. Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
 truncate tables, disable constraints, or repair checksums to hide a failure. Never
 run the old unauthenticated runtime against a migrated multi-user database.
 

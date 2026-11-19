@@ -12,17 +12,26 @@ import org.springframework.context.annotation.*;
 @ConditionalOnProperty(name="mortis.events.first-practice.enabled",havingValue="true")
 public class FirstPracticeCharacterEvent {
     public static final String ID="first-practice-together";
-    public static final int VERSION=2;
+    public static final int VERSION=3;
+    public static final int STRUCTURED_VERSION=2;
     public static final int LEGACY_VERSION=1;
 
     @Bean Definition firstPracticeTogether(@Value("${mortis.events.first-practice.character-id:}") String character) {
         // UUID.fromString accepts abbreviated groups; require the complete canonical UUID.
         if(!character.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
             throw new IllegalArgumentException("Set mortis.events.first-practice.character-id to an explicit character UUID.");
-        return structuredDefinition(UUID.fromString(character));
+        return invitingDefinition(UUID.fromString(character));
     }
     @Bean Definition firstPracticeLegacy(@Value("${mortis.events.first-practice.character-id:}") String character) {
         return definition(firstPracticeTogether(character).characterId());
+    }
+    @Bean Definition firstPracticeStructured(@Value("${mortis.events.first-practice.character-id:}") String character){return structuredDefinition(firstPracticeTogether(character).characterId());}
+    public static Definition invitingDefinition(UUID character) {
+        var previous=structuredDefinition(character);
+        var content=bilingual(List.of(Block.narration("对方把吉他靠在身边，指尖轻轻点了点谱子的边角。"),Block.dialogue("刚才说到练琴……要不要一起试试那几个小节？不方便的话，下次也行。")),Map.of(),
+                List.of(Block.narration("They rest the guitar beside them and tap the edge of the sheet music."),Block.dialogue("Since we were talking about practice, would you like to try those few bars together? Another time is fine too.")),Map.of());
+        var trigger=new EventInvitationPolicy.Trigger(Set.of("guitar","吉他"),Set.of("practice","practise","practicing","practising","play","playing","rhythm","chord","练琴","练习","节奏","一起弹","一起练"),12);
+        return new Definition(ID,VERSION,character,previous.requiredStage(),previous.minimumFamiliarity(),previous.minimumTrust(),previous.prerequisites(),previous.type(),previous.outcomes(),previous.presentation(),new Invitation(content,trigger));
     }
     /** Retained version 1 authoring, including exact historical plain text. */
     public static Definition definition(UUID character) {
@@ -102,7 +111,7 @@ public class FirstPracticeCharacterEvent {
                         List.of(Block.dialogue("Fair point. Let's go again."),
                                 Block.narration("They adjust their grip on the pick. A note or two still sounds rough, but neither of you stops at every small mistake. As the last chord fades, they turn back to the same page."),
                                 Block.dialogue("That was a little smoother. We could practise together again when there's time.")),Map.of()));
-        return new Definition(ID,VERSION,character,legacy.requiredStage(),legacy.minimumFamiliarity(),legacy.minimumTrust(),legacy.prerequisites(),legacy.type(),legacy.outcomes(),
+        return new Definition(ID,STRUCTURED_VERSION,character,legacy.requiredStage(),legacy.minimumFamiliarity(),legacy.minimumTrust(),legacy.prerequisites(),legacy.type(),legacy.outcomes(),
                 new Presentation(scene.fallback().title(),legacy.presentation().introduction(),legacy.presentation().choices(),legacy.presentation().outcomeNarration(),scene,outcomes));
     }
     private static Content bilingual(List<Block> zh,Map<String,String> zhChoices,List<Block> en,Map<String,String> enChoices) {

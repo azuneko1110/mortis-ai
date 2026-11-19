@@ -18,6 +18,7 @@ import {
   operation,
   object,
   type EventDetail,
+  type EventInvitation,
   type EventSummary,
   type Operation,
   type Relationship,
@@ -31,7 +32,11 @@ class RequestError extends Error {
     super(ui.kind);
   }
 }
-export function useCharacterEvents(characterId: string, accountId: string) {
+export function useCharacterEvents(
+  characterId: string,
+  accountId: string,
+  invitation?: EventInvitation,
+) {
   const { token } = useCsrf();
   const session = useProtectedSession();
   const catalog = useCharacterEventDiscovery()!;
@@ -307,6 +312,24 @@ export function useCharacterEvents(characterId: string, accountId: string) {
       if (stored) {
         pending.current = stored;
         setIntent(stored);
+      }
+      if (!stored && invitation) {
+        if (
+          invitation.characterId !== characterId ||
+          invitation.status !== "OFFERED"
+        )
+          throw new RequestError({ kind: "eventInvitationStale" });
+        await send(
+          {
+            eventId: invitation.eventId,
+            definitionVersion: invitation.definitionVersion,
+            epoch: invitation.epoch,
+            attemptId: invitation.attemptId,
+            invitationId: invitation.id,
+          },
+          signal,
+        );
+        return;
       }
       await refresh(signal);
       if (stored) {

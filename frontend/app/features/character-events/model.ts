@@ -55,14 +55,64 @@ export interface EventDetail {
   choices: { id: string; text: string }[];
   resolution: Resolution | null;
 }
+export interface EventInvitation {
+  id: string;
+  characterId: string;
+  eventId: string;
+  definitionVersion: number;
+  epoch: number;
+  attemptId: string;
+  status: "OFFERED" | "ACCEPTED" | "DISMISSED" | "EXPIRED";
+  content: EventContent;
+  offeredAt: string;
+  expiresAt: string;
+}
+export function invitation(value: unknown): EventInvitation | null {
+  if (value === null) return null;
+  if (
+    !object(value) ||
+    !isId(value.id) ||
+    !isId(value.characterId) ||
+    !["OFFERED", "ACCEPTED", "DISMISSED", "EXPIRED"].includes(
+      value.status as string,
+    ) ||
+    !date(value.offeredAt) ||
+    !date(value.expiresAt) ||
+    Date.parse(value.expiresAt as string) <=
+      Date.parse(value.offeredAt as string)
+  )
+    return invalid();
+  const identity = operation(value),
+    authored = content(value.content);
+  if (
+    Object.values(authored.locales).some(
+      (locale) => Object.keys(locale.choices).length,
+    )
+  )
+    return invalid();
+  return {
+    id: value.id,
+    characterId: value.characterId,
+    eventId: identity.eventId,
+    definitionVersion: identity.definitionVersion,
+    epoch: identity.epoch,
+    attemptId: identity.attemptId,
+    status: value.status as EventInvitation["status"],
+    content: authored,
+    offeredAt: value.offeredAt as string,
+    expiresAt: value.expiresAt as string,
+  };
+}
 export interface Operation {
   eventId: string;
   definitionVersion: number;
   epoch: number;
   attemptId: string;
   choiceId?: string;
+  invitationId?: string;
 }
 export const eventErrors = {
+  event_invitation_stale: "eventInvitationStale",
   event_not_found: "eventNotFound",
   event_locked: "eventLocked",
   event_invalid_choice: "eventInvalidChoice",
@@ -181,6 +231,8 @@ export function operation(value: unknown): Operation {
     !integer(value.definitionVersion, 1) ||
     !integer(value.epoch) ||
     !isId(value.attemptId) ||
+    (value.invitationId !== undefined &&
+      (!isId(value.invitationId) || value.choiceId !== undefined)) ||
     (value.choiceId !== undefined && !identifier(value.choiceId))
   )
     return invalid();
@@ -190,6 +242,9 @@ export function operation(value: unknown): Operation {
     epoch: value.epoch,
     attemptId: value.attemptId,
     ...(value.choiceId === undefined ? {} : { choiceId: value.choiceId }),
+    ...(value.invitationId === undefined
+      ? {}
+      : { invitationId: value.invitationId as string }),
   };
 }
 export function summary(value: unknown): EventSummary {

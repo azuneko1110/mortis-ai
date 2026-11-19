@@ -132,7 +132,7 @@ class FirstPracticeCharacterEventIT {
         assertThat(gameplay.get(CHARACTER,EVENT).resolution()).isEqualTo(receipt);
         assertThat(gameplay.choose(CHARACTER,EVENT,oldChoice)).isEqualTo(receipt);
         assertThat(jdbc.queryForObject("SELECT resolution::text FROM character_event_progress WHERE character_id=? AND event_id=?",String.class,CHARACTER,EVENT)).isEqualTo(stored);
-        reset();save(10,10,Stage.STRANGER,false);assertThat(gameplay.get(CHARACTER,EVENT).event().definitionVersion()).isEqualTo(2);
+        reset();save(10,10,Stage.STRANGER,false);assertThat(gameplay.get(CHARACTER,EVENT).event().definitionVersion()).isEqualTo(3);
     }
     @Test void versionTwoSceneAndHistoricalOutcomeAreTypedLocalizedAndStoredAtomically() {
         save(10,10,Stage.STRANGER,false);UUID attempt=UUID.randomUUID();var scene=gameplay.start(CHARACTER,EVENT,start(attempt,0));

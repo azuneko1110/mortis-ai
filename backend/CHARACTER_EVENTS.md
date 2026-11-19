@@ -144,9 +144,9 @@ owned character instance and removes its epoch with it.
 
 Existing databases require the normal explicit, backed-up `upgrade-schema` and
 `verify-schema` maintenance procedure in [the backend guide](README.md#explicit-installation-and-upgrades).
-The current application schema is V18, including default-disabled deterministic
-conversation progression. Normal HTTP startup validates and rejects V17-only
-databases; it does not apply migrations automatically. V16 and V17 are unchanged.
+The current application schema is V19, including default-disabled deterministic
+conversation progression and contextual invitations. Normal HTTP startup rejects
+older databases and does not migrate them. Previously applied migrations are unchanged.
 See [conversation progression](CONVERSATION_PROGRESSION.md) for the shared reset
 boundary, score updates and conservative control-revision invalidation.
 
@@ -313,7 +313,7 @@ resolver, runtime authoring, or paid evaluation is added.
 
 ## First Practice Together pilot (Step 6A)
 
-`first-practice-together`, current definition version **2** (version **1** retained), is an authored introductory
+`first-practice-together`, current definition version **3** (versions **1/2** retained), is an authored introductory
 `RELATIONSHIP_PROGRESSION` event. Its title is **第一次一起练琴 / First Practice
 Together**. The authored English and Chinese scenes and three outcomes portray a short, patient
 shared guitar practice. All three responses succeed without forced romance or a
@@ -374,8 +374,8 @@ is hidden while the definition targets another UUID.
 Normal use can opt in to free basic progression and converse until both thresholds
 are met, under the unchanged cooldown and rolling limits. Reset does not refill
 those limits. Advanced manual score editing remains an explicit alternative.
-No schema change is needed beyond existing V18, and this milestone never upgrades
-a personal database. Use the existing explicit maintenance procedure separately
+The original Step 6A needed no schema change beyond V18. Step 6D requires V19;
+this milestone never upgrades a personal database. Use the existing explicit maintenance procedure separately
 if your installation is still on an older schema.
 
 ### Isolated verification
@@ -480,11 +480,11 @@ clients cannot start an older version by submitting a stale version number.
 Completed attempts still return their stored receipt before checking current
 eligibility. No new version grants another completion in the same reset epoch.
 
-The pilot registers version 1 unchanged plus version 2. The three choice IDs,
+Step 6B registered version 1 unchanged plus version 2. The three choice IDs,
 outcome IDs, thresholds, rewards and promotion are identical. Old version 1
 attempts resume/complete as plain text; version 1 JSON receipts without `content`
-deserialize and replay unchanged. After Reset, new attempts use version 2. No
-existing row is rewritten or migrated, and schema V18 remains sufficient.
+deserialize and replay unchanged. After Reset, new attempts now use version 3 (Step 6D invitation metadata). No
+existing row is rewritten or migrated, and schema V18 was sufficient for Step 6B; Step 6D now requires V19.
 
 Do not remove archived definitions while unfinished attempts need them. Missing
 archives retain the existing safe definition-mismatch behavior. Retirement and
@@ -497,7 +497,7 @@ Backend tests cover malformed blocks, immutable ordered text, locale completenes
 version archives, unchanged outcomes, pre-upgrade version 1 attempts and old/new
 stored receipts. Browser tests cover literal unsafe-looking strings, both UI
 languages, fallback adapters, desktop/mobile wrapping, focus, touch targets and
-legacy scenes. The disposable real-stack pilot test uses version 2 and verifies
+legacy scenes. The disposable real-stack pilot test now uses version 3 and verifies
 normal-chat unlock, resume, outcome/replay, deletion, Reset and provider counts.
 No migration or personal database is used by these tests.
 
@@ -506,4 +506,12 @@ summary status and reset epoch. Reads are shared with the dialog, suppression is
 scoped by owner/character/event/epoch, and View opens the existing list without
 starting an attempt. No backend contract, schema, scoring or event definition change
 is needed. See [discovery behavior and storage limitations](../frontend/README.md#character-event-availability-hints-step-6c).
-Natural triggering, semantic evaluation and event authoring remain deferred.
+[Step 6D contextual invitations](EVENT_INVITATIONS.md) now add optional authored
+metadata in version 3 and explicit default-off consent. Semantic triggering and
+AI-generated story authoring remain deferred.
+
+## Contextual invitations (Step 6D)
+
+See [consent, trigger policy, V19 migration, API, retry and verification](EVENT_INVITATIONS.md).
+The immutable version 3 pilot adds bilingual invitation metadata; versions 1/2 and
+all scoring/outcomes remain unchanged. No invitation starts gameplay without Accept.
