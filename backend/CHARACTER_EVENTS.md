@@ -142,8 +142,11 @@ owned character instance and removes its epoch with it.
 
 Existing databases require the normal explicit, backed-up `upgrade-schema` and
 `verify-schema` maintenance procedure in [the backend guide](README.md#explicit-installation-and-upgrades).
-The current application schema is V17. Normal HTTP startup validates and rejects
-V16-only databases; it does not apply the migration automatically. V16 is unchanged.
+The current application schema is V18, including default-disabled deterministic
+conversation progression. Normal HTTP startup validates and rejects V17-only
+databases; it does not apply migrations automatically. V16 and V17 are unchanged.
+See [conversation progression](CONVERSATION_PROGRESSION.md) for the shared reset
+boundary, score updates and conservative control-revision invalidation.
 
 With Java 25 and Docker, from `backend/`:
 

@@ -15,7 +15,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** No application context: no web server, scheduled work, AI providers or cleanup. */
 public final class InstallationCommand {
-    public static final String APPLICATION_SCHEMA_VERSION = "17";
+    public static final String APPLICATION_SCHEMA_VERSION = "18";
     private static final Set<String> COMMANDS = Set.of("prepare","bootstrap","backfill","finalize","verify","status","upgrade-security","verify-security","upgrade-schema","verify-schema");
     private static final String[] LOCATIONS = {"classpath:db/migration", "classpath:db/ownership-finalization", "classpath:db/authentication"};
     private InstallationCommand() {}

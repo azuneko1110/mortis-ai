@@ -46,7 +46,7 @@ class LegacyImportIT {
     private static final String PATH = "/api/v1/imports/legacy";
     private static final Instant CREATED = Instant.parse("2026-11-12T12:00:00Z");
     private static final Instant SENT = CREATED.plusMillis(1);
-    @BeforeEach void clean() { jdbc.execute("TRUNCATE character_event_progress,character_event_epochs,portrait_cleanup,character_portraits,character_lore_entries,conversation_summary_jobs,conversation_summaries,character_state_evaluation_turns,character_state_evaluations,character_state_settings,character_emotions,character_relationships,memory_llm_turns,memory_llm_jobs,memory_embeddings,memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations, legacy_import_items, legacy_import_receipts, messages, conversations, characters"); }
+    @BeforeEach void clean() { jdbc.execute("TRUNCATE character_turn_progression,character_progression_controls,character_event_progress,character_event_epochs,portrait_cleanup,character_portraits,character_lore_entries,conversation_summary_jobs,conversation_summaries,character_state_evaluation_turns,character_state_evaluations,character_state_settings,character_emotions,character_relationships,memory_llm_turns,memory_llm_jobs,memory_embeddings,memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations, legacy_import_items, legacy_import_receipts, messages, conversations, characters"); }
 
     @Test void importsRelationshipsMetadataAndTiedMessagesWithoutChangingExistingData() {
         var existing = http.postForObject("/api/v1/characters", new CharacterRequest("Existing", "Keep", null, "", ""), CharacterResponse.class);
