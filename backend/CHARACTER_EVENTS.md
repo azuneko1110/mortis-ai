@@ -558,3 +558,39 @@ at zero and earns all ten credits with injected time, reaching 10/5 at 18 minute
 No production cooldowns were weakened. The full-stack test verifies exactly one
 fake chat request and zero additional embeddings. No personal database was used,
 no schema change was introduced, and no relationship-aware dialogue was implemented.
+
+## Verified shared experiences in ordinary chat
+
+At the start of a character-bound generation, `CharacterEventMemoryResolver` reads
+the authenticated owner's character under the same transaction and character
+lock used to capture relationship state. It reads the progress table once.
+The character ID, event ID, pinned definition version, epoch, attempt ID,
+completed status, selected choice and outcome must agree with the JSON receipt.
+The receipt's completion timestamp must match the progress timestamp. The epoch
+must also match the current reset revision (zero before the first reset).
+
+First Practice Together v1–v4 share the following authored facts. The mapping
+pins those four historical versions independently of current event registration,
+so disabling invitations or retiring the playable pilot preserves verified recall.
+
+| Stored choice | Stored outcome | Detail available for recall |
+| --- | --- | --- |
+| `encourage` | `encouraged` | The player encouraged another try at the character's pace. |
+| `keep-time` | `in-time` | The player counted the beat through a chord change. |
+| `take-it-easy` | `easygoing` | The player reassured the character about missed notes and they played on. |
+
+V1 plain-text receipts and later receipts with localized outcome snapshots use
+the same identity checks. The resolver omits engine-only V16 completions,
+unknown versions or choice/outcome pairs, and incomplete or inconsistent
+receipts. Prompt text comes entirely from the authored summary mapping. The
+stored title, scene, dialogue, reward values and narration are never interpolated.
+
+The optional **Verified shared experiences** section follows persona and state.
+It holds up to three whole summaries and 512 characters including its heading.
+Completions sort newest first with event ID as the tie-breaker. The application
+prompt permits occasional relevant recall and reserves completed-event status
+for this section. Editable memories, summaries and chat history keep their own
+roles and lifecycles. The event memory creates no transcript or editable memory
+record. Deleting a conversation preserves it. Reset removes it from subsequent
+generation contexts; completing a different choice in the new epoch yields the
+new fact. A stream already underway uses the snapshot taken at its start.

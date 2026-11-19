@@ -1,6 +1,8 @@
 package com.mortisai.generation;
 
 import com.mortisai.character.CharacterRepository;
+import com.mortisai.characterevent.CharacterEventMemoryResolver;
+import com.mortisai.characterstate.CharacterState;
 import com.mortisai.common.exception.ResourceNotFoundException;
 import com.mortisai.conversation.ConversationRepository;
 import com.mortisai.message.*;
@@ -35,7 +37,9 @@ public class GenerationStore {
     private final LlmSettings settings;
     private final com.mortisai.memory.MemoryService memories;
     private final com.mortisai.characterstate.CharacterStateService states;
-    public GenerationStore(ConversationRepository conversations, CharacterRepository characters, MessageRepository messages, MessageService service, JdbcTemplate jdbc, ConversationContextBuilder builder, LlmSettings settings, com.mortisai.memory.MemoryService memories,com.mortisai.characterstate.CharacterStateService states,com.mortisai.progression.ProgressionScope progression,com.mortisai.progression.ConversationProgressionStore progressionStore,com.mortisai.characterevent.EventInvitationService invitations ) {
+    private final CharacterEventMemoryResolver eventMemories;
+    public GenerationStore(ConversationRepository conversations, CharacterRepository characters, MessageRepository messages, MessageService service, JdbcTemplate jdbc, ConversationContextBuilder builder, LlmSettings settings, com.mortisai.memory.MemoryService memories,com.mortisai.characterstate.CharacterStateService states,com.mortisai.progression.ProgressionScope progression,com.mortisai.progression.ConversationProgressionStore progressionStore,com.mortisai.characterevent.EventInvitationService invitations, CharacterEventMemoryResolver eventMemories) {
+        this.eventMemories = eventMemories;
         this.invitations=invitations;this.progression=progression;this.progressionStore=progressionStore;this.conversations=conversations; this.characters=characters; this.messages=messages; this.service=service; this.jdbc=jdbc; this.builder=builder; this.settings=settings;this.memories=memories;this.states=states;
     }
     @Transactional public Start begin(UUID conversationId, UUID requestId, String content) {
@@ -68,7 +72,10 @@ public class GenerationStore {
         var recent=new ArrayList<>(messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,settings.historyLimit)));
         Collections.reverse(recent);
         var character=conversation.getCharacterId()==null?null:characters.findByIdAndOwnerId(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id()).orElse(null);
-        var context=builder.build(character,recent.stream().map(MessageResponse::from).toList(),character==null?null:memories.context(character.getId()),character==null?null:com.mortisai.characterstate.CharacterState.context(states.get(character.getId())));
+        var history = recent.stream().map(MessageResponse::from).toList();
+        var context = character == null ? builder.build(null, history) : builder.build(character, history,
+                memories.context(character.getId()), CharacterState.context(states.get(character.getId())),
+                eventMemories.context(character.getId()));
         return new Start(user,null,context,character==null?null:character.getId());
     }
     @Transactional public MessageResponse complete(UUID conversationId, UUID requestId, String content) {

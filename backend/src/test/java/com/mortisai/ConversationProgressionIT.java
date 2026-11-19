@@ -58,7 +58,8 @@ class ConversationProgressionIT {
     }
     static class Calls implements LlmProvider {
         final AtomicInteger calls=new AtomicInteger();boolean allowGeneration;public void checkConfiguration(){if(!allowGeneration)throw new AssertionError("Unexpected configuration");}
-        public String generate(ConversationContextBuilder.Context c,Cancellation x,java.util.function.Consumer<String> d){calls.incrementAndGet();if(!allowGeneration)throw new AssertionError("Unexpected generation");d.accept(ASSISTANT);return ASSISTANT;}
+        volatile ConversationContextBuilder.Context lastContext;
+        public String generate(ConversationContextBuilder.Context c,Cancellation x,java.util.function.Consumer<String> d){calls.incrementAndGet();if(!allowGeneration)throw new AssertionError("Unexpected generation");lastContext=c;d.accept(ASSISTANT);return ASSISTANT;}
         public String extract(ConversationContextBuilder.Context c,Cancellation x,Map<String,Object> s){calls.incrementAndGet();throw new AssertionError("Unexpected extraction");}
     }
     @Autowired GenerationStore generations;@Autowired CharacterService characters;@Autowired ConversationService conversations;@Autowired CharacterStateService states;
