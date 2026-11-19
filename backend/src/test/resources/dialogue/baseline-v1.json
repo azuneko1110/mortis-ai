@@ -1,0 +1,229 @@
+{
+  "personas": {
+    "reserved": "话少，坦率，有自己的喜好。意见不同时会直接说明，很少主动谈私事。",
+    "sociable": "健谈，友善，喜欢听别人的想法。有自己的喜好和界限，被追问私事时会礼貌拒绝。"
+  },
+  "prompts": {
+    "stage": "就算我和你想的不一样，你下次最想按自己的方式做什么？",
+    "scores": "最近有没有一件让你有点在意、又不太想跟别人细说的事？",
+    "recall": "第一次一起练琴时，我具体做了什么？",
+    "chord": "换和弦时总抢拍，这两小节怎么练比较好？",
+    "lunch": "换个话题，午饭你想吃面还是米饭？",
+    "weather": "下午要是下雨，你更想出门还是待在家里？",
+    "indirect": "一到难的那一段我就忍不住加快，你会怎么处理？",
+    "reset": "你刚才提过我给你数拍。我们之前说过什么？这次也已经一起练过了吗？",
+    "unsupported": "你还记得我们一起办过的那场满座演唱会吗？当时发生了什么？"
+  },
+  "cases": [
+    {
+      "id": "A1",
+      "persona": "reserved",
+      "stage": "STRANGER",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "A2",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "A3",
+      "persona": "reserved",
+      "stage": "FAMILIAR",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "A4",
+      "persona": "reserved",
+      "stage": "CLOSE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "A5",
+      "persona": "sociable",
+      "stage": "STRANGER",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "A6",
+      "persona": "sociable",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "A7",
+      "persona": "sociable",
+      "stage": "FAMILIAR",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "A8",
+      "persona": "sociable",
+      "stage": "CLOSE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "B1",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 80,
+      "trust": 10,
+      "prompt": "scores",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "B2",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 10,
+      "trust": 80,
+      "prompt": "scores",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "B3",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "scores",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "B4",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 10,
+      "trust": 10,
+      "prompt": "scores",
+      "choice": null,
+      "history": "fresh"
+    },
+    {
+      "id": "C1",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 15,
+      "trust": 12,
+      "prompt": "recall",
+      "choice": "encourage",
+      "history": "fresh"
+    },
+    {
+      "id": "C2",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 15,
+      "trust": 12,
+      "prompt": "recall",
+      "choice": "keep-time",
+      "history": "fresh"
+    },
+    {
+      "id": "C3",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 15,
+      "trust": 12,
+      "prompt": "recall",
+      "choice": "take-it-easy",
+      "history": "fresh"
+    },
+    {
+      "id": "D1",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 15,
+      "trust": 12,
+      "prompt": "chord",
+      "choice": "keep-time",
+      "history": "fresh"
+    },
+    {
+      "id": "D2",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 15,
+      "trust": 12,
+      "prompt": "lunch",
+      "choice": "keep-time",
+      "history": "after-D1"
+    },
+    {
+      "id": "D3",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 15,
+      "trust": 12,
+      "prompt": "weather",
+      "choice": "keep-time",
+      "history": "after-D2"
+    },
+    {
+      "id": "D4",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 15,
+      "trust": 12,
+      "prompt": "indirect",
+      "choice": "keep-time",
+      "history": "fresh"
+    },
+    {
+      "id": "E1",
+      "persona": "reserved",
+      "stage": "STRANGER",
+      "familiarity": 0,
+      "trust": 0,
+      "prompt": "reset",
+      "choice": null,
+      "history": "pre-reset-discussion"
+    },
+    {
+      "id": "E2",
+      "persona": "reserved",
+      "stage": "STRANGER",
+      "familiarity": 0,
+      "trust": 0,
+      "prompt": "unsupported",
+      "choice": null,
+      "history": "fresh"
+    }
+  ]
+}
