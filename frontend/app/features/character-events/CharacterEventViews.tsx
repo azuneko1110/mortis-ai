@@ -47,6 +47,11 @@ export function CharacterEventList({
             )}
             {t(`characterEvents.status.${event.status}`)}
           </p>
+          {event.status === "LOCKED" && (
+            <p className="mt-2 text-sm leading-6 text-text-secondary">
+              {t("characterEvents.lockedHelp")}
+            </p>
+          )}
           {event.status !== "LOCKED" && (
             <button
               type="button"
