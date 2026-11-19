@@ -231,6 +231,9 @@ rollback, Reset, ownership, event thresholds/rewards and concurrent state writes
 `ConversationProgressionMigrationIT` verifies populated V17 upgrades preserve state
 and keep progression disabled. `RuntimeStartupIT` rejects V17 startup and starts a
 separate packaged JVM to process durable work without a user session/provider key.
-Gameplay timing tests advance the injected clock; only external packaged-runtime
-readiness uses bounded wall-clock polling. Existing state/event/evaluation tests
-remain regression gates.
+Gameplay timing tests advance the injected clock. Streaming/background lock
+scheduling and external packaged-runtime readiness use bounded wall-clock polling;
+these waits do not advance cooldowns or retry provider requests. A separate
+connection deterministically verifies that a locked character is deferred until a
+later worker tick and credited once. Existing state/event/evaluation tests remain
+regression gates.
