@@ -419,10 +419,7 @@ async function main() {
     );
     const web = await background(
       process.execPath,
-      [
-        join(frontend, "node_modules/@react-router/serve/bin.js"),
-        join(frontend, "build/server/index.js"),
-      ],
+      [join(frontend, "server/index.mjs")],
       frontendEnv,
       frontend,
       "frontend",

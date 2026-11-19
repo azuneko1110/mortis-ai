@@ -21,9 +21,9 @@ public class CharacterStateService {
         jdbc.update("INSERT INTO character_state_settings(character_id) VALUES (?) ON CONFLICT DO NOTHING",character);
     }
     public View get(UUID character){require(character,false);
-        var rows=jdbc.query("SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id WHERE c.id=?",(rs,n)->{
+        var rows=jdbc.query("SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version,COALESCE(p.basic_enabled,FALSE) AS basic_enabled FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id WHERE c.id=?",(rs,n)->{
             var relationshipAt=rs.getTimestamp("relationship_at");var emotionAt=rs.getTimestamp("emotion_at");
-            return new View(character,new Relationship(rs.getInt("familiarity"),rs.getInt("trust"),Stage.valueOf(rs.getString("stage")),relationshipAt==null?Instant.EPOCH:relationshipAt.toInstant(),rs.getLong("relationship_version")),decay(new Emotion(Mood.valueOf(rs.getString("mood")),rs.getInt("intensity"),emotionAt==null?Instant.EPOCH:emotionAt.toInstant(),rs.getLong("emotion_version")),clock.instant()),new Settings(Mode.valueOf(rs.getString("mode")),rs.getLong("settings_version")));
+            return new View(character,new Relationship(rs.getInt("familiarity"),rs.getInt("trust"),Stage.valueOf(rs.getString("stage")),relationshipAt==null?Instant.EPOCH:relationshipAt.toInstant(),rs.getLong("relationship_version")),decay(new Emotion(Mood.valueOf(rs.getString("mood")),rs.getInt("intensity"),emotionAt==null?Instant.EPOCH:emotionAt.toInstant(),rs.getLong("emotion_version")),clock.instant()),new Settings(Mode.valueOf(rs.getString("mode")),rs.getLong("settings_version"),rs.getBoolean("basic_enabled"),rs.getBoolean("basic_enabled") && !"OFF".equals(rs.getString("mode"))));
         },character);
         if(rows.isEmpty())throw new ResourceNotFoundException("Character");return rows.getFirst();
     }
@@ -35,7 +35,11 @@ public class CharacterStateService {
         check(before,input.relationshipVersion(),input.emotionVersion(),input.settingsVersion());
         try {validate(input.familiarity(),input.trust(),input.stage(),input.mood(),input.intensity());transition(before.relationship().stage(),input.stage(),input.familiarity(),input.trust());}
         catch(IllegalArgumentException e){throw new InvalidReferenceException(e.getMessage());}
-        write(character,before,input.familiarity(),input.trust(),input.stage(),input.mood(),input.intensity(),input.mode());return get(character);
+        write(character,before,input.familiarity(),input.trust(),input.stage(),input.mood(),input.intensity(),input.mode());
+        // write() already advanced the control boundary and invalidated pending work.
+        // An absent optional field preserves the saved preference for older clients.
+        if(input.basicProgressionEnabled()!=null)progression.preference(character,input.basicProgressionEnabled());
+        return get(character);
     }
     @Transactional public View reset(UUID character,Versions versions){
         require(character,true);ensure(character);var before=get(character);check(before,versions.relationshipVersion(),versions.emotionVersion(),versions.settingsVersion());

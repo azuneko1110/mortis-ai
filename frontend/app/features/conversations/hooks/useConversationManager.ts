@@ -1,3 +1,4 @@
+import { notifyCompletedTurn } from "~/features/character-state/progressionRefresh";
 import { useCsrf } from "~/lib/auth/CsrfForm";
 import { useProtectedSession } from "~/lib/auth/ProtectedSession";
 import { useLogout } from "~/lib/auth/LogoutProvider";
@@ -272,6 +273,9 @@ export function useConversationManager(
     const parser = new ExpressionParser();
     let committedSegments: ExpressionSegment[] = [];
     const target = id;
+    const targetCharacter = conversations.find(
+      (item) => item.id === target,
+    )?.characterId;
     pending.current.set(target, controller);
     const previous = tokens.current.get(target);
     const token =
@@ -342,6 +346,12 @@ export function useConversationManager(
                   },
                 }));
               } else if (event.event === "completed") {
+                if (targetCharacter)
+                  notifyCompletedTurn({
+                    characterId: targetCharacter,
+                    requestId: token.requestId,
+                    scope: accountSignal,
+                  });
                 setStreams((items) => ({
                   ...items,
                   [target]: {

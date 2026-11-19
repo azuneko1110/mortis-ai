@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { CsrfForm as Form, useCsrf } from "~/lib/auth/CsrfForm";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
+import { BasicProgressionSettings } from "./BasicProgressionSettings";
 import { Select } from "~/components/common/Select";
 import type { UiError } from "~/lib/api/types";
 import {
@@ -36,6 +37,7 @@ function draftOf(state: StateView) {
     mood: state.emotion.mood,
     intensity: String(state.emotion.intensity),
     mode: state.settings.mode,
+    basicProgressionEnabled: state.settings.basicProgressionEnabled,
   };
 }
 const card = "rounded-card border border-border-subtle bg-card p-4 sm:p-6";
@@ -328,6 +330,12 @@ export function CharacterStateDashboard({
                     </tbody>
                   </table>
                 </div>
+                <BasicProgressionSettings
+                  enabled={draft.basicProgressionEnabled}
+                  mode={draft.mode}
+                  saved={baseline.settings}
+                  onChange={(value) => update("basicProgressionEnabled", value)}
+                />
               </fieldset>
               <fieldset disabled={disabled} className={`${card} min-w-0`}>
                 <legend className="sr-only">

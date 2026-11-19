@@ -102,6 +102,65 @@ class ConversationProgressionIT {
     Input input(View view,int f,int t,Stage stage,Mode mode){return new Input(f,t,stage,view.emotion().mood(),view.emotion().intensity(),mode,view.relationship().version(),view.emotion().version(),view.settings().version());}
     void scores(UUID character,int f,int t,Mode mode){states.update(character,input(states.get(character),f,t,Stage.STRANGER,mode));}
     void reset(UUID character){states.reset(character,versions(states.get(character)));}
+    Input preference(View view, boolean enabled, Mode mode) {
+        return new Input(view.relationship().familiarity(),view.relationship().trust(),view.relationship().stage(),view.emotion().mood(),view.emotion().intensity(),mode,view.relationship().version(),view.emotion().version(),view.settings().version(),enabled);
+    }
+    View savePreference(UUID character,boolean enabled,Mode mode) {
+        var response=http.exchange("/api/v1/characters/"+character+"/state",org.springframework.http.HttpMethod.PUT,new org.springframework.http.HttpEntity<>(preference(states.get(character),enabled,mode)),View.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);return response.getBody();
+    }
+    @Test void publicSettingsSeparateSavedConsentFromEffectiveModeAndPreserveLegacySaves() {
+        UUID c=character();
+        var initial=http.getForEntity("/api/v1/characters/"+c+"/state",String.class);
+        assertThat(initial.getBody()).contains("\"basicProgressionEnabled\":false","\"basicProgressionEffective\":false").doesNotContain("revision","fingerprint","epoch","key");
+        assertThat(savePreference(c,true,Mode.MANUAL).settings()).isEqualTo(new Settings(Mode.MANUAL,1,true,true));
+        assertThat(savePreference(c,true,Mode.OFF).settings()).isEqualTo(new Settings(Mode.OFF,2,true,false));
+        turn(c,0);drain();assertThat(states.get(c).relationship().familiarity()).isZero();
+        var legacy=states.update(c,input(states.get(c),8,7,Stage.STRANGER,Mode.LLM_ASSISTED));
+        assertThat(legacy.settings().basicProgressionEnabled()).isTrue();assertThat(legacy.settings().basicProgressionEffective()).isTrue();
+        turn(c,1);drain();assertThat(states.get(c).relationship().familiarity()).isEqualTo(9);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluations",Integer.class)).isZero();
+    }
+    @Test void publicConsentBoundaryRejectsOldGenerationsAndInvalidatesClaimedWorkWithoutLosingHistory() {
+        UUID c=character(),conv=conversation(c),old=begin(conv,TEXTS.get(0));
+        savePreference(c,true,Mode.MANUAL);generations.complete(conv,old,ASSISTANT);drain();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression",Integer.class)).isZero();
+        scores(c,10,10,Mode.MANUAL);var event=events.start(c,"basic-threshold",0,UUID.randomUUID());events.complete(c,"basic-threshold",0,event.attemptId(),"done");
+        turn(c,1);drain();var earned=states.get(c).relationship();later();UUID pending=turn(c,2);var claim=store.claimNext();
+        savePreference(c,false,Mode.MANUAL);assertThat(store.process(claim)).isFalse();
+        assertThat(row(pending).get("status")).isEqualTo("STALE");
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(earned.familiarity());
+        assertThat(events.get(c,"basic-threshold").status()).isEqualTo(CharacterEvent.Status.COMPLETED);
+        savePreference(c,true,Mode.MANUAL);drain();assertThat(states.get(c).relationship().familiarity()).isEqualTo(earned.familiarity());
+        reset(c);assertThat(states.get(c).settings()).isEqualTo(new Settings(Mode.MANUAL,states.get(c).settings().version(),false,false));
+        assertThat(conversations.get(conv).characterId()).isEqualTo(c);
+    }
+    @Test void stalePreferenceSaveCannotOverwriteNewerStateOrConsent() {
+        UUID c=character();var old=preference(states.get(c),true,Mode.MANUAL);
+        savePreference(c,true,Mode.MANUAL);turn(c,0);drain();var current=states.get(c);
+        var response=http.exchange("/api/v1/characters/"+c+"/state",org.springframework.http.HttpMethod.PUT,new org.springframework.http.HttpEntity<>(old),String.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(409);assertThat(states.get(c)).isEqualTo(current);
+    }
+    @org.springframework.boot.test.web.server.LocalServerPort int port;
+    @Test void settingsRequireOwnerAuthenticationCsrfAndRejectPrivateControls() throws Exception {
+        UUID c=character();String path="http://localhost:"+port+"/api/v1/characters/"+c+"/state";
+        try(var client=java.net.http.HttpClient.newHttpClient()) {
+            assertThat(client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(path)).GET().build(),java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+            var noCsrf=java.net.http.HttpRequest.newBuilder(java.net.URI.create(path)).header("Cookie",AuthenticatedFixture.cookie()).header("Content-Type","application/json").PUT(java.net.http.HttpRequest.BodyPublishers.ofString("{} ")).build();
+            assertThat(client.send(noCsrf,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+        }
+        var body=new HashMap<String,Object>();var before=states.get(c);
+        body.putAll(Map.of("familiarity",0,"trust",0,"stage","STRANGER","mood","NEUTRAL","intensity",0,"mode","MANUAL","relationshipVersion",0,"emotionVersion",0,"settingsVersion",0,"basicProgressionEnabled",true));
+        body.put("revision",999);
+        assertThat(http.exchange("/api/v1/characters/"+c+"/state",org.springframework.http.HttpMethod.PUT,new org.springframework.http.HttpEntity<>(body),String.class).getStatusCode().value()).isEqualTo(400);
+        assertThat(states.get(c)).isEqualTo(before);
+        var original=SecurityContextHolder.getContext();try {
+            var foreign=SecurityContextHolder.createEmptyContext();foreign.setAuthentication(CurrentUser.authentication(new CurrentUser.Identity(UUID.randomUUID(),"MEMBER",0,"other")));SecurityContextHolder.setContext(foreign);
+            assertThatThrownBy(()->states.get(c)).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(()->states.update(c,preference(before,true,Mode.MANUAL))).isInstanceOf(ResourceNotFoundException.class);
+        } finally {SecurityContextHolder.setContext(original);}
+        assertThat(states.get(c)).isEqualTo(before);
+    }
     @Test void allModesAreDefaultDisabledAndDoNotQueuePaidEvaluation() {
         for(Mode mode:Mode.values()){UUID c=character();scores(c,0,0,mode);turn(c,0);drain();assertThat(states.get(c).relationship().familiarity()).isZero();}
         assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression",Integer.class)).isZero();

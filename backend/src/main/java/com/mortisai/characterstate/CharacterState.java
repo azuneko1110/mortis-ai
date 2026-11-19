@@ -11,12 +11,18 @@ public final class CharacterState {
     public enum Mode { OFF, MANUAL, LLM_ASSISTED }
     public record Relationship(int familiarity,int trust,Stage stage,Instant updatedAt,long version) {}
     public record Emotion(Mood mood,int intensity,Instant updatedAt,long version) {}
-    public record Settings(Mode mode,long version) {}
+    public record Settings(Mode mode,long version,boolean basicProgressionEnabled,boolean basicProgressionEffective) {
+        public Settings(Mode mode,long version){this(mode,version,false,false);}
+    }
     public record View(UUID characterId,Relationship relationship,Emotion emotion,Settings settings) {}
     public record Versions(@NotNull @PositiveOrZero Long relationshipVersion,@NotNull @PositiveOrZero Long emotionVersion,@NotNull @PositiveOrZero Long settingsVersion) {}
     public record Input(@NotNull @Min(0) @Max(100) Integer familiarity,@NotNull @Min(0) @Max(100) Integer trust,@NotNull Stage stage,
             @NotNull Mood mood,@NotNull @Min(0) @Max(100) Integer intensity,@NotNull Mode mode,
-            @NotNull @PositiveOrZero Long relationshipVersion,@NotNull @PositiveOrZero Long emotionVersion,@NotNull @PositiveOrZero Long settingsVersion) {}
+            @NotNull @PositiveOrZero Long relationshipVersion,@NotNull @PositiveOrZero Long emotionVersion,@NotNull @PositiveOrZero Long settingsVersion,Boolean basicProgressionEnabled) {
+        public Input(Integer familiarity,Integer trust,Stage stage,Mood mood,Integer intensity,Mode mode,Long relationshipVersion,Long emotionVersion,Long settingsVersion) {
+            this(familiarity,trust,stage,mood,intensity,mode,relationshipVersion,emotionVersion,settingsVersion,null);
+        }
+    }
     public static Emotion decay(Emotion value,Instant now) {
         long steps=Math.max(0,Duration.between(value.updatedAt(),now).toMinutes())/30;
         int intensity=(int)Math.max(0,value.intensity()-Math.min(100,steps*10));

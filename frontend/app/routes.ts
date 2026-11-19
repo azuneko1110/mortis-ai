@@ -13,6 +13,10 @@ export default [
   route("auth/logout", "routes/auth-logout.ts"),
   route("resources/chat-search", "routes/chat-search.ts"),
   route(
+    "resources/character-state/:characterId",
+    "routes/character-state-read.ts",
+  ),
+  route(
     "resources/character-events/:characterId",
     "routes/character-events.ts",
   ),
