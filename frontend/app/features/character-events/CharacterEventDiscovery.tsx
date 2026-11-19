@@ -13,6 +13,7 @@ import { useRouteLoaderData } from "react-router";
 import type { loader } from "~/routes/home";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { useCharacters } from "~/features/characters/CharacterProvider";
+import { useCsrf } from "~/lib/auth/CsrfForm";
 import { useProtectedSession } from "~/lib/auth/ProtectedSession";
 import { resourceFetch } from "~/lib/auth/response.client";
 import type { UiError } from "~/lib/api/types";
@@ -21,7 +22,14 @@ import {
   type ConfirmedState,
 } from "../character-state/progressionRefresh";
 import { stateView } from "../character-state/model";
-import { object, summaries, type EventSummary } from "./model";
+import {
+  object,
+  summaries,
+  invitation as parseInvitation,
+  operation,
+  type EventInvitation,
+  type EventSummary,
+} from "./model";
 import { createSummaryReader } from "./summaryReader";
 import {
   availableEvents,
@@ -39,12 +47,17 @@ interface Discovery {
   accountId: string;
   events: EventSummary[];
   hint: EventSummary | null;
+  invitation: EventInvitation | null;
+  invitationBusy: boolean;
+  invitationError: UiError | null;
+  acceptInvitation: (value: EventInvitation) => void;
+  dismissInvitation: (value: EventInvitation) => Promise<void>;
   dismiss: () => void;
   read: (signal?: AbortSignal) => Promise<EventSummary[]>;
   dialogOpen: boolean;
   setDialogOpen: (open: boolean) => void;
   openDialog: () => void;
-  registerDialog: (open: () => void) => () => void;
+  registerDialog: (open: (invitation?: EventInvitation) => void) => () => void;
 }
 const Context = createContext<Discovery | null>(null);
 export const useCharacterEventDiscovery = () => useContext(Context);
@@ -76,6 +89,7 @@ export function CharacterEventDiscovery({
   });
   const activeCharacterId =
     characterId && characters.getCharacter(characterId) ? characterId : null;
+  const { token } = useCsrf();
   const scope = useProtectedSession()?.signal;
   const character = activeCharacterId;
   const active = useRef({ character, scope });
@@ -86,8 +100,9 @@ export function CharacterEventDiscovery({
     scope?: AbortSignal;
     character: string | null;
     events: EventSummary[];
+    invitation: EventInvitation | null;
     confirmed: boolean;
-  }>({ scope, character, events: [], confirmed: false });
+  }>({ scope, character, events: [], invitation: null, confirmed: false });
   const [offered, setOffered] = useState<{
     character: string;
     scope?: AbortSignal;
@@ -118,17 +133,25 @@ export function CharacterEventDiscovery({
     },
     [character, scope],
   );
-  const openDialogRef = useRef<(() => void) | null>(null);
-  const registerDialog = useCallback((handler: () => void) => {
-    openDialogRef.current = handler;
-    return () => {
-      if (openDialogRef.current === handler) openDialogRef.current = null;
-    };
-  }, []);
+  const openDialogRef = useRef<((invitation?: EventInvitation) => void) | null>(
+    null,
+  );
+  const registerDialog = useCallback(
+    (handler: (invitation?: EventInvitation) => void) => {
+      openDialogRef.current = handler;
+      return () => {
+        if (openDialogRef.current === handler) openDialogRef.current = null;
+      };
+    },
+    [],
+  );
   const openDialog = useCallback(() => openDialogRef.current?.(), []);
   const reader = useMemo(
     () =>
-      createSummaryReader({
+      createSummaryReader<{
+        events: EventSummary[];
+        invitation: EventInvitation | null;
+      }>({
         scope,
         fetch: async (signal) => {
           if (!character) throw new DOMException("Aborted", "AbortError");
@@ -151,10 +174,17 @@ export function CharacterEventDiscovery({
                 : { kind: "unexpected" as const };
             throw new EventCatalogError(ui);
           }
-          return summaries(value.events);
+          const invitation = parseInvitation(value.invitation);
+          if (
+            invitation &&
+            (invitation.characterId !== character ||
+              invitation.status !== "OFFERED")
+          )
+            throw new EventCatalogError({ kind: "unexpected" });
+          return { events: summaries(value.events), invitation };
         },
-        publish: (events) =>
-          setCatalog({ scope, character, events, confirmed: true }),
+        publish: (value) =>
+          setCatalog({ scope, character, ...value, confirmed: true }),
         failed: () => {
           setCatalog((current) => ({
             ...current,
@@ -173,7 +203,8 @@ export function CharacterEventDiscovery({
   );
   const refresh = useCallback(
     async (invalidate = false) => {
-      const events = await reader.read(invalidate);
+      const snapshot = await reader.read(invalidate);
+      const events = snapshot.events;
       if (
         !character ||
         active.current.character !== character ||
@@ -182,6 +213,11 @@ export function CharacterEventDiscovery({
       )
         return events;
       const available = availableEvents(events);
+      const offeredInvitation = snapshot.invitation;
+      if (offeredInvitation)
+        suppression.remember([
+          hintIdentity(accountId, character, offeredInvitation),
+        ]);
       const viewing =
         dialogRef.current?.character === character &&
         dialogRef.current.scope === scope &&
@@ -251,6 +287,69 @@ export function CharacterEventDiscovery({
     catalog.character === character && catalog.scope === scope
       ? catalog.events
       : [];
+  const [invitationAction, setInvitationAction] = useState<{
+    id: string;
+    busy: boolean;
+    error: UiError | null;
+  } | null>(null);
+  const invitationLock = useRef(false);
+  async function dismissInvitation(value: EventInvitation) {
+    if (invitationLock.current || !character || scope?.aborted) return;
+    invitationLock.current = true;
+    setInvitationAction({ id: value.id, busy: true, error: null });
+    try {
+      const response = await resourceFetch(
+        `/resources/character-events/${encodeURIComponent(character)}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-TOKEN": token ?? "",
+          },
+          body: JSON.stringify({
+            intent: "dismissInvitation",
+            invitationId: value.id,
+          }),
+          signal: AbortSignal.any([
+            AbortSignal.timeout(12000),
+            ...(scope ? [scope] : []),
+          ]),
+        },
+      );
+      if (!response.ok) throw new Error("Invitation dismissal unconfirmed");
+      await refresh(true);
+      if (
+        active.current.character === character &&
+        active.current.scope === scope
+      )
+        setInvitationAction(null);
+    } catch {
+      if (!scope?.aborted && active.current.character === character) {
+        setInvitationAction({
+          id: value.id,
+          busy: false,
+          error: { kind: "network" },
+        });
+        void refresh(true).catch(() => {});
+      }
+    } finally {
+      invitationLock.current = false;
+    }
+  }
+  let incompatible = false;
+  try {
+    if (character && typeof sessionStorage !== "undefined") {
+      const raw = sessionStorage.getItem(
+        `mortis:event-operation:v1:${accountId}:${character}`,
+      );
+      if (raw) {
+        operation(JSON.parse(raw));
+        incompatible = true;
+      }
+    }
+  } catch {
+    /* The dialog retains its existing safe storage/error behavior. */
+  }
   async function read(signal?: AbortSignal) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const value = await refresh();
@@ -265,7 +364,24 @@ export function CharacterEventDiscovery({
               accountId,
               characterId: character,
               events,
-              hint: confirmed && !dialogOpen ? hint : null,
+              hint:
+                confirmed && !dialogOpen && !catalog.invitation ? hint : null,
+              invitation:
+                confirmed && !dialogOpen && !incompatible
+                  ? catalog.invitation
+                  : null,
+              invitationBusy:
+                invitationAction?.id === catalog.invitation?.id &&
+                invitationAction?.busy === true,
+              invitationError:
+                invitationAction?.id === catalog.invitation?.id
+                  ? (invitationAction?.error ?? null)
+                  : null,
+              acceptInvitation: (value) => {
+                openDialogRef.current?.(value);
+                setOffered(null);
+              },
+              dismissInvitation,
               dismiss: () => setOffered(null),
               read,
               dialogOpen,

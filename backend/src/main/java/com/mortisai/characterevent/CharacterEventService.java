@@ -27,6 +27,10 @@ public class CharacterEventService {
         states.require(character, false);
         long epoch = epoch(character);
         var state = states.get(character);
+        return listWithState(character,epoch,state);
+    }
+    public List<Availability> forOwnedWork(UUID character,UUID owner){return listWithState(character,epoch(character),states.getOwned(character,owner));}
+    private List<Availability> listWithState(UUID character,long epoch,CharacterState.View state){
         var progress = progress(character);
         var completed = completed(progress, epoch);
         return registry.forCharacter(character).stream().map(definition -> availability(progress.containsKey(definition.id())?registry.forVersion(character,definition.id(),progress.get(definition.id()).definitionVersion()):definition, epoch, state, progress.get(definition.id()), completed)).toList();

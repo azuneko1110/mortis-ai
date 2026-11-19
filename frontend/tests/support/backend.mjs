@@ -10,6 +10,7 @@ const memorySettings = new Map();
 const summaryRows = new Map(),
   summaryJobRows = new Map(),
   summaryEligible = new Map();
+const invitationRows = new Map();
 const eventCatalogs = new Map(),
   eventProgress = new Map(),
   eventEpochs = new Map();
@@ -153,6 +154,7 @@ createServer(async (req, res) => {
       summaryJobRows.clear();
       summaryEligible.clear();
       eventCatalogs.clear();
+      invitationRows.clear();
       eventProgress.clear();
       eventEpochs.clear();
       eventRequests = [];
@@ -168,6 +170,10 @@ createServer(async (req, res) => {
     }
     if (path === "/__summary-eligible" && req.method === "POST") {
       summaryEligible.set(body.conversationId, body.count);
+      return reply(200, {});
+    }
+    if (path === "/__invitations" && req.method === "POST") {
+      invitationRows.set(body.characterId, body.invitation);
       return reply(200, {});
     }
     if (path === "/__events" && req.method === "POST") {
@@ -677,6 +683,79 @@ createServer(async (req, res) => {
         selectedExpression,
       });
     }
+    const invitationRoute = path.match(
+      /^\/api\/v1\/characters\/([^/]+)\/events\/invitations(?:\/([^/]+)\/(accept|dismiss))?$/,
+    );
+    if (invitationRoute) {
+      const [, id, invitationId, action] = invitationRoute;
+      if (!characters.some((c) => c.id === id))
+        return fail(404, "resource_not_found");
+      const row = invitationRows.get(id),
+        epoch = eventEpochs.get(id) ?? 0;
+      const enabled =
+        characterStates.get(id)?.settings.naturalEventInvitationsEnabled;
+      if (!action && req.method === "GET")
+        return reply(200, {
+          invitation:
+            enabled && row?.epoch === epoch && row.status === "OFFERED"
+              ? row
+              : null,
+        });
+      if (req.method !== "POST" || Object.keys(body).length)
+        return fail(400, "validation_failed");
+      if (!row || row.id !== invitationId)
+        return fail(404, "resource_not_found");
+      if (row.epoch !== epoch || (!enabled && row.status === "OFFERED"))
+        return fail(409, "event_invitation_stale");
+      eventRequests.push({
+        characterId: id,
+        eventId: row.eventId,
+        action,
+        body,
+        invitationId,
+      });
+      if (action === "dismiss") {
+        if (!["OFFERED", "DISMISSED"].includes(row.status))
+          return fail(409, "event_invitation_stale");
+        row.status = "DISMISSED";
+        if (lateFault) return fail(lateFault.status, lateFault.code);
+        return reply(200, row);
+      }
+      const definition = (eventCatalogs.get(id) ?? []).find(
+        (d) => d.eventId === row.eventId,
+      );
+      const key = `${id}:${row.eventId}`,
+        old = eventProgress.get(key);
+      if (
+        !definition ||
+        !["OFFERED", "ACCEPTED"].includes(row.status) ||
+        (old && old.attemptId !== row.attemptId)
+      )
+        return fail(409, "event_invitation_stale");
+      if (!old)
+        eventProgress.set(key, {
+          status: "IN_PROGRESS",
+          attemptId: row.attemptId,
+        });
+      row.status = "ACCEPTED";
+      if (lateFault) return fail(lateFault.status, lateFault.code);
+      return reply(200, {
+        event: {
+          eventId: row.eventId,
+          title: definition.title,
+          definitionVersion: definition.definitionVersion ?? 1,
+          epoch,
+          status: "IN_PROGRESS",
+          available: false,
+          completed: false,
+          attemptId: row.attemptId,
+        },
+        introduction: definition.introduction,
+        choices: definition.choices.map(({ id, text }) => ({ id, text })),
+        resolution: null,
+        ...(definition.content ? { content: definition.content } : {}),
+      });
+    }
     const eventRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/events(?:\/([^/]+)(?:\/(start|choices))?)?$/,
     );
@@ -821,6 +900,7 @@ createServer(async (req, res) => {
           version: 0,
           basicProgressionEnabled: false,
           basicProgressionEffective: false,
+          naturalEventInvitationsEnabled: false,
         },
       });
       const current = characterStates.get(id) ?? initial();
@@ -870,6 +950,10 @@ createServer(async (req, res) => {
         settings: {
           mode: reset ? "MANUAL" : body.mode,
           version: current.settings.version + 1,
+          naturalEventInvitationsEnabled: reset
+            ? false
+            : (body.naturalEventInvitationsEnabled ??
+              current.settings.naturalEventInvitationsEnabled),
           basicProgressionEnabled: reset
             ? false
             : (body.basicProgressionEnabled ??

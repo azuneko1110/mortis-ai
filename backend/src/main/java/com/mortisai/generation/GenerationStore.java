@@ -23,6 +23,7 @@ public class GenerationStore {
         }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException("SHA-256 is required.");}
     }
     public record Start(MessageResponse user, MessageResponse assistant, ConversationContextBuilder.Context context,UUID characterId) {}
+    private final com.mortisai.characterevent.EventInvitationService invitations;
     private final ConversationRepository conversations;
     private final CharacterRepository characters;
     private final MessageRepository messages;
@@ -34,8 +35,8 @@ public class GenerationStore {
     private final LlmSettings settings;
     private final com.mortisai.memory.MemoryService memories;
     private final com.mortisai.characterstate.CharacterStateService states;
-    public GenerationStore(ConversationRepository conversations, CharacterRepository characters, MessageRepository messages, MessageService service, JdbcTemplate jdbc, ConversationContextBuilder builder, LlmSettings settings, com.mortisai.memory.MemoryService memories,com.mortisai.characterstate.CharacterStateService states,com.mortisai.progression.ProgressionScope progression,com.mortisai.progression.ConversationProgressionStore progressionStore ) {
-        this.progression=progression;this.progressionStore=progressionStore;this.conversations=conversations; this.characters=characters; this.messages=messages; this.service=service; this.jdbc=jdbc; this.builder=builder; this.settings=settings;this.memories=memories;this.states=states;
+    public GenerationStore(ConversationRepository conversations, CharacterRepository characters, MessageRepository messages, MessageService service, JdbcTemplate jdbc, ConversationContextBuilder builder, LlmSettings settings, com.mortisai.memory.MemoryService memories,com.mortisai.characterstate.CharacterStateService states,com.mortisai.progression.ProgressionScope progression,com.mortisai.progression.ConversationProgressionStore progressionStore,com.mortisai.characterevent.EventInvitationService invitations ) {
+        this.invitations=invitations;this.progression=progression;this.progressionStore=progressionStore;this.conversations=conversations; this.characters=characters; this.messages=messages; this.service=service; this.jdbc=jdbc; this.builder=builder; this.settings=settings;this.memories=memories;this.states=states;
     }
     @Transactional public Start begin(UUID conversationId, UUID requestId, String content) {
         var conversation=lockConversation(conversationId);
@@ -58,6 +59,7 @@ public class GenerationStore {
         }
         if (jdbc.queryForObject("SELECT count(*) FROM chat_generations WHERE conversation_id=? AND status='running'",Integer.class,conversationId)>0) throw new GenerationFailure("busy");
         if (user==null) {
+            invitations.capture(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id(),requestId);
             var scope=progression.capture(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id());
             user=service.create(conversationId,new MessageRequest(MessageRole.USER,content));
             messages.flush();
@@ -80,6 +82,8 @@ public class GenerationStore {
         jdbc.update("UPDATE chat_generations SET status='completed',assistant_message_id=?,completed_sequence=nextval('completed_turn_sequence') WHERE request_id=?",saved.id(),requestId);
         var user=messages.findById((UUID)rows.getFirst().get("user_message_id")).orElseThrow(() -> new GenerationFailure("stale"));
         progressionStore.enqueue(requestId,conversation.getCharacterId(),rows.getFirst(),saved.createdAt(),user.getContent(),content);
+        long sequence=jdbc.queryForObject("SELECT completed_sequence FROM chat_generations WHERE request_id=?",Long.class,requestId);
+        invitations.completed(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id(),requestId,sequence,saved.createdAt(),user.getContent());
         return saved;
     }
     /** Discover without a conversation lock, then lock character -> conversation and recheck the association. */
@@ -94,7 +98,8 @@ public class GenerationStore {
         return locked;
     }
     @Transactional public void fail(UUID conversationId,UUID requestId,boolean cancelled) {
-        jdbc.update("UPDATE chat_generations SET status=? WHERE request_id=? AND conversation_id=? AND status='running'",cancelled?"cancelled":"failed",requestId,conversationId);
+        int changed=jdbc.update("UPDATE chat_generations SET status=? WHERE request_id=? AND conversation_id=? AND status='running'",cancelled?"cancelled":"failed",requestId,conversationId);
+        if(changed==1)invitations.failed(requestId);
     }
-    @Transactional public void recoverInterrupted() { jdbc.update("UPDATE chat_generations SET status='failed' WHERE status='running'"); }
+    @Transactional public void recoverInterrupted() { jdbc.update("UPDATE chat_generations SET status='failed' WHERE status='running'");invitations.recover(); }
 }

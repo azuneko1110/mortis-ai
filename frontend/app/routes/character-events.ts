@@ -27,13 +27,17 @@ export async function loader({ request, params }: Route.LoaderArgs) {
         return Response.json({
           state: await stateApi.get(params.characterId, request.signal, client),
         });
-      return Response.json({
-        events: await eventsApi.list(
-          params.characterId,
-          request.signal,
-          client,
-        ),
-      });
+      const events = await eventsApi.list(
+        params.characterId,
+        request.signal,
+        client,
+      );
+      const invitation = await eventsApi.pendingInvitation(
+        params.characterId,
+        request.signal,
+        client,
+      );
+      return Response.json({ events, invitation });
     },
     (error) => ({ error }),
   );
@@ -70,6 +74,7 @@ export async function action({ request, params }: Route.ActionArgs) {
         offset += chunk.length;
       }
       let input;
+      let dismissalId: string | undefined;
       try {
         const raw = JSON.parse(new TextDecoder().decode(bytes));
         if (
@@ -81,14 +86,38 @@ export async function action({ request, params }: Route.ActionArgs) {
                 "epoch",
                 "attemptId",
                 "choiceId",
+                "invitationId",
+                "intent",
               ].includes(key),
           )
         )
           throw new Error();
-        input = operation(raw);
+        if (raw.intent === "dismissInvitation") {
+          if (
+            !isId(raw.invitationId) ||
+            Object.keys(raw).some(
+              (key) => !["intent", "invitationId"].includes(key),
+            )
+          )
+            throw new Error();
+          dismissalId = raw.invitationId;
+        } else {
+          if (raw.intent !== undefined) throw new Error();
+          input = operation(raw);
+        }
       } catch {
         throw new ApiError("validation", 400);
       }
+      if (dismissalId)
+        return Response.json({
+          invitation: await eventsApi.dismissInvitation(
+            params.characterId,
+            dismissalId,
+            request.signal,
+            client,
+          ),
+        });
+      if (!input) throw new ApiError("validation", 400);
       const result = await eventsApi.submit(
         params.characterId,
         input,

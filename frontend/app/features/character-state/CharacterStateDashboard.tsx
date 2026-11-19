@@ -1,3 +1,4 @@
+import { NaturalInvitationSettings } from "./NaturalInvitationSettings";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useBeforeUnload, useNavigation, useSubmit } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -38,6 +39,8 @@ function draftOf(state: StateView) {
     intensity: String(state.emotion.intensity),
     mode: state.settings.mode,
     basicProgressionEnabled: state.settings.basicProgressionEnabled,
+    naturalEventInvitationsEnabled:
+      state.settings.naturalEventInvitationsEnabled,
   };
 }
 const card = "rounded-card border border-border-subtle bg-card p-4 sm:p-6";
@@ -335,6 +338,13 @@ export function CharacterStateDashboard({
                   mode={draft.mode}
                   saved={baseline.settings}
                   onChange={(value) => update("basicProgressionEnabled", value)}
+                />
+                <NaturalInvitationSettings
+                  enabled={draft.naturalEventInvitationsEnabled}
+                  saved={baseline.settings.naturalEventInvitationsEnabled}
+                  onChange={(value) =>
+                    update("naturalEventInvitationsEnabled", value)
+                  }
                 />
               </fieldset>
               <fieldset disabled={disabled} className={`${card} min-w-0`}>

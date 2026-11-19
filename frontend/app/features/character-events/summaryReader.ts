@@ -1,24 +1,24 @@
 import type { EventSummary } from "./model";
 
 /** One summary request shared by discovery and the dialog in a character scope. */
-export function createSummaryReader({
+export function createSummaryReader<T = EventSummary[]>({
   scope,
   fetch,
   publish,
   failed,
 }: {
   scope?: AbortSignal;
-  fetch: (signal: AbortSignal) => Promise<EventSummary[]>;
-  publish: (events: EventSummary[]) => void;
+  fetch: (signal: AbortSignal) => Promise<T>;
+  publish: (events: T) => void;
   failed: () => void;
 }) {
   type Job = {
     controller: AbortController;
     dirty: boolean;
-    promise: Promise<EventSummary[]>;
+    promise: Promise<T>;
   };
   let current: Job | undefined;
-  function read(invalidate = false): Promise<EventSummary[]> {
+  function read(invalidate = false): Promise<T> {
     if (scope?.aborted)
       return Promise.reject(new DOMException("Aborted", "AbortError"));
     if (current) {
@@ -33,7 +33,7 @@ export function createSummaryReader({
     current = job;
     job.promise = (async () => {
       try {
-        let events: EventSummary[];
+        let events: T;
         do {
           job.dirty = false;
           events = await fetch(signal);

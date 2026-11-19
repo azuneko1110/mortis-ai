@@ -79,10 +79,17 @@ public final class CharacterEvent {
         }
     }
 
+    public record Invitation(Content content,EventInvitationPolicy.Trigger trigger) {
+        public Invitation {
+            Objects.requireNonNull(content);Objects.requireNonNull(trigger);
+            for(var locale:content.locales().values())if(!locale.choices().isEmpty())throw new IllegalArgumentException("Invitation content cannot contain event choices.");
+        }
+    }
     /** A null characterId applies to any owned character. Definitions contain no executable client input. */
     public record Definition(String id, int version, UUID characterId, Stage requiredStage,
             int minimumFamiliarity, int minimumTrust, Set<String> prerequisites,
-            Type type, Map<String, Outcome> outcomes, Presentation presentation) {
+            Type type, Map<String, Outcome> outcomes, Presentation presentation,Invitation invitation) {
+        public Definition(String id,int version,UUID characterId,Stage requiredStage,int minimumFamiliarity,int minimumTrust,Set<String> prerequisites,Type type,Map<String,Outcome> outcomes,Presentation presentation){this(id,version,characterId,requiredStage,minimumFamiliarity,minimumTrust,prerequisites,type,outcomes,presentation,null);}
         public Definition(String id,int version,UUID characterId,Stage requiredStage,int minimumFamiliarity,int minimumTrust,
                 Set<String> prerequisites,Type type,Map<String,Outcome> outcomes) {
             this(id,version,characterId,requiredStage,minimumFamiliarity,minimumTrust,prerequisites,type,outcomes,null);
@@ -97,6 +104,7 @@ public final class CharacterEvent {
                     || minimumTrust < 0 || minimumTrust > 100 || prerequisites.size() > 32
                     || outcomes.isEmpty() || outcomes.size() > 32)
                 throw new IllegalArgumentException("Invalid event definition bounds.");
+            if(invitation!=null && presentation==null)throw new IllegalArgumentException("Invitations require a playable event.");
             if(presentation!=null) {
                 for(var choice:presentation.choices()) if(!outcomes.containsKey(choice.outcomeKey()))
                     throw new IllegalArgumentException("Choice references an unknown event outcome.");

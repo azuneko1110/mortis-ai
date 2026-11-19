@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 /** Safe, stable gameplay errors. Ownership failures retain the generic resource-not-found response. */
 public class EventProblem extends RuntimeException {
     public enum Code {
+        INVITATION_STALE(HttpStatus.CONFLICT,"event_invitation_stale","This invitation is no longer available. Open Character Events for current progress."),
         NOT_FOUND(HttpStatus.NOT_FOUND,"event_not_found","Character event was not found."),
         LOCKED(HttpStatus.CONFLICT,"event_locked","Character event conditions are not satisfied."),
         INVALID_CHOICE(HttpStatus.BAD_REQUEST,"event_invalid_choice","The choice is not registered for this event."),

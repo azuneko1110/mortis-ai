@@ -9,7 +9,7 @@ const test = base.extend({
     await use(fixture.accounts);
   },
 });
-test("real chat unlocks the authored pilot and its choice promotes once across chats and reset", async ({
+test("real chat unlocks a contextual invitation and its choice promotes once across chats and reset", async ({
   page,
   request,
   context,
@@ -48,6 +48,18 @@ test("real chat unlocks the authored pilot and its choice promotes once across c
   await page
     .getByRole("switch", { name: "Enable basic progression", exact: true })
     .check();
+  await expect(
+    page.getByRole("switch", {
+      name: "Enable natural event invitations",
+      exact: true,
+    }),
+  ).not.toBeChecked();
+  await page
+    .getByRole("switch", {
+      name: "Enable natural event invitations",
+      exact: true,
+    })
+    .check();
   await page
     .getByRole("button", { name: "Save character state", exact: true })
     .click();
@@ -73,34 +85,41 @@ test("real chat unlocks the authored pilot and its choice promotes once across c
   await page
     .getByRole("textbox", { name: "Your message", exact: true })
     .fill(
-      "We can practise the difficult chord change slowly and listen to the rhythm together.",
+      "We can practise the difficult guitar chord change slowly and listen to the rhythm together.",
     );
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   const availabilityHint = page.getByRole("region", {
     name: "New character event unlocked",
     exact: true,
   });
-  await expect(availabilityHint).toBeVisible({ timeout: 10_000 });
+  const invitation = page.getByRole("region", {
+    name: "A character invitation",
+    exact: true,
+  });
+  await expect(invitation).toBeVisible({ timeout: 10_000 });
+  await expect(availabilityHint).toHaveCount(0);
+  expect((await read()).settings.naturalEventInvitationsEnabled).toBe(true);
   expect((await (await request.get(eventPath)).json()).event.status).toBe(
     "AVAILABLE",
   );
-  await availabilityHint
-    .getByRole("button", { name: "View event", exact: true })
-    .click();
-  await expect(
-    panel().getByRole("group", { name: "Event choices" }),
-  ).toHaveCount(0);
-  await expect(
-    panel().getByRole("button", { name: "Start event", exact: true }),
-  ).toBeEnabled({ timeout: 10_000 });
   expect((await read()).relationship).toMatchObject({
     familiarity: 10,
     trust: 10,
     stage: "STRANGER",
   });
-  await panel()
-    .getByRole("button", { name: "Start event", exact: true })
+  const pending = (
+    await (
+      await request.get(`${api}/characters/${id}/events/invitations`)
+    ).json()
+  ).invitation;
+  await invitation
+    .getByRole("button", { name: "Accept invitation", exact: true })
     .click();
+  await expect
+    .poll(
+      async () => (await (await request.get(eventPath)).json()).event.attemptId,
+    )
+    .toBe(pending.attemptId);
   await expect(panel()).toContainText(
     "Do you have a moment? Could you go through these few bars with me?",
   );
@@ -124,7 +143,7 @@ test("real chat unlocks the authored pilot and its choice promotes once across c
     .getByRole("button", { name: "Continue event", exact: true })
     .click();
   const active = await (await request.get(eventPath)).json();
-  expect(active.event.definitionVersion).toBe(2);
+  expect(active.event.definitionVersion).toBe(3);
   const choice = active.choices.find(
     (c: { id: string }) => c.id === "keep-time",
   );
@@ -214,6 +233,15 @@ test("real chat unlocks the authored pilot and its choice promotes once across c
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   expect((await read()).settings.basicProgressionEnabled).toBe(false);
+  expect((await read()).settings.naturalEventInvitationsEnabled).toBe(false);
+  expect(
+    (
+      await request.post(
+        `${api}/characters/${id}/events/invitations/${pending.id}/accept`,
+        { data: {} },
+      )
+    ).status(),
+  ).toBe(409);
   expect((await read()).relationship).toMatchObject({
     familiarity: 0,
     trust: 0,
