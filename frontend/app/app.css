@@ -33,6 +33,7 @@
   --color-brand-outline-surface: #ffffff;
   --color-brand-outline-hover: #f8f6fc;
   --color-danger: #b42318;
+  --color-danger-line: #f1d8d4;
   --color-on-brand: #ffffff;
   --color-on-brand-disabled: #534567;
   --color-page: #f8f7fb;
@@ -92,6 +93,7 @@ html {
     color-scheme: dark;
     --color-page: #121212;
     --color-danger: #fda29b;
+    --color-danger-line: #633b38;
     --color-card: #202020;
     --color-text-primary: #f5f5f5;
     --color-text-secondary: #b8b1c8;
@@ -684,9 +686,11 @@ textarea:focus-visible {
   }
 }
 
-/* Editor-only shared field variant: retain native input/select semantics. */
+/* Shared editor and state fields retain native input/select semantics. */
 .character-editor .editor-field,
-.character-editor .select-control select {
+.character-editor .select-control select,
+.character-state-dashboard .state-field,
+.character-state-dashboard .select-control select {
   width: 100%;
   border: 1px solid var(--color-border-input);
   border-radius: var(--radius-field);
@@ -696,7 +700,8 @@ textarea:focus-visible {
   font-size: 16px;
   line-height: 1.75;
 }
-.character-editor .select-control select {
+.character-editor .select-control select,
+.character-state-dashboard .select-control select {
   height: 48px;
   padding: 8px 44px 8px 16px;
 }
@@ -704,7 +709,9 @@ textarea:focus-visible {
   resize: vertical;
 }
 .character-editor .editor-field:focus,
-.character-editor .select-control select:focus {
+.character-editor .select-control select:focus,
+.character-state-dashboard .state-field:focus,
+.character-state-dashboard .select-control select:focus {
   border-color: var(--color-brand-soft);
   outline: none;
   box-shadow: var(--shadow-field-focus);
@@ -729,4 +736,26 @@ textarea:focus-visible {
 }
 .editor-prompt-expanded textarea {
   min-height: 60dvh;
+}
+
+/* Character state shares the editor's field treatment and global action tokens. */
+.character-state-dashboard
+  :is(button, a, summary, input[type="range"]):focus-visible {
+  outline: 2px solid var(--color-brand-soft);
+  outline-offset: 2px;
+}
+.character-state-dashboard .brand-button:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-brand-focus);
+}
+.state-save-bar {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+}
+.secondary-button.destructive-outline-button:not(:disabled) {
+  background: var(--color-card);
+  border-color: var(--color-danger-line);
+  color: var(--color-danger);
+}
+.secondary-button.destructive-outline-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--color-danger) 6%, var(--color-card));
 }
