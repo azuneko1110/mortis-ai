@@ -551,7 +551,8 @@ permissions, privacy policy, cancellation billing, or cross-browser accessibilit
 Character-bound conversations expose **Character events** in the header through
 an accessible Sparkles control. The responsive native dialog lists the backend's
 locked, available, in-progress, and completed events. An empty production catalog
-shows a normal empty state. No event data is fetched until the panel opens.
+shows a normal empty state. A character-scoped summary read supports discovery on
+Chat entry; story/detail reads still require opening the existing event interface.
 
 `features/character-events` separates validated response/operation models, the
 request lifecycle hook, the entry/dialog, and list/scene/result views.
@@ -619,3 +620,77 @@ disabled. No paid provider or personal database is used. See the
 The development sample retains its existing profile/flag/UUID requirements.
 Automatic triggers, generated events, complex branching and user-facing authoring
 remain outside this milestone.
+
+## Character event availability hints (Step 6C)
+
+Chat displays a compact, non-modal hint above the composer when the authenticated
+Event API confirms an `AVAILABLE` event. It never infers eligibility from scores,
+Stage, display names, or local progression estimates. Empty, locked, in-progress,
+completed and unavailable catalogs produce no hint. Initial discovery performs one
+summary read when entering a character chat. Switching conversations with the same
+character retains that scope. Existing bounded post-generation state reads supply
+confirmed-state invalidations; opening or refreshing the event dialog and completing
+an explicit event operation also read current summaries. There is no timer-based
+hint polling, per-token querying, new endpoint, or provider request.
+
+`CharacterEventDiscovery` shares one summary reader between discovery and
+`useCharacterEvents`. Concurrent consumers reuse the same GET. If confirmed state
+changes while a GET is in flight, the reader coalesces invalidations into a follow-up
+GET before publishing, preventing an older eligibility snapshot from overwriting
+newer state. Character/account disposal aborts reads and suppresses late results.
+A failure marks the catalog unconfirmed while retaining safe cached data; it is not
+an empty-catalog result. Discovery fails quietly, while explicit dialog reads retain
+normal error/retry feedback. Scene, receipt and uncertain operation identity remain
+owned by the existing event hook and are never replaced by a hint refresh.
+
+### Suppression and reset scope
+
+The existing summary contract exposes the authoritative reset `epoch`, so no backend
+or schema change is required. The hint identity is `(owner UUID, character UUID,
+event ID, epoch)`. Definition-version changes alone do not cause a new notification.
+An intentional Reset can yield a new hint once the server reports the event as
+available in its new epoch. Scores or relationship versions never guess this epoch.
+
+The bounded `mortis:event-hints:v1` localStorage entry holds at most **128 identity
+tuples across owners**, containing only those four metadata values. No title, scene,
+choice, transcript, score, reward or authentication token is stored. A generic hint
+covers the current available batch and records those identities when offered;
+therefore even an undismissed offer is not announced again immediately after reload
+or character switching. Viewing the dialog also covers currently available events.
+Maybe Later only removes the hint; it never changes event eligibility or progress.
+Normal event gameplay remains accessible from the header after suppression.
+
+Suppression is browser/origin-local, not a backend notification receipt. Clearing
+storage, using another browser/device, or eviction from the 128-entry cache can
+allow rediscovery. If storage is blocked or malformed, a bounded in-memory fallback
+still suppresses within the current authenticated layout; reload may repeat an
+offer. Simultaneous first offers across tabs are not transactionally deduplicated.
+These are deliberate limits of the small frontend-only suppression policy.
+
+### Dialog, layout and accessibility
+
+View Event opens the existing Character Events dialog at its list. It does not call
+the existing Start action (which would create an attempt). The player still clicks
+Start event and then a backend-provided choice. Pending retries and pinned versions
+are restored by the existing dialog. No duplicate viewer, automatic start, fabricated
+chat message or transcript entry is introduced.
+
+The hint uses existing card, border, lavender icon and button tokens with no shadow
+or animation. Its inline, bounded-height scroll area sits above the composer rather
+than covering it; short viewports keep composer controls visible. Appearing hints
+never move focus or change drafts. The title has a polite, atomic announcement and
+44px action targets retain the shared 6px button radius and focus styling. Keyboard
+dismissal returns focus to the composer; View Event uses the existing dialog focus
+management. English and Chinese hint strings follow the existing UI locale.
+
+Unit tests cover scoped/bounded suppression, blocked storage, authoritative statuses,
+shared reads, invalidation ordering, failures and disposal. Chromium covers discovery
+after confirmed progression, all excluded statuses, dismissal/turns/reload/switching,
+reset rediscovery, owner isolation, late responses, View without Start, keyboard and
+mobile layout. The disposable pilot configuration verifies real chat-driven hints,
+explicit starts, completion and reset rediscovery using local fake providers.
+
+Step 6D should first specify an opt-in authored invitation/preview flow, including
+localization, discovery boundaries, rate limits, consent, reset-aware suppression,
+and server-validated attempt identity. Natural triggering, automatic starts and
+LLM-generated introductions remain outside Step 6C.

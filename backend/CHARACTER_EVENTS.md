@@ -501,8 +501,9 @@ legacy scenes. The disposable real-stack pilot test uses version 2 and verifies
 normal-chat unlock, resume, outcome/replay, deletion, Reset and provider counts.
 No migration or personal database is used by these tests.
 
-Step 6C could add a dismissible availability hint after authoritative state refresh,
-with deduplication by character/event/epoch, quiet failure handling and an explicit
-player start. Keep version-aware scene/resolution handling and existing retry
-identity. No automatic triggering, semantic evaluation or event authoring is part
-of Step 6B.
+Step 6C adds a frontend-only dismissible availability hint using this existing
+summary status and reset epoch. Reads are shared with the dialog, suppression is
+scoped by owner/character/event/epoch, and View opens the existing list without
+starting an attempt. No backend contract, schema, scoring or event definition change
+is needed. See [discovery behavior and storage limitations](../frontend/README.md#character-event-availability-hints-step-6c).
+Natural triggering, semantic evaluation and event authoring remain deferred.
