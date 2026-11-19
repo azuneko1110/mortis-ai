@@ -106,6 +106,11 @@ test("reset confirmation supports keyboard Escape focus and restores neutral man
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await trigger.click();
+  // Keep loader revalidation pending after the reset action succeeds so focus
+  // restoration cannot accidentally depend on a fast local response.
+  await page.request.post("http://127.0.0.1:4199/__fault", {
+    data: { method: "GET", path: "/state", delay: 700 },
+  });
   await dialog
     .getByRole("button", { name: "Confirm reset", exact: true })
     .click();

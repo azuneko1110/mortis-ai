@@ -72,8 +72,11 @@ and transactionally protected against duplicate rewards. Explicit Character Stat
 Reset clears event progress and advances the epoch; completed events then become
 replayable when eligible. Character deletion removes the event records.
 
-The event service is internal and its production catalog is empty. Chat event
-triggers, story content, choice UI, and automatic relationship scoring are not
+Authenticated event APIs expose predefined choices through the same internal
+engine. V17 persists selected choices and stable historical resolution receipts;
+retries do not reapply rewards. The production catalog is empty by default, with
+an explicit UUID-scoped development fixture available. Chat event triggers,
+production story content, choice UI, and automatic relationship scoring are not
 implemented. Manual stage editing remains an explicit management override.
 
 ## Implementation and verification
