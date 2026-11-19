@@ -279,8 +279,9 @@ terminal; Compose run normally allocates a TTY. Do not use `-T`, pass passwords 
 the command line, or put ADMIN credentials in `.env`. Protected bootstrap-file
 automation is deferred; the CLI checks file/directory ownership and permissions.
 V12 prepares ownership, V13 seals it, V14 creates JDBC sessions, V15 adds example
-dialogues, and V16 adds character event progress and reset epochs. Subsequent
-application-schema verification/upgrade does not repeat bootstrap/backfill.
+dialogues, V16 adds character event progress and reset epochs, and V17 adds stable
+choice receipts. Subsequent application-schema verification/upgrade does not
+repeat bootstrap/backfill.
 See the [backend installation and recovery guide](../backend/README.md#explicit-installation-and-upgrades).
 
 ## HTTPS, startup, and shutdown
@@ -411,6 +412,10 @@ Verified behavior:
 - Dockerfile static checks report no warnings. Compose configuration, Markdown
   formatting, documentation links and Git whitespace checks pass.
 
+These image verification results predate V17; repeat the image checks against the
+current schema before release. Backend verification covers the V17 migration and
+packaged startup separately.
+
 Build output includes existing React Router future-flag/Vite deprecation notices
 and Java/Maven deprecated-API warnings. These did not prevent either image build.
 No dependency upgrades or application/security changes were made for these notices.
@@ -462,7 +467,7 @@ python3 deploy/tests/https.py \
 ```
 
 Run these sequentially. Each uses a fresh `mortis-https-<UUID>` project, random
-credentials, tmpfs-only SQL, isolated named volumes, and the real V16 installer.
+credentials, tmpfs-only SQL, isolated named volumes, and the real V17 installer.
 The existing test-only JDBC fixture provides independent ADMIN/MEMBER pairs after
 checking the database name, run marker and completed installation. Every live
 container target/mount and cleanup target is checked against run/project labels

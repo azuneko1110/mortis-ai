@@ -3,8 +3,10 @@
 Character events are owned-character progress, independent of conversations.
 The foundation can derive eligibility, start an attempt, resolve a registered
 outcome, and atomically apply relationship rewards and an optional one-stage
-promotion. It exposes internal services only. The production definition catalog
-is empty; no chat trigger, event UI, story content, or provider request is added.
+promotion. Authenticated gameplay APIs expose authored scenes and predefined
+choices through the existing engine. The production definition catalog is empty
+by default; no chat trigger, event UI, automatic evaluation, or provider request
+is added.
 
 ## Definitions and registration
 
@@ -19,8 +21,13 @@ is empty; no chat trigger, event UI, story content, or provider request is added
 - Registered resolution keys mapped to immutable `Outcome` records.
 
 An outcome contains bounded familiarity/trust deltas and an optional promotion
-target. Resolution keys provide the extension point for future predefined choices;
-there is no dialogue renderer, free-text resolver, or client-authored reward path.
+target. An optional immutable `Presentation` contains a title, introduction,
+ordered `Choice(id,text,outcomeKey)` records, and optional outcome narration. Choice
+IDs must be unique and reference registered outcomes. Authored text is literal,
+not a prompt or template: title up to 160 characters, introduction/narration up
+to 4000, and choice text up to 500. Presentation requires 1–32 choices. Render it
+as plain text in a future UI. There is no dialogue renderer or free-text resolver.
+Definitions without presentation remain internal and are omitted from gameplay APIs.
 Identifiers use lowercase letters, digits, dots, underscores, and hyphens, start
 with a letter, and contain at most 80 characters. Definitions allow at most 32
 prerequisites and 32 outcomes. Individual configured deltas are within -100..100.
@@ -60,10 +67,11 @@ remain visible after conditions change, but cannot resolve until its conditions
 are satisfied again. A replay of an already committed resolution returns its
 receipt without rechecking conditions changed by that resolution itself.
 
-These are trusted internal methods, not an HTTP API. A future gameplay endpoint
-must validate its caller and player choice before invoking completion; model text
-and client completion claims are not authoritative. Topic-specific conditions and
-free-text interpretation are not implemented.
+These remain internal engine methods. `CharacterEventGameplayService` validates
+request identity, definition version, and registered choices before delegating to
+the engine. It derives outcomes from server definitions; model text, client
+completion claims, reward values, and target stages are not authoritative.
+Topic-specific conditions and free-text interpretation are not implemented.
 
 ## Persistence and idempotency
 
@@ -74,6 +82,16 @@ Flyway V16 adds:
 - `character_event_progress`: one current event attempt/completion per
   `(character_id,event_id)`, including definition version, epoch, globally unique
   attempt UUID, status, timestamps, selected resolution, and receipt version.
+
+V17 adds nullable `choice_id` and `resolution` JSONB columns to the existing
+progress table. The previous `outcome_key` already records the resolved outcome.
+A gameplay completion atomically stores the chosen ID and a safe response snapshot,
+including actual clamped score changes and the resulting relationship/version.
+Retries and completed reads return that historical snapshot, even after later
+manual state changes. Fetch the ordinary character state endpoint for the latest
+state. Different choice IDs conflict even if they map to the same outcome.
+V16 internal completions are retained without inventing choice history; gameplay
+resolution of such a receipt returns `event_already_completed`.
 
 No ledger foreign key references a conversation, message, or generation receipt.
 Creating or deleting conversations leaves event progress and committed rewards
@@ -124,8 +142,8 @@ owned character instance and removes its epoch with it.
 
 Existing databases require the normal explicit, backed-up `upgrade-schema` and
 `verify-schema` maintenance procedure in [the backend guide](README.md#explicit-installation-and-upgrades).
-The current application schema is V16. Normal HTTP startup validates and rejects
-V15-only databases; it does not apply the migration automatically.
+The current application schema is V17. Normal HTTP startup validates and rejects
+V16-only databases; it does not apply the migration automatically. V16 is unchanged.
 
 With Java 25 and Docker, from `backend/`:
 
@@ -141,9 +159,145 @@ conversation independence, and character cleanup with provider calls disabled.
 The existing state, security, installation, and packaged-startup tests remain
 regression gates. All provider-dependent tests use fakes or local fixtures.
 
-## Remaining integration work
+## Authenticated gameplay API
 
-A later step can add reviewed character definitions and a narrow authenticated
-choice API, followed by chat presentation. Define authoring/version-retirement
-policy, choice validation, notification behavior, and any automatic trigger or
-paid-evaluation consent separately. None is enabled by this foundation.
+All paths start with `/api/v1/characters/{characterId}/events`. The character must
+belong to the authenticated session. POST requests require its `X-CSRF-TOKEN`.
+Unknown JSON fields are rejected, including forged rewards, stage, status, or
+outcome IDs.
+
+| Method | Suffix | Response |
+| --- | --- | --- |
+| GET | — | Array of event summaries |
+| GET | `/{eventId}` | Metadata or resumable scene/completion detail |
+| POST | `/{eventId}/start` | New or replayed attempt detail, HTTP 200 |
+| POST | `/{eventId}/choices` | Stable resolution receipt, HTTP 200 |
+
+A summary contains `eventId`, `title`, `definitionVersion`, `epoch`, `status`,
+`available`, `completed`, and nullable `attemptId`. It includes registered,
+presented events applicable to the owned character, including locked events.
+It omits scene content, choices, eligibility thresholds, and reward definitions.
+An unknown or inapplicable event is not represented as locked.
+
+Start request, retaining the same generated attempt UUID on retries:
+
+```json
+{
+  "definitionVersion": 1,
+  "epoch": 0,
+  "attemptId": "11111111-1111-4111-8111-111111111111"
+}
+```
+
+Started detail has this shape:
+
+```json
+{
+  "event": {
+    "eventId": "development-check-in",
+    "title": "Development check-in",
+    "definitionVersion": 1,
+    "epoch": 0,
+    "status": "IN_PROGRESS",
+    "available": false,
+    "completed": false,
+    "attemptId": "11111111-1111-4111-8111-111111111111"
+  },
+  "introduction": "Choose a response to exercise the event flow.",
+  "choices": [
+    {"id": "continue", "text": "Continue together"},
+    {"id": "reflect", "text": "Take a moment to reflect"}
+  ],
+  "resolution": null
+}
+```
+
+GET detail before start returns `introduction: null` and an empty choices array,
+even when available. After completion it returns an empty choices array and the
+persisted `resolution`. This supports refresh/resume without creating an attempt.
+
+Choice request:
+
+```json
+{
+  "definitionVersion": 1,
+  "epoch": 0,
+  "attemptId": "11111111-1111-4111-8111-111111111111",
+  "choiceId": "continue"
+}
+```
+
+The receipt contains `characterId`, `eventId`, `title`, `definitionVersion`,
+`epoch`, `attemptId`, `status: "COMPLETED"`, `choiceId`, `outcomeId`, optional
+`narration`, actual `familiarityChange`/`trustChange`, `completedAt`, and a
+`relationship` object with `familiarity`, `trust`, `stage`, `updatedAt`, and
+`version`. Its values describe the committed resolution, not a later state read.
+
+The attempt UUID, epoch, definition version, and choice identify a resolution;
+no separate resolution request ID is needed. Exact completed replays remain valid
+against the stored definition version even if the active definition later changes;
+they never execute a new outcome. Unfinished obsolete definitions are rejected.
+
+Errors use the existing `application/problem+json` envelope:
+
+| HTTP | Code | Meaning |
+| --- | --- | --- |
+| 404 | `resource_not_found` | Character missing or not owned; no ownership distinction is disclosed |
+| 404 | `event_not_found` | Event unknown, internal-only, or inapplicable |
+| 409 | `event_locked` | Unlock conditions are not satisfied now |
+| 400 | `event_invalid_choice` | Choice is unregistered for an active event |
+| 409 | `event_stale_attempt` | Epoch/attempt mismatch, missing start, or reused attempt identity |
+| 409 | `event_already_completed` | Another start after completion, or a legacy internal completion |
+| 409 | `event_resolution_conflict` | Completed attempt selected a different choice |
+| 409 | `event_definition_mismatch` | Requested/pinned/current versions are incompatible |
+| 400 | `event_progression_invalid` | Resulting scores cannot support the registered promotion |
+
+Authentication, CSRF, malformed bodies, and validation retain existing codes.
+A failed resolution leaves the active attempt and relationship unchanged.
+
+## Development sample and registration policy
+
+Production has no sample definitions by default. To exercise a fixture, explicitly
+activate the `development` profile, opt in, and supply an exact owned character UUID:
+
+```sh
+java -jar target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
+  --spring.profiles.active=development \
+  --mortis.events.sample.enabled=true \
+  --mortis.events.sample.character-id=CHARACTER_UUID
+```
+
+The fixture is disabled if the `production` profile is active, even alongside
+`development`. Missing or invalid character UUID fails configuration when enabled.
+The sample applies only to that UUID, never a display-name match. First create the
+owned character normally, then restart with these explicit flags. Through existing
+advanced state management, set Stranger with familiarity/trust at least 10/10.
+Normal login and CSRF are still required for its gameplay APIs.
+
+`development-check-in` has two successful choices: `continue` gives +2 familiarity
+and +1 trust; `reflect` gives +1 familiarity and +2 trust. Both promote to
+Acquaintance through existing validation. It is a development fixture, not a
+production character story or an automatic trigger.
+
+Code-based registration remains immutable per process. Custom-character authoring
+will need a validated, versioned definition loader and ownership policy; there is
+no authoring endpoint or runtime definition editing in this step.
+
+## Verification and remaining UI work
+
+`CharacterEventChoicesTest` verifies content/choice validation and development
+registration isolation. `CharacterEventApiIT` exercises real login/CSRF, ownership,
+scene disclosure, choice mapping, stable replay, conflicting choices, reset,
+conversation deletion, version mismatches, forged fields, concurrent requests,
+and rollback after a receipt-write failure. `CharacterEventChoiceMigrationIT`
+verifies V16 data survives V17 without fabricated receipts. Step 3 engine and
+state/evaluation tests remain regression gates. Tests use disposable PostgreSQL
+and provider fakes; no paid requests are needed.
+
+Step 4B can consume summaries, resume via GET detail, start using a retained UUID,
+and submit only a displayed choice ID with its epoch/version. It must handle stale,
+locked, and conflicting results without silently opening a replacement attempt.
+Render authored content as text, refresh current relationship state after resolution,
+and update the reset confirmation to explain event replay. No frontend code,
+automatic trigger, event notification, free-text resolver, or paid evaluation was
+added here.
