@@ -73,6 +73,11 @@ acknowledgement/greeting combinations and obvious repeating character motifs are
 rejected. Longer messages never receive larger rewards. These are intentionally
 limited heuristics: creative paraphrases can still farm slowly, and numerical,
 short, or repetitive legitimate exchanges may receive no credit.
+Near-duplicate similarity compares the retained shingle samples, rather than the
+full texts. Above 64 unique trigrams, the character's HMAC key determines the
+retained sample, so a borderline pair can fall on either side of the 0.80 threshold
+for different characters. Tests that require unconditional near-duplicate rejection
+use complete shingle sets below that cap and verify multiple fixed keys.
 
 Pairing counts credited interactions, not applied Familiarity deltas. Trust can
 therefore increase after Familiarity reaches 100. A credited zero-delta result at
