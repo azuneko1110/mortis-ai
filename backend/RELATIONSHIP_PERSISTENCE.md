@@ -56,9 +56,11 @@ from it and their history remains. This differs from deleting a conversation.
 ## Evaluation and concurrency
 
 Evaluation remains an explicit operation in saved `LLM_ASSISTED` mode. Ordinary
-chat completion does not start state evaluation. Step 5B can enqueue deterministic
-score progression only when its separate internal basic flag is enabled; that flag
-defaults to false for both existing and new characters. OFF vetoes it. Eligible
+chat completion does not start state evaluation. Basic progression can enqueue deterministic
+score progression only when its separate saved owner preference is enabled; that preference
+defaults to false for both existing and new characters. OFF vetoes it while
+preserving the saved preference. The atomic versioned state PUT accepts optional
+`basicProgressionEnabled`; GET returns that preference and `basicProgressionEffective`. Eligible
 turns must belong to conversations for the authorized character; another owner's
 completed turns cannot qualify it for evaluation.
 

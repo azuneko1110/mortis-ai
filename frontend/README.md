@@ -359,6 +359,31 @@ being invalidated. A failed logout can retain a locally aborted retryable turn;
 local cleanup does not claim remote generation cancellation. See
 [backend generation semantics](../backend/README.md#conversation-and-ai-generation).
 
+## Basic relationship progression
+
+The Relationship card includes an accessible native switch for free deterministic
+progression, localized in English and Chinese. It uses the existing Save Bar and
+atomic Character State PUT with relationship/emotion/settings versions. Drafts are
+unsaved until confirmation; failures/conflicts retain edits, Refresh confirms their
+discard, and Reset returns progression to disabled. The backend distinguishes saved
+`basicProgressionEnabled` from `basicProgressionEffective`: OFF pauses a saved true
+preference without changing mode. MANUAL and LLM_ASSISTED never authorize recurring
+paid evaluation. Existing and new characters remain disabled by default.
+
+A verified completed SSE response emits a character/account-scoped invalidation.
+The current header entry performs at most three authoritative state reads: immediate,
+then 1.5s and 2.5s later while effective. Duplicate completion IDs are suppressed;
+switching characters/accounts aborts pending reads. No requests are issued per token,
+no rewards are inferred, and read failures remain quiet without affecting chat.
+An open Events panel updates its current relationship and refreshes eligibility on
+confirmed reads, preserving scenes, attempts, uncertain retries and completion
+receipts. Versions/request ordering reject older responses. Reopening the panel
+always reads fresh state. A worker exceeding the finite window needs reopening or
+explicit Refresh; there is no continuous polling. Production event definitions remain
+empty and scores never auto-promote Stage.
+
+See [backend policy and consent contract](../backend/CONVERSATION_PROGRESSION.md).
+
 ## Testing
 
 All commands below are instructions, not permission to test against real data.
@@ -411,7 +436,7 @@ below remains available for direct loopback testing.
 Never use the real development database, existing volume, real credentials or
 paid provider APIs. The harness is [fullstack.mjs](tests/support/fullstack.mjs),
 with safety logic in [fullstack-isolation.mjs](tests/support/fullstack-isolation.mjs).
-It starts real Spring Boot and React Router SSR with deterministic local providers,
+It starts real Spring Boot and React Router SSR through `server/index.mjs` with deterministic local providers,
 without reading development `.env`, invoking Compose or reusing services.
 
 Requirements: Node 24/pnpm 10, Java 25 in JAVA_HOME, local Docker with a Unix-socket

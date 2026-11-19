@@ -1,6 +1,7 @@
 # Deterministic conversation progression
 
-Step 5B adds an internal, default-disabled basic progression pipeline. It makes no
+Steps 5B–5C provide a default-disabled basic progression pipeline with explicit
+owner opt-in in the Character State Dashboard. It makes no
 LLM, evaluation, embedding, or event-generation requests. Normal generation still
 uses its existing provider once; scoring is independent background database work.
 The application remains Java 25 / Spring Boot 4.1.2.
@@ -8,16 +9,37 @@ The application remains Java 25 / Spring Boot 4.1.2.
 ## Enablement and scope
 
 `character_progression_controls.basic_enabled` defaults to false, including for
-new characters. Absence of a controls row also means disabled. No HTTP endpoint,
-frontend setting, development profile, or sample event enables this flag. Disposable
-integration fixtures explicitly enable it while holding the owned character lock
-and advancing the control revision. A future authenticated settings operation must
-do the same; changing flags without the revision protocol is unsupported.
+new characters. Absence of a controls row also means disabled. Authenticated owners
+read and save the preference through the existing `GET/PUT
+/api/v1/characters/{id}/state` API. GET and successful PUT return settings:
 
-`OFF` vetoes basic progression even when its internal flag is true. `MANUAL` and
-`LLM_ASSISTED` permit basic progression only with that separate flag. LLM evaluation
-still requires an explicit request in saved `LLM_ASSISTED` mode. This implementation
-adds no consent for recurring paid requests and exposes no new public settings/API.
+```json
+{
+  "mode": "MANUAL",
+  "version": 1,
+  "basicProgressionEnabled": true,
+  "basicProgressionEffective": true
+}
+```
+
+PUT adds the optional boolean `basicProgressionEnabled` alongside the existing
+scores, emotion, mode and all three expected versions. Omission preserves the
+preference for older clients. The dashboard always supplies it. Ownership, CSRF,
+validation and optimistic conflict checks apply to the entire atomic transaction;
+a 409 changes neither preference nor scores. No internal revisions, epochs,
+reward deltas or worker controls are accepted or exposed.
+
+Every successful state save advances the existing control revision and invalidates
+older pending/claimed work before writing consent under the same character lock.
+A generation captures eligibility at its original start: enabling during generation,
+re-enabling later, or replaying old completions cannot backfill rewards. Disabling
+preserves earned scores and event history. Reading/saving settings never scores a
+turn or calls a provider. Reset disables the preference atomically.
+
+`OFF` vetoes basic progression while preserving the saved preference. The effective
+field equals saved consent AND mode != OFF. `MANUAL` and `LLM_ASSISTED` permit basic
+progression only with separate consent. LLM evaluation still requires an explicit
+request in saved `LLM_ASSISTED` mode. There is no recurring paid consent or scheduling.
 
 Scope is an owned character, shared across all its conversations. The durable
 worker validates the owner recorded in the ledger against the current character
@@ -31,18 +53,18 @@ All constants live in `ConversationProgressionPolicy`; this implementation is
 policy version 1. Scores are fictional gameplay values, not judgments about the
 user's sincerity, respect, kindness, or psychological state.
 
-| Parameter | Implemented value |
-| --- | --- |
-| Familiarity | +1 per credited interaction, clamped to 100 |
-| Trust | +1 for every second credited interaction in the reset epoch |
-| Cooldown | 120 seconds between credited completions, per character |
-| Rolling budget | 12 credited interactions per rolling 24 hours, across conversations and resets |
-| Maximum basic growth | +12 Familiarity / +6 Trust per rolling 24 hours |
-| Participation | At least 12 Unicode letters, with 5 distinct letters, on both sides |
-| Normalized input bound | First 512 letters per message |
-| Repetition history | Latest 50 relevant earlier candidates, within 7 days |
-| Near-duplicate threshold | Jaccard similarity >=0.80 on bounded keyed character trigrams |
-| Derived representation | HMAC-SHA256 digest and at most 64 keyed shingle digests |
+| Parameter                | Implemented value                                                              |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| Familiarity              | +1 per credited interaction, clamped to 100                                    |
+| Trust                    | +1 for every second credited interaction in the reset epoch                    |
+| Cooldown                 | 120 seconds between credited completions, per character                        |
+| Rolling budget           | 12 credited interactions per rolling 24 hours, across conversations and resets |
+| Maximum basic growth     | +12 Familiarity / +6 Trust per rolling 24 hours                                |
+| Participation            | At least 12 Unicode letters, with 5 distinct letters, on both sides            |
+| Normalized input bound   | First 512 letters per message                                                  |
+| Repetition history       | Latest 50 relevant earlier candidates, within 7 days                           |
+| Near-duplicate threshold | Jaccard similarity >=0.80 on bounded keyed character trigrams                  |
+| Derived representation   | HMAC-SHA256 digest and at most 64 keyed shingle digests                        |
 
 Normalization uses NFKC and root-locale lowercase, retaining letters across scripts.
 Whitespace, punctuation, formatting/ignorable characters, and digits do not create
@@ -124,7 +146,8 @@ Manual saves, validated event rewards and explicit evaluation commits advance th
 control revision and invalidate older pending/claimed basic work. Basic scoring
 continues to invalidate incompatible LLM evaluation snapshots through the existing
 strict relationship-version checks. No evaluator guard was relaxed; this can
-increase stale explicit evaluations and remains a Step 5C/5D coordination concern.
+increase stale explicit evaluations; users must review current state before explicitly
+requesting another paid evaluation. No automatic retry is introduced.
 
 Reset atomically restores existing 0/0 Stranger, Neutral/0, Manual defaults, disables
 basic progression, advances the shared durable reset epoch, clears event progress,
@@ -162,15 +185,31 @@ remains the normal gameplay promotion path; existing advanced manual selection i
 still an explicit override. No story definitions were added and the production
 catalog remains empty.
 
-A future frontend must expose an authenticated opt-in and quietly refresh current
-relationship/event availability after asynchronous scoring. Step 5C semantic
-scheduling, paid consent/usage limits, and Step 5D UI coordination are not implemented.
-No new provider configuration, recurring paid request, notification or scoring UI
-is part of Step 5B.
+The dashboard switch participates in its existing dirty-draft, Save/Refresh,
+conflict and Reset lifecycle. The saved status (Disabled / Enabled / Paused by OFF)
+is separate from the edited toggle. English and Chinese explain cost, cooldown,
+rolling limits and eligibility; details are collapsible.
+
+On a verified completed chat response, the current character entry reads state
+immediately and, only while effective, again after 1.5 and 2.5 seconds (at most three
+reads, each with a six-second deadline). No per-token polling or reward prediction
+occurs. Request identity deduplication and character/account abort scopes suppress
+replays and late responses. Unavailable reads quietly stop reconciliation; they
+cannot remove a persisted assistant response or disable the composer.
+
+An open Events panel accepts confirmed current state and refreshes server-derived
+summaries. It preserves authored scenes, pending attempt/choice identity and
+historical results. Monotonic relationship versions and request revisions prevent
+older reads overwriting newer state/list results. Opening Events always reads again.
+A worker taking longer than this finite window may require reopening Events or
+refreshing the dashboard. There is no continuous polling or push subscription.
+
+Automatic semantic evaluation remains a future, separately authorized milestone.
 
 ## Migration and verification
 
-V18 adds controls, captured generation scope and the durable ledger. V6/V16/V17 are
+V18 adds controls, captured generation scope and the durable ledger. Step 5C
+needs no additional migration. V6/V16/V17 are
 unchanged. Normal startup requires schema V18 and validates rather than migrating.
 Existing installations require the explicit backed-up, writers-stopped
 [`upgrade-schema` / `verify-schema` procedure](README.md#explicit-installation-and-upgrades).

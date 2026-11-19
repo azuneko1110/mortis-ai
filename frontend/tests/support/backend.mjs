@@ -803,7 +803,12 @@ createServer(async (req, res) => {
           updatedAt: now(),
           version: 0,
         },
-        settings: { mode: "MANUAL", version: 0 },
+        settings: {
+          mode: "MANUAL",
+          version: 0,
+          basicProgressionEnabled: false,
+          basicProgressionEffective: false,
+        },
       });
       const current = characterStates.get(id) ?? initial();
       if (resource === "evaluations") {
@@ -852,6 +857,15 @@ createServer(async (req, res) => {
         settings: {
           mode: reset ? "MANUAL" : body.mode,
           version: current.settings.version + 1,
+          basicProgressionEnabled: reset
+            ? false
+            : (body.basicProgressionEnabled ??
+              current.settings.basicProgressionEnabled),
+          basicProgressionEffective:
+            !reset &&
+            (body.basicProgressionEnabled ??
+              current.settings.basicProgressionEnabled) &&
+            body.mode !== "OFF",
         },
       };
       characterStates.set(id, saved);

@@ -32,7 +32,12 @@ export interface StateView {
     updatedAt: string;
     version: number;
   };
-  settings: { mode: StateMode; version: number };
+  settings: {
+    mode: StateMode;
+    version: number;
+    basicProgressionEnabled: boolean;
+    basicProgressionEffective: boolean;
+  };
 }
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -65,7 +70,11 @@ export function stateView(value: unknown): StateView {
     !date(e.updatedAt) ||
     (e.mood === "NEUTRAL") !== (e.intensity === 0) ||
     !stateModes.includes(s.mode as StateMode) ||
-    !version(s.version)
+    !version(s.version) ||
+    typeof s.basicProgressionEnabled !== "boolean" ||
+    typeof s.basicProgressionEffective !== "boolean" ||
+    s.basicProgressionEffective !==
+      (s.basicProgressionEnabled && s.mode !== "OFF")
   )
     throw new Error("Invalid character state");
   return {
@@ -83,7 +92,12 @@ export function stateView(value: unknown): StateView {
       version: e.version,
       updatedAt: e.updatedAt,
     },
-    settings: { mode: s.mode as StateMode, version: s.version },
+    settings: {
+      mode: s.mode as StateMode,
+      version: s.version,
+      basicProgressionEnabled: s.basicProgressionEnabled,
+      basicProgressionEffective: s.basicProgressionEffective,
+    },
   };
 }
 export interface Evaluation {
@@ -106,6 +120,7 @@ export function evaluations(value: unknown): Evaluation[] {
   });
 }
 export interface StateInput {
+  basicProgressionEnabled: boolean;
   familiarity: number;
   trust: number;
   stage: Stage;

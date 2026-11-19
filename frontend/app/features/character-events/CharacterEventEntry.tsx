@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
+import { useProgressionRefresh } from "~/features/character-state/useProgressionRefresh";
 import { useCharacterEvents } from "./useCharacterEvents";
 import {
   CharacterEventList,
@@ -16,6 +17,7 @@ export function CharacterEventEntry({
   characterId: string;
   accountId: string;
 }) {
+  useProgressionRefresh(characterId);
   const { t } = useTranslation();
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null),

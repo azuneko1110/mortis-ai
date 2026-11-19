@@ -5,6 +5,10 @@ import { resourceFetch } from "~/lib/auth/response.client";
 import type { UiError } from "~/lib/api/types";
 import { stateView } from "../character-state/model";
 import {
+  confirmedCharacterState,
+  type ConfirmedState,
+} from "../character-state/progressionRefresh";
+import {
   detail,
   resolution,
   summaries,
@@ -35,6 +39,15 @@ export function useCharacterEvents(characterId: string, accountId: string) {
   const [busy, setBusy] = useState(false);
   const [intent, setIntent] = useState<Operation | null>(null);
   const pending = useRef<Operation | null>(null);
+  const currentVersion = useRef(-1),
+    listRevision = useRef(0),
+    stateRevision = useRef(0);
+  const accountScope = session?.signal;
+  function acceptCurrent(value: Relationship) {
+    if (value.version < currentVersion.current) return;
+    currentVersion.current = value.version;
+    setCurrent(value);
+  }
   const lock = useRef(false);
   const controller = useRef<AbortController | null>(null);
   const key = `mortis:event-operation:v1:${accountId}:${characterId}`;
@@ -98,23 +111,29 @@ export function useCharacterEvents(characterId: string, accountId: string) {
       throw new RequestError({ kind: "unexpected" }, true);
     return next;
   }
+  async function refreshSummaries(signal: AbortSignal) {
+    const revision = ++listRevision.current;
+    const data = await request("", signal);
+    if (!signal.aborted && revision === listRevision.current)
+      setEvents(summaries(data.events));
+  }
   async function refresh(signal: AbortSignal) {
-    // A failed state refresh must never hide an already committed event result.
+    const revision = ++stateRevision.current;
+    // Refresh reads settle together; confirmed state invalidation cannot be
+    // overwritten by an older in-flight response.
     const results = await Promise.allSettled([
-      request("", signal).then((data) => {
-        if (!signal.aborted) setEvents(summaries(data.events));
-      }),
+      refreshSummaries(signal),
       request("?state=1", signal)
         .then((data) => {
           const next = stateView(data.state);
           if (next.characterId !== characterId) throw new Error();
-          if (!signal.aborted) {
-            setCurrent(next.relationship);
+          if (!signal.aborted && revision === stateRevision.current) {
+            acceptCurrent(next.relationship);
             setStateError(null);
           }
         })
         .catch((caught) => {
-          if (!signal.aborted) {
+          if (!signal.aborted && revision === stateRevision.current) {
             setCurrent(null);
             setStateError(
               caught instanceof RequestError
@@ -124,10 +143,51 @@ export function useCharacterEvents(characterId: string, accountId: string) {
           }
         }),
     ]);
-    // Keep the request lock until both reads settle. Otherwise an early list
-    // failure could let an older state read overwrite a later completion.
     if (results[0].status === "rejected") throw results[0].reason;
   }
+  useEffect(() => {
+    let invalidation: AbortController | undefined;
+    const listener = (event: Event) => {
+      const value = (event as CustomEvent<ConfirmedState>).detail;
+      if (
+        !value ||
+        value.scope !== accountScope ||
+        accountScope?.aborted ||
+        value.state?.characterId !== characterId
+      )
+        return;
+      let next;
+      try {
+        next = stateView(value.state);
+      } catch {
+        return;
+      }
+      if (next.relationship.version < currentVersion.current) return;
+      ++stateRevision.current;
+      acceptCurrent(next.relationship);
+      setStateError(null);
+      invalidation?.abort();
+      const scope = new AbortController();
+      invalidation = scope;
+      const signal = AbortSignal.any([
+        scope.signal,
+        ...(accountScope ? [accountScope] : []),
+      ]);
+      // Preserve scene, pending operation and historical receipt. Only current
+      // relationship and server-derived list eligibility are refreshed.
+      void refreshSummaries(signal).catch(() => {
+        /* Reopening always reads again. */
+      });
+    };
+    window.addEventListener(confirmedCharacterState, listener);
+    return () => {
+      window.removeEventListener(confirmedCharacterState, listener);
+      invalidation?.abort();
+    };
+    // Character/account scope is fixed for this keyed panel; GET helpers and refs
+    // carry no mutable operation payload or authentication token.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [characterId, accountScope]);
   async function work(run: (signal: AbortSignal) => Promise<void>) {
     if (lock.current || session?.signal.aborted) return;
     lock.current = true;

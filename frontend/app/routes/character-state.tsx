@@ -118,10 +118,17 @@ export async function action({ params, request }: Route.ActionArgs) {
             !stateModes.includes(mode)
           )
             throw new ApiError("validation", 400);
+          const basicValues = form.getAll("basicProgressionEnabled");
+          if (
+            basicValues.length !== 1 ||
+            !["true", "false"].includes(basicValues[0])
+          )
+            throw new ApiError("validation", 400);
           savedState = await stateApi.save(
             params.characterId,
             {
               ...versions,
+              basicProgressionEnabled: basicValues[0] === "true",
               familiarity: integer("familiarity", 100),
               trust: integer("trust", 100),
               stage,

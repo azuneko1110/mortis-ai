@@ -5,7 +5,7 @@ import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Internal metadata only. Call while holding the owned character lock. No enablement API. */
+/** Internal metadata only. Call while holding the owned character lock. Public state settings use the same locked revision boundary. */
 @Component
 public class ProgressionScope {
     public record Capture(UUID character,UUID owner,long epoch,long revision,boolean enabled,int policy,byte[] key) {}
@@ -24,6 +24,11 @@ public class ProgressionScope {
             return new Capture(character,owner,scope.epoch(),scope.revision(),true,scope.policy(),key);
         }
         return scope;
+    }
+    /** Only after the owner-locked state save has advanced the control revision. */
+    public void preference(UUID character,boolean enabled) {
+        if(jdbc.update("UPDATE character_progression_controls SET basic_enabled=? WHERE character_id=?",enabled,character)!=1)
+            throw new IllegalStateException("Progression control boundary is missing.");
     }
     public void invalidate(UUID character,boolean reset) {
         jdbc.update("INSERT INTO character_progression_controls(character_id,revision) VALUES (?,1) ON CONFLICT(character_id) DO UPDATE SET revision=character_progression_controls.revision+1,basic_enabled=CASE WHEN ? THEN FALSE ELSE character_progression_controls.basic_enabled END",character,reset);

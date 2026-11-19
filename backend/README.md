@@ -239,9 +239,12 @@ event/choice APIs, lifecycle, validated outcomes, idempotency, reset epochs, and
 explicit development fixture. A character-scoped Chat event panel presents choices
 and results; production story definitions and automatic triggers remain disabled.
 The [deterministic conversation progression guide](CONVERSATION_PROGRESSION.md)
-documents the Step 5B durable scoring ledger, participation/anti-farming policy,
-reset/lock guarantees and default-disabled internal opt-in. No additional LLM
-requests, frontend opt-in, or automatic semantic evaluation are enabled.
+documents the durable scoring ledger, participation/anti-farming policy, reset/lock
+guarantees and default-disabled owner opt-in. Character State settings expose
+`basicProgressionEnabled` and `basicProgressionEffective`; the atomic versioned PUT
+accepts the optional saved preference. OFF preserves consent but vetoes progression.
+The dashboard switch and bounded post-completion chat refresh add no provider calls
+or automatic semantic evaluation. V18 remains the required schema.
 
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.

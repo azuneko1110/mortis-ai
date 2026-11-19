@@ -358,7 +358,7 @@
     "evaluate": "Evaluate completed turns",
     "reset": "Reset character state",
     "resetTitle": "Reset relationship and mood?",
-    "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained. Event progress will also be cleared, allowing eligible events to be played again.",
+    "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained. Event progress will also be cleared, allowing eligible events to be played again. Basic progression will be disabled.",
     "confirmReset": "Confirm reset",
     "stageHelp": "Stages change one step at a time by explicit selection. Promotion minimums (familiarity/trust): acquaintance 10/10, familiar 35/25, close 70/60. Scores alone never promote a stage.",
     "decayHelp": "Neutral requires intensity 0; other moods require 1–100. Intensity decreases by 10 for each elapsed 30 minutes, calculated on reads with no background timer. Refresh to see the current value.",
@@ -610,5 +610,23 @@
       "IN_PROGRESS": "In progress",
       "COMPLETED": "Completed"
     }
+  },
+  "basicProgression": {
+    "title": "Automatic relationship progression",
+    "description": "Allow familiarity and trust to grow gradually through normal conversations.",
+    "enable": "Enable basic progression",
+    "savedStatus": "Saved status: {{status}}",
+    "status": {
+      "disabled": "Disabled",
+      "enabled": "Enabled",
+      "paused": "Progression paused by OFF mode"
+    },
+    "offHint": "OFF pauses automatic progression. Your saved preference is kept; changing this switch does not change evaluation mode.",
+    "freeHint": "No additional AI evaluation requests. Not every completed turn earns progress.",
+    "disabledHint": "When disabled, no automatic basic rewards are applied. Manual editing and explicit evaluation remain separate.",
+    "afterSave": "Changes take effect after saving.",
+    "details": "How basic progression works",
+    "policy": "Familiarity: +1 per credited interaction. Trust: +1 every two credits. A minimum 120-second cooldown and a maximum of 12 credits per rolling 24 hours apply across conversations.",
+    "eligibility": "Only eligible newly started and completed turns can earn rewards. Repetition and other limits may result in no change. Relationship stages still require progression events."
   }
 }
