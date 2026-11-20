@@ -1,0 +1,402 @@
+#!/usr/bin/python3 -I
+"""Operator-invoked, application-only Mortis release. No third-party dependencies."""
+import argparse
+from contextlib import contextmanager
+from copy import deepcopy
+from datetime import datetime, timezone
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import uuid
+
+BASE = Path("/opt/mortis-ai/deploy")
+PROJECT = "mortis-ai-production"
+DATABASE = "mortis_ai_production"
+SOURCE = "https://github.com/azuneko1110/mortis-ai"
+APPS = ("backend", "frontend")  # startup order
+SERVICES = ("postgres", "caddy", *APPS)
+# Reviewed V19 deployment contract. Changes require a manual infrastructure review.
+FILES = {"compose.yaml": "da6ef0d107c66a535d857f42b28b7a452a370d9422fd25245fe1ff3a9b56375d",
+         "Caddyfile": "f700c86aee8d20c6ecff4cb09a0cd5a3fa3cedd4e62b9e40ee4d86218388ce2a"}
+BASELINE_BACKEND = "ghcr.io/azuneko1110/mortis-ai-backend@sha256:f014f60300f2ec136f2c6c173405d6608cb78e79157761ad1fa7a23770465871"
+BASELINE_COMMIT = "a8e2c45efbe625aab63a58871e7ba15f8ee51e64"
+
+
+class Refused(Exception):
+    """Only constant diagnostics or validated identifiers belong here."""
+
+
+def require(condition, message):
+    if not condition:
+        raise Refused(message)
+
+
+def matches(pattern, value):
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def valid_ref(service, ref):
+    return matches(r"ghcr\.io/azuneko1110/mortis-ai-" + service + r"@sha256:[0-9a-f]{64}", ref)
+
+
+def unique_keys(items):
+    obj = {}
+    for key, value in items:
+        require(key not in obj, "Duplicate JSON key")
+        obj[key] = value
+    return obj
+
+
+def read_json(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as src:
+        require(stat.S_ISREG(os.fstat(fd).st_mode), "Expected regular JSON file")
+        raw = src.read(32769)
+    require(len(raw) <= 32768, "Oversized JSON document")
+    return json.loads(raw, object_pairs_hook=unique_keys)
+
+
+def checked_pair(pair):
+    require(isinstance(pair, dict) and set(pair) == set(APPS), "Invalid application pair")
+    for svc, item in pair.items():
+        require(isinstance(item, dict) and set(item) == {"ref", "commit"}
+                and valid_ref(svc, item["ref"]) and matches("[a-f0-9]{40}", item["commit"]),
+                "Invalid digest reference or source revision")
+    return pair
+
+
+def manifest(path):
+    doc = read_json(path)
+    require(isinstance(doc, dict) and set(doc) == {"commit", "images", "run"}
+            and matches(re.escape(SOURCE) + r"/actions/runs/[1-9][0-9]*/attempts/[1-9][0-9]*", doc["run"])
+            and isinstance(doc["images"], dict) and set(doc["images"]) == {"FRONTEND", "BACKEND"},
+            "Expected the paired release.json from the canonical publisher")
+    return checked_pair({s: {"ref": doc["images"][s.upper()], "commit": doc["commit"]} for s in APPS})
+
+
+def patch_env(raw, previous, target):
+    for svc in APPS:
+        key = svc.upper().encode() + b"_IMAGE="
+        pattern = rb"(?m)^" + key + rb"([^\r\n]*)(?=\r?$)"
+        require(re.findall(pattern, raw) == [previous[svc]["ref"].encode()],
+                f"Expected one plain, active {svc} image assignment in .env")
+        raw = re.sub(pattern, key + target[svc]["ref"].encode(), raw)
+    return raw
+
+
+def sync_dir(path):
+    fd = os.open(path, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def staged(path, content, gid):
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".env.release-" if path.name == ".env" else ".record-")
+    tmp = Path(tmp)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            os.fchown(fd, -1, gid)
+            out.write(content)
+            out.flush()
+            os.fsync(fd)
+        yield tmp
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def save_record(path, record):
+    with staged(path, (json.dumps(record, indent=2) + "\n").encode(), path.parent.stat().st_gid) as tmp:
+        os.replace(tmp, path)
+        sync_dir(path.parent)
+
+
+def checked_files(base):
+    for name, digest in FILES.items():
+        path = base / name
+        require(not path.is_symlink() and hashlib.sha256(path.read_bytes()).hexdigest() == digest,
+                f"Unreviewed production {name}; manual review required")
+    info = (base / ".env").lstat()
+    require(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600
+            and info.st_uid == os.geteuid() and info.st_nlink == 1, "Expected operator-owned private .env")
+    return info
+
+
+def execute(args, stage, *, stdin=None, timeout=90):
+    # Keep Docker interpolation/proxy/config overrides and raw child output out of logs.
+    env = {"PATH": "/usr/bin:/bin", "HOME": pwd.getpwuid(os.geteuid()).pw_dir, "LANG": "C"}
+    try:
+        result = subprocess.run(args, input=stdin or "", capture_output=True, text=True,
+                                env=env, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise Refused(f"{stage}: timed out; inspect state before retry") from None
+    require(result.returncode == 0, f"{stage}: exit {result.returncode}")
+    return result.stdout.strip()
+
+
+class Host:
+    def __init__(self, base):
+        self.base = base
+
+    def docker(self, *args, stage, **options):
+        return execute(["/usr/bin/sudo", "-n", "-H", "/usr/bin/docker", "--host",
+                        "unix:///var/run/docker.sock", *args], stage, **options)
+
+    def compose(self, *args, stage, envfile=None, **options):
+        return self.docker("compose", "-p", PROJECT, "--env-file", str(envfile or self.base / ".env"),
+                           "-f", str(self.base / "compose.yaml"), *args, stage=stage, **options)
+
+    def model(self, envfile=None):
+        return json.loads(self.compose("--profile", "maintenance", "config", "--format", "json",
+                                       stage="render Compose configuration", envfile=envfile))
+
+    def containers(self):
+        ids = self.docker("ps", "-aq", "--no-trunc", "--filter", f"label=com.docker.compose.project={PROJECT}",
+                          "--filter", "label=com.docker.compose.oneoff=False", stage="inventory project").split()
+        if not ids:
+            return {}
+        data = json.loads(self.docker("inspect", *ids, stage="inspect project containers"))
+        rows = {}
+        for item in data:
+            labels = item["Config"]["Labels"]
+            svc = labels["com.docker.compose.service"]
+            require(svc in SERVICES and svc not in rows and labels["com.docker.compose.project"] == PROJECT
+                    and labels["com.docker.compose.project.config_files"] == str(self.base / "compose.yaml"),
+                    "Unexpected Compose project, service, replica or override")
+            rows[svc] = item
+        return rows
+
+    def image(self, svc, ref, expected=None):
+        require(valid_ref(svc, ref), "Expected pinned application image")
+        image, = json.loads(self.docker("image", "inspect", ref, stage=f"inspect cached {svc} image"))
+        labels = image["Config"]["Labels"]
+        revision = labels.get("org.opencontainers.image.revision")
+        require(image["Os"] == "linux" and image["Architecture"] == "amd64"
+                and ref in (image.get("RepoDigests") or []) and labels.get("org.opencontainers.image.source") == SOURCE
+                and matches("[0-9a-f]{40}", revision) and (expected is None or revision == expected),
+                f"{svc} platform, digest, source or commit mismatch")
+        return {"ref": ref, "commit": revision}, image["Id"]
+
+    def snapshot(self, model):
+        require(model["name"] == PROJECT and set(model["services"]) == {*SERVICES, "installer"},
+                "Unexpected production Compose model")
+        services = model["services"]
+        env = services["backend"]["environment"]
+        require(env["DB_HOST"] == "postgres" and env["DB_PORT"] == "5432" and env["DB_NAME"] == DATABASE
+                and services["frontend"]["environment"]["PUBLIC_ORIGIN"] == "https://mortisai.app"
+                and services["installer"]["image"] == services["backend"]["image"], "Unexpected production target")
+        rows = self.containers()
+        require(set(rows) == set(SERVICES), "Incomplete production project")
+        hashes = dict(line.split() for line in self.compose("--profile", "maintenance", "config", "--hash=*",
+                                                            stage="compute current Compose hashes").splitlines())
+        pair = {}
+        for svc, row in rows.items():
+            state, config = row["State"], row["Config"]
+            require(state["Status"] == "running" and (svc == "caddy" or state.get("Health", {}).get("Status") == "healthy"),
+                    f"{svc} is not ready")
+            require(config["Labels"].get("com.docker.compose.config-hash") == hashes[svc]
+                    and config["Image"] == services[svc]["image"], f"{svc} has configuration drift")
+            live_env = dict(value.split("=", 1) for value in config["Env"])
+            require(all(live_env.get(key) == value for key, value in services[svc]["environment"].items()),
+                    f"{svc} runtime environment differs from Compose")
+            if svc in APPS:
+                pair[svc], image_id = self.image(svc, config["Image"])
+                require(image_id == row["Image"], f"{svc} running image identity mismatch")
+        for svc, name, destination in (("backend", "portraits", "/var/lib/mortis/portraits"),
+                                       ("postgres", "postgres_data", "/var/lib/postgresql/data")):
+            mounts = [m for m in rows[svc]["Mounts"] if m["Destination"] == destination]
+            require(len(mounts) == 1 and mounts[0]["Type"] == "volume" and mounts[0]["Name"] == f"{PROJECT}_{name}",
+                    f"Unexpected {svc} persistent mount")
+            volume, = json.loads(self.docker("volume", "inspect", mounts[0]["Name"], stage=f"inspect {svc} volume"))
+            require(volume["Driver"] == "local" and not volume.get("Options")
+                    and volume["Labels"].get("com.docker.compose.project") == PROJECT
+                    and volume["Mountpoint"] == mounts[0]["Source"], f"Unexpected {svc} volume identity")
+        return pair, {s: r["Id"] for s, r in rows.items()}
+
+    def pull(self, svc, ref):
+        self.docker("pull", "--platform", "linux/amd64", ref, stage=f"pull approved {svc} digest", timeout=600)
+
+    def schema(self, backend):
+        # This additional live gate also protects the reviewed pre-Phase-1 V19 installer.
+        sql = """SELECT current_database()='mortis_ai_production' AND current_schema()='public'
+          AND current_setting('server_version_num')::int / 10000=17
+          AND (SELECT state='COMPLETE' FROM public.installation_state WHERE singleton)
+          AND bool_and(success AND checksum IS NOT NULL AND type='SQL')
+          AND array_agg(version ORDER BY installed_rank)=ARRAY(SELECT i::varchar FROM generate_series(1,19) i)
+          FROM public.flyway_schema_history;"""
+        result = self.compose("exec", "-T", "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=15000",
+                              "postgres", "sh", "-ec", 'exec psql -XqAtw -h /var/run/postgresql -p 5432 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
+                              stdin=sql, stage="read live PostgreSQL/Flyway history")
+        require(result == "t", "Expected complete PG17 public V1-V19 history; manual schema review required")
+        legacy = backend == {"ref": BASELINE_BACKEND, "commit": BASELINE_COMMIT}
+        command = "verify-schema" if legacy else "verify-release-schema"
+        override = json.dumps({"services": {"installer": {"image": backend["ref"]}}})
+        result = self.compose("-f", "-", "--profile", "maintenance", "run", "--rm", "-T", "--no-deps",
+                              "--pull", "never", "installer", "--installation-command=" + command,
+                              "--confirm-database=postgres:5432/" + DATABASE,
+                              stdin=override, stage="verify packaged release migrations against live schema")
+        require(f"Installation {command} succeeded. State: COMPLETE." in result.splitlines(),
+                "Missing authoritative installer success; manual schema review required")
+
+    def up(self, svc):
+        self.compose("up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait",
+                     "--wait-timeout", "180", svc, stage=f"start and await healthy {svc}", timeout=210)
+
+    def https(self):
+        status = execute(["/usr/bin/curl", "--disable", "--noproxy", "*", "--proto", "=https",
+                          "--resolve", "mortisai.app:443:127.0.0.1", "--max-time", "15", "--silent",
+                          "--output", "/dev/null", "--write-out", "%{http_code}", "https://mortisai.app/login"],
+                         "Caddy HTTPS login probe")
+        require(status == "200", "Caddy HTTPS login probe did not return 200")
+
+    def observed(self):
+        rows = self.containers()
+        out = {}
+        for svc in APPS:
+            if svc not in rows:
+                out[svc] = "missing"
+                continue
+            row = rows[svc]
+            ref = row["Config"]["Image"]
+            out[svc] = {"ref": ref if valid_ref(svc, ref) else "unexpected",
+                        "image_id": row["Image"], "status": row["State"]["Status"],
+                        "health": row["State"].get("Health", {}).get("Status", "unknown")}
+        return out
+
+
+def private_directory(path):
+    info = path.lstat()
+    require(stat.S_ISDIR(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o700 and info.st_uid == os.geteuid(),
+            "Expected a private operator-owned release history directory")
+
+
+def plan_release(host, base, release, only, apply, rollback=None):
+    """Caller holds the exclusive deployment-directory lock through verification."""
+    envpath = base / ".env"
+    info = checked_files(base)
+    initial = envpath.read_bytes()
+    model = host.model()
+    previous, ids = host.snapshot(model)
+    history = base / ".releases"
+    if history.exists() or history.is_symlink():
+        private_directory(history)
+    if rollback:
+        require(matches("[a-f0-9]{32}", rollback), "Invalid release record ID")
+        record = read_json(history / (rollback + ".json"))
+        require(record["id"] == rollback and record["status"] == "healthy" and
+                checked_pair(record["target"]) == previous, "Rollback record does not match the healthy running pair")
+        release = checked_pair(record["previous"])
+    target = {svc: release[svc] if svc in only else previous[svc] for svc in APPS}
+    changed = [svc for svc in APPS if target[svc] != previous[svc]]
+    desired = patch_env(initial, previous, target)
+    host.https()
+
+    identity = uuid.uuid4().hex
+    record = {"id": identity, "at": datetime.now(timezone.utc).isoformat(), "previous": previous,
+              "target": target, "release": release, "rollback_of": rollback, "changed": changed,
+              "status": "checking"}
+    journal = history / (identity + ".json")
+    if apply:
+        history.mkdir(mode=0o700, exist_ok=True)
+        private_directory(history)
+        save_record(journal, record)
+        print("Release record:", identity, flush=True)
+    try:
+        # Even for frontend-only selection, check its paired backend's schema contract.
+        needed = set(only) | {"backend"}
+        for svc in APPS:
+            if svc in needed:
+                item = release[svc]
+                if apply and item != previous[svc]:
+                    host.pull(svc, item["ref"])
+                host.image(svc, item["ref"], item["commit"])
+        host.schema(release["backend"])
+        if target["backend"] != release["backend"]:
+            host.schema(target["backend"])
+
+        with staged(envpath, desired, info.st_gid) as tmp:
+            expected = deepcopy(model)
+            for svc in APPS:
+                expected["services"][svc]["image"] = target[svc]["ref"]
+            expected["services"]["installer"]["image"] = target["backend"]["ref"]
+            require(host.model(tmp) == expected, "Staged configuration changes more than the selected images")
+            rechecked = checked_files(base)
+            require((info.st_ino, info.st_gid) == (rechecked.st_ino, rechecked.st_gid), "Active .env was replaced")
+            require(envpath.read_bytes() == initial and host.model() == model and host.snapshot(model) == (previous, ids),
+                    "Configuration or running fleet changed during preflight")
+            print("Verified application changes:", ", ".join(changed) or "none")
+            if not apply:
+                return
+            if changed:
+                record["status"] = "applying"
+                save_record(journal, record)  # durable previous pair before the first live edit
+                os.replace(tmp, envpath)
+                sync_dir(base)
+                require(host.model() == expected, "Published Compose model differs from preflight")
+                for svc in changed:
+                    host.up(svc)
+            observed, after_ids = host.snapshot(expected)
+            require(observed == target and all(after_ids[s] == ids[s] for s in SERVICES if s not in changed),
+                    "Unexpected running images or replaced unselected service")
+            host.https()
+        record["status"] = "healthy"
+        save_record(journal, record)
+        print("Healthy application pair verified; release record:", identity)
+    except (Exception, KeyboardInterrupt) as error:
+        if apply:
+            record["status"] = "failed"
+            record["reason"] = str(error) if isinstance(error, Refused) else "interrupted or invalid local state"
+            try:
+                record["observed"] = host.observed()
+            except Exception:
+                record["observed"] = "unknown; inspect the project manually"
+            print("Observed applications:", json.dumps(record["observed"]), file=sys.stderr)
+            save_record(journal, record)
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--manifest", type=Path, help="verified publisher release.json")
+    inputs.add_argument("--rollback", metavar="RECORD_ID", help="restore previous pair from a completed release")
+    parser.add_argument("--only", choices=APPS, help="deploy just this member of the published pair")
+    parser.add_argument("--apply", action="store_true", help="pull selected release images and apply after all gates")
+    args = parser.parse_args()
+    require(not args.rollback or not args.only, "Rollback always restores the recorded pair")
+    require(socket.gethostname() == "mortis-ai-prod-01" and pwd.getpwuid(os.geteuid()).pw_name == "deploy",
+            "Run from the authorized deploy account on mortis-ai-prod-01")
+    require(BASE.resolve() == BASE and BASE.stat().st_uid in (0, os.geteuid())
+            and not BASE.stat().st_mode & 0o022,
+            "Unexpected deployment directory ownership permissions or symlink")
+    pair = manifest(args.manifest) if args.manifest else None
+    # Directory inode is stable across atomic .env replacement; dry runs share this lock.
+    lock = os.open(BASE, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused("Another release operation holds the host lock") from None
+        plan_release(Host(BASE), BASE, pair, [args.only] if args.only else APPS, args.apply, args.rollback)
+    finally:
+        os.close(lock)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Refused as error:
+        sys.exit(f"Release stopped: {error}")
+    except (OSError, ValueError, TypeError, KeyError, IndexError, KeyboardInterrupt):
+        sys.exit("Release stopped: invalid local state, permissions, input, or interrupted operation; inspect the release record.")

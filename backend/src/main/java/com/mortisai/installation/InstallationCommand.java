@@ -8,6 +8,7 @@ import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.*;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationState;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
@@ -16,7 +17,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 /** No application context: no web server, scheduled work, AI providers or cleanup. */
 public final class InstallationCommand {
     public static final String APPLICATION_SCHEMA_VERSION = "19";
-    private static final Set<String> COMMANDS = Set.of("prepare","bootstrap","backfill","finalize","verify","status","upgrade-security","verify-security","upgrade-schema","verify-schema");
+    private static final Set<String> COMMANDS = Set.of("prepare","bootstrap","backfill","finalize","verify","status","upgrade-security","verify-security","upgrade-schema","verify-schema","verify-release-schema");
     private static final String[] LOCATIONS = {"classpath:db/migration", "classpath:db/ownership-finalization", "classpath:db/authentication"};
     private InstallationCommand() {}
 
@@ -28,7 +29,7 @@ public final class InstallationCommand {
                 output.println("A supported installation command is required. See backend/AUTH_PHASE_2B.md.");
                 return 2;
             }
-            if (!Set.of("status","verify","verify-security","verify-schema").contains(command) && !"true".equals(options.get("acknowledge-backup")))
+            if (!Set.of("status","verify","verify-security","verify-schema","verify-release-schema").contains(command) && !"true".equals(options.get("acknowledge-backup")))
                 throw new IllegalArgumentException("Confirm a verified backup with --acknowledge-backup=true.");
             if (options.containsKey("bootstrap-file") && !command.equals("bootstrap"))
                 throw new IllegalArgumentException("Secret input is accepted only by bootstrap.");
@@ -60,6 +61,10 @@ public final class InstallationCommand {
                     service.validate(true);
                 }
                 case "upgrade-schema" -> {service.validate(true);flyway(dataSource,APPLICATION_SCHEMA_VERSION).migrate();}
+                case "verify-release-schema" -> {
+                    verifyReleaseMigrations(dataSource);
+                    service.validate(true);
+                }
                 case "verify-schema" -> {
                     flyway(dataSource,APPLICATION_SCHEMA_VERSION).validate();service.validate(true);
                     if(new org.springframework.jdbc.core.JdbcTemplate(dataSource).queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version=? AND success",Long.class,APPLICATION_SCHEMA_VERSION)!=1)throw new IllegalStateException("Application schema upgrade required.");
@@ -81,6 +86,20 @@ public final class InstallationCommand {
                 output.println("Check command options, database confirmation, installation state and protected bootstrap input.");
             return 1;
         }
+    }
+
+    static void verifyReleaseMigrations(DriverManagerDataSource dataSource) {
+        // Apply the read-only setting to every JDBC connection, including Flyway's.
+        var properties = new Properties();
+        properties.setProperty("options", "-c default_transaction_read_only=on");
+        dataSource.setConnectionProperties(properties);
+        var release = Flyway.configure().dataSource(dataSource).locations(LOCATIONS)
+            .ignoreMigrationPatterns(new String[0]).cleanDisabled(true).load();
+        release.validate();
+        var info = release.info();
+        if (info.current() == null || !APPLICATION_SCHEMA_VERSION.equals(info.current().getVersion().toString())
+            || Arrays.stream(info.all()).anyMatch(m -> m.getState() != MigrationState.SUCCESS))
+            throw new IllegalStateException("Release requires manual schema review.");
     }
 
     public static Flyway flyway(javax.sql.DataSource dataSource, String target) {

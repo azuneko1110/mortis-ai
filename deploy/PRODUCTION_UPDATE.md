@@ -1,0 +1,61 @@
+# Application releases on the production VPS
+
+## Release boundary
+
+Backend CI runs Java 25 Maven verification, including disposable PostgreSQL integration tests. Frontend CI runs pnpm checks, Chromium, and the offline deployment tests. The manual publisher on canonical main builds both Linux AMD64 images, records their immutable GHCR digests and source revision, and produces one paired release.json. Publication and deployment have separate operator approvals. The release tool uses the existing Caddy, Compose, PostgreSQL 17/pgvector, application volumes and production environment.
+
+Phase 1 supports application-only changes against the reviewed V19 installation on mortis-ai-prod-01. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
+
+## Operator prerequisites
+
+- Use the existing deploy account in an authorized VPS terminal and its existing sudo Docker access. The tool invokes sudo non-interactively against /usr/bin/docker on the local rootful socket. Refresh the operator's existing sudo session if necessary. Registry access must work in that sudo context.
+- Run a trusted reviewed copy of scripts/deploy-release.py using the system Python 3 on Ubuntu. The tool checks the fixed project directory, canonical Compose and Caddyfile bytes, service configuration hashes, one running container per service, required mounts, and a private operator-owned 0600 .env with one literal digest assignment for each application. Reconcile legitimate deployment overrides, Compose version/hash changes, configuration drift or ownership differences separately; never change production permissions to make a preflight pass.
+- Obtain release.json from the successful canonical **Publish production images** run. Verify both CI successes on the exact commit and compare both refs and the run URL with the authenticated Actions artifact. Manifest syntax and OCI labels alone do not authenticate an artifact. Keep the release file private and retain both previous images. Use the current backup/recovery decision for the workspace.
+- Serialize manual configuration edits and maintenance with releases. The tool takes a nonblocking flock on the deployment directory inode. It rechecks the original environment bytes and live fleet before replacing the environment file. External tools must honor the same maintenance window.
+
+## Commands for a future authorized release
+
+The default is preflight. It requires the selected images to be locally cached, renders a temporary private candidate environment, runs a short-lived verification-only installer on the database network, and probes HTTPS. It removes the temporary file on normal exit. Application containers and active deployment configuration stay in place. For an uncached candidate, an authorized operator may pre-pull the digest refs from the verified manifest, or use apply, which pulls and then performs the full preflight before activation.
+
+```sh
+cd /opt/mortis-ai/deploy
+./scripts/deploy-release.py --manifest /home/deploy/releases/release.json
+./scripts/deploy-release.py --manifest /home/deploy/releases/release.json --apply
+```
+
+For an approved frontend-only or backend-only release, add `--only frontend` or `--only backend` to both commands. Apply checks the approved selected images and pulls only application digests needed for that selection and its backend schema evidence. A frontend-only release can therefore cache its paired backend image and run its verifier without replacing the running backend. Both the paired and retained backend must be schema-compatible. The operator approves the selected mixed-version API combination.
+
+## Schema evidence
+
+1. A read-only psql session checks the live database identity, public schema, PG17, installation COMPLETE and the complete ordered successful V1–V19 SQL history.
+2. The installer uses the **actual selected backend digest** and the existing production database connection. Its new verify-release-schema command configures read-only JDBC connections, uses the packaged Flyway resolvers and validates checksums with an empty ignore-pattern list. It requires every resolved/applied migration to be successful, the current version to equal the application's required version, and installation/ownership validation to pass. The default Flyway target exposes pending migrations even if a developer forgot to raise the application version.
+3. The single previously verified backend digest from commit a8e2c45efbe625aab63a58871e7ba15f8ee51e64 predates this command. Only that exact digest and revision may use its packaged V19 verify-schema alongside the exact live V19 history check. Any other backend without strict verification requires manual review.
+
+An unavailable database, pending migration, failed history, changed checksum, future migration or unknown verifier stops the release. The operator follows the separately approved manual schema procedure for migration-bearing releases. Application readiness still depends on container startup and HTTP behavior. [Installation CLI](../backend/src/main/java/com/mortisai/installation/InstallationCommand.java)
+
+## Activation and observations
+
+The operator receives a release record ID. The private .releases directory holds per-attempt JSON containing the previous and selected digest/revision per application, timestamp, status, and failure observations when available. A checking or applying record survives process interruption. The tool compares the complete rendered candidate Compose model with the expected image-only change and preserves all other .env bytes, file mode and group. It records the intended change durably before atomic replacement.
+
+Compose recreates changed services sequentially with dependencies disabled, pulling and building disabled, and a bounded health wait. Final checks compare live container image IDs against the approved digest and require untouched services to retain their container IDs. The TLS-verified /login probe uses mortisai.app on loopback through local Caddy. An external browser check covers public DNS, HTTPS, login, existing conversation history and portraits. Backend health is TCP and frontend health is loopback HTTP 204. Production verification requires no generation or embedding requests.
+
+The service pair change is non-atomic. A backend restart can interrupt streams and the frontend can briefly be unavailable. On failure, inspect the stage, exit code, recorded actual image refs/IDs and health. Child stdout/stderr, resolved Compose environment, provider secrets, database contents and container logs are excluded from records. If inventory is unavailable the record explicitly says unknown. A forced shutdown can leave a private .env.release-* staging file; treat it like the live .env.
+
+## Controlled rollback
+
+Use the successful release's record ID. The tool checks that its recorded target matches the current healthy running pair and verifies the exact previous digests, revisions, database compatibility, configuration and health again.
+
+```sh
+./scripts/deploy-release.py --rollback RECORD_ID
+./scripts/deploy-release.py --rollback RECORD_ID --apply
+```
+
+After a partial or interrupted release, preserve the record and compare the actual containers to both recorded pairs and the active image assignments. A failed health gate, uncertain state or mixed configuration requires operator recovery. The tool stops automatically and does not attempt a second rollout. Reconcile only the two application refs through an approved recovery procedure after verifying the chosen backend against the live database. Retain all storage and post-release writes. Any database restore or schema change needs its own recovery plan and authorization.
+
+## Local verification
+
+```sh
+python3 -B -m unittest discover -s deploy/tests -p 'test_*.py'
+```
+
+The release tests use temporary private environment files and a Docker double. The packaged installer integration assertions run in the backend CI integration profile using its disposable PostgreSQL fixture. Rehearse the exact candidate on a disposable production-shaped stack before first VPS activation. [Phase 2 design](DEPLOYMENT_PHASE_2.md)

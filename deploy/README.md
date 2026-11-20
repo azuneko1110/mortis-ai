@@ -7,6 +7,8 @@ been verified locally, including isolated HTTPS, authentication and SSE; this is
 acceptance still require verification.
 The root `compose.yaml` remains development-only.
 
+For digest-pinned application-only updates on the existing V19 VPS, see the [operator release procedure](PRODUCTION_UPDATE.md).
+
 ## Architecture and configuration
 
 Browser → Caddy HTTPS → frontend:3000 → backend:8080 → postgres:5432.

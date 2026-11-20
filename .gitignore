@@ -28,3 +28,7 @@ __pycache__/
 
 # Private local portrait storage
 .mortis-ai/
+
+# Private host-side deployment journal and transient environment staging
+/deploy/.releases/
+/deploy/.env.release-*
