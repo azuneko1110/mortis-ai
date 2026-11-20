@@ -500,7 +500,7 @@
     "enabled": "Enabled",
     "enable": "Enable entry",
     "disable": "Disable entry",
-    "notice": "User-authored fictional knowledge, separate from memories. Activated enabled content may be sent to the selected external AI provider. Canon labels are not independently verified. Maximum 200 entries.",
+    "notice": "User-authored fictional knowledge, separate from memories. Activated enabled content may be sent to the selected external AI provider. Canon labels are not independently verified.",
     "preview": "Activation preview",
     "sample": "Sample message",
     "test": "Test activation",
@@ -531,6 +531,21 @@
       "INCLUDED": "Included",
       "BUDGET": "Excluded by budget",
       "ENTRY_LIMIT": "Excluded by entry limit"
+    },
+    "back": "Back to character",
+    "subtitle": "Manage the character’s world, backstory, and knowledge that can surface in chat.",
+    "capacity": "{{used}} / {{limit}} entries",
+    "emptyHelp": "Add a place, person, or piece of backstory for this character.",
+    "basic": "Basic content",
+    "rules": "Activation rules",
+    "advanced": "Advanced settings",
+    "disabled": "Disabled",
+    "discard": "Discard unsaved changes to this lore entry?",
+    "optionalKeywords": "Optional in this mode. Saved keywords are available if you switch back to keyword matching.",
+    "feedback": {
+      "save": "Lore entry saved.",
+      "delete": "Lore entry deleted.",
+      "toggle": "Entry status updated."
     }
   },
   "portraits": {

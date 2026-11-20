@@ -167,6 +167,10 @@ test("Lorebook editor writes PostgreSQL and deleting an entry removes it from fu
     await request.post(`${api}/characters`, { data: { name: "Lore editor" } })
   ).json();
   await page.goto(`/characters/${c.id}/lore`);
+  await expect(page.getByLabel("Entry name", { exact: true })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Add lore entry", exact: true })
+    .click();
   const editor = page.getByRole("region", {
     name: "Add lore entry",
     exact: true,
@@ -176,6 +180,7 @@ test("Lorebook editor writes PostgreSQL and deleting an entry removes it from fu
   await editor
     .getByRole("textbox", { name: "Keywords", exact: true })
     .fill("東京");
+  await editor.getByText("Advanced settings", { exact: true }).click();
   await editor
     .getByRole("combobox", { name: "Category", exact: true })
     .selectOption("LOCATION");
