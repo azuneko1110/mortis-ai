@@ -27,6 +27,7 @@ test("character memories cross chats through shared provider context and remain 
     })
   ).json();
   await page.goto(`/characters/${character.id}/memories`);
+  await page.getByRole("button", { name: "Add memory", exact: true }).click();
   const form = page.getByRole("region", { name: "Add memory", exact: true });
   await form
     .getByLabel("Memory content")

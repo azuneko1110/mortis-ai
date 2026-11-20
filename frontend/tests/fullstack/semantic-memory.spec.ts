@@ -42,6 +42,7 @@ test("semantic retrieval recalls older relevant memories, falls back on embeddin
     await (await request.get(`${provider}/__embeddings`)).json()
   ).length;
   await page.goto(`/characters/${character.id}/memories`);
+  await page.getByText("Advanced memory tools", { exact: true }).click();
   await page
     .getByRole("button", { name: "Index next 10 memories", exact: true })
     .click();
@@ -136,6 +137,7 @@ test("LLM extraction is explicit, grounded, checkpointed and uses the selected c
     ),
   ).toHaveLength(before);
   await page.goto(`/characters/${character.id}/memories`);
+  await page.getByText("Advanced memory tools", { exact: true }).click();
   await page
     .getByRole("button", { name: "Extract memories now", exact: true })
     .click();

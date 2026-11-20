@@ -101,7 +101,7 @@ test("router mutation forms also wait for CSRF initialization", async ({
     ).toBeDisabled();
     await expect(
       page.getByLabel("Memory content", { exact: true }),
-    ).toBeDisabled();
+    ).toBeHidden();
   } finally {
     release();
   }
