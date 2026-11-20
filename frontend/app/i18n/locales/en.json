@@ -9,14 +9,14 @@
     "savedEnabled": "Saved invitation preference: Enabled",
     "savedDisabled": "Saved invitation preference: Disabled",
     "consentHelp": "Separate from basic progression and evaluation mode. No additional AI requests. At most one new offer per character in 24 hours; postponing does not affect your relationship.",
-    "postponeHelp": "Maybe later keeps the event and scores unchanged. While available, open it through Sparkles (Character events). Future invitations follow the existing cooldowns."
+    "postponeHelp": "Maybe later keeps the event and scores unchanged. While available, open it through the Character Events button. Future invitations follow the existing cooldowns."
   },
   "eventHint": {
     "title": "New character event unlocked",
     "description": "A registered character event is now available.",
     "view": "View event",
     "dismiss": "Maybe later",
-    "postponeHelp": "Maybe later does not cancel the event or reduce Familiarity or Trust. While available, find it through Sparkles (Character events). Invitations follow their own cooldowns."
+    "postponeHelp": "Maybe later does not cancel the event or reduce Familiarity or Trust. While available, find it through the Character Events button. Invitations follow their own cooldowns."
   },
   "app": {
     "name": "Mortis AI",
@@ -601,6 +601,7 @@
     "sessionReload": "Reload to restore secure controls"
   },
   "characterEvents": {
+    "entryLabel": "Character Events",
     "title": "Character events",
     "description": "Stories and choices shared across conversations with this character.",
     "close": "Close character events",

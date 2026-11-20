@@ -281,6 +281,41 @@ textarea:focus-visible {
   }
 }
 
+.character-event-trigger {
+  color: var(--color-brand-active);
+  background-color: color-mix(
+    in srgb,
+    var(--color-brand-soft) 12%,
+    var(--color-card)
+  );
+}
+.character-event-trigger[data-event-status="AVAILABLE"],
+.character-event-trigger:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--color-brand-soft) 22%,
+    var(--color-card)
+  );
+}
+.character-event-trigger[data-event-status="LOCKED"],
+.character-event-trigger[data-event-status="COMPLETED"] {
+  color: var(--color-text-secondary);
+}
+.character-event-trigger:focus-visible {
+  outline-color: var(--color-brand-primary);
+}
+.character-event-badge {
+  @apply absolute -right-1 -top-1 grid size-4 place-items-center rounded-full border border-border-subtle bg-card text-xs font-bold leading-none;
+}
+.character-event-trigger[data-event-status="AVAILABLE"] .character-event-badge {
+  @apply border-brand-active bg-brand-active text-on-brand;
+}
+@media (prefers-color-scheme: dark) {
+  .character-event-trigger {
+    color: var(--color-brand-soft);
+  }
+}
+
 .sidebar-action:focus-visible {
   outline: 1px solid var(--color-input-line);
   outline-offset: 2px;

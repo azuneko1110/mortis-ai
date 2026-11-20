@@ -170,7 +170,7 @@ test("authored invitation takes priority and only explicit accept starts the fix
   await page.reload();
   await expect(card(page)).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Character events", exact: true })
+    .getByRole("button", { name: "Character Events", exact: true })
     .click();
   await dialog(page)
     .getByRole("button", { name: "Continue event", exact: true })
@@ -207,7 +207,7 @@ test("durable postponement survives fresh browser storage and keeps manual acces
     await other.reload();
     await expect(card(other)).toHaveCount(0);
     await other
-      .getByRole("button", { name: "Character events", exact: true })
+      .getByRole("button", { name: "Character Events", exact: true })
       .click();
     await expect(
       dialog(other).getByRole("button", { name: "Start event", exact: true }),
@@ -257,7 +257,7 @@ test("uncertain accept reconciles the committed fixed attempt without another st
   ).toEqual(["accept"]);
   await page.reload();
   await page
-    .getByRole("button", { name: "Character events", exact: true })
+    .getByRole("button", { name: "Character Events", exact: true })
     .click();
   await dialog(page)
     .getByRole("button", { name: "Continue event", exact: true })

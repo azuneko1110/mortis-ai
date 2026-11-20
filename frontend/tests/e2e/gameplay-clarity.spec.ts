@@ -68,7 +68,7 @@ for (const width of [1440, 320])
       ).json();
       await page.goto(`/?conversation=${chat.id}`);
       const entry = page.getByRole("button", {
-        name: zh ? "角色事件" : "Character events",
+        name: zh ? "角色事件" : "Character Events",
         exact: true,
       });
       const panel = page.getByRole("dialog", {
@@ -153,7 +153,7 @@ for (const width of [1440, 320])
         zh ? "不会取消事件" : "does not cancel the event",
       );
       await expect(hint).toContainText(
-        zh ? "角色事件" : "Sparkles (Character events)",
+        zh ? "角色事件" : "the Character Events button",
       );
       await expect(
         hint.getByRole("button", {

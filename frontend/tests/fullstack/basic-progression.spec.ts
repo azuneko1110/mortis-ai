@@ -66,7 +66,7 @@ test("saved opt-in drives real asynchronous progression without extra provider c
     );
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await page
-    .getByRole("button", { name: "Character events", exact: true })
+    .getByRole("button", { name: "Character Events", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
     name: "Character events",
@@ -138,7 +138,7 @@ test("saved opt-in drives real asynchronous progression without extra provider c
   ).json();
   await page.goto(`/?conversation=${second.id}`);
   await page
-    .getByRole("button", { name: "Character events", exact: true })
+    .getByRole("button", { name: "Character Events", exact: true })
     .click();
   await expect(
     dialog.getByRole("region", { name: "Current relationship" }),

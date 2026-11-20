@@ -1,7 +1,12 @@
 import { useCharacterEventDiscovery } from "./CharacterEventDiscovery";
-import { localized, eventTitle, type EventInvitation } from "./model";
+import {
+  localized,
+  eventTitle,
+  type EventInvitation,
+  type Status,
+} from "./model";
 import { useEffect, useId, useRef, useState } from "react";
-import { Sparkles, X } from "lucide-react";
+import { Check, Ellipsis, LockKeyhole, MessageCircle, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useProgressionRefresh } from "~/features/character-state/useProgressionRefresh";
@@ -12,6 +17,14 @@ import {
   CharacterEventResult,
   CurrentRelationship,
 } from "./CharacterEventViews";
+
+const entryPriority = [
+  "AVAILABLE",
+  "IN_PROGRESS",
+  "LOCKED",
+  "COMPLETED",
+] as const satisfies readonly Status[];
+
 export function CharacterEventEntry({
   characterId,
   accountId,
@@ -25,9 +38,15 @@ export function CharacterEventEntry({
   const dialog = useRef<HTMLDialogElement>(null),
     opener = useRef<HTMLButtonElement>(null),
     close = useRef<HTMLButtonElement>(null);
-  const discovery = useCharacterEventDiscovery();
-  const { registerDialog, setDialogOpen } = discovery!;
-  const open = discovery!.dialogOpen;
+  const {
+    events,
+    registerDialog,
+    setDialogOpen,
+    dialogOpen: open,
+  } = useCharacterEventDiscovery()!;
+  const status = entryPriority.find((candidate) =>
+    events.some((event) => event.status === candidate),
+  );
   const [invitation, setInvitation] = useState<EventInvitation | undefined>();
   useEffect(
     () =>
@@ -44,9 +63,11 @@ export function CharacterEventEntry({
       <button
         ref={opener}
         type="button"
-        className="icon-button size-11 shrink-0 text-brand-outline-text hover:bg-brand-outline-hover hover:text-brand-primary"
-        aria-label={t("characterEvents.title")}
-        title={t("characterEvents.title")}
+        className="icon-button character-event-trigger size-11 rounded-button-md"
+        data-event-status={status}
+        aria-label={t("characterEvents.entryLabel")}
+        title={t("characterEvents.entryLabel")}
+        aria-describedby={status ? `${id}-status` : undefined}
         aria-haspopup="dialog"
         aria-controls={id}
         onClick={() => {
@@ -56,7 +77,26 @@ export function CharacterEventEntry({
           close.current?.focus();
         }}
       >
-        <Sparkles size={19} aria-hidden="true" />
+        <span aria-hidden="true" className="relative inline-flex">
+          <MessageCircle size={24} strokeWidth={1.8} />
+          {status && (
+            <span className="character-event-badge">
+              {status === "AVAILABLE" && "!"}
+              {status === "IN_PROGRESS" && (
+                <Ellipsis size={12} strokeWidth={3} />
+              )}
+              {status === "LOCKED" && (
+                <LockKeyhole size={10} strokeWidth={2.5} />
+              )}
+              {status === "COMPLETED" && <Check size={11} strokeWidth={2.5} />}
+            </span>
+          )}
+        </span>
+        {status && (
+          <span className="sr-only" id={`${id}-status`}>
+            {t(`characterEvents.status.${status}`)}
+          </span>
+        )}
       </button>
       <dialog
         ref={dialog}

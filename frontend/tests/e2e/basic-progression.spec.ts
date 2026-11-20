@@ -233,7 +233,7 @@ test("completed turns quietly reconcile asynchronous scores and server event ava
   await input(page).press("Enter");
   expect(reads).toBe(0);
   await page
-    .getByRole("button", { name: "Character events", exact: true })
+    .getByRole("button", { name: "Character Events", exact: true })
     .click();
   await expect(panel(page)).toContainText("Locked");
   await finishReply(page);
@@ -316,7 +316,7 @@ test("quiet invalidation preserves authored scene and uncertain choice identity"
   );
   await input(page).press("Enter");
   await page
-    .getByRole("button", { name: "Character events", exact: true })
+    .getByRole("button", { name: "Character Events", exact: true })
     .click();
   await panel(page)
     .getByRole("button", { name: "Start event", exact: true })
@@ -374,7 +374,7 @@ test("switching characters cancels follow-up reads from the previous conversatio
   await expect.poll(() => firstReads).toBe(1);
   await chat(page);
   await page
-    .getByRole("button", { name: "Character events", exact: true })
+    .getByRole("button", { name: "Character Events", exact: true })
     .click();
   await expect(
     panel(page).getByRole("region", { name: "Current relationship" }),

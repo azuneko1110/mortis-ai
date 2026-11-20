@@ -69,7 +69,7 @@ async function setup(page: Page, events: unknown[] = [story]) {
   return { character, conversation };
 }
 const entry = (page: Page) =>
-  page.getByRole("button", { name: "Character events", exact: true });
+  page.getByRole("button", { name: "Character Events", exact: true });
 const panel = (page: Page) =>
   page.getByRole("dialog", { name: "Character events", exact: true });
 async function open(page: Page) {
@@ -110,6 +110,7 @@ test("entry only appears for character chat; empty catalog and Escape restore fo
   await page.goto(`/?conversation=${free.id}`);
   await expect(entry(page)).toHaveCount(0);
   await setup(page, []);
+  await expect(entry(page).locator(".character-event-badge")).toHaveCount(0);
   await open(page);
   await expect(
     panel(page).getByText(
@@ -120,6 +121,18 @@ test("entry only appears for character chat; empty catalog and Escape restore fo
   await page.keyboard.press("Escape");
   await expect(entry(page)).toBeFocused();
 });
+test("a locked story has a quiet badge and the entry still opens with the keyboard", async ({
+  page,
+}) => {
+  await setup(page, [{ ...story, status: "LOCKED" }]);
+  await expect(entry(page)).toHaveAccessibleDescription("Locked");
+  await expect(entry(page).locator(".character-event-badge")).toBeVisible();
+  await entry(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    panel(page).getByRole("heading", { name: story.title }),
+  ).toBeVisible();
+});
 test("locked content stays private; scenes preserve literal authored text and button design", async ({
   page,
 }) => {
@@ -127,6 +140,8 @@ test("locked content stays private; scenes preserve literal authored text and bu
     { ...story, eventId: "locked", title: "Later story", status: "LOCKED" },
     story,
   ]);
+  await expect(entry(page)).toHaveAccessibleDescription("Available");
+  await expect(entry(page).locator(".character-event-badge")).toHaveText("!");
   await open(page);
   const locked = panel(page)
     .getByRole("listitem")
@@ -170,6 +185,8 @@ test("completion refreshes relationship and list without persisting or generatin
   await expect(
     panel(page).getByRole("region", { name: "Event result" }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(entry(page)).toHaveAccessibleDescription("Completed");
   expect(
     await (
       await page.request.get(
@@ -446,6 +463,10 @@ for (const width of [1440, 320]) {
   }) => {
     await page.setViewportSize({ width, height: 740 });
     await setup(page);
+    await expect(entry(page)).toHaveAttribute("title", "Character Events");
+    await expect(entry(page)).toHaveCSS("width", "44px");
+    await expect(entry(page)).toHaveCSS("height", "44px");
+    await expect(entry(page)).toBeInViewport();
     await start(page);
     await expect(panel(page)).toBeInViewport();
     await page.screenshot({
@@ -465,6 +486,7 @@ for (const width of [1440, 320]) {
     ).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(entry(page)).toBeFocused();
+    await expect(entry(page)).toHaveAccessibleDescription("In progress");
     await input(page).fill("Ordinary chat still works");
     await input(page).press("Enter");
     await finishReply(page);

@@ -548,8 +548,10 @@ permissions, privacy policy, cancellation billing, or cross-browser accessibilit
 
 ## Character events in Chat
 
-Character-bound conversations expose **Character events** in the header through
-an accessible Sparkles control. The responsive native dialog lists the backend's
+Character-bound conversations expose **Character Events** in the header through
+a speech-bubble button. Its badge reflects the highest-priority catalog status:
+available (!), in progress (ellipsis), locked (lock), then completed (check).
+An empty catalog shows the bubble alone. The responsive native dialog lists the backend's
 locked, available, in-progress, and completed events. An empty production catalog
 shows a normal empty state. A character-scoped summary read supports discovery on
 Chat entry; story/detail reads still require opening the existing event interface.
@@ -704,7 +706,7 @@ adds no AI calls and Reset disables it. Save errors preserve the unsaved draft.
 
 The character-bound Chat shows server-authored narration and dialogue in the shared
 Step 6C card slot. An invitation takes priority over generic hints; Maybe later
-persists on the backend, preserves manual Sparkles access and changes no scores.
+persists on the backend, preserves manual access through Character Events and changes no scores.
 Accept explicitly opens the existing event dialog and starts its fixed server
 attempt through the existing retry/reconciliation flow. No transcript messages are
 fabricated. Generic hint suppression remains presentation metadata only.
@@ -737,7 +739,7 @@ cards use a general unmet-requirements explanation because the existing public
 summary exposes no safe requirement details. No client thresholds or private story
 content are inferred. Hint/invitation helpers explain that Maybe later does not
 cancel gameplay or reduce scores, that available events remain accessible through
-Sparkles, and that invitation cooldowns still apply.
+Character Events, and that invitation cooldowns still apply.
 
 Invitation postponement preserves the existing BFF error classification. Stale
 conflicts, authentication/permission failures, unexpected server errors and genuine

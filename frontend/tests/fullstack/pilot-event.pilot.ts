@@ -81,7 +81,7 @@ test("real chat unlocks a contextual invitation and its choice promotes once acr
   ).json();
   await page.goto(`/?conversation=${first.id}`);
   const entry = () =>
-    page.getByRole("button", { name: "Character events", exact: true });
+    page.getByRole("button", { name: "Character Events", exact: true });
   const panel = () =>
     page.getByRole("dialog", { name: "Character events", exact: true });
   await entry().click();
