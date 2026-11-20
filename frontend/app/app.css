@@ -722,6 +722,7 @@ textarea:focus-visible {
 }
 
 @layer components {
+  .lore-card,
   .memory-card {
     @apply min-w-0 rounded-card border border-border-subtle bg-card p-4 sm:p-6;
   }
@@ -734,7 +735,9 @@ textarea:focus-visible {
 }
 
 /* Shared character management fields retain native input/select semantics. */
+.lore-workspace .lore-field,
 .memory-workspace .memory-field,
+.lore-workspace .select-control select,
 .memory-workspace .select-control select,
 .character-editor .editor-field,
 .character-editor .select-control select,
@@ -749,6 +752,7 @@ textarea:focus-visible {
   font-size: 16px;
   line-height: 1.75;
 }
+.lore-workspace .select-control select,
 .memory-workspace .select-control select,
 .character-editor .select-control select,
 .character-state-dashboard .select-control select {
@@ -758,6 +762,8 @@ textarea:focus-visible {
 .character-editor textarea {
   resize: vertical;
 }
+.lore-workspace .lore-field:focus,
+.lore-workspace .select-control select:focus,
 .memory-workspace .memory-field:focus,
 .memory-workspace .select-control select:focus,
 .character-editor .editor-field:focus,
@@ -768,6 +774,7 @@ textarea:focus-visible {
   outline: none;
   box-shadow: var(--shadow-field-focus);
 }
+.lore-workspace :is(button, a, summary):focus-visible,
 .memory-workspace :is(button, a, summary):focus-visible,
 .character-editor :is(button, a, input[type="checkbox"]):focus-visible {
   outline: 2px solid var(--color-brand-soft);
@@ -797,6 +804,7 @@ textarea:focus-visible {
   outline: 2px solid var(--color-brand-soft);
   outline-offset: 2px;
 }
+.lore-workspace :is(.brand-button, .brand-outline-button):focus-visible,
 .memory-workspace :is(.brand-button, .brand-outline-button):focus-visible,
 .character-state-dashboard .brand-button:focus-visible {
   outline: none;
