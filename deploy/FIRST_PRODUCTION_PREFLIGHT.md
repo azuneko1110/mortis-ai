@@ -16,6 +16,33 @@ This is the manual no-op rehearsal for the operator. **Obtain explicit approval 
 | Finish | Re-render configuration and recheck service IDs, start times, restart counts, OCI refs, environment and health. A matching pair uses the active env file for both renders, writes no staging copy and creates no journal. A normal preflight for a **changed** pair briefly creates a private .env.release-* and unlinks it on ordinary exit. |
 | Failure | Errors return nonzero. Child output and expanded configuration stay out of operator output. A verifier creates Docker metadata, a network endpoint, process and temporary logging/storage; PostgreSQL and host telemetry can advance. Compose requests automatic removal on exit and the tool checks for the reserved name, including after exceptions. A daemon outage, signal or still-running child can prevent cleanup or its verification. Inspect the name after failure, including after SSH loss. No automated cleanup of unrelated containers or recovery action is authorized. |
 
+## Mac workstation prerequisites
+
+Open Terminal in the repository root and run `/bin/bash`. Keep this interactive Bash session open through steps 1 and 2. Check the available commands and Mac architecture locally:
+
+```bash
+uname -m
+for cmd in gh jq ssh scp shasum unzip cmp cut; do
+  command -v "$cmd" || printf 'Missing: %s\n' "$cmd"
+done
+```
+
+If `gh` or `jq` is missing, use the official prebuilt download. Choose **arm64** for Apple silicon or **amd64** for an Intel Mac (`x86_64`). For each download, run `shasum -a 256` on the downloaded file and compare the complete digest with the checksum for that exact asset on the official release. Stop on a mismatch.
+
+- **GitHub CLI:** Download the macOS archive for your architecture. Extract the verified archive and, from the extracted directory containing `bin/gh`, run `mkdir -p "$HOME/.local/bin" && install -m 0755 bin/gh "$HOME/.local/bin/gh"`. [Official GitHub CLI releases](https://github.com/cli/cli/releases/latest)
+- **jq:** Download the standalone macOS executable. From Downloads, run `mkdir -p "$HOME/.local/bin" && install -m 0755 jq-macos-arm64 "$HOME/.local/bin/jq"`, substituting `jq-macos-amd64` on Intel. [Official jq downloads and checksums](https://jqlang.org/download/)
+
+If you installed either tool there, run `export PATH="$HOME/.local/bin:$PATH"` in this shell. Confirm both tools start, then use a GitHub account with read access to the private repository and its Actions runs and artifacts. The browser login uses HTTPS and is independent of the VPS key. [GitHub CLI authentication](https://cli.github.com/manual/gh_auth_login)
+
+```bash
+set -euo pipefail
+gh --version
+jq --version
+gh auth status --hostname github.com >/dev/null 2>&1 ||
+  gh auth login --hostname github.com --git-protocol https --web
+test "$(gh api --hostname github.com repos/azuneko1110/mortis-ai --jq .full_name)" = azuneko1110/mortis-ai
+```
+
 ## 1. Authenticate the baseline on the workstation
 
 Use Bash in the repository root. This stage uses GitHub and local files only. The retained archive and extracted manifest matched each other locally. The release is separate from the deployment tool version. A SHA-256 comparison with this document alone does not establish publisher provenance.
@@ -36,18 +63,18 @@ test "$(shasum -a 256 "$tool" | cut -d' ' -f1)" = "$tool_sha"
 test "$(shasum -a 256 "$manifest" | cut -d' ' -f1)" = "$manifest_sha"
 unzip -p "$archive" release.json | cmp - "$manifest"
 
-gh api "repos/$repo/actions/runs/$run/attempts/$attempt" |
+gh api --hostname github.com "repos/$repo/actions/runs/$run/attempts/$attempt" |
   jq -e --arg rev "$rev" --arg repo "$repo" '
     .path == ".github/workflows/publish-images.yml" and .event == "workflow_dispatch"
     and .head_repository.full_name == $repo and .head_branch == "main" and .head_sha == $rev
     and .run_attempt == 1 and .status == "completed" and .conclusion == "success"' >/dev/null
 archive_sha=$(shasum -a 256 "$archive" | cut -d' ' -f1)
-gh api "repos/$repo/actions/runs/$run/artifacts?per_page=100" |
+gh api --hostname github.com "repos/$repo/actions/runs/$run/artifacts?per_page=100" |
   jq -e --arg name "$artifact" --arg digest "sha256:$archive_sha" '
     [.artifacts[] | select(.name == $name)] |
     length == 1 and .[0].expired == false and .[0].digest == $digest' >/dev/null
 for workflow in backend-ci.yaml ci.yaml; do
-  gh api "repos/$repo/actions/workflows/$workflow/runs?branch=main&head_sha=$rev&event=push&per_page=100" |
+  gh api --hostname github.com "repos/$repo/actions/workflows/$workflow/runs?branch=main&head_sha=$rev&event=push&per_page=100" |
     jq -e --arg rev "$rev" --arg repo "$repo" '
       [.workflow_runs[] | select(.head_sha == $rev and .head_repository.full_name == $repo)]
       | max_by(.run_number) | .status == "completed" and .conclusion == "success"' >/dev/null
@@ -65,8 +92,11 @@ If authenticated Actions metadata, artifact digest or CI evidence is unavailable
 Continue in the same workstation shell. This creates one new, private, content-versioned directory in the existing deploy account's home. Only the script and verified JSON are transferred. No repository checkout, root installation, executable in the active Compose directory, Docker credentials, .env or replacement Compose file is required. SSH uses the existing workstation identity and known host keys.
 
 ```bash
-ssh_opts=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
-          -o ForwardAgent=no -i "$HOME/.ssh/mortis_hetzner_ed25519")
+key="$HOME/.ssh/mortis_hetzner_ed25519"
+test -t 0 && test -r "$key" || { echo 'Use Mac Terminal with the existing readable VPS key.' >&2; exit 1; }
+ssh_opts=(-o BatchMode=no -o IdentitiesOnly=yes -o IdentityAgent=none
+          -o PreferredAuthentications=publickey -o StrictHostKeyChecking=yes
+          -o ForwardAgent=no -i "$key")
 vps=deploy@<production-host-ip>
 bundle="mortis-preflight-$tool_sha"
 ssh "${ssh_opts[@]}" "$vps" \
@@ -76,6 +106,8 @@ ssh "${ssh_opts[@]}" "$vps" \
   "set -eu; cd '$bundle'; chmod 0400 deploy-release.py release.json; printf '%s  %s\n' '$tool_sha' deploy-release.py '$manifest_sha' release.json | sha256sum --check --status"
 ssh -t "${ssh_opts[@]}" "$vps" /bin/bash
 ```
+
+Enter the key passphrase at the local OpenSSH prompt for the selected key. Each `ssh` or `scp` invocation can prompt again. The final `ssh -t` opens the VPS terminal for step 3, where `sudo -v` uses the deploy account's existing sudo authentication. If host-key verification fails, stop and verify the server fingerprint through the trusted operator channel before continuing.
 
 A pre-existing directory causes mkdir to fail. On retry, inspect the existing directory and both hashes independently; do not copy over it. A failed transfer can leave a partial private directory. The tool reads configuration only from /opt/mortis-ai/deploy and does not infer it from its installation location.
 
@@ -169,6 +201,14 @@ echo 'Baseline no-op preflight and independent no-change comparison passed.'
 ```
 
 Acceptance requires **Verified application changes: none**, exit zero, matching snapshots and an empty reserved-name query. If observation fails, cleanup or unchanged state is unverified. Reconnect through the authorized account to inspect the same project and reserved name. Do not start another verifier, remove containers, replace configuration or activate a release as recovery. This baseline result only qualifies the no-op path; single-service and paired cutovers still require a disposable production-shaped rehearsal.
+
+## Operator checklist
+
+- [ ] Mac Terminal is running Bash, the required tools resolve, and the GitHub account can read the private repository.
+- [ ] Step 1 passed for the publisher run and attempt, archive digest, manifest, both image refs and both CI workflows.
+- [ ] Explicit production approval is recorded before SSH. The passphrase-protected identity and previously trusted host key are available on the Mac.
+- [ ] On the VPS, both transferred hashes match and step 3 confirms the expected live baseline.
+- [ ] Step 4 reports zero changes, exits successfully, matches the before/after snapshots and finds no remaining verifier.
 
 ## Before GitHub Actions can deploy
 
