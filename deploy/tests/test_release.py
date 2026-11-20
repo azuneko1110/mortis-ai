@@ -47,10 +47,14 @@ class DockerFixture(release.Host):
                       "com.docker.compose.config-hash": ref}
             self.rows[s] = {"Id": s, "Image": self.images.get(ref, {}).get("Id", s),
                             "Config": {"Image": ref, "Labels": labels, "Env": [f"{k}={v}" for k, v in services[s]["environment"].items()]},
-                            "State": {"Status": "running", "Health": {"Status": "healthy"}}, "Mounts": []}
+                            "State": {"Status": "running", "StartedAt": "first", "Health": {"Status": "healthy"}},
+                            "RestartCount": 0, "Mounts": []}
         for s, vol, dest in [("backend", "portraits", "/var/lib/mortis/portraits"),
-                             ("postgres", "postgres_data", "/var/lib/postgresql/data")]:
-            self.rows[s]["Mounts"] = [{"Type": "volume", "Name": f"{release.PROJECT}_{vol}", "Destination": dest, "Source": "/volumes/" + f"{release.PROJECT}_{vol}"}]
+                             ("postgres", "postgres_data", "/var/lib/postgresql/data"),
+                             ("caddy", "caddy_data", "/data"), ("caddy", "caddy_config", "/config")]:
+            self.rows[s]["Mounts"].append({"Type": "volume", "Name": f"{release.PROJECT}_{vol}", "Destination": dest, "Source": "/volumes/" + f"{release.PROJECT}_{vol}"})
+        self.residual_verifier = False
+        self.database_internal = True
         self.started, self.pulled, self.verified = [], [], []
         self.sql_result = "t"
         self.needs_migration = self.start_failure = self.unhealthy = self.broken_https = False
@@ -73,7 +77,15 @@ class DockerFixture(release.Host):
             if not condition:
                 raise AssertionError(f"Unexpected command at {stage}")
         if args[:2] == ("ps", "-aq"):
+            if args[-1] == f"name=^/{release.VERIFIER}$":
+                return "leftover" if self.residual_verifier else ""
             return "\n".join(self.rows)
+        if args[:2] == ("network", "inspect"):
+            name = args[2].removeprefix(release.PROJECT + "_")
+            internal = self.database_internal if name == "database" else name == "application"
+            return json.dumps([{"Name": args[2], "Driver": "bridge", "Internal": internal,
+                                "Labels": {"com.docker.compose.project": release.PROJECT, "com.docker.compose.network": name},
+                                "Containers": {self.rows[s]["Id"]: {} for s in ("backend", "postgres")}}])
         if args[:2] == ("volume", "inspect"):
             return json.dumps([{"Driver": "local", "Labels": {"com.docker.compose.project": release.PROJECT},
                                 "Mountpoint": "/volumes/"+args[2]}])
@@ -100,10 +112,10 @@ class DockerFixture(release.Host):
             return self.sql_result
         if cmd[:2] == ("-f", "-"):
             check(cmd[2:10] == ("--profile", "maintenance", "run", "--rm", "-T", "--no-deps", "--pull", "never"))
-            check(cmd[10] == "installer" and len(cmd) == 13 and cmd[-1] == "--confirm-database=postgres:5432/mortis_ai_production")
+            check(cmd[10:13] == ("--name", release.VERIFIER, "installer") and len(cmd) == 15 and cmd[-1] == "--confirm-database=postgres:5432/mortis_ai_production")
             ref = json.loads(stdin)["services"]["installer"]["image"]
             expected = "verify-schema" if ref == release.BASELINE_BACKEND else "verify-release-schema"
-            check(cmd[11] == "--installation-command="+expected)
+            check(cmd[13] == "--installation-command="+expected)
             self.verified.append(ref)
             release.require(not self.needs_migration, "Flyway validation failed")
             return f"Installation {expected} succeeded. State: COMPLETE."
@@ -188,6 +200,60 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.env.read_bytes(), self.original)
         self.assertFalse((self.base / ".releases").exists())
         self.assertFalse(list(self.base.glob(".env.release-*")))
+
+    def test_paired_noop_uses_live_env_without_staging(self):
+        with patch.object(release, "staged", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()) as output:
+            release.plan_release(self.host, self.base, OLD, release.APPS, False, expect_noop=True)
+        self.assertEqual(output.getvalue().strip(), "Verified application changes: none")
+        self.assertEqual(self.host.verified, [release.BASELINE_BACKEND])
+        self.assertFalse(self.host.started or self.host.pulled or self.records())
+
+    def test_baseline_drift_stops_before_verifier(self):
+        with self.assertRaisesRegex(release.Refused, "Baseline differs"):
+            release.plan_release(self.host, self.base, NEW, release.APPS, False, expect_noop=True)
+        self.assertFalse(self.host.verified or self.host.started or self.host.pulled)
+
+    def test_dotenv_compose_controls_are_refused_before_render(self):
+        self.env.write_bytes(self.original + b" export COMPOSE_REMOVE_ORPHANS=true\n")
+        with patch.object(self.host, "model", side_effect=AssertionError), self.assertRaisesRegex(release.Refused, "control settings"):
+            self.deploy(apply=False)
+
+    def test_residual_verifier_detected_on_failure(self):
+        original = self.host.compose
+        def fail(*args, **kwargs):
+            if "run" in args:
+                self.host.residual_verifier = True
+                raise release.Refused("timeout")
+            return original(*args, **kwargs)
+        with patch.object(self.host, "compose", side_effect=fail), self.assertRaisesRegex(release.Refused, "inspect before retry"):
+            self.deploy(apply=False)
+        self.assertFalse(self.host.started or self.host.pulled)
+
+    def test_existing_verifier_stops_before_run(self):
+        self.host.residual_verifier = True
+        with self.assertRaisesRegex(release.Refused, "inspect before retry"):
+            self.deploy(apply=False)
+        self.assertFalse(self.host.verified)
+
+    def test_external_database_network_stops_before_verifier(self):
+        self.host.database_internal = False
+        with self.assertRaisesRegex(release.Refused, "database network"):
+            self.deploy(apply=False)
+        self.assertFalse(self.host.verified)
+
+    def test_restart_that_preserves_container_id_fails_the_recheck(self):
+        verify = self.host.schema
+        def restart_during_verification(backend):
+            verify(backend)
+            self.host.rows["frontend"]["RestartCount"] += 1
+        with patch.object(self.host, "schema", side_effect=restart_during_verification), self.assertRaisesRegex(release.Refused, "running fleet changed"):
+            release.plan_release(self.host, self.base, OLD, release.APPS, False, expect_noop=True)
+        self.assertEqual(self.env.read_bytes(), self.original)
+
+    def test_noop_rejects_partial_or_mutating_invocations(self):
+        for extra in (["--only", "frontend"], ["--apply"]):
+            with patch.object(sys, "argv", ["tool", "--manifest", "unused", "--expect-noop", *extra]), self.assertRaisesRegex(release.Refused, "paired manifest preflight"):
+                release.main()
 
     def test_previous_release_recovery_revalidates_baseline(self):
         self.deploy()

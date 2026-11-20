@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Operator-invoked, application-only Mortis release. No third-party dependencies."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from datetime import datetime, timezone
 import fcntl
@@ -24,6 +24,7 @@ DATABASE = "mortis_ai_production"
 SOURCE = "https://github.com/azuneko1110/mortis-ai"
 APPS = ("backend", "frontend")  # startup order
 SERVICES = ("postgres", "caddy", *APPS)
+VERIFIER = PROJECT + "-release-verifier"
 # Reviewed V19 deployment contract. Changes require a manual infrastructure review.
 FILES = {"compose.yaml": "da6ef0d107c66a535d857f42b28b7a452a370d9422fd25245fe1ff3a9b56375d",
          "Caddyfile": "f700c86aee8d20c6ecff4cb09a0cd5a3fa3cedd4e62b9e40ee4d86218388ce2a"}
@@ -214,7 +215,8 @@ class Host:
                 pair[svc], image_id = self.image(svc, config["Image"])
                 require(image_id == row["Image"], f"{svc} running image identity mismatch")
         for svc, name, destination in (("backend", "portraits", "/var/lib/mortis/portraits"),
-                                       ("postgres", "postgres_data", "/var/lib/postgresql/data")):
+                                       ("postgres", "postgres_data", "/var/lib/postgresql/data"),
+                                       ("caddy", "caddy_data", "/data"), ("caddy", "caddy_config", "/config")):
             mounts = [m for m in rows[svc]["Mounts"] if m["Destination"] == destination]
             require(len(mounts) == 1 and mounts[0]["Type"] == "volume" and mounts[0]["Name"] == f"{PROJECT}_{name}",
                     f"Unexpected {svc} persistent mount")
@@ -222,7 +224,20 @@ class Host:
             require(volume["Driver"] == "local" and not volume.get("Options")
                     and volume["Labels"].get("com.docker.compose.project") == PROJECT
                     and volume["Mountpoint"] == mounts[0]["Source"], f"Unexpected {svc} volume identity")
-        return pair, {s: r["Id"] for s, r in rows.items()}
+        # Compose run can create missing project resources even with --no-deps.
+        # Require the existing networks, including the exact database peers, first.
+        nets = {"database": True, "application": True, "proxy": False, "provider_egress": False}
+        for name, internal in nets.items():
+            full = f"{PROJECT}_{name}"
+            network, = json.loads(self.docker("network", "inspect", full, stage=f"inspect {name} network"))
+            require(network["Name"] == full and network["Driver"] == "bridge" and network["Internal"] == internal
+                    and network["Labels"].get("com.docker.compose.project") == PROJECT
+                    and network["Labels"].get("com.docker.compose.network") == name,
+                    f"Unexpected {name} network identity")
+            if name == "database":
+                require(set(network["Containers"]) == {rows[s]["Id"] for s in ("postgres", "backend")},
+                        "Unexpected peers on the production database network")
+        return pair, {s: (r["Id"], r["State"]["StartedAt"], r["RestartCount"]) for s, r in rows.items()}
 
     def pull(self, svc, ref):
         self.docker("pull", "--platform", "linux/amd64", ref, stage=f"pull approved {svc} digest", timeout=600)
@@ -242,12 +257,21 @@ class Host:
         legacy = backend == {"ref": BASELINE_BACKEND, "commit": BASELINE_COMMIT}
         command = "verify-schema" if legacy else "verify-release-schema"
         override = json.dumps({"services": {"installer": {"image": backend["ref"]}}})
-        result = self.compose("-f", "-", "--profile", "maintenance", "run", "--rm", "-T", "--no-deps",
-                              "--pull", "never", "installer", "--installation-command=" + command,
-                              "--confirm-database=postgres:5432/" + DATABASE,
-                              stdin=override, stage="verify packaged release migrations against live schema")
+        self.require_verifier_absent()
+        try:
+            result = self.compose("-f", "-", "--profile", "maintenance", "run", "--rm", "-T", "--no-deps",
+                                  "--pull", "never", "--name", VERIFIER, "installer", "--installation-command=" + command,
+                                  "--confirm-database=postgres:5432/" + DATABASE,
+                                  stdin=override, stage="verify packaged release migrations against live schema")
+        finally:
+            self.require_verifier_absent()
         require(f"Installation {command} succeeded. State: COMPLETE." in result.splitlines(),
                 "Missing authoritative installer success; manual schema review required")
+
+    def require_verifier_absent(self):
+        ids = self.docker("ps", "-aq", "--no-trunc", "--filter", f"name=^/{VERIFIER}$",
+                          stage="check for residual verification container")
+        require(not ids, f"Container {VERIFIER} exists; inspect before retry")
 
     def up(self, svc):
         self.compose("up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait",
@@ -281,11 +305,15 @@ def private_directory(path):
             "Expected a private operator-owned release history directory")
 
 
-def plan_release(host, base, release, only, apply, rollback=None):
+def plan_release(host, base, release, only, apply, rollback=None, expect_noop=False):
     """Caller holds the exclusive deployment-directory lock through verification."""
     envpath = base / ".env"
     info = checked_files(base)
     initial = envpath.read_bytes()
+    # The CLI also reads Compose control variables from --env-file. In particular,
+    # COMPOSE_REMOVE_ORPHANS could make a one-off run remove unrelated containers.
+    require(not re.search(rb"(?m)^[ \t]*(?:export[ \t]+)?['\"]?(?:COMPOSE_|DOCKER_)", initial),
+            "Compose or Docker control settings in production .env require manual review")
     model = host.model()
     previous, ids = host.snapshot(model)
     history = base / ".releases"
@@ -299,6 +327,7 @@ def plan_release(host, base, release, only, apply, rollback=None):
         release = checked_pair(record["previous"])
     target = {svc: release[svc] if svc in only else previous[svc] for svc in APPS}
     changed = [svc for svc in APPS if target[svc] != previous[svc]]
+    require(not expect_noop or not changed, "Baseline differs from the running pair; no-op preflight stopped")
     desired = patch_env(initial, previous, target)
     host.https()
 
@@ -325,7 +354,7 @@ def plan_release(host, base, release, only, apply, rollback=None):
         if target["backend"] != release["backend"]:
             host.schema(target["backend"])
 
-        with staged(envpath, desired, info.st_gid) as tmp:
+        with (staged(envpath, desired, info.st_gid) if changed else nullcontext(envpath)) as tmp:
             expected = deepcopy(model)
             for svc in APPS:
                 expected["services"][svc]["image"] = target[svc]["ref"]
@@ -367,14 +396,17 @@ def plan_release(host, base, release, only, apply, rollback=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--manifest", type=Path, help="verified publisher release.json")
     inputs.add_argument("--rollback", metavar="RECORD_ID", help="restore previous pair from a completed release")
     parser.add_argument("--only", choices=APPS, help="deploy just this member of the published pair")
     parser.add_argument("--apply", action="store_true", help="pull selected release images and apply after all gates")
+    parser.add_argument("--expect-noop", action="store_true", help="preflight only; require the entire published pair to be running")
     args = parser.parse_args()
     require(not args.rollback or not args.only, "Rollback always restores the recorded pair")
+    require(not args.expect_noop or not (args.apply or args.rollback or args.only),
+            "--expect-noop requires a paired manifest preflight")
     require(socket.gethostname() == "mortis-ai-prod-01" and pwd.getpwuid(os.geteuid()).pw_name == "deploy",
             "Run from the authorized deploy account on mortis-ai-prod-01")
     require(BASE.resolve() == BASE and BASE.stat().st_uid in (0, os.geteuid())
@@ -388,7 +420,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Refused("Another release operation holds the host lock") from None
-        plan_release(Host(BASE), BASE, pair, [args.only] if args.only else APPS, args.apply, args.rollback)
+        plan_release(Host(BASE), BASE, pair, [args.only] if args.only else APPS, args.apply, args.rollback, args.expect_noop)
     finally:
         os.close(lock)
 

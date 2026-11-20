@@ -6,6 +6,8 @@ Backend CI runs Java 25 Maven verification, including disposable PostgreSQL inte
 
 Phase 1 supports application-only changes against the reviewed V19 installation on mortis-ai-prod-01. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
 
+For the first authorized VPS use, follow the [guarded baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md). It includes the pinned publisher artifact, versioned tool installation and independent before/after checks.
+
 ## Operator prerequisites
 
 - Use the existing deploy account in an authorized VPS terminal and its existing sudo Docker access. The tool invokes sudo non-interactively against /usr/bin/docker on the local rootful socket. Refresh the operator's existing sudo session if necessary. Registry access must work in that sudo context.
@@ -15,12 +17,12 @@ Phase 1 supports application-only changes against the reviewed V19 installation 
 
 ## Commands for a future authorized release
 
-The default is preflight. It requires the selected images to be locally cached, renders a temporary private candidate environment, runs a short-lived verification-only installer on the database network, and probes HTTPS. It removes the temporary file on normal exit. Application containers and active deployment configuration stay in place. For an uncached candidate, an authorized operator may pre-pull the digest refs from the verified manifest, or use apply, which pulls and then performs the full preflight before activation.
+The default is preflight. It requires cached candidate images, runs a named verification-only installer on the existing database network, checks its removal and probes HTTPS. A changed pair requires a temporary private candidate environment; a matching pair uses the existing file. The baseline option `--expect-noop` rejects a changed pair before launching the verifier. For an uncached candidate, an authorized operator may pre-pull the digest refs from the verified manifest, or use apply, which pulls and then performs the full preflight before activation.
 
 ```sh
-cd /opt/mortis-ai/deploy
-./scripts/deploy-release.py --manifest /home/deploy/releases/release.json
-./scripts/deploy-release.py --manifest /home/deploy/releases/release.json --apply
+# Set RELEASE_TOOL to the absolute path of the separately installed, reviewed script.
+/usr/bin/python3 -I "${RELEASE_TOOL:?set the verified tool path}" --manifest /home/deploy/releases/release.json
+/usr/bin/python3 -I "$RELEASE_TOOL" --manifest /home/deploy/releases/release.json --apply
 ```
 
 For an approved frontend-only or backend-only release, add `--only frontend` or `--only backend` to both commands. Apply checks the approved selected images and pulls only application digests needed for that selection and its backend schema evidence. A frontend-only release can therefore cache its paired backend image and run its verifier without replacing the running backend. Both the paired and retained backend must be schema-compatible. The operator approves the selected mixed-version API combination.
@@ -46,8 +48,8 @@ The service pair change is non-atomic. A backend restart can interrupt streams a
 Use the successful release's record ID. The tool checks that its recorded target matches the current healthy running pair and verifies the exact previous digests, revisions, database compatibility, configuration and health again.
 
 ```sh
-./scripts/deploy-release.py --rollback RECORD_ID
-./scripts/deploy-release.py --rollback RECORD_ID --apply
+/usr/bin/python3 -I "${RELEASE_TOOL:?set the verified tool path}" --rollback RECORD_ID
+/usr/bin/python3 -I "$RELEASE_TOOL" --rollback RECORD_ID --apply
 ```
 
 After a partial or interrupted release, preserve the record and compare the actual containers to both recorded pairs and the active image assignments. A failed health gate, uncertain state or mixed configuration requires operator recovery. The tool stops automatically and does not attempt a second rollout. Reconcile only the two application refs through an approved recovery procedure after verifying the chosen backend against the live database. Retain all storage and post-release writes. Any database restore or schema change needs its own recovery plan and authorization.
