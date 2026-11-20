@@ -1,4 +1,6 @@
 import { isId } from "../../lib/api/models.ts";
+export const memoryLimit = 200;
+export const memoryContentLimit = 1000;
 export const categories = [
   "USER_FACT",
   "USER_PREFERENCE",
@@ -27,7 +29,7 @@ export function memory(value: unknown): Memory {
     !categories.includes(v.category as Category) ||
     typeof v.content !== "string" ||
     !v.content.trim() ||
-    v.content.length > 1000 ||
+    v.content.length > memoryContentLimit ||
     !["MANUAL", "AUTO"].includes(v.source as string) ||
     ![v.createdAt, v.updatedAt].every(
       (d) => typeof d === "string" && Number.isFinite(Date.parse(d)),

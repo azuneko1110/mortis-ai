@@ -339,7 +339,37 @@
       "running": "正在提取。",
       "completed": "提取完成：已保存 {{count}} 条记忆。",
       "failed": "提取失败或中断，不会自动重试已预留的对话。"
-    }
+    },
+    "workspaceDescription": "管理{{name}}在不同对话中可以回忆的内容。",
+    "capacity": "已保存 {{used}} / {{limit}} 条记忆",
+    "emptyHelp": "添加一项偏好、一个事实或一段共同经历，供角色在以后的对话中回忆。",
+    "contentHelp": "最多 {{limit}} 个字符。保存前请检查个人信息。",
+    "indexOnSave": "保存时，符合条件的记忆文本也会发送至配置的嵌入服务，可能产生费用。",
+    "required": "请输入记忆内容。",
+    "hideForm": "收起表单",
+    "settingsTitle": "记忆提取设置",
+    "savedMode": "已保存的模式：{{mode}}",
+    "modeHelp": {
+      "OFF": "仍可手动添加和编辑记忆。",
+      "RULE_BASED": "符合条件的对话轮次完成后，通过本地规则提取记忆，不额外调用 AI。",
+      "LLM_ASSISTED": "需在高级工具中手动提取。默认需在启用后新增五轮已完成的对话。"
+    },
+    "advanced": "高级记忆工具",
+    "indexOn": "语义索引已启用",
+    "indexOff": "语义索引已关闭",
+    "manualTitle": "手动 LLM 记忆提取",
+    "indexCost": "建立索引会将符合条件的记忆发送至嵌入服务，可能产生费用。",
+    "extractCost": "每次手动提取会将最多五条符合条件且已过滤的用户消息发送至所选聊天服务，产生一次额外付费请求。过滤可能遗漏敏感信息，请检查分享内容。",
+    "manualEligibility": "保存「LLM 辅助」模式后即可手动提取。",
+    "feedback": {
+      "save": "记忆已保存。",
+      "delete": "记忆已删除。",
+      "settings": "记忆设置已保存。",
+      "backfill": "已请求建立索引。",
+      "extract": "已请求提取记忆。",
+      "refresh": "状态已刷新。"
+    },
+    "recallLimit": "每次可选取最多八条记忆，上下文预算为 4,000 个字符。"
   },
   "characterState": {
     "refreshShort": "刷新",

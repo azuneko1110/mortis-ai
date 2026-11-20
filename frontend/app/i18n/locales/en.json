@@ -339,7 +339,37 @@
       "running": "Extraction running.",
       "completed": "Extraction completed: {{count}} memories saved.",
       "failed": "Extraction failed or was interrupted. Reserved turns are not automatically retried."
-    }
+    },
+    "workspaceDescription": "Manage what {{name}} remembers across your conversations.",
+    "capacity": "{{used}} of {{limit}} memories",
+    "emptyHelp": "Add a preference, a fact, or a shared experience for this character to recall.",
+    "contentHelp": "Up to {{limit}} characters. Review personal details before saving.",
+    "indexOnSave": "Saving also sends eligible memory text to the configured embedding provider and may incur charges.",
+    "required": "Enter some memory content.",
+    "hideForm": "Hide form",
+    "settingsTitle": "Memory extraction settings",
+    "savedMode": "Saved mode: {{mode}}",
+    "modeHelp": {
+      "OFF": "You can still add and edit memories manually.",
+      "RULE_BASED": "Local rules look for memories after eligible completed turns. This uses no extra AI requests.",
+      "LLM_ASSISTED": "Run extraction manually in advanced settings. By default, five new completed turns are required after enabling this mode."
+    },
+    "advanced": "Advanced memory tools",
+    "indexOn": "Semantic indexing on",
+    "indexOff": "Semantic indexing off",
+    "manualTitle": "Manual LLM extraction",
+    "indexCost": "Indexing sends eligible memories to the embedding provider and may incur charges.",
+    "extractCost": "Each run sends up to five eligible, filtered user messages to the selected chat provider in one additional paid request. Filtering can miss sensitive details. Review what you share.",
+    "manualEligibility": "Save LLM assisted mode to run an extraction.",
+    "feedback": {
+      "save": "Memory saved.",
+      "delete": "Memory deleted.",
+      "settings": "Memory settings saved.",
+      "backfill": "Indexing requested.",
+      "extract": "Extraction requested.",
+      "refresh": "Status refreshed."
+    },
+    "recallLimit": "Up to eight memories fit within the 4,000-character context budget."
   },
   "characterState": {
     "refreshShort": "Refresh",
