@@ -14,6 +14,7 @@ class ConversationContextBuilderTest {
         var context=new ConversationContextBuilder(settings).build(null,List.of(message("Hi",MessageRole.USER)));
         assertThat(context.input()).extracting(ConversationContextBuilder.Turn::role).containsExactly("system","developer","user");
         assertThat(context.input().get(1).content()).contains("warm");
+        assertThat(context.input().getFirst().content()).doesNotContain("[[mortis-expression:v1]]", "Character expression:");
     }
     @Test void characterInstructionsComeFromEntityAndHistoryIsTruncatedChronologically() {
         var character=new Character("Luna","Calm","moon","Kind","Use Chinese",Instant.now());

@@ -221,14 +221,31 @@ remain authoritative; these are model instructions, not deterministic behavior.
 
 Visible structured assistant text starts with `[[mortis-expression:v1]]` plus LF,
 then flat `[dialogue]`, `[action]`, `[thought]`, or `[narration]` blocks and matching
-closing tags. Raw text is persisted; the frontend parses incrementally and escapes
-content, falling back to literal text for malformed formats. For unstructured
-ROLEPLAY/LIGHT_NOVEL replies, lightweight guidance suggests separate `*narration*`
-paragraphs and normal speech (optional 「」), with sparse actions/emotion descriptions.
-The frontend styles standalone narration in character chats; inline emphasis stays
-literal. This convention does not rewrite persisted content or supersede authored
-guidance. Structured segment bodies are bounded to 2048 UTF-16 units. Fictional thoughts are visible narrative,
-never provider reasoning; disabling them does not retrospectively rewrite history.
+closing tags. Guidance now requires this existing syntax for every newly generated
+character reply, including DIALOGUE and dialogue-only requests. Prose belongs inside
+segments: speech in dialogue, physical actions in action, descriptive prose in
+narration. Plain text, standalone asterisk narration and bare labels are not offered
+as alternative generation formats. Output syntax is an application constraint;
+character-authored guidance and examples still govern content and tone.
+
+DIALOGUE prioritizes natural speech with narration only for relevant context.
+ROLEPLAY encourages speech mixed with concise scene-grounded physical actions,
+avoiding repetitive gestures and formulaic action/speech patterns. LIGHT_NOVEL
+encourages coherent descriptions of actions, environment, atmosphere and interactions,
+with a more narrative reading experience when supported by the scene. Response
+length controls overall detail, not whether narration exists. Personality remains
+more important than verbosity; simple replies may stay short, and narration is not
+required in every reply. None of these preferences overrides user boundaries or
+relationship-state semantics. Structured segment bodies remain bounded to 2048 UTF-16
+units. Optional thought segments are fictional character monologue, never provider
+reasoning; OFF still instructs the model to omit them, including in LIGHT_NOVEL.
+
+Raw text is still streamed and persisted unchanged. The frontend parses incrementally
+and escapes content, falling back to literal text for malformed formats. Historical
+canonical messages, plain dialogue and standalone `*narration*` paragraphs retain
+their existing rendering; inline emphasis stays literal. No records are rewritten,
+and generic assistant chats without a character do not receive this character-only
+format requirement.
 
 Bare `[narration]`, `[dialogue]`, and `[action]` line labels without the version
 header and closing tags are model format drift, not another supported authoring
@@ -241,9 +258,38 @@ Streaming holds possible partial line labels until they resolve; completion and
 reload use the same recovery. Unknown/incomplete final labels, inline/quoted
 brackets, user messages and unversioned paired legacy text remain literal. Recovery
 never updates stored messages, API responses, exports, or provider history.
-For character cards such as Mutsumi, keep personality and examples focused on voice;
-remove any custom bare-label formatting instructions and let this shared contract
-govern presentation. No character records are changed by this fix.
+No character records are changed by this guidance update.
+
+### Expression validation follow-up
+
+This milestone changes prompt guidance, not runtime validation. Keep four separate
+questions in tests and evaluation:
+
+- **Guidance compliance:** whether a generated reply follows the requested format/style.
+- **Structural validity:** exact v1 header, supported paired tags, closure, flat segments
+  and the body limit. This does not establish that prose was assigned the right type.
+- **Semantic correctness:** whether speech, actions and scene descriptions have appropriate
+  labels, respect personality/boundaries, and honor the monologue setting.
+- **Rendering correctness:** whether streaming and saved messages present those types
+  consistently without losing or duplicating text.
+
+The existing TypeScript `ExpressionParser` is a forgiving presentation scanner,
+not a validator: malformed, unclosed and oversized segments fall back to literal
+dialogue, and it exposes no structural-validity result. Java cannot reuse it directly
+without introducing a cross-runtime dependency. A follow-up should establish shared
+v1 conformance fixtures/specification with the current parser before adding a strict
+validity signal or backend validator; do not create a competing Java-only grammar.
+
+That follow-up must also choose a streaming failure policy. Provider deltas may
+already be visible when completion arrives, and unfinished narrative previews can
+become literal fallback text at completion. Rejecting or repairing only persisted
+output would not undo the display or preserve stream/storage agreement. Consider
+validation-aware provisional streaming versus buffering before accepting a reply,
+with explicit completion/error behavior. Preserve raw text and historical read
+compatibility; never silently classify ambiguous prose as dialogue. No final-response
+rejection, normalization, paid repair/retry call, or provider schema change is added
+here. Deterministic mocks establish prompt wiring and text preservation, not real-model
+compliance or narration frequency.
 
 ### Relationship and mood
 
