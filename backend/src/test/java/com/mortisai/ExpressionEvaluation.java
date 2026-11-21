@@ -2,6 +2,7 @@ package com.mortisai;
 
 import com.mortisai.generation.*;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
@@ -9,7 +10,7 @@ import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Test-only foreground runner: no Spring context, database, application endpoints, or workers. */
+/** Test-only foreground runner: one supervised provider worker, no Spring/database or unattended job. */
 final class ExpressionEvaluation {
     private ExpressionEvaluation() {}
     static final JsonMapper JSON=JsonMapper.builder().build();
@@ -69,16 +70,21 @@ final class ExpressionEvaluation {
 
     static void run(Approval approval,ObservedExpressionProvider adapter)throws Exception{
         require(adapter.isOfficialEndpoint(),"Live evaluation requires the fixed official endpoint");
-        runInternal(approval,adapter,true);
+        runInternal(approval,adapter,true,Duration.ofSeconds(adapter.timeoutSeconds()),Duration.ofSeconds(2));
     }
     static void runMock(Approval approval,ObservedExpressionProvider adapter)throws Exception{
         require(adapter.isFixtureEndpoint(),"Mock evaluation requires loopback and fixture-only credentials");
-        runInternal(approval,adapter,false);
+        runMock(approval,adapter,Duration.ofSeconds(adapter.timeoutSeconds()),Duration.ofSeconds(2));
     }
-    private static void runInternal(Approval approval,LlmProvider adapter,boolean live)throws Exception{
+    static void runMock(Approval approval,ObservedExpressionProvider adapter,Duration deadline,Duration cleanup)throws Exception{
+        require(adapter.isFixtureEndpoint(),"Mock evaluation requires loopback and fixture-only credentials");
+        runInternal(approval,adapter,false,deadline,cleanup);
+    }
+    private static void runInternal(Approval approval,LlmProvider adapter,boolean live,Duration deadline,Duration cleanup)throws Exception{
         var cases=ExpressionEvaluationCases.cases();
         Path directory=approval.directory().toAbsolutePath().normalize();
         Files.createDirectory(directory,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        ExpressionAttemptJournal.syncDirectory(directory.getParent());
         var manifest=new LinkedHashMap<String,Object>();
         manifest.put("mode",live?"live":"mock");manifest.put("provider",live?"xai":"fake");
         manifest.put("model","grok-4.7");manifest.put("maxRequests",6);manifest.put("maxOutputTokens",1024);
@@ -89,8 +95,13 @@ final class ExpressionEvaluation {
         manifest.put("acknowledgeNoGuaranteedUsdLimit",approval.mode()==CostMode.INFORMED);
         manifest.put("revision",revision());manifest.put("planSha256",ExpressionEvaluationCases.planHash());
         manifest.put("fixtureSha256",ExpressionEvaluationCases.fixtureHash());manifest.put("fixture",ExpressionEvaluationCases.fixture());
+        manifest.put("wholeStreamDeadlineMillis",deadline.toMillis());manifest.put("cleanupBoundMillis",cleanup.toMillis());
         write(directory.resolve("manifest.json"),manifest);
-        var gate=new AttemptGate(adapter,approval,live);
+        var journal=new ExpressionAttemptJournal(directory);
+        if(adapter instanceof ObservedExpressionProvider observed)observed.checkpoints(checkpoint->journal.checkpoint(
+                ExpressionAttemptJournal.State.valueOf(checkpoint.name()),observed.report()));
+        var bounded=new ExpressionDeadline(adapter,deadline,cleanup);
+        var gate=new AttemptGate(bounded,approval,live);
         BigDecimal reportedTotal=BigDecimal.ZERO;
         for(var item:cases){
             gate.arm(context->{
@@ -100,6 +111,7 @@ final class ExpressionEvaluation {
                 request.put("context",context);request.put("planSha256",ExpressionEvaluationCases.planHash());
                 request.put("costMode",approval.mode().value);request.put("reservedUsd",approval.reserve());
                 write(directory.resolve(item.id()+".request.json"),request);
+                journal.reserve(item.id(),gate.attempts()+1);
             });
             var text=new StringBuilder();
             int beforeAttempts=gate.attempts();
@@ -119,27 +131,35 @@ final class ExpressionEvaluation {
                 }
                 // Persist the completed response and available usage BEFORE enforcing any post-response stop.
                 write(directory.resolve(item.id()+".json"),record);
+                journal.persisted(ExpressionAttemptJournal.State.RESULT_PERSISTED);
                 if(approval.mode()==CostMode.STRICT && adapter instanceof ObservedExpressionProvider
                         && (((BigDecimal)report.get("reportedCostUsd")).compareTo(approval.reserve())>0
                         || reportedTotal.compareTo(approval.budget())>0))
                     throw new IllegalStateException("Reported charge exceeded the strict attested bound");
             }catch(RuntimeException error){
-                var failure=new LinkedHashMap<String,Object>();
-                failure.put("id",item.id());failure.put("attemptConsumed",gate.attempts()>beforeAttempts);failure.put("attempts",gate.attempts());
-                failure.put("category",error instanceof GenerationFailure g?g.code():error.getClass().getSimpleName());
-                if(adapter instanceof ObservedExpressionProvider observed)failure.put("providerReport",observed.report());
-                write(directory.resolve(item.id()+".failed.json"),failure);
-                throw error; // No retry, repair, fallback, continuation or resumption.
+                // FileChannel durability writes are interruptible; preserve evidence before restoring cancellation.
+                boolean interrupted=Thread.interrupted();
+                try {
+                    journal.seal();
+                    var failure=new LinkedHashMap<String,Object>();
+                    boolean reserved=journal.reserved(beforeAttempts+1);
+                    failure.put("id",item.id());failure.put("attemptConsumed",reserved || gate.attempts()>beforeAttempts);
+                    failure.put("attempts",Math.max(gate.attempts(),reserved?beforeAttempts+1:beforeAttempts));
+                    failure.put("deadlineCleanupComplete",bounded.cleanupComplete());
+                    failure.put("interruptionObserved",interrupted || error instanceof GenerationFailure g && g.code().equals("cancelled"));
+                    failure.put("category",error instanceof GenerationFailure g?g.code():error.getClass().getSimpleName());
+                    if(adapter instanceof ObservedExpressionProvider observed)failure.put("providerReport",observed.report());
+                    write(directory.resolve(item.id()+".failed.json"),failure);
+                    if(reserved)journal.persisted(ExpressionAttemptJournal.State.HANDLED_FAILURE_PERSISTED);
+                    throw error; // No retry, repair, fallback, continuation or resumption.
+                }finally{if(interrupted)Thread.currentThread().interrupt();}
             }
         }
         if(gate.attempts()!=6)throw new IllegalStateException("Expected exactly six dispatches");
         System.out.println("Expression evaluation records: "+directory);
     }
     static void write(Path path,Object value){
-        try{
-            Files.writeString(path,JSON.writerWithDefaultPrettyPrinter().writeValueAsString(value)+"\n",
-                    StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE);
-        }catch(java.io.IOException e){throw new IllegalStateException("Cannot write exclusive evaluation record");}
+        ExpressionAttemptJournal.writeNew(path,value);
     }
 
     private static void require(boolean condition,String message){

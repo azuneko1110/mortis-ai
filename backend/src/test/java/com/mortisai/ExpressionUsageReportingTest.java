@@ -247,7 +247,7 @@ class ExpressionUsageReportingTest {
             assertThat(saved).doesNotContain("DO_NOT_PERSIST","xai-SYNTHETIC_SECRET");
             try(var files=Files.list(directory)){
                 assertThat(files.map(path->path.getFileName().toString())).containsExactlyInAnyOrder(
-                        "manifest.json","D-old.request.json","D-old.failed.json");
+                        "manifest.json","D-old.request.json","D-old.failed.json","attempts");
             }
             assertThatExceptionOfType(FileAlreadyExistsException.class).isThrownBy(()->ExpressionEvaluation.runMock(approval,mock.provider()));
             assertThat(mock.requests.get()).isOne();

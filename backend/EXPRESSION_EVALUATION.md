@@ -290,21 +290,22 @@ Both have approved=false and dedicatedEvaluationKey=false; informed acknowledgme
 are also false. Fill them ONLY after actual operator approval. Never reuse an old
 approval that lacks mode, visible-token scope or the exact fixture fingerprint.
 
-Only after those gates, run informed mode from backend/:
+Only after a separate future review, commit and independent approval, use the
+foreground supervisor from the repository root (replace the path with that future
+approval; no approval is created by this command):
 
-    ./mvnw -o -Dtest=ApprovedExpressionEvaluation test \
-      -Dexpression.live=approved \
-      -Dexpression.costMode=informed-cost \
-      -Dexpression.approval=/absolute/private/approved-expression-run.json \
-      -Djdk.httpclient.disableRetryConnect=true \
-      -Djdk.httpclient.enableAllMethodRetry=false \
-      -Dsurefire.rerunFailingTestsCount=0
+    python3 -B backend/scripts/run_expression_evaluation.py \
+      --approval /absolute/private/approved-expression-run.json
 
-For strict mode use the same command with -Dexpression.costMode=strict-budget and
-a strict approval file. The command and JSON mode must match. This command has NOT
-been run. Informed mode requires actual informed authorization; strict mode remains
-blocked without a verified bound. The class is outside normal test discovery and
-requires explicit opt-in even when selected by name.
+The supervisor supports both cost modes and derives the Maven command from the
+explicit approval mode. It uses offline Maven, disables HTTP connect/method retries
+and Surefire reruns, and assigns a unique test-report suffix. The Java entry point
+still validates the complete approval, source, plan, fixture, credential and cost
+mode. The supervisor does not supply or change any request parameters.
+
+The live class remains outside normal test discovery and requires explicit opt-in.
+Do not invoke it directly for an operational run: direct Maven invocation omits the
+supervisor's process-exit evidence. No live invocation is authorized by this document.
 
 Strict mode reserves before dispatch; informed mode counts attempts without pricing
 them. Both execute sequentially in the foreground and consume a slot on provider failure.
@@ -315,3 +316,90 @@ another directory to bypass the six-call authorization; reconcile and seek separ
 approval if a later run is desired. A reservation gate cannot enforce an external
 provider cap if its input bound is wrong.
 
+
+## Durable attempts, stream deadlines and process evidence
+
+Before invoking the provider, each case writes its existing synthetic request record
+and then durably reserves its allowance in `attempts/`. The reservation consumes an
+attempt even if the process exits before invocation. The in-memory gate still enforces
+six attempts; the exclusive output directory prevents restart or resumption. A new
+directory is never permission to repeat an uncertain or billed request.
+
+Journal records are append-only, numbered per attempt, with closed case IDs and states:
+
+| State | Observation |
+| --- | --- |
+| ATTEMPT_RESERVED | Local allowance consumed before provider invocation. |
+| PROVIDER_DISPATCH_INITIATED | Reviewed request prepared and local dispatch initiated; does **not** prove a connection, receipt by xAI or billing. |
+| COMPLETED_RESPONSE_OBSERVED | A completed SSE event was observed locally, before usage/configuration validation. |
+| USAGE_COST_CAPTURED | Existing allowlisted numeric usage and available reported cost were captured, before validation; this does **not** assert validity. |
+| RESULT_PERSISTED | Completed result file durably published. |
+| HANDLED_FAILURE_PERSISTED | Failure file durably published; the evaluation stops. |
+
+Each record contains caseId, attempt, sequence, state and UTC observation time. Only
+the usage checkpoint additionally contains the existing numeric projection and available
+reported cost. No prompts, response content, free-form provider fields or credentials
+are written to the journal. Synthetic request/result files retain their existing format.
+A partial journal records observations, not inferred remote execution. Missing later
+stages do not prove absence of billing. If persistence itself fails, the last durable
+stage remains the evidence; do not invent a terminal result.
+
+Every manifest, request, result, failure and checkpoint is written to a private file,
+forced to disk, and published with an exclusive atomic hard link, followed by parent
+directory fsync. Records cannot overwrite earlier records. This requires POSIX private
+permissions, same-filesystem hard links and directory fsync; unsupported filesystems
+fail closed. Temporary files left by abrupt termination never authorize resumption.
+Filesystem/hardware durability still depends on the operating system and storage.
+Any journal publication/fsync failure permanently stops further journal writes: a
+published file may already exist, so its sequence cannot be reused for a failure
+checkpoint. The separate failure file may still be saved if storage recovers; the
+journal must remain partial rather than assert unverified durability.
+
+An evaluation-only supervised worker bounds each provider call to 120 seconds,
+including connection, headers, the entire SSE body and observer completion processing.
+Already-cancelled or interrupted entry is rejected before worker/provider invocation.
+The controller interrupts the worker and invokes Cancellation hooks on timeout or
+interruption, closing the transport's registered body/future. Cleanup is bounded to
+2 additional seconds; failure evidence records `deadlineCleanupComplete`. The journal
+then refuses late callbacks and the run stops, with no next case. An interrupted
+controller clears its interrupt flag only during durable failure writes, then restores
+it. Production transport, request timeout settings and generation remain unchanged.
+
+The deadline bounds foreground waiting, not remote billing or arbitrary native code.
+If an uncooperative worker/hook cannot terminate within cleanup, cleanupComplete=false;
+it cannot initiate another case. JVM virtual workers are daemon threads, not unattended
+jobs. An external JVM kill can prevent failure persistence entirely. Local cancellation
+never proves that xAI stopped work or charging.
+
+The foreground Python supervisor creates an exclusive sibling directory
+`<output-directory-name>.process-evidence` before launching Maven. It records launch
+reservation, process start, console output, actual child exit status and a sanitized
+snapshot of each attempt's last persisted state. It inherits only basic shell/JDK
+settings and the dedicated evaluation credential; Production keys and JVM injection
+options are excluded. The approval file and output parent must be privately owned, and
+output/evidence paths must be new. It never creates or approves an authorization.
+
+SIGINT, SIGTERM or SIGHUP observed by the wrapper is recorded and forwarded only to
+its newly created child process group. After three seconds it forcibly stops that
+owned group if still running. Existing applications, including Spring Boot, are never
+targeted. After the launcher exits, the supervisor also stops any surviving members
+of that owned group (for example, an orphaned Surefire JVM). `childGroupCleanup` is
+closed metadata: STOP_REQUESTED or ALREADY_ABSENT, not proof of remote cancellation.
+Signal termination has a recorded negative child exit status; wrapper exit
+uses the conventional 128+signal status. A supervisor failure records only closed safe
+metadata and stops its own child. No path automatically retries, resumes or continues.
+
+`externalInterruptionObserved=false` means the wrapper observed no handled signal;
+it does not rule out another actor killing the child. SIGKILL, host failure or terminal
+loss can kill the supervisor before an exit record is possible. Preserve all surviving
+records and reconcile uncertain attempts before any separately authorized future run.
+The process evidence directory is a one-shot barrier even if Maven never creates output.
+
+Offline regressions (no credential or provider access):
+
+    python3 -B -m unittest discover -s backend/scripts -p test_run_expression_evaluation.py -v
+    cd backend
+    ./mvnw -o -Dtest=ExpressionReliabilityTest,ExpressionUsageReportingTest,ExpressionCostApprovalTest,ExpressionCredentialValidationTest,DialogueEvaluationRunTest test
+
+Use an isolated source copy for these checks when historical target reports must be
+preserved. Tests use synthetic providers, loopback HTTP and owned stub subprocesses.

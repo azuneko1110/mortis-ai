@@ -13,7 +13,9 @@ public final class ObservedExpressionProvider implements LlmProvider {
     private final boolean fixtureEndpoint;
     private final boolean officialEndpoint;
     private ConversationContextBuilder.Context expected;
-    private final Map<String,Object> report=new LinkedHashMap<>();
+    private final Map<String,Object> report=Collections.synchronizedMap(new LinkedHashMap<>());
+    public enum Checkpoint { PROVIDER_DISPATCH_INITIATED, COMPLETED_RESPONSE_OBSERVED, USAGE_COST_CAPTURED }
+    private Consumer<Checkpoint> checkpoints=checkpoint->{};
     private boolean completed;
     private boolean used;
     private Map<String,Boolean> optionalUsagePresence=Map.of();
@@ -41,7 +43,8 @@ public final class ObservedExpressionProvider implements LlmProvider {
     }
     @Override public int timeoutSeconds(){return delegate.timeoutSeconds();}
     @Override public void checkConfiguration(){delegate.checkConfiguration();}
-    public Map<String,Object> report(){return Collections.unmodifiableMap(new LinkedHashMap<>(report));}
+    public Map<String,Object> report(){synchronized(report){return Collections.unmodifiableMap(new LinkedHashMap<>(report));}}
+    public void checkpoints(Consumer<Checkpoint> observer){checkpoints=Objects.requireNonNull(observer);}
     public boolean isFixtureEndpoint(){return fixtureEndpoint;}
     public boolean isOfficialEndpoint(){return officialEndpoint;}
     private void httpError(HttpErrorDiagnostics error) { report.put("httpError",error.fields()); }
@@ -74,6 +77,8 @@ public final class ObservedExpressionProvider implements LlmProvider {
         input.addFirst(new ConversationContextBuilder.Turn("system",system.toString()));
         require(request.path("input").equals(json.valueToTree(input)),"request_context_changed");
         report.put("request",request); // Approved synthetic context only, no authorization headers.
+        // Local intent only: the transport has not yet proved receipt by any server.
+        checkpoints.accept(Checkpoint.PROVIDER_DISPATCH_INITIATED);
     }
     private void response(JsonNode event) {
         String type=event.path("type").asText();
@@ -90,7 +95,9 @@ public final class ObservedExpressionProvider implements LlmProvider {
         // Capture available numeric cost fields even when a later model/config check fails.
         if(type.equals("response.completed")){
             report.put("completedResponseSeen",true);
+            checkpoints.accept(Checkpoint.COMPLETED_RESPONSE_OBSERVED);
             captureUsage(response.path("usage"));
+            checkpoints.accept(Checkpoint.USAGE_COST_CAPTURED);
         }
         require(response.path("model").isString() && response.path("model").asText().equals("grok-4.7"),"unexpected_response_model");
         require(response.path("max_output_tokens").isIntegralNumber() && response.path("max_output_tokens").canConvertToInt() && response.path("max_output_tokens").asInt()==1024,
