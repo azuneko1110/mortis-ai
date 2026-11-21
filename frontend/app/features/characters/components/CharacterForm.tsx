@@ -57,7 +57,7 @@ type EditorSection = (typeof sections)[number];
 const icons = [UserRound, Image, SlidersHorizontal, MessagesSquare, FileText];
 
 export function CharacterForm({
-  initial = emptyCharacterInput,
+  initial,
   cancelTo,
   disabled,
   onSave,
@@ -65,20 +65,22 @@ export function CharacterForm({
   title,
   appearance,
   feedback,
+  portraitDirty = false,
 }: {
   initial?: CharacterInput;
   cancelTo: string;
   disabled: boolean;
-  onSave: (input: CharacterInput) => Promise<boolean>;
+  onSave: (input: CharacterInput, fieldsDirty: boolean) => Promise<boolean>;
   onSaved: () => void;
   title: string;
   appearance: ReactNode;
   feedback?: ReactNode;
+  portraitDirty?: boolean;
 }) {
   const { t } = useTranslation();
   const prefix = useId();
-  const [input, setInput] = useState<CharacterInput>(initial);
-  const [baseline] = useState(initial);
+  const baseline = initial ?? emptyCharacterInput;
+  const [input, setInput] = useState<CharacterInput>(baseline);
   const [errors, setErrors] = useState<CharacterErrors>({});
   const [submitted, setSubmitted] = useState(false);
   const [section, setSection] = useState<EditorSection>("basic");
@@ -89,7 +91,10 @@ export function CharacterForm({
   const heading = useRef<HTMLHeadingElement>(null);
   const examples = useRef<ExampleDialoguesHandle>(null);
   const nav = useRef<(HTMLButtonElement | null)[]>([]);
-  const dirty = JSON.stringify(input) !== JSON.stringify(baseline);
+  const fieldsDirty = JSON.stringify(input) !== JSON.stringify(baseline);
+  const dirty = fieldsDirty || portraitDirty;
+  const saveDisabled =
+    disabled || submitted || (initial !== undefined && !dirty);
   const blocker = useBlocker(() => dirty && !committed.current);
   useBeforeUnload((event) => {
     if (dirty && !committed.current) {
@@ -99,7 +104,9 @@ export function CharacterForm({
   });
   useEffect(() => {
     if (blocker.state === "blocked") {
-      if (window.confirm(t("characters.editor.discard"))) blocker.proceed();
+      if (submitting.current) blocker.reset();
+      else if (window.confirm(t("characters.editor.discard")))
+        blocker.proceed();
       else blocker.reset();
     }
   }, [blocker, t]);
@@ -108,7 +115,7 @@ export function CharacterForm({
   }, []);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (disabled || submitting.current) return;
+    if (saveDisabled || submitting.current) return;
     const nextErrors = validateCharacter(input);
     setErrors(nextErrors);
     const first = Object.keys(nextErrors)[0];
@@ -130,7 +137,7 @@ export function CharacterForm({
     submitting.current = true;
     setSubmitted(true);
     try {
-      if (await onSave(input)) {
+      if (await onSave(input, fieldsDirty)) {
         committed.current = true;
         onSaved();
       } else setSubmitted(false);
@@ -494,7 +501,12 @@ export function CharacterForm({
                   </div>,
                 )}
               </form>
-              {panel("appearance", appearance)}
+              {panel(
+                "appearance",
+                <fieldset className="min-w-0" disabled={submitted}>
+                  {appearance}
+                </fieldset>,
+              )}
             </div>
           </div>
         </div>
@@ -519,7 +531,7 @@ export function CharacterForm({
               <button
                 form={`${prefix}-form`}
                 type="submit"
-                disabled={disabled || submitted}
+                disabled={saveDisabled}
                 className="brand-button brand-button-page"
               >
                 {t(submitted ? "api.saving" : "characters.save")}

@@ -1,3 +1,17 @@
+import { useEffect, useRef, useState } from "react";
+import { useCsrf } from "~/lib/auth/CsrfForm";
+import { useProtectedSession } from "~/lib/auth/ProtectedSession";
+import { saveDefaultPortrait } from "~/features/portraits/defaultPortrait.client";
+import type { UiError } from "~/lib/api/types";
+import type {
+  Character,
+  CharacterInput,
+} from "~/features/characters/types/character";
+import type {
+  DefaultPortraitEdit,
+  Portrait,
+  PortraitView,
+} from "~/features/portraits/model";
 import { PortraitEditor } from "~/features/portraits/PortraitEditor";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 export { loader, headers } from "./characters-detail";
@@ -13,8 +27,6 @@ import { CharacterForm } from "~/features/characters/components/CharacterForm";
 
 export default function EditCharacter({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const manager = useCharacters();
-  const navigate = useNavigate();
   const { character, portraits, error } = loaderData;
   if (error?.kind === "notFound") return <CharacterNotFound />;
   if (!character)
@@ -23,22 +35,101 @@ export default function EditCharacter({ loaderData }: Route.ComponentProps) {
         <ApiFeedback error={error} retry />
       </CharacterPage>
     );
+  return (
+    <Editor key={character.id} character={character} portraits={portraits} />
+  );
+}
+
+function Editor({
+  character,
+  portraits,
+}: {
+  character: Character;
+  portraits: PortraitView | null;
+}) {
+  const { t } = useTranslation();
+  const manager = useCharacters();
+  const navigate = useNavigate();
+  const { token } = useCsrf();
+  const session = useProtectedSession();
+  const saving = useRef<AbortController | null>(null);
+  useEffect(() => () => saving.current?.abort(), []);
+  const [initial] = useState(character);
+  const [savedFields, setSavedFields] = useState<CharacterInput | null>(null);
+  const [edit, setEdit] = useState<DefaultPortraitEdit>(null);
+  const [confirmedPortrait, setConfirmedPortrait] = useState<Portrait | null>();
+  const [portraitError, setPortraitError] = useState<UiError | null>(null);
   const detailPath = `/characters/${encodeURIComponent(character.id)}`;
   return (
     <CharacterForm
       title={t("characters.edit")}
-      appearance={<PortraitEditor id={character.id} view={portraits} />}
-      feedback={<ApiFeedback error={manager.error} />}
+      appearance={
+        <PortraitEditor
+          id={character.id}
+          view={portraits}
+          confirmedPortrait={confirmedPortrait}
+          edit={edit}
+          onChange={(next) => {
+            setEdit(next);
+            setPortraitError(null);
+          }}
+        />
+      }
+      portraitDirty={edit !== null}
+      feedback={
+        <>
+          <ApiFeedback error={manager.error} />
+          {portraitError && (
+            <p role="alert" className="my-2 text-sm">
+              {t(
+                savedFields ? "portraits.partialSave" : "portraits.saveFailed",
+              )}
+            </p>
+          )}
+          <ApiFeedback error={portraitError} />
+        </>
+      }
       onSaved={() => {
         void navigate(detailPath);
       }}
-      key={character.id}
-      initial={character}
+      initial={savedFields ?? initial}
       disabled={!manager.isReady}
       cancelTo={detailPath}
-      onSave={async (input) => {
-        if (!(await manager.updateCharacter(character.id, input))) return false;
-        return true;
+      onSave={async (input, fieldsDirty) => {
+        if (!token || saving.current) return false;
+        const controller = new AbortController();
+        saving.current = controller;
+        const signal = session
+          ? AbortSignal.any([controller.signal, session.signal])
+          : controller.signal;
+        setPortraitError(null);
+        try {
+          if (fieldsDirty) {
+            if (
+              !(await manager.updateCharacter(character.id, input)) ||
+              signal.aborted
+            )
+              return false;
+            setSavedFields(input);
+          }
+          if (!edit) return true;
+          const result = await saveDefaultPortrait(
+            character.id,
+            edit,
+            token,
+            signal,
+          );
+          if (signal.aborted) return false;
+          if (!result.ok) {
+            setPortraitError(result.error);
+            return false;
+          }
+          setConfirmedPortrait(result.value);
+          setEdit(null);
+          return true;
+        } finally {
+          saving.current = null;
+        }
       }}
     />
   );

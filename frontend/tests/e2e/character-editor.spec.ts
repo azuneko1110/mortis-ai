@@ -154,7 +154,7 @@ for (const width of [1440, 320])
     });
   });
 
-test("portrait selection survives section changes and immediate upload does not save the character draft", async ({
+test("portrait selection survives section changes and global Save commits the image and character fields together", async ({
   page,
 }) => {
   const { readFileSync } = await import("node:fs");
@@ -172,9 +172,10 @@ test("portrait selection survives section changes and immediate upload does not 
     name: "Default portrait",
     exact: true,
   });
-  const chooser = slot
-    .locator("button")
-    .filter({ hasText: /^Choose portrait image$/ });
+  const chooser = slot.getByRole("button", {
+    name: "Choose portrait image",
+    exact: true,
+  });
   const choosing = page.waitForEvent("filechooser");
   await chooser.focus();
   await chooser.press("Enter");
@@ -190,13 +191,13 @@ test("portrait selection survives section changes and immediate upload does not 
   await section(page, "system");
   await section(page, "appearance");
   await expect(slot.getByRole("img")).toHaveAttribute("src", preview!);
-  await slot
-    .getByRole("button", { name: "Upload portrait", exact: true })
-    .click();
-  await expect(slot.getByRole("img")).toHaveAttribute(
-    "src",
-    /resources\/portraits/,
-  );
+  expect(
+    (
+      await (
+        await page.request.get(`${api}/characters/${character.id}/portraits`)
+      ).json()
+    ).portraits,
+  ).toEqual([]);
   expect(
     (await (await page.request.get(`${api}/characters/${character.id}`)).json())
       .name,
@@ -213,4 +214,7 @@ test("portrait selection survives section changes and immediate upload does not 
   await expect(
     page.getByRole("heading", { name: "Draft name", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Portrait of Draft name" }),
+  ).toHaveAttribute("src", /DEFAULT\?v=/);
 });

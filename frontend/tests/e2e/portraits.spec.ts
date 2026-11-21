@@ -13,95 +13,155 @@ async function character(page: import("@playwright/test").Page) {
   await editorSection(page, "appearance");
   return c;
 }
-test("default portrait previews, uploads, replaces, removes with keyboard confirmation and Chinese labels", async ({
+const pick = (
+  slot: import("@playwright/test").Locator,
+  name: string,
+  buffer = png,
+  mimeType = "image/png",
+) =>
+  slot.locator('input[type="file"]').setInputFiles({ name, mimeType, buffer });
+const stored = async (page: import("@playwright/test").Page, id: string) =>
+  (
+    await (
+      await page.request.get(`${api}/__seed/api/v1/characters/${id}/portraits`)
+    ).json()
+  ).portraits;
+
+test("saved portrait, local replacements, discard and Chinese removal on mobile", async ({
   page,
 }) => {
   const c = await character(page);
-  const panel = page.getByRole("region", {
-      name: "Character Portraits",
-      exact: true,
-    }),
-    defaultSlot = panel.getByRole("region", {
-      name: "Default portrait",
-      exact: true,
-    });
-  await expect(
-    panel.getByRole("checkbox", { name: "Enable Expression Variants" }),
-  ).not.toBeChecked();
-  await expect(
-    panel.getByRole("region", { name: "Happy", exact: true }),
-  ).toHaveCount(0);
-  await defaultSlot.getByLabel("Choose portrait image").setInputFiles({
-    name: "portrait.png",
-    mimeType: "image/png",
-    buffer: png,
-  });
-  await expect(defaultSlot.getByRole("img")).toHaveAttribute("src", /^blob:/);
-  await defaultSlot
-    .getByRole("button", { name: "Upload portrait", exact: true })
-    .click();
-  await expect(
-    panel.getByRole("status").filter({ hasText: /^\d+ portraits? stored$/ }),
-  ).toHaveText("1 portrait stored");
-  await expect(defaultSlot.getByRole("img")).toHaveAttribute(
-    "src",
-    /resources\/portraits/,
-  );
-  const first = await defaultSlot.getByRole("img").getAttribute("src");
-  await defaultSlot.getByLabel("Choose portrait image").setInputFiles({
-    name: "replacement.png",
-    mimeType: "image/png",
-    buffer: png,
-  });
-  await defaultSlot
-    .getByRole("button", { name: "Replace portrait", exact: true })
-    .click();
-  await expect(defaultSlot.getByRole("img")).not.toHaveAttribute("src", first!);
-  await expect(defaultSlot.getByRole("img")).toHaveAttribute(
-    "src",
-    /resources\/portraits/,
-  );
+  const original = await (
+    await page.request.post(
+      `${api}/__seed/api/v1/characters/${c.id}/portraits/DEFAULT`,
+      {
+        multipart: {
+          file: { name: "saved.png", mimeType: "image/png", buffer: png },
+        },
+      },
+    )
+  ).json();
+  const conv = await (
+    await page.request.post(`${api}/__seed/api/v1/conversations`, {
+      data: { title: "Portrait", characterId: c.id },
+    })
+  ).json();
   await page.reload();
   await editorSection(page, "appearance");
-  await expect(defaultSlot.getByRole("img")).toBeVisible();
-  const trigger = defaultSlot.getByRole("button", {
-    name: "Remove portrait",
+  await page.setViewportSize({ width: 320, height: 650 });
+  const slot = page.getByRole("region", {
+    name: "Default portrait",
     exact: true,
   });
-  await trigger.click();
-  const dialog = page.getByRole("dialog", {
-    name: "Remove this portrait?",
-    exact: true,
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  const cancel = page.getByRole("link", { name: "Cancel", exact: true });
+  const preview = slot.getByRole("img");
+  await expect(preview).toHaveAttribute("src", new RegExp(original.id));
+  const writes: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/resources/"))
+      writes.push(r.url());
   });
-  await expect(
-    dialog.getByRole("button", { name: "Cancel", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(dialog).not.toBeVisible();
-  await expect(trigger).toBeFocused();
-  await setLanguage(page, "zh-CN");
-  await editorSection(page, "appearance");
-  const chinese = page.getByRole("region", { name: "角色立绘", exact: true });
-  await chinese
-    .getByRole("region", { name: "默认立绘", exact: true })
-    .getByRole("button", { name: "移除立绘", exact: true })
-    .click();
-  await page
-    .getByRole("dialog", { name: "移除此立绘？" })
-    .getByRole("button", { name: "确认移除", exact: true })
-    .click();
-  await expect(
-    chinese.getByRole("status").filter({ hasText: /^已保存 \d+ 张立绘$/ }),
-  ).toHaveText("已保存 0 张立绘");
+  await pick(slot, "first.png");
+  const unsaved = slot.getByRole("img", {
+    name: "Unsaved default portrait preview",
+  });
+  await expect(unsaved).toHaveAttribute("src", /^blob:/);
+  const first = await unsaved.evaluate(async (element) => {
+    const image = element as HTMLImageElement;
+    await image.decode();
+    return image.src;
+  });
+  await pick(slot, "second.png");
+  await expect(preview).toHaveAttribute("src", /^blob:/);
+  await expect(preview).not.toHaveAttribute("src", first);
   expect(
-    (
-      await (
-        await page.request.get(
-          `${api}/__seed/api/v1/characters/${c.id}/portraits`,
-        )
-      ).json()
-    ).portraits,
-  ).toHaveLength(0);
+    await page.evaluate(async (oldUrl) => {
+      const image = new Image();
+      image.src = oldUrl;
+      return image.decode().then(
+        () => "available",
+        () => "revoked",
+      );
+    }, first),
+  ).toBe("revoked");
+  await expect(save).toBeEnabled();
+  await expect(save).toBeInViewport();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await slot
+    .getByRole("button", { name: "Remove portrait", exact: true })
+    .click();
+  await expect(slot.getByText("No default portrait.")).toBeVisible();
+  await expect(
+    page.getByText("Unsaved character changes", { exact: true }),
+  ).toBeVisible();
+  await Promise.all([
+    new Promise<void>((resolve, reject) =>
+      page.once("dialog", (d) => d.dismiss().then(resolve, reject)),
+    ),
+    cancel.click(),
+  ]);
+  await expect(slot.getByText("No default portrait.")).toBeVisible();
+  await Promise.all([
+    new Promise<void>((resolve, reject) =>
+      page.once("dialog", (d) => d.accept().then(resolve, reject)),
+    ),
+    cancel.click(),
+  ]);
+  await expect(
+    page.getByRole("img", { name: "Portrait of Portrait companion" }),
+  ).toHaveAttribute("src", new RegExp(original.id));
+  expect(writes).toEqual([]);
+  await page.goto(`/characters/${c.id}/edit`);
+  await editorSection(page, "appearance");
+  await expect(preview).toHaveAttribute("src", new RegExp(original.id));
+  await pick(slot, "replacement.png");
+  // While Detail loads, the editor should display the acknowledged version.
+  let openDetail!: () => void;
+  const detailGate = new Promise<void>((resolve) => {
+    openDetail = resolve;
+  });
+  await page.route(
+    `**/characters/${c.id}.data*`,
+    async (route) => {
+      await detailGate;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await save.click();
+    await expect(preview).toHaveAttribute("src", /DEFAULT\?v=/);
+    await expect(preview).not.toHaveAttribute("src", new RegExp(original.id));
+  } finally {
+    openDetail();
+  }
+  await expect(page).toHaveURL(new RegExp(`/characters/${c.id}$`));
+  const [replacement] = await stored(page, c.id);
+  expect(replacement.originalFilename).toBe("replacement.png");
+  expect(replacement.id).not.toBe(original.id);
+  expect(writes).toHaveLength(1);
+  await page.goto(`/?conversation=${conv.id}`);
+  await expect(
+    page.getByRole("region", { name: "Chat character" }).getByRole("img"),
+  ).toHaveAttribute("src", new RegExp(replacement.id));
+  await setLanguage(page, "zh-CN");
+  await page.goto(`/characters/${c.id}/edit`);
+  await editorSection(page, "appearance");
+  const chinese = page.getByRole("region", { name: "默认立绘", exact: true });
+  await expect(chinese.getByText(/点击「保存」生效/)).toBeVisible();
+  await chinese
+    .getByRole("button", { name: "移除立绘", exact: true })
+    .press("Enter");
+  await expect(chinese.getByText("暂无默认立绘。")).toBeVisible();
+  expect((await stored(page, c.id))[0].id).toBe(replacement.id);
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/characters/${c.id}$`));
+  expect(await stored(page, c.id)).toEqual([]);
 });
 test("optional variants persist while disabled and current mood chooses the small chat avatar", async ({
   page,
@@ -201,46 +261,113 @@ test("optional variants persist while disabled and current mood chooses the smal
     ),
   ).toBe(true);
 });
-test("upload failure and byte validation preserve selection and allow safe retry", async ({
+test("invalid files, field failures and partial saves keep the draft retryable", async ({
   page,
 }) => {
-  await character(page);
+  const c = await character(page);
   const slot = page.getByRole("region", {
     name: "Default portrait",
     exact: true,
   });
-  await slot.getByLabel("Choose portrait image").setInputFiles({
-    name: "empty.png",
-    mimeType: "image/png",
-    buffer: Buffer.alloc(0),
-  });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await pick(slot, "empty.png", Buffer.alloc(0));
   await expect(slot.getByRole("alert")).toContainText("nonempty");
+  await pick(slot, "vector.svg", Buffer.from("<svg/>"), "image/svg+xml");
+  await expect(slot.getByRole("alert")).toBeVisible();
+  await expect(slot.getByRole("img")).toHaveCount(0);
+  await pick(slot, "draft.png");
+  await slot
+    .getByRole("button", { name: "Remove portrait", exact: true })
+    .click();
   await expect(
-    slot.getByRole("button", { name: "Upload portrait", exact: true }),
-  ).toBeDisabled();
-  await slot.getByLabel("Choose portrait image").setInputFiles({
-    name: "portrait.png",
-    mimeType: "image/png",
-    buffer: png,
+    page.getByText("No unsaved character changes", { exact: true }),
+  ).toBeVisible();
+  await pick(slot, "draft.png");
+  await editorSection(page, "basic");
+  await page
+    .getByRole("textbox", { name: /Character Name/ })
+    .fill("Saved fields");
+  const writes: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/resources/"))
+      writes.push(new URL(r.url()).pathname);
   });
+  await page.request.post(`${api}/__fault`, {
+    data: { method: "PUT", path: `/characters/${c.id}`, status: 503 },
+  });
+  await save.click();
+  await expect(page.getByRole("alert")).toContainText("backend is unavailable");
+  expect(writes).toEqual(["/resources/mutations"]);
+  await editorSection(page, "appearance");
+  await expect(slot.getByRole("img")).toHaveAttribute("src", /^blob:/);
   await page.request.post(`${api}/__fault`, {
     data: { method: "POST", path: "/DEFAULT", status: 503 },
   });
-  await slot
-    .getByRole("button", { name: "Upload portrait", exact: true })
-    .click();
-  await expect(slot.getByRole("alert")).toContainText("backend is unavailable");
-  // Keep the saved status visible beside the old count during revalidation.
+  await save.click();
+  await expect(page.getByText(/Character fields were saved/)).toBeVisible();
+  await expect(slot.getByRole("img")).toHaveAttribute("src", /^blob:/);
+  expect(
+    (
+      await (
+        await page.request.get(`${api}/__seed/api/v1/characters/${c.id}`)
+      ).json()
+    ).name,
+  ).toBe("Saved fields");
+  expect(await stored(page, c.id)).toEqual([]);
+  const portraitPath = `/resources/portraits/${c.id}/DEFAULT`;
+  expect(writes).toEqual([
+    "/resources/mutations",
+    "/resources/mutations",
+    portraitPath,
+  ]);
   await page.request.post(`${api}/__fault`, {
-    data: { method: "GET", path: "/portraits", delay: 1200 },
+    data: { method: "POST", path: "/DEFAULT", delay: 400 },
   });
-  await slot
-    .getByRole("button", { name: "Upload portrait", exact: true })
+  await save.dblclick();
+  await expect(page).toHaveURL(new RegExp(`/characters/${c.id}$`));
+  expect((await stored(page, c.id))[0].originalFilename).toBe("draft.png");
+  expect(writes.slice(3)).toEqual([portraitPath]);
+});
+
+test("removal can be retried after the server committed and the response was lost", async ({
+  page,
+}) => {
+  const c = await character(page);
+  await page.request.post(
+    `${api}/__seed/api/v1/characters/${c.id}/portraits/DEFAULT`,
+    {
+      multipart: {
+        file: { name: "saved.png", mimeType: "image/png", buffer: png },
+      },
+    },
+  );
+  await page.reload();
+  await editorSection(page, "appearance");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Remove portrait", exact: true })
     .click();
+  await page.route(
+    `**/resources/portraits/${c.id}/DEFAULT`,
+    async (route) => {
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
+  await save.click();
   await expect(
-    page
-      .getByRole("region", { name: "Character Portraits", exact: true })
-      .getByRole("status")
-      .filter({ hasText: /^\d+ portraits? stored$/ }),
-  ).toHaveText("1 portrait stored");
+    page.getByText(/Could not confirm the default portrait change/),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Unsaved character changes", { exact: true }),
+  ).toBeVisible();
+  expect(await stored(page, c.id)).toEqual([]);
+  await save.click();
+  await expect(page).toHaveURL(new RegExp(`/characters/${c.id}$`));
+  await expect(
+    page.getByRole("heading", { name: "Portrait companion", exact: true }),
+  ).toBeVisible();
 });

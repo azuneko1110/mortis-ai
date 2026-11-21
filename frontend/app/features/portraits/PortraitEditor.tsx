@@ -1,5 +1,5 @@
 import { CsrfForm, useCsrf } from "~/lib/auth/CsrfForm";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
@@ -11,6 +11,7 @@ import {
   type PortraitView,
   type PortraitSlot,
   type Portrait,
+  type DefaultPortraitEdit,
 } from "./model";
 function FilePreview({ file, alt }: { file: File; alt: string }) {
   const image = useRef<HTMLImageElement>(null);
@@ -44,6 +45,113 @@ function StoredPreview({ portrait, alt }: { portrait: Portrait; alt: string }) {
     />
   );
 }
+function ImageChooser({
+  file,
+  onSelect,
+  staged = false,
+  inputRef,
+}: {
+  file: File | null;
+  onSelect: (file: File | null) => void;
+  staged?: boolean;
+  inputRef?: React.Ref<HTMLInputElement>;
+}) {
+  const { t } = useTranslation();
+  const errorId = useId();
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <div className="space-y-2">
+      <label className="secondary-button relative min-h-11 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-soft">
+        {t("portraits.choose")}
+        <input
+          ref={inputRef}
+          name="file"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          required={!staged}
+          className="absolute inset-0 size-full cursor-pointer opacity-0"
+          aria-invalid={invalid}
+          aria-describedby={invalid ? errorId : undefined}
+          onChange={(event) => {
+            const next = event.currentTarget.files?.[0];
+            if (!next) return;
+            const valid =
+              validUpload(next) &&
+              (!staged ||
+                !next.type ||
+                ["image/png", "image/jpeg", "image/webp"].includes(next.type));
+            setInvalid(!valid);
+            onSelect(valid ? next : null);
+            if (staged) event.currentTarget.value = "";
+          }}
+        />
+      </label>
+      {file && <p className="break-all text-xs text-muted">{file.name}</p>}
+      {invalid && (
+        <p id={errorId} role="alert">
+          {t("portraits.invalid")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DefaultSlotEditor({
+  portrait,
+  edit,
+  onChange,
+}: {
+  portrait?: Portrait;
+  edit: DefaultPortraitEdit;
+  onChange: (next: DefaultPortraitEdit) => void;
+}) {
+  const { t } = useTranslation();
+  const chooser = useRef<HTMLInputElement>(null);
+  const file = edit instanceof File ? edit : null;
+  const alt = t("portraits.previewAlt", {
+    expression: t("portraits.slots.DEFAULT"),
+  });
+  return (
+    <section
+      aria-label={t("portraits.slots.DEFAULT")}
+      className="portrait-slot grid gap-4 rounded-field border border-line p-4 sm:grid-cols-[180px_minmax(0,1fr)]"
+    >
+      <h3 className="text-sm font-medium sm:col-span-2">
+        {t("portraits.slots.DEFAULT")}
+      </h3>
+      <div className="flex min-h-24 items-center justify-center">
+        {file ? (
+          <FilePreview file={file} alt={t("portraits.pendingAlt")} />
+        ) : portrait && edit !== "remove" ? (
+          <StoredPreview key={portrait.id} portrait={portrait} alt={alt} />
+        ) : (
+          <p className="text-sm text-muted">{t("portraits.emptyPreview")}</p>
+        )}
+      </div>
+      <div className="min-w-0 space-y-3">
+        <ImageChooser
+          file={file}
+          onSelect={onChange}
+          staged
+          inputRef={chooser}
+        />
+        {(file || (portrait && edit !== "remove")) && (
+          <button
+            type="button"
+            className="secondary-button character-delete-action min-h-11"
+            onClick={() => {
+              onChange(portrait ? "remove" : null);
+              chooser.current?.focus();
+            }}
+          >
+            {t("portraits.remove")}
+          </button>
+        )}
+        <p className="text-sm text-muted">{t("portraits.saveHint")}</p>
+      </div>
+    </section>
+  );
+}
 function SlotEditor({
   id,
   slot,
@@ -57,10 +165,8 @@ function SlotEditor({
   const upload = useFetcher<typeof action>();
   const remove = useFetcher<typeof action>();
   const busy = upload.state !== "idle" || remove.state !== "idle";
-  const [file, setFile] = useState<File | null>(null),
-    [invalid, setInvalid] = useState(false);
-  const input = useRef<HTMLInputElement>(null),
-    dialog = useRef<HTMLDialogElement>(null),
+  const [file, setFile] = useState<File | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null),
     opener = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   useEffect(() => {
@@ -115,37 +221,12 @@ function SlotEditor({
           }}
           className="space-y-2"
         >
-          <label className="sr-only">
-            {t("portraits.choose")}
-            <input
-              ref={input}
-              name="file"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              required
-              disabled={busy}
-              tabIndex={-1}
-              className="sr-only"
-              onChange={(event) => {
-                const next = event.target.files?.[0] ?? null;
-                setInvalid(!!next && !validUpload(next));
-                setFile(next && validUpload(next) ? next : null);
-                pending.current = false;
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            disabled={busy}
-            className="secondary-button min-h-11"
-            onClick={() => input.current?.click()}
-          >
-            {t("portraits.choose")}
-          </button>
-          {file && <p className="break-all text-xs text-muted">{file.name}</p>}
+          <fieldset disabled={busy} className="contents">
+            <ImageChooser file={file} onSelect={setFile} />
+          </fieldset>
           <button
             type="submit"
-            disabled={busy || !file || invalid}
+            disabled={busy || !file}
             className="secondary-button"
           >
             {t(
@@ -157,7 +238,6 @@ function SlotEditor({
             )}
           </button>
         </CsrfForm>
-        {invalid && <p role="alert">{t("portraits.invalid")}</p>}
         <ApiFeedback error={upload.data?.error} />
         <ApiFeedback error={remove.data?.error} />
         {upload.data?.ok && (
@@ -212,11 +292,21 @@ function SlotEditor({
 export function PortraitEditor({
   id,
   view,
+  confirmedPortrait,
+  edit,
+  onChange,
 }: {
   id: string;
   view: PortraitView | null;
+  confirmedPortrait?: Portrait | null;
+  edit: DefaultPortraitEdit;
+  onChange: (edit: DefaultPortraitEdit) => void;
 }) {
   const { t } = useTranslation();
+  const defaultPortrait =
+    confirmedPortrait !== undefined
+      ? confirmedPortrait
+      : view?.portraits.find((p) => p.expression === "DEFAULT");
   const settings = useFetcher<typeof action>();
   const { token } = useCsrf();
   const [optimistic, setOptimistic] = useState<{
@@ -227,25 +317,27 @@ export function PortraitEditor({
     <section aria-label={t("portraits.title")} className="space-y-4">
       <h2 className="text-lg font-medium">{t("portraits.title")}</h2>
       <p className="text-sm text-muted">{t("portraits.hint")}</p>
-      <p className="text-sm text-muted">{t("characters.editor.mediaSaved")}</p>
       {view && (
         <p role="status" className="text-xs text-muted">
-          {t("portraits.count", { count: view.portraits.length })}
+          {t("portraits.count", {
+            count:
+              view.portraits.filter((p) => p.expression !== "DEFAULT").length +
+              (defaultPortrait ? 1 : 0),
+          })}
         </p>
       )}
       {!view ? (
         <p role="alert">{t("portraits.unavailable")}</p>
       ) : (
         <>
-          <SlotEditor
-            key={
-              view.portraits.find((p) => p.expression === "DEFAULT")?.id ??
-              "DEFAULT"
-            }
-            id={id}
-            slot="DEFAULT"
-            portrait={view.portraits.find((p) => p.expression === "DEFAULT")}
+          <DefaultSlotEditor
+            portrait={defaultPortrait ?? undefined}
+            edit={edit}
+            onChange={onChange}
           />
+          <p className="text-sm text-muted">
+            {t("characters.editor.mediaSaved")}
+          </p>
           <CsrfForm
             fetcher={settings}
             method="post"

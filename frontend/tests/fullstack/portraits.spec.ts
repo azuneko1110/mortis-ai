@@ -22,12 +22,10 @@ test("portraits stay outside provider payloads while real upload, mood, SSE and 
     mimeType: "image/png",
     buffer: png,
   });
-  await slot
-    .getByRole("button", { name: "Upload portrait", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
-    panel.getByRole("status").filter({ hasText: /^\d+ portraits? stored$/ }),
-  ).toHaveText("1 portrait stored");
+    page.getByRole("img", { name: "Portrait of Portrait fullstack" }),
+  ).toBeVisible();
   const uploaded = await request.post(
     `${api}/characters/${c.id}/portraits/HAPPY`,
     {

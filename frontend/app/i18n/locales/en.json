@@ -215,7 +215,7 @@
       "saved": "No unsaved character changes",
       "expand": "Expand editor",
       "collapse": "Collapse editor",
-      "mediaSaved": "Portrait uploads, removals, and expression-variant settings save immediately and are separate from Save. Selecting a file alone does not upload it."
+      "mediaSaved": "Expression variant images and settings are saved separately."
     }
   },
   "api": {
@@ -561,7 +561,7 @@
     "enabled": "Enable Expression Variants",
     "fallback": "Variants use the current mood, then the default portrait, then the existing avatar. Disabling keeps uploaded variants.",
     "uploading": "Uploading…",
-    "invalid": "Choose a nonempty image no larger than 5 MiB.",
+    "invalid": "Choose a nonempty PNG, JPEG or WebP image no larger than 5 MiB.",
     "saved": "Portrait saved.",
     "unavailable": "Portrait controls are unavailable. Reload to retry.",
     "none": "No portrait uploaded.",
@@ -577,7 +577,12 @@
       "WORRIED": "Worried",
       "FRUSTRATED": "Frustrated",
       "CALM": "Calm"
-    }
+    },
+    "saveHint": "Select Save to apply changes to the default portrait.",
+    "pendingAlt": "Unsaved default portrait preview",
+    "emptyPreview": "No default portrait.",
+    "saveFailed": "Could not confirm the default portrait change. Select Save to retry.",
+    "partialSave": "Character fields were saved. The default portrait change is unconfirmed. Select Save to retry."
   },
   "archive": {
     "search": "Search chats",

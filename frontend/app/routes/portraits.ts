@@ -8,6 +8,7 @@ import {
   portraitSlots,
   validUpload,
   type PortraitSlot,
+  type Portrait,
 } from "~/features/portraits/model";
 function identifiers(params: Route.LoaderArgs["params"]) {
   if (
@@ -80,6 +81,7 @@ export async function action({ params, request }: Route.ActionArgs) {
     async (client, csrf) => {
       const { id, slot } = identifiers(params);
       if (request.method !== "POST") throw new ApiError("validation", 405);
+      let savedPortrait: Portrait | null = null;
       if (
         request.headers.get("content-type")?.startsWith("multipart/form-data")
       ) {
@@ -88,13 +90,27 @@ export async function action({ params, request }: Route.ActionArgs) {
         const file = form.get("file");
         if (!(file instanceof File) || !validUpload(file))
           throw new ApiError("validation", 400);
-        await portraitsApi.upload(id, slot, file, request.signal, client);
+        savedPortrait = await portraitsApi.upload(
+          id,
+          slot,
+          file,
+          request.signal,
+          client,
+        );
       } else {
         const form = await uploadForm(request, 512);
         csrf(form.get("_csrf"));
-        if (form.get("intent") === "delete")
-          await portraitsApi.delete(id, slot, request.signal, client);
-        else if (
+        if (form.get("intent") === "delete") {
+          // A retry can arrive after a successful removal whose response was lost.
+          // Check the owned character's catalog before declaring the slot empty.
+          if (
+            slot !== "DEFAULT" ||
+            (await portraitsApi.get(id, request.signal, client)).portraits.some(
+              (p) => p.expression === slot,
+            )
+          )
+            await portraitsApi.delete(id, slot, request.signal, client);
+        } else if (
           form.get("intent") === "settings" &&
           ["true", "false"].includes(String(form.get("enabled") ?? ""))
         )
@@ -106,7 +122,12 @@ export async function action({ params, request }: Route.ActionArgs) {
           );
         else throw new ApiError("validation", 400);
       }
-      return { ok: true as const, error: null, revision: crypto.randomUUID() };
+      return {
+        ok: true as const,
+        error: null,
+        revision: crypto.randomUUID(),
+        portrait: savedPortrait,
+      };
     },
     (error) => ({ ok: false as const, error, revision: null }),
   );

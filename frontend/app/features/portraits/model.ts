@@ -2,6 +2,7 @@ import { moods } from "../character-state/model.ts";
 import { isId } from "../../lib/api/models.ts";
 export const portraitSlots = ["DEFAULT", ...moods] as const;
 export type PortraitSlot = (typeof portraitSlots)[number];
+export type DefaultPortraitEdit = File | "remove" | null;
 export interface Portrait {
   id: string;
   characterId: string;
