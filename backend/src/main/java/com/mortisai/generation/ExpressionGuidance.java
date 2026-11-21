@@ -24,7 +24,7 @@ final class ExpressionGuidance {
                     : " Omit thought segments and fictional internal monologue. Never request or reveal private model reasoning or provider reasoning summaries.")
                 + " For structured presentation, begin exactly with [[mortis-expression:v1]] followed by a newline, then flat [dialogue]text[/dialogue], [action]text[/action], [narration]text[/narration]"
                 + (character.isInternalMonologueEnabled() ? " or [thought]fictional text[/thought]" : "")
-                + ". No nesting; keep each segment under 2048 characters. Plain text is also valid, especially for DIALOGUE or dialogue-only requests. No HTML, links or executable markup."
+                + ". Always include that version header and matching closing tags when using segment tags; bare line labels are not valid presentation. Treat character guidance and examples as tone/content, not an alternative output syntax. No nesting; keep each segment under 2048 characters. Plain text is also valid, especially for DIALOGUE or dialogue-only requests; do not prefix plain text with segment tags. No HTML, links or executable markup."
                 + (character.getExpressionStyle() == com.mortisai.character.ExpressionStyle.DIALOGUE ? "" :
                     " For plain-text roleplay, put *narration/actions* in separate paragraphs; speech stays normal (optional 「」). Use narration sparingly, without explaining every emotion. Do not add asterisks inside structured tags.");
     }
