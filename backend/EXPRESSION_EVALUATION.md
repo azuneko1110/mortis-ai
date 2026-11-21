@@ -230,6 +230,15 @@ Execution requires ALL of the following:
    the chosen key is not used by Production; a renamed environment variable alone
    cannot prove credential separation.
 
+   The live entry point validates the dedicated value before constructing a provider:
+   it must start with the exact `xai-` prefix, contain at least one character after
+   the prefix, and contain only ASCII characters U+0021 through U+007E. Empty/missing
+   values, whitespace, controls (including DEL), and all non-ASCII characters are
+   rejected with a fixed error. The harness never trims, normalizes, logs, persists
+   or hashes the credential. Invalid input creates no run directory or consumed
+   dispatch attempt. These checks apply only to the evaluation entry point; they
+   do not prove provider-side key identity, permissions, expiry or billing readiness.
+
 For strict mode copy src/test/resources/expression/approval.example.json to a private
 file outside the repository (0600). For informed mode use informed-approval.example.json.
 Both have approved=false and dedicatedEvaluationKey=false; informed acknowledgments

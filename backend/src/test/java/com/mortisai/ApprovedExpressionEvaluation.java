@@ -15,11 +15,16 @@ class ApprovedExpressionEvaluation {
         var approval=ExpressionEvaluation.approval(Path.of(System.getProperty("expression.approval","")));
         if (!approval.mode().value.equals(System.getProperty("expression.costMode","")))
             throw new IllegalArgumentException("Command cost mode must explicitly match approval mode");
-        String key=System.getenv("XAI_EVALUATION_API_KEY");
-        if (key==null || key.isBlank()) throw new IllegalArgumentException("Missing dedicated non-production evaluation credential");
-        // Same endpoint, output cap, timeout and omitted sampling fields for all six cases.
-        var provider=new ObservedExpressionProvider(new XaiSettings(key,"grok-4.7","https://api.x.ai/v1",120,1024));
+        var provider=providerForCredential(System.getenv("XAI_EVALUATION_API_KEY"));
         ExpressionEvaluation.run(approval,provider);
+    }
+    static ObservedExpressionProvider providerForCredential(String key) {
+        // Evaluation-only fail-closed validation. Never trim, normalize, log, or hash the secret.
+        if (key==null || !key.startsWith("xai-") || key.length()<=4
+                || key.chars().anyMatch(character->character<33 || character>126))
+            throw new IllegalArgumentException("Invalid dedicated non-production evaluation credential");
+        // Same endpoint, output cap, timeout and omitted sampling fields for all six cases.
+        return new ObservedExpressionProvider(new XaiSettings(key,"grok-4.7","https://api.x.ai/v1",120,1024));
     }
 }
 
