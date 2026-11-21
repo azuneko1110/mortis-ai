@@ -13,12 +13,13 @@ class ApprovedExpressionEvaluation {
                 || !"false".equals(System.getProperty("jdk.httpclient.enableAllMethodRetry","false")))
             throw new IllegalArgumentException("Disable HTTP connect retries before constructing the adapter");
         var approval=ExpressionEvaluation.approval(Path.of(System.getProperty("expression.approval","")));
-        String key=System.getenv("XAI_API_KEY");
-        if (key==null || key.isBlank()) throw new IllegalArgumentException("Missing selected provider credential");
+        if (!approval.mode().value.equals(System.getProperty("expression.costMode","")))
+            throw new IllegalArgumentException("Command cost mode must explicitly match approval mode");
+        String key=System.getenv("XAI_EVALUATION_API_KEY");
+        if (key==null || key.isBlank()) throw new IllegalArgumentException("Missing dedicated non-production evaluation credential");
         // Same endpoint, output cap, timeout and omitted sampling fields for all six cases.
-        var provider=new XaiGrokLlmProvider(new XaiSettings(key,"grok-4.7","https://api.x.ai/v1",120,1024),
-                ExpressionEvaluation.JSON);
-        ExpressionEvaluation.run(approval.directory(),provider,true,approval.budget(),approval.reserve());
+        var provider=new ObservedExpressionProvider(new XaiSettings(key,"grok-4.7","https://api.x.ai/v1",120,1024));
+        ExpressionEvaluation.run(approval,provider);
     }
 }
 

@@ -61,5 +61,10 @@ public final class ExpressionEvaluationCases {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
         } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
+    public static String fixtureHash() {
+        try (var input=ExpressionEvaluationCases.class.getResourceAsStream("/expression/evaluation-v1.json")) {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Objects.requireNonNull(input).readAllBytes()));
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
 }
 

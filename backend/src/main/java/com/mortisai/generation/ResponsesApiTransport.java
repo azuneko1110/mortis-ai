@@ -31,6 +31,11 @@ final class ResponsesApiTransport {
         if ((!official && !fixture) || base.getUserInfo() != null || base.getQuery() != null || base.getFragment() != null) throw new GenerationFailure("configuration");
     }
     String generate(Connection c, Map<String,Object> payload, Cancellation cancellation, Consumer<String> delta, BiFunction<Integer,JsonNode,String> errorKind) {
+        return generate(c,payload,cancellation,delta,errorKind,event -> {});
+    }
+    // Optional observation only; ordinary application callers retain the original path.
+    String generate(Connection c, Map<String,Object> payload, Cancellation cancellation, Consumer<String> delta,
+                    BiFunction<Integer,JsonNode,String> errorKind, Consumer<JsonNode> observer) {
         var request = HttpRequest.newBuilder(URI.create(c.baseUrl().replaceAll("/$", "") + "/responses"))
                 .timeout(Duration.ofSeconds(c.timeoutSeconds()))
                 .header("Authorization", "Bearer " + c.apiKey()).header("Content-Type", "application/json").header("Accept", "text/event-stream")
@@ -57,6 +62,7 @@ final class ResponsesApiTransport {
                     // sufficient proof of successful generation on its own.
                     if ("[DONE]".equals(data)) return;
                     var event = json.readTree(data);
+                    observer.accept(event);
                     switch (event.path("type").asText()) {
                         case "response.output_text.delta" -> {
                             if (!event.path("delta").isString()) throw new GenerationFailure("unexpected");

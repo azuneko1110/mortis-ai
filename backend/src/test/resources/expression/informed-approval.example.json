@@ -1,0 +1,17 @@
+{
+  "approved": false,
+  "mode": "informed-cost",
+  "provider": "xai",
+  "model": "grok-4.7",
+  "maxRequests": 6,
+  "maxOutputTokens": 1024,
+  "syntheticDataOnly": true,
+  "dedicatedEvaluationKey": false,
+  "acknowledgeUncertainReasoningCharges": false,
+  "acknowledgeNoGuaranteedUsdLimit": false,
+  "planningEstimateUsd": "1.00",
+  "planSha256": "COPY_FROM_REVIEWED_DRY_MANIFEST",
+  "fixtureSha256": "COPY_FROM_REVIEWED_DRY_MANIFEST",
+  "revision": "COPY_REVIEWED_CLEAN_HARNESS_COMMIT",
+  "directory": "/absolute/existing/private-parent/new-expression-run"
+}

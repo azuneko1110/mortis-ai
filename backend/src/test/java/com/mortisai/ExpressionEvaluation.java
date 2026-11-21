@@ -5,89 +5,194 @@ import java.math.BigDecimal;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
+import java.util.function.Consumer;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Test-only runner: no Spring context, database, application endpoints, or workers. */
+/** Test-only foreground runner: no Spring context, database, application endpoints, or workers. */
 final class ExpressionEvaluation {
     private ExpressionEvaluation() {}
-    static final JsonMapper JSON = JsonMapper.builder().build();
-    static final BigDecimal MAX_BUDGET = new BigDecimal("1.00");
+    static final JsonMapper JSON=JsonMapper.builder().build();
+    private static final JsonMapper APPROVAL_JSON=JsonMapper.builder()
+            .enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
+    static final BigDecimal MAX_BUDGET=new BigDecimal("1.00");
+    enum CostMode {
+        STRICT("strict-budget"), INFORMED("informed-cost");
+        final String value;
+        CostMode(String value){this.value=value;}
+        static CostMode parse(String value){
+            return Arrays.stream(values()).filter(mode->mode.value.equals(value)).findFirst()
+                    .orElseThrow(()->new IllegalArgumentException("Explicit strict-budget or informed-cost mode required"));
+        }
+    }
+    record Approval(Path directory, CostMode mode, BigDecimal budget, BigDecimal reserve, BigDecimal planningEstimate) {}
 
     static String revision() throws Exception {
-        var process = new ProcessBuilder("git","rev-parse","HEAD").start();
-        String value = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
-        if (process.waitFor()!=0 || !value.matches("[0-9a-f]{40}")) throw new IllegalStateException("Git revision unavailable");
+        var process=new ProcessBuilder("git","rev-parse","HEAD").start();
+        String value=new String(process.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).strip();
+        if(process.waitFor()!=0 || !value.matches("[0-9a-f]{40}"))throw new IllegalStateException("Git revision unavailable");
         return value;
     }
 
-    static void run(Path directory, LlmProvider adapter, boolean live, BigDecimal budget, BigDecimal reserve) throws Exception {
-        var cases = ExpressionEvaluationCases.cases();
-        directory = directory.toAbsolutePath().normalize();
-        // Exclusive directory identity prevents reuse of one approval after failure/restart.
-        Files.createDirectory(directory, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-        write(directory.resolve("manifest.json"), Map.of(
-                "mode",live?"live":"mock","provider",live?"xai":"fake","model","grok-4.7",
-                "maxRequests",6,"maxOutputTokens",1024,"budgetUsd",budget,"reserveUsd",reserve,
-                "revision",revision(),"planSha256",ExpressionEvaluationCases.planHash(),
-                "fixture",ExpressionEvaluationCases.fixture()));
-        var gate = new DialogueEvaluationRun.Gate();
-        gate.begin(new DialogueEvaluationRun(live?"xai":"fake","grok-4.7",adapter,directory,6,budget,reserve));
-        for (var item : cases) {
-            Path request = directory.resolve(item.id()+".request.json");
-            gate.arm(context -> {
-                if (!context.equals(item.context())) throw new IllegalStateException("Case context changed");
-                write(request, Map.of("id",item.id(),"guidance",item.guidance(),"style",item.style(),
-                        "context",context,"planSha256",ExpressionEvaluationCases.planHash(),"reservedUsd",reserve));
+    /** Strict mode delegates to the existing reservation gate; informed mode has no dollar reservation. */
+    static final class AttemptGate implements LlmProvider {
+        private final LlmProvider adapter;
+        private final DialogueEvaluationRun.Gate strict;
+        private Consumer<ConversationContextBuilder.Context> preflight;
+        private int informedAttempts;
+        private boolean stopped;
+        AttemptGate(LlmProvider adapter,Approval approval,boolean live){
+            this.adapter=adapter;
+            if(approval.mode()==CostMode.STRICT){
+                strict=new DialogueEvaluationRun.Gate();
+                strict.begin(new DialogueEvaluationRun(live?"xai":"fake","grok-4.7",adapter,approval.directory(),6,approval.budget(),approval.reserve()));
+            }else strict=null;
+        }
+        synchronized int attempts(){return strict==null?informedAttempts:strict.attempts();}
+        synchronized void arm(Consumer<ConversationContextBuilder.Context> action){
+            if(stopped || preflight!=null)throw new IllegalStateException("Evaluation stopped or already armed");
+            preflight=Objects.requireNonNull(action);
+        }
+        @Override public int timeoutSeconds(){return adapter.timeoutSeconds();}
+        @Override public void checkConfiguration(){adapter.checkConfiguration();}
+        @Override public synchronized String generate(ConversationContextBuilder.Context context,Cancellation cancellation,Consumer<String> delta){
+            var check=preflight;preflight=null;
+            if(stopped || check==null || attempts()>=6)throw new IllegalStateException("Unarmed or exhausted evaluation");
+            try{
+                if(strict!=null){strict.arm(check);return strict.generate(context,cancellation,delta);}
+                check.accept(context);
+                informedAttempts++; // Consume the permission before a possibly billed/uncertain dispatch.
+                return adapter.generate(context,cancellation,delta);
+            }catch(RuntimeException error){stopped=true;throw error;}
+        }
+    }
+
+    static void run(Approval approval,ObservedExpressionProvider adapter)throws Exception{
+        require(adapter.isOfficialEndpoint(),"Live evaluation requires the fixed official endpoint");
+        runInternal(approval,adapter,true);
+    }
+    static void runMock(Approval approval,ObservedExpressionProvider adapter)throws Exception{
+        require(adapter.isFixtureEndpoint(),"Mock evaluation requires loopback and fixture-only credentials");
+        runInternal(approval,adapter,false);
+    }
+    private static void runInternal(Approval approval,LlmProvider adapter,boolean live)throws Exception{
+        var cases=ExpressionEvaluationCases.cases();
+        Path directory=approval.directory().toAbsolutePath().normalize();
+        Files.createDirectory(directory,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        var manifest=new LinkedHashMap<String,Object>();
+        manifest.put("mode",live?"live":"mock");manifest.put("provider",live?"xai":"fake");
+        manifest.put("model","grok-4.7");manifest.put("maxRequests",6);manifest.put("maxOutputTokens",1024);
+        manifest.put("costMode",approval.mode().value);manifest.put("budgetUsd",approval.budget());
+        manifest.put("reserveUsd",approval.reserve());manifest.put("planningEstimateUsd",approval.planningEstimate());
+        manifest.put("strictReservationEnforced",approval.mode()==CostMode.STRICT);
+        manifest.put("acknowledgeUncertainReasoningCharges",approval.mode()==CostMode.INFORMED);
+        manifest.put("acknowledgeNoGuaranteedUsdLimit",approval.mode()==CostMode.INFORMED);
+        manifest.put("revision",revision());manifest.put("planSha256",ExpressionEvaluationCases.planHash());
+        manifest.put("fixtureSha256",ExpressionEvaluationCases.fixtureHash());manifest.put("fixture",ExpressionEvaluationCases.fixture());
+        write(directory.resolve("manifest.json"),manifest);
+        var gate=new AttemptGate(adapter,approval,live);
+        BigDecimal reportedTotal=BigDecimal.ZERO;
+        for(var item:cases){
+            gate.arm(context->{
+                if(!context.equals(item.context()))throw new IllegalStateException("Case context changed");
+                var request=new LinkedHashMap<String,Object>();
+                request.put("id",item.id());request.put("guidance",item.guidance());request.put("style",item.style());
+                request.put("context",context);request.put("planSha256",ExpressionEvaluationCases.planHash());
+                request.put("costMode",approval.mode().value);request.put("reservedUsd",approval.reserve());
+                write(directory.resolve(item.id()+".request.json"),request);
             });
-            var text = new StringBuilder();
-            try {
-                String result = gate.generate(item.context(),new Cancellation(),text::append);
-                if (!result.equals(text.toString())) throw new IllegalStateException("Stream/final text mismatch");
-                // Usage is unavailable through the production adapter. Never fabricate measured costs.
-                var record = new LinkedHashMap<String,Object>();
-                record.put("id",item.id());record.put("mode",live?"live":"mock");
-                record.put("raw",result);record.put("usage",null);record.put("humanScores",null);
+            var text=new StringBuilder();
+            int beforeAttempts=gate.attempts();
+            try{
+                String result=gate.generate(item.context(),new Cancellation(),text::append);
+                if(!result.equals(text.toString()))throw new IllegalStateException("Stream/final text mismatch");
+                Map<String,Object> report=adapter instanceof ObservedExpressionProvider observed?observed.report():Map.of();
+                var record=new LinkedHashMap<String,Object>();
+                record.put("id",item.id());record.put("mode",live?"live":"mock");record.put("raw",result);
+                record.put("usage",report.get("usage"));record.put("reportedCostUsd",report.get("reportedCostUsd"));
+                record.put("providerReport",report);record.put("humanScores",null);
+                if(adapter instanceof ObservedExpressionProvider){
+                    BigDecimal actual=(BigDecimal)report.get("reportedCostUsd");
+                    if(actual==null)throw new IllegalStateException("Completed request lacks reported cost");
+                    reportedTotal=reportedTotal.add(actual);
+                    record.put("cumulativeReportedCostUsd",reportedTotal);
+                }
+                // Persist the completed response and available usage BEFORE enforcing any post-response stop.
                 write(directory.resolve(item.id()+".json"),record);
-            } catch (RuntimeException error) {
-                write(directory.resolve(item.id()+".failed.json"),Map.of("id",item.id(),
-                        "attemptConsumed",true,"category",error.getClass().getSimpleName()));
-                throw error; // Stop the entire run; no retry or repair, even after ambiguous failure.
+                if(approval.mode()==CostMode.STRICT && adapter instanceof ObservedExpressionProvider
+                        && (((BigDecimal)report.get("reportedCostUsd")).compareTo(approval.reserve())>0
+                        || reportedTotal.compareTo(approval.budget())>0))
+                    throw new IllegalStateException("Reported charge exceeded the strict attested bound");
+            }catch(RuntimeException error){
+                var failure=new LinkedHashMap<String,Object>();
+                failure.put("id",item.id());failure.put("attemptConsumed",gate.attempts()>beforeAttempts);failure.put("attempts",gate.attempts());
+                failure.put("category",error instanceof GenerationFailure g?g.code():error.getClass().getSimpleName());
+                if(adapter instanceof ObservedExpressionProvider observed)failure.put("providerReport",observed.report());
+                write(directory.resolve(item.id()+".failed.json"),failure);
+                throw error; // No retry, repair, fallback, continuation or resumption.
             }
         }
-        if (gate.attempts()!=6) throw new IllegalStateException("Expected exactly six dispatches");
+        if(gate.attempts()!=6)throw new IllegalStateException("Expected exactly six dispatches");
         System.out.println("Expression evaluation records: "+directory);
     }
-
-    static void write(Path path, Object value) {
-        try {
+    static void write(Path path,Object value){
+        try{
             Files.writeString(path,JSON.writerWithDefaultPrettyPrinter().writeValueAsString(value)+"\n",
                     StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE);
-        } catch (java.io.IOException e) { throw new IllegalStateException("Cannot write exclusive evaluation record"); }
+        }catch(java.io.IOException e){throw new IllegalStateException("Cannot write exclusive evaluation record");}
     }
 
-    record Approval(Path directory, BigDecimal budget, BigDecimal reserve) {}
-    static Approval approval(Path path) throws Exception {
-        var approval=JSON.readTree(Files.readString(path));
-        if (!approval.path("approved").asBoolean() || !approval.path("provider").asText().equals("xai")
-                || !approval.path("model").asText().equals("grok-4.7") || approval.path("maxRequests").asInt()!=6)
-            throw new IllegalArgumentException("Explicit xAI/grok-4.7/six-call approval required");
-        if (!approval.path("allInBoundVerified").asBoolean() || approval.path("boundEvidence").asText().isBlank())
-            throw new IllegalArgumentException("Verified all-in reservation including billable reasoning required");
-        BigDecimal budget=new BigDecimal(approval.path("budgetUsd").asText());
-        BigDecimal reserve=new BigDecimal(approval.path("reserveUsd").asText());
-        if (budget.signum()<=0 || budget.compareTo(MAX_BUDGET)>0 || reserve.signum()<=0
-                || reserve.multiply(BigDecimal.valueOf(6)).compareTo(budget)>0)
-            throw new IllegalArgumentException("Reservation exceeds approved budget (maximum USD 1.00)");
-        if (!approval.path("planSha256").asText().equals(ExpressionEvaluationCases.planHash())
-                || !approval.path("revision").asText().equals(revision()))
-            throw new IllegalArgumentException("Approval does not match reviewed plan/revision");
+    private static void require(boolean condition,String message){
+        if(!condition)throw new IllegalArgumentException(message);
+    }
+    private static boolean yes(JsonNode node,String key){return node.path(key).isBoolean() && node.path(key).asBoolean();}
+    private static BigDecimal positive(JsonNode node,String key){
+        require(node.path(key).isString() || node.path(key).isNumber(),"Missing numeric approval field");
+        BigDecimal value=new BigDecimal(node.path(key).asText());
+        require(value.signum()>0,"Positive approval amount required");return value;
+    }
+    static Approval parseApproval(JsonNode a,String revision,String planHash,String fixtureHash){
+        require(yes(a,"approved") && a.path("provider").asText().equals("xai")
+                && a.path("model").asText().equals("grok-4.7")
+                && a.path("maxRequests").isIntegralNumber() && a.path("maxRequests").canConvertToInt() && a.path("maxRequests").asInt()==6
+                && a.path("maxOutputTokens").isIntegralNumber() && a.path("maxOutputTokens").canConvertToInt() && a.path("maxOutputTokens").asInt()==1024,
+                "Explicit xAI/grok-4.7/six-call/1024-visible-token approval required");
+        require(yes(a,"syntheticDataOnly") && yes(a,"dedicatedEvaluationKey"),"Synthetic-only scope and dedicated non-production credential approval required");
+        CostMode mode=CostMode.parse(a.path("mode").asText());
+        var allowed=new HashSet<>(Set.of("approved","mode","provider","model","maxRequests","maxOutputTokens",
+                "syntheticDataOnly","dedicatedEvaluationKey","planSha256","fixtureSha256","revision","directory"));
+        allowed.addAll(mode==CostMode.STRICT?Set.of("budgetUsd","reserveUsd","allInBoundVerified","boundEvidence")
+                :Set.of("acknowledgeUncertainReasoningCharges","acknowledgeNoGuaranteedUsdLimit","planningEstimateUsd"));
+        require(a.properties().stream().allMatch(entry->allowed.contains(entry.getKey())),"Unexpected or mixed approval fields");
+        BigDecimal budget=null,reserve=null,estimate=null;
+        if(mode==CostMode.STRICT){
+            require(yes(a,"allInBoundVerified") && a.path("boundEvidence").isString() && !a.path("boundEvidence").asText().isBlank(),
+                    "Verified all-in reservation including billable reasoning required");
+            budget=positive(a,"budgetUsd");reserve=positive(a,"reserveUsd");
+            require(budget.compareTo(MAX_BUDGET)<=0 && reserve.multiply(BigDecimal.valueOf(6)).compareTo(budget)<=0,
+                    "Reservation exceeds approved strict budget (maximum USD 1.00)");
+        }else{
+            require(yes(a,"acknowledgeUncertainReasoningCharges") && yes(a,"acknowledgeNoGuaranteedUsdLimit"),
+                    "Explicit uncertain-reasoning and no-guaranteed-dollar-limit acknowledgments required");
+            if(a.hasNonNull("planningEstimateUsd"))estimate=positive(a,"planningEstimateUsd");
+        }
+        require(a.path("planSha256").asText().equals(planHash) && a.path("fixtureSha256").asText().equals(fixtureHash)
+                && a.path("revision").asText().equals(revision),"Approval does not match reviewed fixture/plan/revision");
+        Path directory=Path.of(a.path("directory").asText());
+        require(directory.isAbsolute() && !Files.exists(directory) && Files.isDirectory(directory.getParent()),
+                "New absolute run directory with an existing parent required");
+        return new Approval(directory,mode,budget,reserve,estimate);
+    }
+    static Approval approval(Path path)throws Exception{
+        var result=parseApproval(readApproval(path),revision(),
+                ExpressionEvaluationCases.planHash(),ExpressionEvaluationCases.fixtureHash());
         var status=new ProcessBuilder("git","status","--porcelain").start();
-        if (status.getInputStream().readAllBytes().length!=0 || status.waitFor()!=0)
-            throw new IllegalArgumentException("Review and commit harness before live execution");
-        Path directory=Path.of(approval.path("directory").asText());
-        if (!directory.isAbsolute() || Files.exists(directory) || !Files.isDirectory(directory.getParent()))
-            throw new IllegalArgumentException("New absolute run directory with an existing parent required");
-        return new Approval(directory,budget,reserve);
+        require(status.getInputStream().readAllBytes().length==0 && status.waitFor()==0,"Review and commit harness before live execution");
+        return result;
+    }
+    static JsonNode readApproval(Path path){
+        try{return APPROVAL_JSON.readTree(Files.readString(path));}
+        catch(Exception error){throw new IllegalArgumentException("Invalid or missing approval document");}
     }
 }
 

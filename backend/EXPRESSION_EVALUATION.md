@@ -2,8 +2,10 @@
 
 **Preparation only. No paid requests have been executed.** The live entry point
 is outside ordinary test discovery and also requires an explicit approval document.
-The example approval is deliberately invalid. Execution is currently **No-Go**:
-a verified all-in cost reservation covering reasoning is still missing.
+Both example approvals are deliberately disabled. Choose one mode explicitly:
+`strict-budget` requires a verified all-in reservation; `informed-cost` instead
+requires acknowledgment that reasoning-inclusive charges have no guaranteed USD cap.
+Neither this preparation nor a planning estimate authorizes paid execution.
 
 ## Exact six cases
 
@@ -45,9 +47,10 @@ reproducible statistical estimate. Record execution date and repository revision
 
 ## Existing harness reuse and safe dry run
 
-The new test-only runner reuses DialogueEvaluationRun.Gate for one-shot arming,
-attempt counting and cumulative worst-case budget reservations. It uses the production
-XaiGrokLlmProvider and context builder. It does NOT run the 21-case relationship
+The test-only runner reuses DialogueEvaluationRun.Gate for strict-mode reservations.
+Informed mode has a separate six-attempt gate with no dollar reservation. Both
+stop after a failed dispatch and consume that attempt before calling the provider.
+They use the production XaiGrokLlmProvider and context builder. It does NOT run the 21-case relationship
 baseline: that fixture uses a different matrix, a database and a 384-token cap.
 
 No Spring application, database, application endpoint, scheduled worker or Docker
@@ -55,22 +58,39 @@ container is needed. Paid generation is not selected by the preparation command:
 
 From backend/:
 
-    ./mvnw -o -Dtest=ExpressionEvaluationDryRunTest,DialogueEvaluationRunTest test
+    ./mvnw -o -Dtest=ExpressionEvaluationDryRunTest,ExpressionCostApprovalTest,ExpressionUsageReportingTest,DialogueEvaluationRunTest test
 
 The test uses only an in-process localhost HTTP mock with fixture credentials.
 It creates target/expression-evaluation/mock-<UUID>/ with mode=mock. The six canned
 responses are not model evaluations; leave their human quality scores unreviewed.
 The console prints the exact new directory. It contains:
 
-- manifest.json: case matrix, controls, repository revision, plan fingerprint, reservations.
+- manifest.json: case matrix, controls, revision, plan/fixture fingerprints, explicit cost mode,
+  strict reservations or non-binding planning estimate, and informed acknowledgments.
 - <ID>.request.json: exact synthetic context, recorded before dispatch.
 - <ID>.wire.json: exact mock-captured production-adapter request payload.
-- <ID>.json: completed visible response; usage and human scores initially null.
-- <ID>.failed.json: conservative consumed-attempt record on failure; no retry.
+- <ID>.json: completed visible response, available usage/reported USD cost, cumulative
+  reported cost and unreviewed human scores. Older unobserved mocks retain null usage.
+- <ID>.failed.json: consumed-attempt count, safe stop category and any available usage/cost
+  from an unexpected completed report; no retry. Missing reporting means unknown cost, not zero.
 
-Review every captured wire payload before approving a live run. The live adapter
-does not expose wire/usage callbacks, so live request records contain the same
-fingerprinted contexts; no claim is made that live usage was measured.
+Review every captured wire payload before approving a live run. The evaluation-only
+observer uses optional package-private request/event hooks in the existing adapter.
+Ordinary application callers retain no-op observation and unchanged behavior. Live
+records include the actual synthetic wire request in providerReport.request, the exact
+returned model, allowlisted usage numbers and reported cost. No authorization headers,
+credentials, encrypted reasoning or reasoning text are recorded.
+
+The observer requires the exact requested/returned model, token cap, approved context,
+streaming/non-stored/tool-free request and expected response configuration. It stops
+on changed model/configuration, background execution, continuation IDs, hosted tools,
+authentication/provider errors, missing/unknown usage fields, invalid counts or missing
+reported cost. It does not adapt schemas, substitute models or retry. It accepts
+reasoning tokens above 1024: usage.output_tokens includes reasoning, and only
+output_tokens minus reasoning_tokens must fit the visible cap. Inconsistent totals stop.
+The expected usage core is input_tokens, output_tokens, total_tokens,
+output_tokens_details.reasoning_tokens and integral nonnegative cost_in_usd_ticks;
+cached-token details and zero server-tool counters are captured when reported.
 
 Use Node 24 from frontend/ to run the offline parser tests:
 
@@ -156,17 +176,20 @@ The pricing page also describes a USD 0.05 pre-generation policy-violation fee;
 do not treat errors/refusals as automatically free.
 
 No defensible numerical maximum TOTAL charge has been established from these request
-limits. A proposed USD 1.00 authorization is a desired cap, not proof the provider
-will honor it. Do not insert a guessed reserve into the approval. First obtain a
-documented upper bound including billable reasoning and any applicable fees, or
-separately review a suitable provider-enforced isolated spending ceiling. Do not
-change account billing configuration as part of this preparation. A soft/postpaid
-limit can exclude prepaid spending and is not automatically an all-in cap.
+limits. Strict mode still requires an actual all-in bound; never insert a guessed
+reserve. Informed mode may record a USD 1.00 planning estimate, but that value is
+neither a reservation, a stopping threshold nor a guaranteed maximum. Actual reported
+cost may exceed it, including within a single request. The attempt cap is six, not
+a dollar cap. Do not change account billing configuration as part of this task.
 
-The existing production adapter discards usage metadata, so usage stays null unless
-independently attributable provider usage is supplied later. xAI documents
-usage.cost_in_usd_ticks (1 USD = 10^10 ticks); measured usage is not a reservation.
-Do not fetch billing/account data automatically.
+The evaluation observer captures usage.cost_in_usd_ticks and converts it exactly
+using 1 USD = 10^10 ticks, without estimating charges from token prices. Normal chat
+callers still do not expose usage. Reporting is after the request: it does not bound
+reasoning charges or prove an external hard cap. No billing/account API is called.
+Strict mode records a completed response/charge, then stops if actual cost exceeds
+its attested per-attempt bound or total budget. Informed mode does not compare actual
+cost to its planning estimate. Unexpected reports stop in both modes, retaining any
+valid available charge fields for reconciliation before another authorization.
 
 ## Approval gates and conditional live command
 
@@ -174,34 +197,47 @@ Execution requires ALL of the following:
 
 1. Review and commit the test harness, then rerun the mock preparation at that clean
    revision. No commit is created automatically by this task.
-2. Explicit operator approval of xAI, exact grok-4.7, at most SIX billable calls,
-   maximum USD budget (proposed 1.00), and one new private run-directory identity.
-3. A substantiated all-in per-attempt reservation, including reasoning; six such
-   reservations must fit the approved total. Current preparation has NOT supplied
-   that evidence. Do not mark it verified merely to unblock execution.
-4. A reviewed planSha256 from the dry manifest and matching clean Git revision.
+2. Explicit operator approval of xAI, exact grok-4.7, at most SIX dispatch attempts
+   including failures, 1024 maximum VISIBLE output tokens, and a new private run directory.
+3. Select exactly one mode. Strict requires a substantiated all-in per-attempt
+   reservation including reasoning, six of which fit budgetUsd (maximum USD 1.00).
+   Informed requires acknowledgeUncertainReasoningCharges=true and
+   acknowledgeNoGuaranteedUsdLimit=true; it has no budgetUsd or reserveUsd fields.
+   There is no automatic fallback between modes. Missing/unknown mode, mixed fields,
+   duplicate JSON keys and invalid approval types fail closed.
+4. Reviewed planSha256 AND fixtureSha256 from the dry manifest, and matching clean Git revision.
 5. A new absolute directory whose parent exists; existing output prevents reuse.
-6. Only the selected XAI_API_KEY supplied through the environment; do not source
-   production environment files or put the key in CLI arguments or approval JSON.
+6. Explicit syntheticDataOnly=true and dedicatedEvaluationKey=true attestations.
+   Supply only a dedicated NON-PRODUCTION key as XAI_EVALUATION_API_KEY. There is
+   no fallback to XAI_API_KEY. Never source production environment files or put a
+   key in CLI arguments, records or approval JSON. The operator must verify that
+   the chosen key is not used by Production; a renamed environment variable alone
+   cannot prove credential separation.
 
-Copy approval.example.json to a private local file outside the repository, mode 0600.
-Fill in approved fields ONLY following actual approval and cost-bound review.
-The sample's approved=false, missing reserve and unverified bound intentionally fail.
+For strict mode copy src/test/resources/expression/approval.example.json to a private
+file outside the repository (0600). For informed mode use informed-approval.example.json.
+Both have approved=false and dedicatedEvaluationKey=false; informed acknowledgments
+are also false. Fill them ONLY after actual operator approval. Never reuse an old
+approval that lacks mode, visible-token scope or the exact fixture fingerprint.
 
-Only after those gates, run from backend/:
+Only after those gates, run informed mode from backend/:
 
     ./mvnw -o -Dtest=ApprovedExpressionEvaluation test \
       -Dexpression.live=approved \
+      -Dexpression.costMode=informed-cost \
       -Dexpression.approval=/absolute/private/approved-expression-run.json \
       -Djdk.httpclient.disableRetryConnect=true \
       -Djdk.httpclient.enableAllMethodRetry=false \
       -Dsurefire.rerunFailingTestsCount=0
 
-This command has NOT been run. It is currently blocked by missing authorization and
-an unsubstantiated total-cost bound. The class is outside normal test discovery
-and requires explicit opt-in even when selected by name.
+For strict mode use the same command with -Dexpression.costMode=strict-budget and
+a strict approval file. The command and JSON mode must match. This command has NOT
+been run. Informed mode requires actual informed authorization; strict mode remains
+blocked without a verified bound. The class is outside normal test discovery and
+requires explicit opt-in even when selected by name.
 
-The runner reserves before each dispatch and consumes a slot on provider failure.
+Strict mode reserves before dispatch; informed mode counts attempts without pricing
+them. Both execute sequentially in the foreground and consume a slot on provider failure.
 No retry, fallback model, automatic repair, paid judge, request chaining, hosted tool,
 background job or application/conversation write is authorized. A failed/uncertain
 attempt stops the run and cannot be resumed using the same directory. Do not create

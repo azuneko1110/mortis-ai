@@ -1,13 +1,18 @@
 {
   "approved": false,
+  "mode": "strict-budget",
   "provider": "xai",
   "model": "grok-4.7",
   "maxRequests": 6,
+  "maxOutputTokens": 1024,
+  "syntheticDataOnly": true,
+  "dedicatedEvaluationKey": false,
   "budgetUsd": "1.00",
   "reserveUsd": null,
   "allInBoundVerified": false,
   "boundEvidence": null,
   "planSha256": "COPY_FROM_REVIEWED_DRY_MANIFEST",
+  "fixtureSha256": "COPY_FROM_REVIEWED_DRY_MANIFEST",
   "revision": "COPY_REVIEWED_CLEAN_HARNESS_COMMIT",
   "directory": "/absolute/existing/private-parent/new-expression-run"
 }

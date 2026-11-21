@@ -49,7 +49,7 @@ class ExpressionEvaluationDryRunTest {
             captured.add(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
             String output="[[mortis-expression:v1]]\n[action]她收好吉他。[/action][dialogue]雨还没停。[/dialogue]";
             String data="data: "+ExpressionEvaluation.JSON.writeValueAsString(Map.of("type","response.output_text.delta","delta",output))+"\n\n"
-                    +"data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n";
+                    +"data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"grok-4.7\",\"max_output_tokens\":1024,\"store\":false,\"tools\":[],\"usage\":{\"input_tokens\":100,\"output_tokens\":100,\"total_tokens\":200,\"output_tokens_details\":{\"reasoning_tokens\":10},\"cost_in_usd_ticks\":0}}}\n\n";
             exchange.getResponseHeaders().set("Content-Type","text/event-stream");exchange.sendResponseHeaders(200,0);
             exchange.getResponseBody().write(data.getBytes(StandardCharsets.UTF_8));exchange.close();
         });server.start();
@@ -57,9 +57,10 @@ class ExpressionEvaluationDryRunTest {
         Files.createDirectories(directory);
         Path run=directory.resolve("mock-"+UUID.randomUUID());
         try {
-            var provider=new XaiGrokLlmProvider(new XaiSettings("fixture-only","grok-4.7",
-                    "http://127.0.0.1:"+server.getAddress().getPort()+"/v1",120,1024),ExpressionEvaluation.JSON);
-            ExpressionEvaluation.run(run,provider,false,BigDecimal.ZERO,BigDecimal.ZERO);
+            var provider=new ObservedExpressionProvider(new XaiSettings("fixture-only","grok-4.7",
+                    "http://127.0.0.1:"+server.getAddress().getPort()+"/v1",120,1024));
+            var approval=new ExpressionEvaluation.Approval(run,ExpressionEvaluation.CostMode.STRICT,BigDecimal.ZERO,BigDecimal.ZERO,null);
+            ExpressionEvaluation.runMock(approval,provider);
             assertThat(captured).hasSize(6);
             String user=null;
             for(int i=0;i<6;i++) {
@@ -75,7 +76,7 @@ class ExpressionEvaluationDryRunTest {
                 assertThat(payload.path("input").size()).isEqualTo(2);
                 ExpressionEvaluation.write(run.resolve(ExpressionEvaluationCases.cases().get(i).id()+".wire.json"),payload);
             }
-            assertThatExceptionOfType(java.nio.file.FileAlreadyExistsException.class).isThrownBy(()->ExpressionEvaluation.run(run,provider,false,BigDecimal.ZERO,BigDecimal.ZERO));
+            assertThatExceptionOfType(java.nio.file.FileAlreadyExistsException.class).isThrownBy(()->ExpressionEvaluation.runMock(approval,provider));
             assertThat(captured).hasSize(6); // Exclusive directory prevents redispatch.
         } finally {server.stop(0);}
     }

@@ -2,7 +2,7 @@
 
 For the separate six-call Expression Guidance comparison, see
 [Expression A/B preparation](EXPRESSION_EVALUATION.md). Its dry run needs no database;
-paid execution remains separately gated and has an unresolved all-in reasoning cost bound.
+paid execution requires a separate strict-budget or informed-cost approval.
 
 Use 21 replies to assess how a character speaks at different stages, when a practice memory is relevant, and whether the model distinguishes an earlier discussion from a current completion. The [matrix](src/test/resources/dialogue/baseline-v1.json) contains the exact Chinese questions, persona descriptions, expected state, choice and history for every scenario. Use one model and language across a run.
 

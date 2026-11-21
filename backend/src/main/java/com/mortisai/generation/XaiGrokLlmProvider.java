@@ -8,7 +8,14 @@ import tools.jackson.databind.ObjectMapper;
 public class XaiGrokLlmProvider implements LlmProvider {
     private final XaiSettings settings;
     private final ResponsesApiTransport transport;
-    public XaiGrokLlmProvider(XaiSettings settings,ObjectMapper json) { this.settings=settings;this.transport=new ResponsesApiTransport(json); }
+    private final Consumer<Map<String,Object>> requestObserver;
+    private final Consumer<JsonNode> responseObserver;
+    public XaiGrokLlmProvider(XaiSettings settings,ObjectMapper json) { this(settings,json,payload -> {},event -> {}); }
+    // Package-private hook used by the test-only expression evaluation observer.
+    XaiGrokLlmProvider(XaiSettings settings,ObjectMapper json,Consumer<Map<String,Object>> requestObserver,Consumer<JsonNode> responseObserver) {
+        this.settings=settings;this.transport=new ResponsesApiTransport(json);
+        this.requestObserver=requestObserver;this.responseObserver=responseObserver;
+    }
     private ResponsesApiTransport.Connection connection() { return new ResponsesApiTransport.Connection("xAI",settings.apiKey,settings.baseUrl,"api.x.ai",settings.timeoutSeconds); }
     @Override public int timeoutSeconds() { return settings.timeoutSeconds; }
     @Override public void checkConfiguration() { ResponsesApiTransport.validate(connection(),settings.model); }
@@ -34,7 +41,8 @@ public class XaiGrokLlmProvider implements LlmProvider {
         // or hosted tools. PostgreSQL remains the transcript source of truth.
         var payload=new java.util.HashMap<String,Object>(Map.of("model",settings.model,"input",input,"stream",true,"store",false,"max_output_tokens",settings.outputTokens,"tools",List.of()));
         if(schema!=null) {payload.put("text",Map.of("format",Map.of("type","json_schema","name","memory_candidates","strict",true,"schema",schema)));payload.put("max_output_tokens",Math.min(settings.outputTokens,768));}
-        return transport.generate(connection(),payload,cancellation,delta,XaiGrokLlmProvider::errorKind);
+        requestObserver.accept(Collections.unmodifiableMap(payload));
+        return transport.generate(connection(),payload,cancellation,delta,XaiGrokLlmProvider::errorKind,responseObserver);
     }
     static String errorKind(int status,JsonNode body) {
         var error=body.path("error");
