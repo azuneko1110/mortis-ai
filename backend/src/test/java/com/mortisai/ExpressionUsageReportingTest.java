@@ -64,6 +64,63 @@ class ExpressionUsageReportingTest {
     private ExpressionEvaluation.Approval informed(Path path){
         return new ExpressionEvaluation.Approval(path,ExpressionEvaluation.CostMode.INFORMED,null,null,new BigDecimal("0.01"));
     }
+    private ObjectNode documentedUsage(){
+        try(var input=getClass().getResourceAsStream("/expression/xai-usage-metadata-v1.json")){
+            var fixture=ExpressionEvaluation.JSON.readTree(Objects.requireNonNull(input));
+            var usage=(ObjectNode)fixture.path("core").deepCopy();
+            fixture.path("documentedOptional").properties().forEach(entry->usage.set(entry.getKey(),entry.getValue()));
+            return usage;
+        }catch(java.io.IOException e){throw new AssertionError(e);}
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void documentedMetadataPreservesSixAttemptCostAccountingInBothModes(boolean strict)throws Exception{
+        try(var mock=new MockXai(200,response->response.set("usage",documentedUsage()))){
+            Path directory=temporary.resolve(strict?"documented-strict":"documented-informed");
+            var approval=strict?new ExpressionEvaluation.Approval(directory,ExpressionEvaluation.CostMode.STRICT,
+                    new BigDecimal("0.03"),new BigDecimal("0.005"),null):informed(directory);
+            ExpressionEvaluation.runMock(approval,mock.provider());
+            assertThat(mock.requests.get()).isEqualTo(6);
+            var record=ExpressionEvaluation.JSON.readTree(Files.readString(directory.resolve("L-new.json")));
+            assertThat(record.path("reportedCostUsd").decimalValue()).isEqualByComparingTo("0.0047");
+            assertThat(record.path("cumulativeReportedCostUsd").decimalValue()).isEqualByComparingTo("0.0282");
+            assertThat(record.path("usage").path("output_tokens_details").path("reasoning_tokens").asInt()).isEqualTo(413);
+            assertThat(record.path("providerReport").has("usageFailure")).isFalse();
+            assertThatExceptionOfType(FileAlreadyExistsException.class).isThrownBy(()->ExpressionEvaluation.runMock(approval,mock.provider()));
+            assertThat(mock.requests.get()).isEqualTo(6);
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"unknown","positiveTool","nanoDisagreement","missingContextCount","nullContext","contextOverflow"})
+    void malformedDocumentedUsageStopsAfterOneAttemptAndPreservesSanitizedEvidence(String variation)throws Exception{
+        try(var mock=new MockXai(200,response->{
+            var usage=documentedUsage();
+            switch(variation){
+                case "unknown"->usage.put("DO_NOT_PERSIST_FIELD_NAME","DO_NOT_PERSIST_VALUE");
+                case "positiveTool"->((ObjectNode)usage.path("server_side_tool_usage_details")).put("mcp_calls",1);
+                case "nanoDisagreement"->usage.put("cost_in_nano_usd",4700001);
+                case "missingContextCount"->((ObjectNode)usage.path("context_details")).remove("output_tokens");
+                case "nullContext"->usage.putNull("context_details");
+                case "contextOverflow"->((ObjectNode)usage.path("context_details")).put("input_tokens",new java.math.BigInteger("9223372036854775808"));
+            }
+            response.set("usage",usage);
+        })){
+            Path directory=temporary.resolve("documented-failure-"+variation);
+            assertThatThrownBy(()->ExpressionEvaluation.runMock(informed(directory),mock.provider())).isInstanceOf(RuntimeException.class);
+            assertThat(mock.requests.get()).isOne();
+            Path file=directory.resolve("D-old.failed.json");String saved=Files.readString(file);
+            var failed=ExpressionEvaluation.JSON.readTree(saved);
+            assertThat(failed.path("attemptConsumed").asBoolean()).isTrue();
+            assertThat(failed.path("attempts").asInt()).isOne();
+            assertThat(failed.path("providerReport").path("reportedCostUsd").decimalValue()).isEqualByComparingTo("0.0047");
+            var diagnostic=failed.path("providerReport").path("usageFailure");
+            assertThat(diagnostic.properties()).extracting(Map.Entry::getKey).containsExactlyInAnyOrder("location","reason","optionalFieldsPresent");
+            assertThat(diagnostic.path("optionalFieldsPresent").path("context_details").asBoolean()).isTrue();
+            assertThat(saved).doesNotContain("DO_NOT_PERSIST");
+            assertThat(Files.exists(directory.resolve("D-new.request.json"))).isFalse();
+            assertThatExceptionOfType(FileAlreadyExistsException.class).isThrownBy(()->ExpressionEvaluation.runMock(informed(directory),mock.provider()));
+            assertThat(mock.requests.get()).isOne();
+            assertThat(Files.readString(file)).isEqualTo(saved);
+        }
+    }
     @Test void sixCompletedRequestsPersistExactUsageAndCostsWithoutCappingReasoningOrTreatingEstimateAsLimit()throws Exception{
         try(var mock=new MockXai(200,response->{})){
             Path directory=temporary.resolve("informed");

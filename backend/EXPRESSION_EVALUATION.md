@@ -108,6 +108,51 @@ The expected usage core is input_tokens, output_tokens, total_tokens,
 output_tokens_details.reasoning_tokens and integral nonnegative cost_in_usd_ticks;
 cached-token details and zero server-tool counters are captured when reported.
 
+The evaluation-only usage validator follows the current
+[xAI Responses usage schema](https://docs.x.ai/developers/rest-api-reference/inference/responses).
+These are Responses fields; Chat Completions detail fields/aliases are not inferred.
+
+| Field | Provider schema | Harness validation |
+| --- | --- | --- |
+| `input_tokens`, `output_tokens`, `total_tokens` | Required integers | Nonnegative signed 64-bit counts; overflow-safe `total = input + output`. |
+| `output_tokens_details.reasoning_tokens` | Required object/member | Nonnegative signed 64-bit count, at most output; visible output (`output - reasoning`) at most 1024. |
+| `input_tokens_details.cached_tokens` | Required object/member | Existing compatibility permits the object to be absent; when present, only the required cached count is accepted and must be at most input. |
+| `num_sources_used`, `num_server_side_tools_used` | Required integers | Existing compatibility permits omission; each reported count must be a nonnegative signed 64-bit zero. |
+| `cost_in_usd_ticks` | Nullable integer; no required annotation | Harness requires a non-null nonnegative integer. Exact arbitrary-precision conversion uses 10^10 ticks/USD; no fallback or estimated price. |
+| `cost_in_nano_usd` | Optional nullable integer | Null is accepted. A reported integer must be nonnegative and equal the tick cost after multiplying by 10. Ticks remain mandatory. |
+| `context_details` | Optional object with required `input_tokens`, `output_tokens` integers | Both counts must be nonnegative signed 64-bit integers. These describe the latest context, not an additional billing total; no undocumented relationship to aggregate usage is imposed. |
+| `server_side_tool_usage_details` | Optional object with required integer members | All nine documented counters must be present, nonnegative signed 64-bit integers and zero. |
+
+The nine tool-detail counters are `code_interpreter_calls`, `document_search_calls`,
+`file_search_calls`, `image_generation_calls`, `mcp_calls`, `web_search_calls`,
+`x_posts_fetched`, `x_search_calls` and `x_users_fetched`. Positive detail counters stop
+the tool-free evaluation even if aggregate tool/source counts report zero. Optional
+objects cannot be null, arrays or strings. Unknown fields at every checked object
+level stop; partially supplied optional objects also stop.
+
+The documentation defines nano-USD/tick units but does not specify rounding between
+them. Exact agreement is a conservative harness policy, not a claim about provider
+rounding. Non-equivalent representations, including possibly rounded values, remain
+unsupported and fail closed with `COST_DISAGREEMENT`. No rounding rule or cost estimate
+is guessed. Latest-context counters are validated individually, never added to usage
+or interpreted as cached/visible/aggregate counts. Missing cost and contradictory
+aggregate counts continue to fail.
+
+A usage-validation failure adds `providerReport.usageFailure` with exactly:
+
+- `location`: a closed enum identifying the usage object or known counter/cost location.
+- `reason`: a closed enum for missing/type/range, unknown-field, consistency, visible-limit,
+  cost-disagreement or unexpected-tool failures.
+- `optionalFieldsPresent`: three booleans for `context_details`, `cost_in_nano_usd`
+  and `server_side_tool_usage_details`; explicit null still counts as present.
+
+The diagnostic contains no arbitrary provider field names or values. Raw optional
+objects are never retained. Existing filtered numeric usage and exact tick-derived
+cost capture remain available even when validation later stops. Diagnostics reset
+between requests, and legacy stop categories remain intact for existing checks.
+The sanitized fixture's core comes from the third run; optional fixture metadata is
+constructed from documentation and does not establish what caused that run to fail.
+
 Use Node 24 from frontend/ to run the offline parser tests:
 
     node --test tests/expression-evaluation.test.mjs

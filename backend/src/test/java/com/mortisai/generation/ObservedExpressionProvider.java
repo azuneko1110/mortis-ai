@@ -16,6 +16,20 @@ public final class ObservedExpressionProvider implements LlmProvider {
     private final Map<String,Object> report=new LinkedHashMap<>();
     private boolean completed;
     private boolean used;
+    private Map<String,Boolean> optionalUsagePresence=Map.of();
+    private enum UsageLocation {
+        USAGE, INPUT_TOKENS, OUTPUT_TOKENS, TOTAL_TOKENS, INPUT_TOKENS_DETAILS, CACHED_TOKENS,
+        OUTPUT_TOKENS_DETAILS, REASONING_TOKENS, CONTEXT_DETAILS, CONTEXT_INPUT_TOKENS, CONTEXT_OUTPUT_TOKENS,
+        COST_IN_USD_TICKS, COST_IN_NANO_USD, NUM_SOURCES_USED, NUM_SERVER_SIDE_TOOLS_USED, SERVER_SIDE_TOOL_USAGE_DETAILS
+    }
+    private enum UsageReason {
+        MISSING_OBJECT, INVALID_OBJECT_TYPE, UNKNOWN_FIELDS, MISSING_NUMBER, INVALID_NUMBER_TYPE,
+        NEGATIVE_NUMBER, NUMBER_OVERFLOW, INCONSISTENT_TOTAL, INCONSISTENT_REASONING,
+        VISIBLE_OUTPUT_LIMIT, INCONSISTENT_CACHE, COST_DISAGREEMENT, UNEXPECTED_TOOL_USAGE
+    }
+    private static final Set<String> TOOL_COUNTERS=Set.of("code_interpreter_calls","document_search_calls",
+            "file_search_calls","image_generation_calls","mcp_calls","web_search_calls","x_posts_fetched",
+            "x_search_calls","x_users_fetched");
 
     public ObservedExpressionProvider(XaiSettings settings) {
         if (!settings.model.equals("grok-4.7") || settings.outputTokens!=1024 || settings.timeoutSeconds!=120)
@@ -33,7 +47,7 @@ public final class ObservedExpressionProvider implements LlmProvider {
     private void httpError(HttpErrorDiagnostics error) { report.put("httpError",error.fields()); }
     @Override public synchronized String generate(ConversationContextBuilder.Context context,Cancellation cancellation,Consumer<String> delta) {
         // Reset per request, never retain a prior completion's usage after a failure.
-        report.clear();completed=false;used=false;expected=context;
+        report.clear();completed=false;used=false;optionalUsagePresence=Map.of();expected=context;
         String text=delegate.generate(context,cancellation,delta);
         require(used && completed,"missing_completed_report");
         return text;
@@ -111,30 +125,77 @@ public final class ObservedExpressionProvider implements LlmProvider {
         if(ticks.isIntegralNumber() && ticks.bigIntegerValue().signum()>=0)
             report.put("reportedCostUsd",new BigDecimal(ticks.bigIntegerValue(),10));
     }
-    private long number(JsonNode value) {
-        require(value.isIntegralNumber() && value.canConvertToLong() && value.longValue()>=0,"invalid_usage_number");
+    private void usageRequire(boolean condition,UsageLocation location,UsageReason reason,String category) {
+        if(!condition) {
+            report.put("usageFailure",Map.of("location",location.name(),"reason",reason.name(),
+                    "optionalFieldsPresent",optionalUsagePresence));
+            require(false,category);
+        }
+    }
+    private void integer(JsonNode value,UsageLocation location,String category) {
+        usageRequire(!value.isMissingNode() && !value.isNull(),location,UsageReason.MISSING_NUMBER,category);
+        usageRequire(value.isIntegralNumber(),location,UsageReason.INVALID_NUMBER_TYPE,category);
+        usageRequire(value.bigIntegerValue().signum()>=0,location,UsageReason.NEGATIVE_NUMBER,category);
+    }
+    private long number(JsonNode value,UsageLocation location) {
+        integer(value,location,"invalid_usage_number");
+        usageRequire(value.canConvertToLong(),location,UsageReason.NUMBER_OVERFLOW,"invalid_usage_number");
         return value.longValue();
     }
-    private void fields(JsonNode node,Set<String> allowed) {
-        require(node.isObject(),"missing_usage_object");
-        require(node.properties().stream().allMatch(entry->allowed.contains(entry.getKey())),"unexpected_usage_fields");
+    private void fields(JsonNode node,Set<String> allowed,UsageLocation location) {
+        usageRequire(!node.isMissingNode() && !node.isNull(),location,UsageReason.MISSING_OBJECT,"missing_usage_object");
+        usageRequire(node.isObject(),location,UsageReason.INVALID_OBJECT_TYPE,"missing_usage_object");
+        usageRequire(node.properties().stream().allMatch(entry->allowed.contains(entry.getKey())),
+                location,UsageReason.UNKNOWN_FIELDS,"unexpected_usage_fields");
     }
     private void validateUsage(JsonNode usage) {
+        // Presence only: never persist raw optional objects, unknown keys, or unknown values.
+        optionalUsagePresence=Map.of("context_details",usage.has("context_details"),
+                "cost_in_nano_usd",usage.has("cost_in_nano_usd"),
+                "server_side_tool_usage_details",usage.has("server_side_tool_usage_details"));
         fields(usage,Set.of("input_tokens","output_tokens","total_tokens","input_tokens_details","output_tokens_details",
-                "cost_in_usd_ticks","num_sources_used","num_server_side_tools_used"));
-        long input=number(usage.path("input_tokens")),output=number(usage.path("output_tokens")),total=number(usage.path("total_tokens"));
-        fields(usage.path("output_tokens_details"),Set.of("reasoning_tokens"));
-        long reasoning=number(usage.path("output_tokens_details").path("reasoning_tokens"));
-        require(input<=Long.MAX_VALUE-output && total==input+output,"inconsistent_usage_totals");
-        require(reasoning<=output && output-reasoning<=1024,"inconsistent_reasoning_or_visible_tokens");
+                "cost_in_usd_ticks","num_sources_used","num_server_side_tools_used","context_details",
+                "cost_in_nano_usd","server_side_tool_usage_details"),UsageLocation.USAGE);
+        long input=number(usage.path("input_tokens"),UsageLocation.INPUT_TOKENS),
+                output=number(usage.path("output_tokens"),UsageLocation.OUTPUT_TOKENS),
+                total=number(usage.path("total_tokens"),UsageLocation.TOTAL_TOKENS);
+        fields(usage.path("output_tokens_details"),Set.of("reasoning_tokens"),UsageLocation.OUTPUT_TOKENS_DETAILS);
+        long reasoning=number(usage.path("output_tokens_details").path("reasoning_tokens"),UsageLocation.REASONING_TOKENS);
+        usageRequire(input<=Long.MAX_VALUE-output && total==input+output,
+                UsageLocation.TOTAL_TOKENS,UsageReason.INCONSISTENT_TOTAL,"inconsistent_usage_totals");
+        usageRequire(reasoning<=output,UsageLocation.REASONING_TOKENS,UsageReason.INCONSISTENT_REASONING,"inconsistent_reasoning_or_visible_tokens");
+        usageRequire(output-reasoning<=1024,UsageLocation.OUTPUT_TOKENS,UsageReason.VISIBLE_OUTPUT_LIMIT,"inconsistent_reasoning_or_visible_tokens");
         if(usage.has("input_tokens_details")) {
-            fields(usage.path("input_tokens_details"),Set.of("cached_tokens"));
-            require(number(usage.path("input_tokens_details").path("cached_tokens"))<=input,"inconsistent_cached_tokens");
+            fields(usage.path("input_tokens_details"),Set.of("cached_tokens"),UsageLocation.INPUT_TOKENS_DETAILS);
+            usageRequire(number(usage.path("input_tokens_details").path("cached_tokens"),UsageLocation.CACHED_TOKENS)<=input,
+                    UsageLocation.CACHED_TOKENS,UsageReason.INCONSISTENT_CACHE,"inconsistent_cached_tokens");
         }
         var cost=usage.path("cost_in_usd_ticks");
-        require(cost.isIntegralNumber() && cost.bigIntegerValue().signum()>=0,"missing_or_invalid_reported_cost");
-        for(String key:List.of("num_sources_used","num_server_side_tools_used"))
-            if(usage.has(key))require(number(usage.path(key))==0,"unexpected_billable_tools");
+        integer(cost,UsageLocation.COST_IN_USD_TICKS,"missing_or_invalid_reported_cost");
+        if(usage.has("cost_in_nano_usd") && !usage.path("cost_in_nano_usd").isNull()) {
+            var nano=usage.path("cost_in_nano_usd");
+            integer(nano,UsageLocation.COST_IN_NANO_USD,"invalid_nano_cost");
+            // 1 nano-USD = 10 ticks. Rounding is undocumented: accept exact agreement only.
+            usageRequire(nano.bigIntegerValue().multiply(java.math.BigInteger.TEN).equals(cost.bigIntegerValue()),
+                    UsageLocation.COST_IN_NANO_USD,UsageReason.COST_DISAGREEMENT,"inconsistent_reported_cost");
+        }
+        if(usage.has("context_details")) {
+            var context=usage.path("context_details");
+            fields(context,Set.of("input_tokens","output_tokens"),UsageLocation.CONTEXT_DETAILS);
+            // Latest-context counters are supplemental, not aggregate billable totals.
+            number(context.path("input_tokens"),UsageLocation.CONTEXT_INPUT_TOKENS);
+            number(context.path("output_tokens"),UsageLocation.CONTEXT_OUTPUT_TOKENS);
+        }
+        for(String key:List.of("num_sources_used","num_server_side_tools_used")) {
+            var location=key.equals("num_sources_used")?UsageLocation.NUM_SOURCES_USED:UsageLocation.NUM_SERVER_SIDE_TOOLS_USED;
+            if(usage.has(key))usageRequire(number(usage.path(key),location)==0,location,UsageReason.UNEXPECTED_TOOL_USAGE,"unexpected_billable_tools");
+        }
+        if(usage.has("server_side_tool_usage_details")) {
+            var tools=usage.path("server_side_tool_usage_details");
+            fields(tools,TOOL_COUNTERS,UsageLocation.SERVER_SIDE_TOOL_USAGE_DETAILS);
+            for(String key:TOOL_COUNTERS) usageRequire(number(tools.path(key),UsageLocation.SERVER_SIDE_TOOL_USAGE_DETAILS)==0,
+                    UsageLocation.SERVER_SIDE_TOOL_USAGE_DETAILS,UsageReason.UNEXPECTED_TOOL_USAGE,"unexpected_billable_tools");
+        }
     }
 }
 
