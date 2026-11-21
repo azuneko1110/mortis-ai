@@ -1,7 +1,7 @@
 import { expressionMarker } from "./parser.ts";
 import type { ExpressionSegment } from "./parser.ts";
 import { parseNarration } from "./narration.ts";
-import { recoverExpression } from "./recovery.ts";
+import { recoverExpression, recoverFinalExpression } from "./recovery.ts";
 
 export interface CharacterBlock {
   type: "dialogue" | "narration";
@@ -23,7 +23,9 @@ export function characterBlocks(
           type: part.narration ? "narration" : "dialogue",
           text: part.text,
         })))
-      : segments;
+      : !streaming && content !== undefined
+        ? (recoverFinalExpression(content) ?? segments)
+        : segments;
   const blocks: CharacterBlock[] = [];
   const leading: ExpressionSegment[] = [];
   for (const part of parts) {

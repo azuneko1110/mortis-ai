@@ -71,8 +71,8 @@ test("structured actions and thoughts are transparent while dialogue segments sh
   assert.equal(text(result), segments.map((part) => part.text).join(""));
   assert.equal(result[1].segments[0].type, "thought");
   const malformed = "[[mortis-expression:v1]]\n[action]unfinished";
-  assert.equal(text(blocks(malformed)), "[action]unfinished");
-  assert.equal(blocks(malformed)[0].type, "dialogue");
+  assert.equal(text(blocks(malformed)), "unfinished");
+  assert.equal(blocks(malformed)[0].type, "narration");
 });
 
 test("paragraph layout preserves CRLF, code whitespace and boundaries split across parser chunks", () => {
