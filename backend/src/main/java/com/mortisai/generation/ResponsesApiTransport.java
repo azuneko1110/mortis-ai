@@ -36,6 +36,11 @@ final class ResponsesApiTransport {
     // Optional observation only; ordinary application callers retain the original path.
     String generate(Connection c, Map<String,Object> payload, Cancellation cancellation, Consumer<String> delta,
                     BiFunction<Integer,JsonNode,String> errorKind, Consumer<JsonNode> observer) {
+        return generate(c,payload,cancellation,delta,errorKind,observer,error -> {});
+    }
+    String generate(Connection c, Map<String,Object> payload, Cancellation cancellation, Consumer<String> delta,
+                    BiFunction<Integer,JsonNode,String> errorKind, Consumer<JsonNode> observer,
+                    Consumer<HttpErrorDiagnostics> errorObserver) {
         var request = HttpRequest.newBuilder(URI.create(c.baseUrl().replaceAll("/$", "") + "/responses"))
                 .timeout(Duration.ofSeconds(c.timeoutSeconds()))
                 .header("Authorization", "Bearer " + c.apiKey()).header("Content-Type", "application/json").header("Accept", "text/event-stream")
@@ -51,6 +56,10 @@ final class ResponsesApiTransport {
                     try { error = json.readTree(body.readNBytes(16384)); }
                     catch (RuntimeException ignored) { /* Non-JSON provider error: classify by HTTP status. */ }
                     String kind = errorKind.apply(response.statusCode(),error == null ? json.createObjectNode() : error);
+                    // Observation must not change public failure semantics, including if the observer fails.
+                    try { errorObserver.accept(HttpErrorDiagnostics.sanitize(response.statusCode(),
+                            error == null ? json.createObjectNode() : error,response.headers(),kind)); }
+                    catch (RuntimeException ignored) { /* Never log observer exceptions or provider data. */ }
                     log.warn("{} request rejected (HTTP {}, category {})",c.label(),response.statusCode(),kind);
                     throw new GenerationFailure(kind);
                 }

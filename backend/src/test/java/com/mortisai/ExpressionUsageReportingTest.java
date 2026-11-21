@@ -30,8 +30,12 @@ class ExpressionUsageReportingTest {
                 requests.incrementAndGet();
                 payloads.add(ExpressionEvaluation.JSON.readTree(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8)));
                 if(status!=200){
+                    if(status==400)exchange.getResponseHeaders().set("x-request-id","12345678-1234-1234-1234-123456789abc");
                     exchange.sendResponseHeaders(status,0);
-                    exchange.getResponseBody().write("{\"error\":{\"code\":\"unknown\",\"message\":\"DO_NOT_PERSIST\"}}".getBytes(StandardCharsets.UTF_8));
+                    String body=status==400
+                            ? "{\"error\":{\"code\":\"INVALID_ARGUMENT\",\"param\":\"max_output_tokens\",\"message\":\"DO_NOT_PERSIST xai-SYNTHETIC_SECRET\"},\"prompt\":\"DO_NOT_PERSIST\"}"
+                            : "{\"error\":{\"code\":\"unknown\",\"message\":\"DO_NOT_PERSIST\"}}";
+                    exchange.getResponseBody().write(body.getBytes(StandardCharsets.UTF_8));
                     exchange.close();return;
                 }
                 var response=ExpressionEvaluation.JSON.createObjectNode();
@@ -76,6 +80,7 @@ class ExpressionUsageReportingTest {
                 assertThat(record.path("usage").path("output_tokens_details").path("reasoning_tokens").asInt()).isEqualTo(2000);
                 assertThat(record.path("reportedCostUsd").decimalValue()).isEqualByComparingTo("0.20");
                 assertThat(record.path("providerReport").path("responseModel").asText()).isEqualTo("grok-4.7");
+                assertThat(record.path("providerReport").has("httpError")).isFalse();
             }
             var last=ExpressionEvaluation.JSON.readTree(Files.readString(directory.resolve("L-new.json")));
             assertThat(last.path("cumulativeReportedCostUsd").decimalValue()).isEqualByComparingTo("1.20");
@@ -156,6 +161,40 @@ class ExpressionUsageReportingTest {
             assertThat(Files.exists(directory.resolve("D-old.json"))).isTrue();
             assertThat(Files.exists(directory.resolve("D-old.failed.json"))).isTrue();
             assertThat(Files.exists(directory.resolve("D-new.request.json"))).isFalse();
+        }
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void http400DiagnosticsPersistInBothModesAndFailedRunCannotBeReused(boolean strict)throws Exception{
+        try(var mock=new MockXai(400,response->{})){
+            Path directory=temporary.resolve(strict?"strict-rejection":"informed-rejection");
+            var approval=strict?new ExpressionEvaluation.Approval(directory,ExpressionEvaluation.CostMode.STRICT,
+                    new BigDecimal("1.00"),new BigDecimal("0.10"),null):informed(directory);
+            assertThatThrownBy(()->ExpressionEvaluation.runMock(approval,mock.provider()))
+                    .isInstanceOfSatisfying(GenerationFailure.class,error->assertThat(error.code()).isEqualTo("providerRequest"));
+            assertThat(mock.requests.get()).isOne();
+            Path failureFile=directory.resolve("D-old.failed.json");
+            String saved=Files.readString(failureFile);
+            var failed=ExpressionEvaluation.JSON.readTree(saved);
+            var diagnostics=failed.path("providerReport").path("httpError");
+            assertThat(diagnostics.properties()).extracting(Map.Entry::getKey).containsExactlyInAnyOrder(
+                    "httpStatus","category","providerCode","rejectedParameter","requestId");
+            assertThat(diagnostics.path("httpStatus").asInt()).isEqualTo(400);
+            assertThat(diagnostics.path("category").asText()).isEqualTo("providerRequest");
+            assertThat(diagnostics.path("providerCode").asText()).isEqualTo("invalid_argument");
+            assertThat(diagnostics.path("rejectedParameter").asText()).isEqualTo("max_output_tokens");
+            assertThat(diagnostics.path("requestId").asText()).isEqualTo("12345678-1234-1234-1234-123456789abc");
+            assertThat(failed.path("attemptConsumed").asBoolean()).isTrue();
+            assertThat(failed.path("attempts").asInt()).isOne();
+            assertThat(failed.path("providerReport").has("usage")).isFalse();
+            assertThat(failed.path("providerReport").has("reportedCostUsd")).isFalse();
+            assertThat(saved).doesNotContain("DO_NOT_PERSIST","xai-SYNTHETIC_SECRET");
+            try(var files=Files.list(directory)){
+                assertThat(files.map(path->path.getFileName().toString())).containsExactlyInAnyOrder(
+                        "manifest.json","D-old.request.json","D-old.failed.json");
+            }
+            assertThatExceptionOfType(FileAlreadyExistsException.class).isThrownBy(()->ExpressionEvaluation.runMock(approval,mock.provider()));
+            assertThat(mock.requests.get()).isOne();
+            assertThat(Files.readString(failureFile)).isEqualTo(saved);
         }
     }
     @Test void unexpectedInitialConfigurationNeverDispatches(){

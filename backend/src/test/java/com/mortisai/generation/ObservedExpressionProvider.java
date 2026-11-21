@@ -23,13 +23,14 @@ public final class ObservedExpressionProvider implements LlmProvider {
         var uri=java.net.URI.create(settings.baseUrl);
         fixtureEndpoint="http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()) && settings.apiKey.equals("fixture-only");
         officialEndpoint=settings.baseUrl.equals("https://api.x.ai/v1");
-        delegate=new XaiGrokLlmProvider(settings,json,this::request,this::response);
+        delegate=new XaiGrokLlmProvider(settings,json,this::request,this::response,this::httpError);
     }
     @Override public int timeoutSeconds(){return delegate.timeoutSeconds();}
     @Override public void checkConfiguration(){delegate.checkConfiguration();}
     public Map<String,Object> report(){return Collections.unmodifiableMap(new LinkedHashMap<>(report));}
     public boolean isFixtureEndpoint(){return fixtureEndpoint;}
     public boolean isOfficialEndpoint(){return officialEndpoint;}
+    private void httpError(HttpErrorDiagnostics error) { report.put("httpError",error.fields()); }
     @Override public synchronized String generate(ConversationContextBuilder.Context context,Cancellation cancellation,Consumer<String> delta) {
         // Reset per request, never retain a prior completion's usage after a failure.
         report.clear();completed=false;used=false;expected=context;

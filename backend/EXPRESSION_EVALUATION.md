@@ -81,6 +81,22 @@ records include the actual synthetic wire request in providerReport.request, the
 returned model, allowlisted usage numbers and reported cost. No authorization headers,
 credentials, encrypted reasoning or reasoning text are recorded.
 
+Rejected HTTP responses additionally record `providerReport.httpError`: HTTP status,
+safe category, and, when recognized, an allowlisted lower-case provider code, rejected
+parameter path and validated `x-request-id`. Only known request fields and
+`input[0..999].role/content` paths are accepted. Request IDs must be 32 hexadecimal
+characters or a hyphenated UUID, optionally prefixed by `req_`; other formats are
+omitted. Unknown fields, raw bodies and free-form messages are never recorded.
+The existing 16 KiB error-body read limit remains unchanged; incomplete/malformed
+bodies may yield only status/category and a valid header identifier. Missing diagnostic
+fields do not establish that the provider omitted them. No HTTP error observer runs
+for successful SSE responses, and ordinary application errors remain generic.
+
+Keep prior failed runs and approvals unchanged. A future live run needs a separately
+reviewed source revision, matching plan/fixture fingerprints, explicit operator cost
+approval, a dedicated evaluation credential and a new private output directory.
+Unavailable usage or cost after a rejection remains unknown rather than zero.
+
 The observer requires the exact requested/returned model, token cap, approved context,
 streaming/non-stored/tool-free request and expected response configuration. It stops
 on changed model/configuration, background execution, continuation IDs, hosted tools,
