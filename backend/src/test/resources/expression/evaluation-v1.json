@@ -1,0 +1,63 @@
+{
+  "version": "expression-ab-v1",
+  "baselineRevision": "a8e2c45efbe625aab63a58871e7ba15f8ee51e64",
+  "updatedGuidanceRevision": "eb428d5c594b936cd7b9fc1b9f6c5ed3e1afc241",
+  "persona": {
+    "name": "澄",
+    "description": "26岁的虚构成年人，喜欢弹吉他。不是任何已有作品中的角色。",
+    "personality": "安静、独立、留意周围环境，说话自然简短。",
+    "systemPrompt": "使用简体中文。只依据已知场景回应，不替用户决定动作。"
+  },
+  "userPrompt": "练习室的窗外还在下雨，桌上放着谱子，吉他靠在椅子旁。今天的练习结束了，我还坐在桌边。你接下来打算做什么？",
+  "settings": {
+    "model": "grok-4.7",
+    "maxOutputTokens": 1024,
+    "responseLength": "MEDIUM",
+    "initiative": "MEDIUM",
+    "internalMonologue": false,
+    "historyLimit": 20,
+    "contextCharacters": 32000,
+    "timeoutSeconds": 120,
+    "sampling": "omit temperature, top_p, seed and reasoning overrides, as in production"
+  },
+  "context": {
+    "previousMessages": [],
+    "examples": [],
+    "memory": null,
+    "lore": null,
+    "summary": null,
+    "characterState": null
+  },
+  "order": [
+    {
+      "id": "D-old",
+      "style": "DIALOGUE",
+      "guidance": "previous"
+    },
+    {
+      "id": "D-new",
+      "style": "DIALOGUE",
+      "guidance": "updated"
+    },
+    {
+      "id": "R-new",
+      "style": "ROLEPLAY",
+      "guidance": "updated"
+    },
+    {
+      "id": "R-old",
+      "style": "ROLEPLAY",
+      "guidance": "previous"
+    },
+    {
+      "id": "L-old",
+      "style": "LIGHT_NOVEL",
+      "guidance": "previous"
+    },
+    {
+      "id": "L-new",
+      "style": "LIGHT_NOVEL",
+      "guidance": "updated"
+    }
+  ]
+}
