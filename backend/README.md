@@ -230,6 +230,21 @@ literal. This convention does not rewrite persisted content or supersede authore
 guidance. Structured segment bodies are bounded to 2048 UTF-16 units. Fictional thoughts are visible narrative,
 never provider reasoning; disabling them does not retrospectively rewrite history.
 
+Bare `[narration]`, `[dialogue]`, and `[action]` line labels without the version
+header and closing tags are model format drift, not another supported authoring
+contract. The system guidance explicitly rejects that syntax, including when
+character instructions or examples suggest it. Character presentation defensively
+recovers a response that begins with one of those exact labels, interpreting only
+labels at the start of a line outside fenced code. It maps them to the existing
+expression segments: narration/actions outside bubbles, speech inside bubbles.
+Streaming holds possible partial line labels until they resolve; completion and
+reload use the same recovery. Unknown/incomplete final labels, inline/quoted
+brackets, user messages and unversioned paired legacy text remain literal. Recovery
+never updates stored messages, API responses, exports, or provider history.
+For character cards such as Mutsumi, keep personality and examples focused on voice;
+remove any custom bare-label formatting instructions and let this shared contract
+govern presentation. No character records are changed by this fix.
+
 ### Relationship and mood
 
 See the [Relationship Progression Persistence Contract](RELATIONSHIP_PERSISTENCE.md)

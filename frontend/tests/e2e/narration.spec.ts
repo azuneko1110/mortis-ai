@@ -188,3 +188,72 @@ test("incomplete narration streams literally and completed history uses the same
     "*她微笑。*\n\n「Hello」\n\n*An unfinished action*",
   );
 });
+
+test("bare segment labels stream without leaking, render with character styles, and survive reload without rewriting history", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  const conversation = await chat(page);
+  const raw =
+    "[narration]窗外的天色还亮着。\n[dialogue]谢谢。\n[action]她把背带重新搭上肩。\n[dialogue]我先过去了。";
+  // User-authored labels use the ordinary, literal user message path.
+  await message(page, conversation.id, raw, "USER");
+  await page.goto(`/?conversation=${conversation.id}`);
+  await expect(userMessages(page)).toContainText(raw);
+  await input(page).fill("Continue");
+  await input(page).press("Enter");
+  await expect(input(page)).toHaveValue("");
+  const stream = page.getByRole("article", {
+    name: "Assistant is generating",
+    exact: true,
+  });
+  for (const chunk of [
+    "[narr",
+    "ation]窗外的天色还亮着。\n[dia",
+    "logue]谢谢。\n[act",
+    "ion]她把背带重新搭上肩。\n[dialog",
+    "ue]我先过去了。",
+  ]) {
+    await page.request.post(`${api}/__delta`, { data: { text: chunk } });
+    await expect(stream).not.toContainText(/\[(?:narr|dia|act)/);
+  }
+  // Check both body order and actual CSS in the browser, using mocked SSE only.
+  const assertPresentation = async (
+    scope: ReturnType<typeof assistantMessages>,
+  ) => {
+    await expect(scope.locator(".character-narration")).toHaveCount(2);
+    await expect(scope.locator(".character-bubble")).toHaveCount(2);
+    await expect(scope.locator("[data-character-block]")).toHaveText([
+      "窗外的天色还亮着。\n",
+      "谢谢。\n",
+      "她把背带重新搭上肩。\n",
+      "我先过去了。",
+    ]);
+    for (const narrative of await scope.locator(".character-narration").all()) {
+      await expect(narrative).toHaveCSS("font-style", "italic");
+      await expect(narrative).toHaveCSS("color", "rgb(111, 106, 125)");
+      await expect(narrative).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    }
+    for (const dialogue of await scope.locator(".character-bubble").all()) {
+      await expect(dialogue).toHaveCSS(
+        "background-color",
+        "rgb(127, 104, 187)",
+      );
+    }
+    await expect(scope).not.toContainText(/\[(?:narration|dialogue|action)\]/);
+  };
+  await assertPresentation(stream);
+  await page.request.post(`${api}/__advance`);
+  await expect(stream).toHaveCount(0);
+  await assertPresentation(assistantMessages(page));
+  await page.reload();
+  await assertPresentation(assistantMessages(page));
+  await expect(userMessages(page).first()).toContainText(raw);
+  const stored = await (
+    await page.request.get(
+      `${api}/__seed/api/v1/conversations/${conversation.id}/messages`,
+    )
+  ).json();
+  expect(stored[0].content).toBe(raw);
+  expect(stored.at(-1).content).toBe(raw);
+});

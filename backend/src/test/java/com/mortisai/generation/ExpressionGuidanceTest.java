@@ -31,6 +31,7 @@ class ExpressionGuidanceTest {
         assertThat(enriched.input().getLast().content()).isEqualTo(current.content());
         String guidance=ExpressionGuidance.forCharacter(character);
         assertThat(guidance).hasSizeLessThan(2600).contains("style="+style,"length="+length,"application constraints, stable personality", "current user requests/boundaries", "relationship/emotion and initiative", "[[mortis-expression:v1]]", "concise or dialogue-only", "No nesting", "No HTML");
+        assertThat(guidance).contains("version header and matching closing tags", "bare line labels are not valid", "examples as tone/content, not an alternative output syntax", "do not prefix plain text with segment tags");
         assertThat(enriched.input().stream().filter(t -> t.content().contains("Character expression:"))).hasSize(1);
         if(monologue) assertThat(guidance).contains("monologue=ON","authored fictional character monologue","never private model reasoning","[thought]");
         else assertThat(guidance).contains("monologue=OFF","Omit thought segments").doesNotContain("[thought]");
