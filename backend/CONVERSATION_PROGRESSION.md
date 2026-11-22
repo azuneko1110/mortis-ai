@@ -216,7 +216,8 @@ Automatic semantic evaluation remains a future, separately authorized milestone.
 
 V18 adds controls, captured generation scope and the durable ledger. Step 5C
 needs no additional migration. V6/V16/V17 are
-unchanged. Normal startup requires schema V18 and validates rather than migrating.
+unchanged. The current backend validates schema V19 (contextual invitations) before serving HTTP.
+Upgrades run through the explicit installer.
 Existing installations require the explicit backed-up, writers-stopped
 [`upgrade-schema` / `verify-schema` procedure](README.md#explicit-installation-and-upgrades).
 Do not enable fixtures or apply migrations to personal/development databases through
@@ -234,7 +235,7 @@ failing fake providers, real owned sessions and disposable PostgreSQL to test
 scope capture, streaming/replay, score bounds, history deletion, leases, retries,
 rollback, Reset, ownership, event thresholds/rewards and concurrent state writes.
 `ConversationProgressionMigrationIT` verifies populated V17 upgrades preserve state
-and keep progression disabled. `RuntimeStartupIT` rejects V17 startup and starts a
+and keep progression disabled. `RuntimeStartupIT` rejects V18 startup and starts a
 separate packaged JVM to process durable work without a user session/provider key.
 Gameplay timing tests advance the injected clock. Streaming/background lock
 scheduling and external packaged-runtime readiness use bounded wall-clock polling;

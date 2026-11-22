@@ -55,11 +55,12 @@ from it and their history remains. This differs from deleting a conversation.
 
 ## Evaluation and concurrency
 
-Evaluation remains an explicit operation in saved `LLM_ASSISTED` mode. Ordinary
-chat completion does not start state evaluation. Basic progression can enqueue deterministic
-score progression only when its separate saved owner preference is enabled; that preference
-defaults to false for both existing and new characters. OFF vetoes it while
-preserving the saved preference. The atomic versioned state PUT accepts optional
+A manual request in saved `LLM_ASSISTED` mode can invoke the provider to evaluate
+eligible completed turns. Automatic semantic evaluation on chat completion is
+unimplemented. Separately, eligible completed turns can earn Familiarity and Trust
+through deterministic participation rules without a provider call. The owner must enable
+basic progression explicitly. It defaults to false for existing and new characters.
+OFF pauses progression while preserving the saved preference. The atomic versioned state PUT accepts optional
 `basicProgressionEnabled`; GET returns that preference and `basicProgressionEffective`. Eligible
 turns must belong to conversations for the authorized character; another owner's
 completed turns cannot qualify it for evaluation.
@@ -86,9 +87,14 @@ replayable when eligible. Character deletion removes the event records.
 
 Authenticated event APIs expose predefined choices through the same internal
 engine. V17 persists selected choices and stable historical resolution receipts;
-retries do not reapply rewards. The production catalog is empty by default, with
-an explicit UUID-scoped development fixture available. Chat event triggers,
-production story content and automatic relationship scoring are not implemented.
+retries do not reapply rewards. The catalog is empty by default. The First
+Practice Together pilot requires explicit registration for one character UUID.
+With separate owner consent, eligible turns can produce a
+[contextual invitation](EVENT_INVITATIONS.md) to an authored event. The owner
+chooses whether to accept it. Invitation consent is independent of evaluation
+mode and basic progression. Reset disables that consent and expires outstanding
+offers. Deleting the source conversation preserves character-scoped offers and
+event progress.
 A character-scoped Chat event panel now displays predefined choices and results
 without adding messages to conversation history. Manual stage editing remains an explicit management override.
 

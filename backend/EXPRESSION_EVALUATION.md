@@ -173,7 +173,11 @@ unclosed/oversized/nested markup can return literal dialogue.
 The offline wrapper therefore requires the exact header and full paired-block
 coverage, uses expressionTypes/segmentLimit from that same parser, and checks that
 the actual parser returns each block's declared type and complete body without
-literal fallback. It adds no production grammar, repair, or renderer behavior.
+literal fallback. Score the raw reply even if the chat UI displays it cleanly.
+For a v1 reply with properly paired earlier blocks and one unclosed final block,
+the frontend can display the final body in its declared style on completion and
+reload. The missing closure still fails canonical scoring. See the
+[display recovery conditions](README.md#expression-validation-follow-up).
 Historical plain text and asterisk paragraphs are correctly readable legacy text,
 but fail *new-generation canonical compliance* in this evaluation.
 

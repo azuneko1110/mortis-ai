@@ -241,7 +241,7 @@ units. Optional thought segments are fictional character monologue, never provid
 reasoning; OFF still instructs the model to omit them, including in LIGHT_NOVEL.
 
 Raw text is still streamed and persisted unchanged. The frontend parses incrementally
-and escapes content, falling back to literal text for malformed formats. Historical
+and escapes content. See the final-segment display exception below. Historical
 canonical messages, plain dialogue and standalone `*narration*` paragraphs retain
 their existing rendering; inline emphasis stays literal. No records are rewritten,
 and generic assistant chats without a character do not receive this character-only
@@ -273,9 +273,16 @@ questions in tests and evaluation:
 - **Rendering correctness:** whether streaming and saved messages present those types
   consistently without losing or duplicating text.
 
-The existing TypeScript `ExpressionParser` is a forgiving presentation scanner,
-not a validator: malformed, unclosed and oversized segments fall back to literal
-dialogue, and it exposes no structural-validity result. Java cannot reuse it directly
+The TypeScript `ExpressionParser` previews an open segment while streaming. On
+completion or reload, [character display recovery](../frontend/app/features/chat/expression/recovery.ts)
+can retain that segment’s type and hide its opening tag when the reply starts
+with the exact v1 header and newline, any earlier segments are properly paired,
+and only the final recognized segment lacks its closing tag at end of input.
+Segment bodies must fit the 2048 UTF-16 unit limit and contain no ambiguous
+tag-like bracket syntax. Multiple unclosed or nested tags fall outside this
+recovery. The raw reply still fails [canonical scoring](EXPRESSION_EVALUATION.md#syntax-and-semantic-scoring).
+
+The parser itself exposes no structural-validity result. Java cannot reuse it directly
 without introducing a cross-runtime dependency. A follow-up should establish shared
 v1 conformance fixtures/specification with the current parser before adding a strict
 validity signal or backend validator; do not create a competing Java-only grammar.
@@ -517,7 +524,7 @@ mines browser storage, deletes originals, or generates replies.
 
 ## PostgreSQL and Flyway migrations
 
-Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V18),
+Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V19),
 [db/ownership-finalization](src/main/resources/db/ownership-finalization) (V13), and
 [db/authentication](src/main/resources/db/authentication) (V14). Keep all three in
 validation. Never edit applied migrations or use Hibernate schema updates.
@@ -527,9 +534,9 @@ V8–V11 initiative/expression/lore/portraits; V12 users/nullable ownership/jour
 V13 seals owner constraints and completion; V14 provides JDBC session tables;
 V15 adds optional character example dialogues; V16 adds character event progress
 and reset epochs; V17 adds stable choice resolution receipts; V18 adds opt-in
-deterministic conversation progression.
+deterministic conversation progression; V19 adds contextual event invitations.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
-COMPLETE ownership, a valid recorded initial administrator, constraints, and V18
+COMPLETE ownership, a valid recorded initial administrator, constraints, and V19
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
 
 ### Coordinated backup and restore
@@ -663,7 +670,7 @@ establishes contracts/persistence, not live account access or model quality.
 ## Troubleshooting and operational notes
 
 - Startup validation failure: inspect confirmed target, Flyway locations/checksums,
-  installation state and V18; use explicit maintenance, not automatic migration.
+  installation state and V19; use explicit maintenance, not automatic migration.
 - Local login does not persist: check loopback bind and local-only Secure override;
   keep HttpOnly/SameSite and production Secure. Restart to apply environment changes.
 - 403: distinguish csrf_invalid from forbidden; obtain fresh CSRF after login/logout.
