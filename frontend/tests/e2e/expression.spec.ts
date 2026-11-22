@@ -1,5 +1,10 @@
-import { editorSection } from "./fixtures";
-import { test, expect, setLanguage } from "./fixtures";
+import {
+  test,
+  expect,
+  setLanguage,
+  editorSection,
+  assistantMessages,
+} from "./fixtures";
 const api = "http://127.0.0.1:4199";
 test("expression settings persist with keyboard controls, Chinese labels, pending state and recoverable errors", async ({
   page,
@@ -91,16 +96,14 @@ test("structured history renders escaped segments, preserves legacy text, suppor
     "[[mortis-expression:v1]]\n[dialogue]Hello 你好。[/dialogue][action]A small wave.[/action][thought]虚构想法。[/thought][narration]The room is quiet.[/narration][dialogue]" +
     malicious +
     "[/dialogue]";
-  for (const content of [raw, "[thought]Historical literal dialogue[/thought]"])
+  const literal = "[thought]Historical literal dialogue[/thought] [draft] [42]";
+  for (const content of [raw, literal])
     await page.request.post(
       `${api}/__seed/api/v1/conversations/${conversation.id}/messages`,
       { data: { role: "ASSISTANT", content } },
     );
   await page.goto(`/?conversation=${conversation.id}`);
-  const messages = page.getByRole("article", {
-    name: "Assistant message",
-    exact: true,
-  });
+  const messages = assistantMessages(page);
   await expect(messages).toHaveCount(2);
   for (const type of ["dialogue", "action", "thought", "narration"])
     await expect(
@@ -109,8 +112,9 @@ test("structured history renders escaped segments, preserves legacy text, suppor
   await expect(messages.first().locator("script,img,a")).toHaveCount(0);
   await expect(messages.first()).toContainText(malicious);
   expect(await page.evaluate(() => "EXPRESSION_ATTACK" in window)).toBe(false);
-  await expect(messages.last()).toContainText(
-    "[thought]Historical literal dialogue[/thought]",
+  await expect(messages.last()).toContainText(literal);
+  await expect(messages.first()).not.toContainText(
+    /\[\[mortis-expression:v1\]\]|\[\/?(?:action|thought|narration|dialogue)\]/,
   );
   await expect(
     messages.last().locator('[data-expression="thought"]'),
@@ -132,4 +136,5 @@ test("structured history renders escaped segments, preserves legacy text, suppor
   await expect(
     messages.first().locator('[data-expression="thought"]'),
   ).toContainText("虚构想法");
+  await expect(messages.last()).toContainText(literal);
 });
