@@ -4,6 +4,20 @@ This is an operator-installed workflow, not a deployment hook. Nothing is enable
 by committing these files. Normal backups leave PostgreSQL and the application
 running. Never run the production collector from a development/full-stack harness.
 
+**V19 recovery limitation.** A successful backup records a snapshot. The
+[isolated restore drill](restore-test.py) runs `pg_restore` into an empty test
+database, then requires the successful Flyway history to be exactly V1–V15 in
+order. Even if PostgreSQL restores a V19 dump successfully, its V1–V19 history
+fails this check before ownership and portrait verification. The current drill therefore
+cannot establish V19 restore success or satisfy the recovery acceptance gate
+for a V19 snapshot.
+
+A separate offline compatibility task should exercise a disposable V19 backup
+and restore, including rejection of missing, failed, or unexpected migrations.
+Full application recovery also requires the matching backend’s schema and
+startup checks and a smoke test of authentication, data, and portraits with the
+recorded application images.
+
 ## Contents and consistency
 
 `collect.py` runs as root through one argument-free sudo rule. It discovers exactly
@@ -223,7 +237,8 @@ An old `last-success.json` does not mean the latest attempt succeeded. Confirm b
 staging directories are cleared of payloads. Do not run the collector directly to
 the terminal: its stdout is a private archive. Do not enable destructive retention.
 
-Complete the isolated restore drill below and record its snapshot ID/results. Then:
+Complete the isolated restore drill below and record its snapshot ID/results.
+For V19 this prerequisite remains open. Enable the timer only after acceptance:
 
 ```sh
 sudo systemctl enable --now mortis-backup.timer
@@ -343,7 +358,7 @@ without concurrent portrait changes. Do not silently delete portrait rows to pas
 4. Create a **new empty** PostgreSQL 17/pgvector volume/database with the intended DB
    role. Restore the validated dump with the same `pg_restore` flags used in the
    drill, targeting only that new container. Do not bootstrap or run migrations over
-   a restored V15 database. Run the recorded backend image's `verify-schema` before
+   a restored database. Run the recorded backend image's `verify-schema` before
    allowing traffic; investigate any checksum/constraint mismatch rather than repair.
 5. Copy recovered `portraits/` into a **new empty** portrait volume while the new
    backend is stopped. On this new copy only, set UID/GID 10001, directories `0700`

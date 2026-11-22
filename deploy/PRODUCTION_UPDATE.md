@@ -4,7 +4,7 @@
 
 Backend CI runs Java 25 Maven verification, including disposable PostgreSQL integration tests. Frontend CI runs pnpm checks, Chromium, and the offline deployment tests. The manual publisher on canonical main builds both Linux AMD64 images, records their immutable GHCR digests and source revision, and produces one paired release.json. Publication and deployment have separate operator approvals. The release tool uses the existing Caddy, Compose, PostgreSQL 17/pgvector, application volumes and production environment.
 
-Phase 1 supports application-only changes against the reviewed V19 installation on mortis-ai-prod-01. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
+The release tool supports application-only changes against the reviewed V19 installation on mortis-ai-prod-01. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
 
 For the first authorized VPS use, follow the [guarded baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md). It includes the pinned publisher artifact, versioned tool installation and independent before/after checks.
 
@@ -60,4 +60,45 @@ After a partial or interrupted release, preserve the record and compare the actu
 python3 -B -m unittest discover -s deploy/tests -p 'test_*.py'
 ```
 
-The release tests use temporary private environment files and a Docker double. The packaged installer integration assertions run in the backend CI integration profile using its disposable PostgreSQL fixture. Rehearse the exact candidate on a disposable production-shaped stack before first VPS activation. [Phase 2 design](DEPLOYMENT_PHASE_2.md)
+The release tests use temporary private environment files and a Docker double. The packaged installer integration assertions run in the backend CI integration profile using its disposable PostgreSQL fixture. Rehearse the exact candidate on a disposable production-shaped stack before first VPS activation.
+
+## Automated deployment design status
+
+Actions publishes images. An independent operator approves and invokes production
+releases on the host. Automation is deferred pending an approved identity, transport,
+trust policy, approval gate and disposable rehearsal. Keep execution credentials
+off Actions until those controls exist.
+
+- **Approval.** The recorded November 2026 review found a private personal Free
+  repository and no configured environments. That review found that private required
+  reviewers needed Enterprise, even where a lower tier supported environments.
+  Recheck [environment protection availability](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+  before implementation. Dispatch and branch review alone cannot authorize deployment.
+  A production environment would need protected main, independent required reviewers,
+  self-review prevention, appropriate administrator bypass restrictions, and an
+  environment-bound job and credential.
+- **Release identity.** Manual dispatch on protected canonical main selects a numeric
+  publisher run ID, attempt, full SHA and service choice. Pin workflow source and
+  action SHAs, grant read-only contents/actions/packages access for verification,
+  and never execute artifact-provided scripts. Verify repository, workflow, ref,
+  successful run/attempt and both CI results for the exact commit. Check the paired
+  artifact digest, manifest, both registry index digests, AMD64 platform and OCI
+  source/revision labels. Reject incomplete, expired or mismatched artifacts.
+  Retain immutable proof and show the selected SHA to the reviewer.
+- **Host access.** Prefer a short-lived deploy-only identity bound to the approved
+  repository, workflow and ref. Pin the host key out of band. Restrict access to
+  an administrator-installed dispatcher outside the automation identity’s write
+  access, including its policy and release executable. The dispatcher independently
+  verifies approval and accepts only a bounded release ID and service selection.
+  Exclude personal keys, PTYs, shells, forwarding, Docker membership, general
+  Compose arguments and the operator’s sudo grant.
+- **Apply and rollback.** Use one production concurrency group for both operations
+  with cancellation disabled. Pending jobs can be replaced, so recheck identity
+  after approval. Retain the host lock across CLI and workflow callers. Preflight
+  and apply the same digest pair with host schema and health gates. On partial
+  failure, stop and report the observed pair and recovery record ID. Rollback
+  requires separate approval for one known record.
+- **Evidence.** Publish sanitized deployment status and a job summary with commit,
+  source run/attempt, selected services, previous/target/actual digests, host
+  record ID and HTTPS result. Add an external HTTPS probe alongside local Caddy.
+  Keep environment files, credentials, database contents and raw logs on the host.

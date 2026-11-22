@@ -22,21 +22,11 @@ mortis-ai/
 The application runs locally with streamed OpenAI or xAI Grok responses, character and
 conversation management, PostgreSQL persistence, and English/Simplified Chinese UI. It uses React, strict TypeScript, Tailwind CSS v4, and i18next.
 
-Character-scoped long-term memory is available from each character detail page.
-See the [memory guide](backend/README.md#character-memory) for manual CRUD, opt-in extraction,
-privacy controls, limits, and testing.
+Backend feature guides:
 
-Step 10 adds optional [semantic memory and explicit LLM extraction](backend/README.md#character-memory).
-Local PostgreSQL remains version 17, now using the matching pgvector image and
-the existing named volume. Both features remain opt-in.
-
-Step 11 adds [fictional relationship and mood controls](backend/README.md#relationship-and-mood).
-Stable personality remains authoritative; optional paid state evaluation is manual
-and separately opt-in.
-
-Step 12 adds [conversation-scoped rolling summaries](backend/README.md#conversation-summaries-and-optional-job-lifecycle),
-with explicit paid generation, recent complete turns and separate summary controls.
-Original messages and character memories remain intact.
+- [Character memory and optional semantic retrieval](backend/README.md#character-memory) and [authored lore](backend/README.md#authored-lore)
+- [Relationship state, progression and reset](backend/CONVERSATION_PROGRESSION.md#relationship-state-persistence-and-lifecycle) and [character events](backend/CHARACTER_EVENTS.md)
+- [Conversation summaries](backend/README.md#conversation-summaries-and-optional-job-lifecycle), [portraits](backend/README.md#portrait-storage-and-maintenance), and [chat search and export](backend/README.md#search-portraits-and-export)
 
 ## Run the frontend
 
@@ -122,22 +112,7 @@ Assistant generation and persistence now belong to Spring Boot. Existing importe
 assistant messages remain historical prototype data. Session authentication and
 owner-scoped access protect the APIs; keep Java and PostgreSQL private.
 
-The repository has one Git root. Frontend dependency versions and the existing
-lockfile are preserved by this restructuring.
-
 The separate [production Docker foundation](deploy/README.md) describes images,
 private networking, explicit database installation, storage, isolated startup
 verification, and remaining release checks. It does not change the local
 development Compose workflow.
-
-Step 15 adds [character Lorebooks](backend/README.md#authored-lore): authored fictional knowledge,
-deterministic keyword/ALWAYS activation and a server-side preview, without extra
-chat or embedding calls.
-
-Step 16 adds optional [character portraits](backend/README.md#portrait-storage-and-maintenance) and
-opt-in mood variants in the existing small avatars. Private local storage and
-server-validated uploads require no AI requests.
-
-Step 17 adds [chat search and conversation export](backend/README.md#search-portraits-and-export):
-literal multilingual search, direct historical-message navigation, and complete
-Markdown/versioned JSON downloads without additional inference.

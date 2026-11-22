@@ -241,7 +241,7 @@ units. Optional thought segments are fictional character monologue, never provid
 reasoning; OFF still instructs the model to omit them, including in LIGHT_NOVEL.
 
 Raw text is still streamed and persisted unchanged. The frontend parses incrementally
-and escapes content, falling back to literal text for malformed formats. Historical
+and escapes content. See the final-segment display exception below. Historical
 canonical messages, plain dialogue and standalone `*narration*` paragraphs retain
 their existing rendering; inline emphasis stays literal. No records are rewritten,
 and generic assistant chats without a character do not receive this character-only
@@ -258,12 +258,10 @@ Streaming holds possible partial line labels until they resolve; completion and
 reload use the same recovery. Unknown/incomplete final labels, inline/quoted
 brackets, user messages and unversioned paired legacy text remain literal. Recovery
 never updates stored messages, API responses, exports, or provider history.
-No character records are changed by this guidance update.
 
 ### Expression validation follow-up
 
-This milestone changes prompt guidance, not runtime validation. Keep four separate
-questions in tests and evaluation:
+Evaluate character expression on four independent criteria:
 
 - **Guidance compliance:** whether a generated reply follows the requested format/style.
 - **Structural validity:** exact v1 header, supported paired tags, closure, flat segments
@@ -273,27 +271,23 @@ questions in tests and evaluation:
 - **Rendering correctness:** whether streaming and saved messages present those types
   consistently without losing or duplicating text.
 
-The existing TypeScript `ExpressionParser` is a forgiving presentation scanner,
-not a validator: malformed, unclosed and oversized segments fall back to literal
-dialogue, and it exposes no structural-validity result. Java cannot reuse it directly
-without introducing a cross-runtime dependency. A follow-up should establish shared
-v1 conformance fixtures/specification with the current parser before adding a strict
-validity signal or backend validator; do not create a competing Java-only grammar.
+The TypeScript `ExpressionParser` previews an open segment while streaming. On
+completion or reload, [character display recovery](../frontend/app/features/chat/expression/recovery.ts)
+can retain that segment’s type and hide its opening tag when the reply starts
+with the exact v1 header and newline, any earlier segments are properly paired,
+and only the final recognized segment lacks its closing tag at end of input.
+Segment bodies must fit the 2048 UTF-16 unit limit and contain no ambiguous
+tag-like bracket syntax. Multiple unclosed or nested tags fall outside this
+recovery. The raw reply still fails [canonical scoring](EXPRESSION_EVALUATION.md#syntax-and-semantic-scoring).
 
-That follow-up must also choose a streaming failure policy. Provider deltas may
-already be visible when completion arrives, and unfinished narrative previews can
-become literal fallback text at completion. Rejecting or repairing only persisted
-output would not undo the display or preserve stream/storage agreement. Consider
-validation-aware provisional streaming versus buffering before accepting a reply,
-with explicit completion/error behavior. Preserve raw text and historical read
-compatibility; never silently classify ambiguous prose as dialogue. No final-response
-rejection, normalization, paid repair/retry call, or provider schema change is added
-here. Deterministic mocks establish prompt wiring and text preservation, not real-model
-compliance or narration frequency.
+Chat streams provider deltas as they arrive and persists the raw response. Runtime
+generation does not reject or repair a reply after streaming. The offline scorer
+checks the original text for canonical syntax; deterministic fixtures verify prompt
+assembly and rendering, while prose quality requires reviewing generated replies.
 
 ### Relationship and mood
 
-See the [Relationship Progression Persistence Contract](RELATIONSHIP_PERSISTENCE.md)
+See the [relationship state persistence and lifecycle contract](CONVERSATION_PROGRESSION.md#relationship-state-persistence-and-lifecycle)
 for ownership, cross-conversation persistence, reset, and evaluation guarantees.
 The [Character Event Engine Foundation](CHARACTER_EVENTS.md) documents the authenticated
 event/choice APIs, lifecycle, validated outcomes, idempotency, reset epochs, and
@@ -301,7 +295,7 @@ explicit development fixture. A character-scoped Chat event panel presents choic
 and results. The [First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)
 requires an explicit enable flag and exact character UUID; the default catalog stays
 empty. Contextual invitations require a separate default-disabled owner preference; see
-[Step 6D setup, API and limits](EVENT_INVITATIONS.md).
+[invitation setup, API and limits](EVENT_INVITATIONS.md).
 The [deterministic conversation progression guide](CONVERSATION_PROGRESSION.md)
 documents the durable scoring ledger, participation/anti-farming policy, reset/lock
 guarantees and default-disabled owner opt-in. Character State settings expose
@@ -517,7 +511,7 @@ mines browser storage, deletes originals, or generates replies.
 
 ## PostgreSQL and Flyway migrations
 
-Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V18),
+Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V19),
 [db/ownership-finalization](src/main/resources/db/ownership-finalization) (V13), and
 [db/authentication](src/main/resources/db/authentication) (V14). Keep all three in
 validation. Never edit applied migrations or use Hibernate schema updates.
@@ -527,9 +521,9 @@ V8–V11 initiative/expression/lore/portraits; V12 users/nullable ownership/jour
 V13 seals owner constraints and completion; V14 provides JDBC session tables;
 V15 adds optional character example dialogues; V16 adds character event progress
 and reset epochs; V17 adds stable choice resolution receipts; V18 adds opt-in
-deterministic conversation progression.
+deterministic conversation progression; V19 adds contextual event invitations.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
-COMPLETE ownership, a valid recorded initial administrator, constraints, and V18
+COMPLETE ownership, a valid recorded initial administrator, constraints, and V19
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
 
 ### Coordinated backup and restore
@@ -628,8 +622,11 @@ Remove after bootstrap. Identical bootstrap retries verify, never overwrite acco
 Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` reads only
 the journal, not completion safety. Recover by checking target/backups and resuming
 prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
-`verify` checks ownership through V13; `verify-security` checks V14 security;
-**verify-schema** is the current V19 deployment gate. Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
+`verify` checks ownership through V13, `verify-security` checks V14 security, and
+`verify-schema` validates the installed V19 schema. For application releases, the
+release tool checks live migration history and invokes `verify-release-schema`
+from the selected backend image, with one [pinned legacy exception](../deploy/PRODUCTION_UPDATE.md#schema-evidence).
+Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
 truncate tables, disable constraints, or repair checksums to hide a failure. Never
 run the old unauthenticated runtime against a migrated multi-user database.
 
@@ -663,13 +660,14 @@ establishes contracts/persistence, not live account access or model quality.
 ## Troubleshooting and operational notes
 
 - Startup validation failure: inspect confirmed target, Flyway locations/checksums,
-  installation state and V18; use explicit maintenance, not automatic migration.
+  installation state and V19; use explicit maintenance, not automatic migration.
 - Local login does not persist: check loopback bind and local-only Secure override;
   keep HttpOnly/SameSite and production Secure. Restart to apply environment changes.
 - 403: distinguish csrf_invalid from forbidden; obtain fresh CSRF after login/logout.
   Never auto-replay an unsafe/paid request after reauthentication.
 - Generation failure: distinguish application-session errors from provider key,
   permissions, quota, model, timeout, and unavailable errors; inspect safe codes.
+  For an isolated xAI client check, see the [one-request diagnostic guide](docs/XAI_DIAGNOSTICS.md).
 - Portrait failures: verify actual absolute path, POSIX filesystem support and private
   permissions; restore matching DB/files, then use bounded ADMIN cleanup if needed.
 - A crash may leave private `mortis-export-*.tmp` files in the JDK temp directory;
