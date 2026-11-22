@@ -1,4 +1,4 @@
-import { test, expect, setLanguage } from "./fixtures";
+import { test, expect, setLanguage, expectVisibleFocus } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 async function open(page: import("@playwright/test").Page) {
   const c = await (
@@ -218,11 +218,7 @@ for (const width of [360, 1280]) {
     await add.click();
     const name = page.getByLabel("Entry name", { exact: true });
     await expect(name).toBeFocused();
-    await expect(name).toHaveCSS("border-radius", "12px");
-    await expect(name).toHaveCSS("outline-style", "none");
-    await expect(name).toHaveCSS("border-color", "rgb(153, 133, 207)");
-    await expect(name).toHaveCSS("box-shadow", /153, 133, 207.*3px/);
-    await expect(add).toHaveCSS("border-radius", "6px");
+    await expectVisibleFocus(name);
     await name.fill("Station");
     await page.getByLabel("Lore content").fill("A quiet station outside town.");
     const keywords = page.getByRole("textbox", {

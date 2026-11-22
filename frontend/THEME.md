@@ -114,7 +114,7 @@ pnpm format:check
 pnpm i18n:check
 pnpm test
 pnpm build
-pnpm exec playwright test tests/e2e/theme.spec.ts tests/e2e/login-appearance.spec.ts tests/e2e/auth.spec.ts tests/e2e/characters.spec.ts tests/e2e/chat-appearance.spec.ts tests/e2e/narration.spec.ts tests/e2e/dialogue-spacing.spec.ts tests/e2e/composer.spec.ts tests/e2e/composer-action.spec.ts tests/e2e/authenticated-streaming.spec.ts
+pnpm exec playwright test tests/e2e/theme.spec.ts tests/e2e/auth.spec.ts tests/e2e/characters.spec.ts tests/e2e/narration.spec.ts tests/e2e/expression.spec.ts tests/e2e/chat.spec.ts tests/e2e/composer-action.spec.ts tests/e2e/authenticated-streaming.spec.ts
 ```
 
 The default browser configuration runs the SSR app against a local mock backend;

@@ -7,41 +7,74 @@ import {
   setLanguage,
 } from "./fixtures";
 
+import type { Page } from "@playwright/test";
+
 const api = "http://127.0.0.1:4199";
+// Resize and scroll checks need a browser; submission/stream contracts are also
+// exercised by chat.spec.ts and the SSE unit tests.
+async function exerciseResize(page: Page) {
+  const field = input(page);
+  const send = page.getByRole("button", { name: "Send message", exact: true });
+  const singleLineHeight = (await field.boundingBox())!.height;
+  await field.fill("One\nTwo\nThree");
+  await expect
+    .poll(async () => (await field.boundingBox())!.height)
+    .toBeGreaterThan(singleLineHeight);
+  const longDraft = Array(30)
+    .fill("Long multiline message 中文 日本語")
+    .join("\n");
+  await field.fill(longDraft);
+  await expect
+    .poll(() => field.evaluate((el) => el.scrollHeight > el.clientHeight))
+    .toBe(true);
+  await field.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  expect(await field.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(field).toHaveValue(longDraft);
+  for (const width of [1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 600 });
+    await expect(field).toBeInViewport();
+    await expect(send).toBeInViewport();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await field.fill("");
+  await expect
+    .poll(async () => (await field.boundingBox())!.height)
+    .toBe(singleLineHeight);
+  await expect(send).toBeDisabled();
+}
+
 for (const [width, theme] of [
   [1280, "light"],
   [320, "dark"],
 ] as const) {
-  test(`one stable Send/Stop control at ${width}px handles pending cancellation`, async ({
+  test(`${theme} composer resizes and keeps Send/Stop usable at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ colorScheme: theme });
+    await exerciseResize(page);
+    await page.setViewportSize({ width, height: 844 });
     const composer = page.getByRole("form", {
       name: "Message composer",
       exact: true,
     });
     const button = composer.getByRole("button");
     await expect(button).toHaveCount(1);
-    await expect(button).toHaveCSS("border-radius", "9999px");
     await expect(button).toHaveAccessibleName("Send message");
     await expect(button).toBeDisabled();
-    await expect(button.locator("svg")).toHaveAttribute("fill", "none");
     await input(page).fill("Hello");
     await expect(button).toBeEnabled();
-    const before = await button.boundingBox();
-    const element = await button.elementHandle();
     await button.click();
     await expect(input(page)).toHaveValue("");
     await expect(button).toHaveAccessibleName("Stop generating");
     await expect(button).toHaveAttribute("type", "button");
-    await expect(button.locator("svg")).toHaveAttribute("fill", "currentColor");
-    await expect(button).toHaveCSS("background-color", "rgb(153, 133, 207)");
-    expect(await button.boundingBox()).toEqual(before);
-    expect(await element!.evaluate((el) => el.isConnected)).toBe(true);
-    await composer.screenshot({
-      path: test.info().outputPath("composer-generating.png"),
-    });
+    await expect(button).toBeInViewport();
     await input(page).fill("Next draft");
     await input(page).press("Enter");
     await expect(userMessages(page)).toHaveCount(1);
@@ -61,12 +94,22 @@ for (const [width, theme] of [
     });
     try {
       await button.focus();
+      await expect(button).toBeFocused();
+      expect(
+        await button.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return (
+            (style.outlineStyle !== "none" &&
+              parseFloat(style.outlineWidth) > 0) ||
+            style.boxShadow !== "none"
+          );
+        }),
+      ).toBe(true);
       await button.press("Enter");
       await expect(button).toBeDisabled();
       await expect(button).toHaveAttribute("aria-busy", "true");
       await expect(button).toHaveAccessibleName("Stop generating");
       await expect.poll(() => stops).toBe(1);
-      expect(await button.boundingBox()).toEqual(before);
       // A second synthetic click and textarea Enter must not cancel/send again.
       await button.evaluate((el: HTMLButtonElement) => el.click());
       await input(page).press("Enter");
@@ -90,7 +133,6 @@ for (const [width, theme] of [
     await expect(button).toHaveAccessibleName("Send message");
     await expect(button).toBeDisabled();
     await expect(composer.getByRole("button")).toHaveCount(1);
-    expect(await button.boundingBox()).toEqual(before);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

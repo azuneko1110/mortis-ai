@@ -142,9 +142,7 @@ test("real chat unlocks a contextual invitation and its choice promotes once acr
       (element) => element.scrollWidth <= element.clientWidth,
     ),
   ).toBe(true);
-  await page.screenshot({
-    path: test.info().outputPath("first-practice-mobile.png"),
-  });
+
   await page.reload();
   await entry().click();
   await panel()

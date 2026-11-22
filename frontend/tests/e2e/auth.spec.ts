@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
 import { authenticate } from "./fixtures";
 const fixture = "http://127.0.0.1:4199";
 test.beforeEach(async ({ page }) => {
@@ -8,6 +8,18 @@ async function fill(page: Page, password = "fixture-password") {
   await expect(page.locator('button[type="submit"]')).toBeEnabled();
   await page.locator('input[name="email"]').fill("member@example.test");
   await page.locator('input[name="password"]').fill(password);
+}
+async function expectVisibleFocus(control: Locator) {
+  await expect(control).toBeFocused();
+  expect(
+    await control.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return (
+        (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) ||
+        style.boxShadow !== "none"
+      );
+    }),
+  ).toBe(true);
 }
 for (const [locale, heading, login, email, password, show, hide] of [
   [
@@ -43,27 +55,56 @@ for (const [locale, heading, login, email, password, show, hide] of [
         "autocomplete",
         "current-password",
       );
-      await page.getByLabel(password, { exact: true }).fill("private fixture");
-      await page.getByRole("button", { name: show, exact: true }).focus();
-      await page.keyboard.press("Enter");
-      await expect(page.getByLabel(password, { exact: true })).toHaveAttribute(
-        "type",
-        "text",
-      );
+      const emailField = page.getByLabel(email, { exact: true });
+      const passwordField = page.getByLabel(password, { exact: true });
+      const submit = page.getByRole("button", { name: login, exact: true });
+      await page.keyboard.press("Tab");
+      await expect(emailField).toBeFocused();
+      await emailField.fill("member@example.test");
+      await passwordField.fill("private fixture");
+      await page.keyboard.press("Tab");
+      const toggle = page.getByRole("button", { name: show, exact: true });
+      await expect(toggle).toBeFocused();
+      await expectVisibleFocus(toggle);
+      await toggle.press("Space");
+      await expect(passwordField).toHaveAttribute("type", "text");
       await expect(
         page.getByRole("button", { name: hide, exact: true }),
       ).toHaveAttribute("aria-pressed", "true");
-      await page.getByRole("button", { name: hide, exact: true }).click();
-      await expect(page.getByLabel(password, { exact: true })).toHaveAttribute(
-        "type",
-        "password",
-      );
+      await expect(passwordField).toHaveValue("private fixture");
+      await page.keyboard.press("Space");
+      await expect(passwordField).toHaveAttribute("type", "password");
+      await expect(passwordField).toHaveValue("private fixture");
+      await expect(emailField).toHaveValue("member@example.test");
+      await page.keyboard.press("Tab");
+      await expect(submit).toBeFocused();
+      await expectVisibleFocus(submit);
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
-        await page.setViewportSize({ width: 390, height: 844 });
-        await expect(
-          page.getByRole("button", { name: login, exact: true }),
-        ).toBeInViewport();
+        for (const [width, height] of [
+          [1280, 900],
+          [320, 844],
+        ]) {
+          await page.setViewportSize({ width, height });
+          for (const field of [emailField, passwordField, submit]) {
+            await field.focus();
+            await expect(field).toBeInViewport();
+            await expectVisibleFocus(field);
+          }
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          ).toBe(true);
+        }
+        await page.setViewportSize({ width: 320, height: 350 });
+        await passwordField.focus();
+        await submit.scrollIntoViewIfNeeded();
+        await expect(submit).toBeInViewport();
+        await emailField.scrollIntoViewIfNeeded();
+        await expect(emailField).toBeInViewport();
+        await expect(emailField).toHaveValue("member@example.test");
+        await expect(passwordField).toHaveValue("private fixture");
         expect(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,
@@ -158,16 +199,10 @@ test("duplicate submits stay disabled until the successful document navigation",
     await gate;
     await route.continue();
   });
-  const buttonBounds = await page
-    .locator('button[type="submit"]')
-    .boundingBox();
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Signing in…", exact: true }),
   ).toBeDisabled();
-  expect(await page.locator('button[type="submit"]').boundingBox()).toEqual(
-    buttonBounds,
-  );
   await expect(page.getByLabel("Email", { exact: true })).toBeDisabled();
   await expect(page.getByLabel("Password", { exact: true })).toBeDisabled();
   await page

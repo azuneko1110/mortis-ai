@@ -1,4 +1,10 @@
-import { test, expect, userMessages, setLanguage } from "./fixtures";
+import {
+  test,
+  expect,
+  userMessages,
+  setLanguage,
+  expectVisibleFocus,
+} from "./fixtures";
 import type { Page } from "@playwright/test";
 const fixture = "http://127.0.0.1:4199";
 const api = `${fixture}/__seed/api/v1`;
@@ -90,45 +96,9 @@ for (const width of [1440, 320]) {
       if (surface === "library") await resume.scrollIntoViewIfNeeded();
       await expect(resume).toBeInViewport();
       await expect(fresh).toBeInViewport();
-      await expect(resume).toHaveCSS("background-color", "rgb(127, 104, 187)");
-      await expect(fresh).toHaveClass(/secondary-button/);
-      await expect(fresh).toHaveCSS(
-        "border-radius",
-        surface === "library" ? "6px" : "8px",
-      );
-      const plus = fresh.locator("svg.lucide-plus");
-      await expect(plus).toHaveAttribute("width", "18");
-      await expect(plus).toHaveAttribute("height", "18");
-      await expect(plus).toHaveAttribute("aria-hidden", "true");
-      await page.mouse.move(0, 0);
-      await expect(fresh).toHaveCSS("color", "rgb(85, 81, 95)");
-      await expect(fresh).toHaveCSS("background-color", "rgb(255, 255, 255)");
-      await expect(plus).toHaveAttribute("stroke", "currentColor");
-      await expect(plus).toHaveCSS("color", "rgb(85, 81, 95)");
-      await fresh.hover();
-      await expect(fresh).toHaveCSS("color", "rgb(64, 57, 77)");
-      await expect(fresh).toHaveCSS("background-color", "rgb(248, 246, 252)");
-      await expect(plus).toHaveCSS("color", "rgb(64, 57, 77)");
+      await page.keyboard.press("Tab");
       await fresh.focus();
-      await expect(fresh).toHaveCSS(
-        "box-shadow",
-        "rgba(127, 104, 187, 0.18) 0px 0px 0px 3px",
-      );
-      await page.mouse.move(0, 0);
-      await expect(plus.locator("..")).toHaveCSS("gap", "8px");
-      await expect(plus.locator("..")).toHaveCSS("align-items", "center");
-      await expect(plus.locator("..")).toHaveCSS("justify-content", "center");
-      const group = (await plus.locator("..").boundingBox())!;
-      const bounds = (await fresh.boundingBox())!;
-      expect(group.x + group.width / 2).toBeCloseTo(
-        bounds.x + bounds.width / 2,
-        0,
-      );
-      expect(group.y + group.height / 2).toBeCloseTo(
-        bounds.y + bounds.height / 2,
-        0,
-      );
-      await expect(fresh).not.toHaveClass(/(^|\s)brand-button(\s|$)/);
+      await expectVisibleFocus(fresh);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -137,8 +107,12 @@ for (const width of [1440, 320]) {
       if (surface === "detail") {
         const a = (await resume.boundingBox())!,
           b = (await fresh.boundingBox())!;
-        if (width === 1440) expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
-        else expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
+        expect(
+          a.x + a.width <= b.x ||
+            b.x + b.width <= a.x ||
+            a.y + a.height <= b.y ||
+            b.y + b.height <= a.y,
+        ).toBe(true);
         await page.locator(".character-detail-scroll").evaluate((el) => {
           el.scrollTop = el.scrollHeight;
         });

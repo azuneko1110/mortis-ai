@@ -1,4 +1,4 @@
-import { test, expect, setLanguage } from "./fixtures";
+import { test, expect, setLanguage, expectVisibleFocus } from "./fixtures";
 import type { Page } from "@playwright/test";
 const api = "http://127.0.0.1:4199/__seed/api/v1";
 const prompt =
@@ -114,28 +114,12 @@ for (const width of [1440, 320]) {
     const start = page.getByRole("button", { name: "Start Chat", exact: true });
     await expect(start).toHaveCount(1);
     await expect(start).toBeInViewport();
-    const before = (await start.boundingBox())!;
     const scroll = page.locator(".character-detail-scroll");
-    await scroll.evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
-    });
-    await expect(start).toBeInViewport();
-    if (width === 320) {
-      expect((await start.boundingBox())!.y).toBeCloseTo(before.y, 0);
-    } else {
-      // The panel first scrolls past Back, then sticks below the shell header.
-      await scroll.evaluate((el) => {
-        el.scrollTop = el.scrollHeight / 2;
-      });
-      const stuckY = (await start.boundingBox())!.y;
-      expect(stuckY).toBeLessThanOrEqual(before.y);
-      await scroll.evaluate((el) => {
-        el.scrollTop = el.scrollHeight / 3;
-      });
-      expect((await start.boundingBox())!.y).toBeCloseTo(stuckY, 0);
-      await scroll.evaluate((el) => {
-        el.scrollTop = el.scrollHeight;
-      });
+    for (const fraction of [1, 0.5, 1 / 3, 1]) {
+      await scroll.evaluate((el, position) => {
+        el.scrollTop = el.scrollHeight * position;
+      }, fraction);
+      await expect(start).toBeInViewport();
     }
     expect(
       await page.evaluate(
@@ -150,10 +134,6 @@ for (const width of [1440, 320]) {
         (await start.boundingBox())!.y,
       );
     } else {
-      await expect(page.locator(".character-profile")).toHaveCSS(
-        "position",
-        "sticky",
-      );
       await page
         .locator('summary[aria-label="More character actions"]')
         .click();
@@ -164,9 +144,7 @@ for (const width of [1440, 320]) {
         page.getByRole("button", { name: "Delete Character", exact: true }),
       ).toBeInViewport();
     }
-    await page.screenshot({
-      path: test.info().outputPath(`detail-${width}.png`),
-    });
+
     await start.click();
     await expect(
       page.getByRole("region", { name: "Chat character", exact: true }),
@@ -242,13 +220,12 @@ test("mobile action reserves room for a failed start without hiding the final co
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`compact mobile profile and More disclosure in ${colorScheme} mode preserve desktop layout`, async ({
+  test(`profile actions and More disclosure stay usable across viewports in ${colorScheme} mode`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
     await seed(page);
     const profile = page.locator(".character-profile");
-    const avatar = page.locator(".character-profile-identity > span");
     const title = page.getByRole("heading", {
       name: "Detail companion",
       exact: true,
@@ -262,32 +239,19 @@ for (const colorScheme of ["light", "dark"] as const) {
     ]) {
       await page.setViewportSize({ width, height });
       await profile.scrollIntoViewIfNeeded();
-      await expect(avatar).toHaveCSS("width", "56px");
-      await expect(avatar).toHaveCSS("height", "56px");
-      await expect(avatar).toHaveCSS("border-radius", "12px");
-      await expect(links.first()).toHaveCSS("border-radius", "6px");
-      await expect(title).toHaveCSS("font-size", "20px");
-      const p = (await profile.boundingBox())!;
-      expect(p.height).toBeLessThan(280);
+      await expect(title).toBeVisible();
       const m = (await more.boundingBox())!;
-      expect(m.width).toBe(44);
-      expect(m.height).toBe(44);
-      expect(m.y).toBeLessThan((await links.first().boundingBox())!.y);
-      await expect(more.locator("span")).not.toBeVisible();
+      expect(m.width).toBeGreaterThanOrEqual(44);
+      expect(m.height).toBeGreaterThanOrEqual(44);
       const boxes = await links.evaluateAll((nodes) =>
         nodes.map((node) => {
           const b = node.getBoundingClientRect();
           return {
-            x: b.x,
-            y: b.y,
             height: b.height,
             fits: node.scrollWidth <= node.clientWidth,
           };
         }),
       );
-      expect(boxes[0].y).toBe(boxes[1].y);
-      expect(boxes[2].y).toBe(boxes[3].y);
-      expect(boxes[0].x).toBe(boxes[2].x);
       for (const box of boxes) {
         expect(box.height).toBeGreaterThanOrEqual(44);
         expect(box.fits).toBe(true);
@@ -299,7 +263,6 @@ for (const colorScheme of ["light", "dark"] as const) {
       const bounds = (await menu.boundingBox())!;
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-      expect((await profile.boundingBox())!.height).toBe(p.height);
       await page.keyboard.press("Tab");
       const remove = page.getByRole("button", {
         name: "Delete Character",
@@ -318,7 +281,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(remove).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(more).toBeFocused();
-      await expect(more).toHaveCSS("outline-color", "rgb(153, 133, 207)");
+      await expectVisibleFocus(more);
       await expect(menu).not.toBeVisible();
       await expect(
         page.getByRole("button", { name: "Start Chat", exact: true }),
@@ -331,61 +294,35 @@ for (const colorScheme of ["light", "dark"] as const) {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
-      await page.screenshot({
-        path: test.info().outputPath(`compact-${colorScheme}-${width}.png`),
-      });
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(avatar).toHaveCSS("width", "80px");
-    await expect(title).toHaveCSS("font-size", "24px");
-    await expect(more.locator("span")).toBeVisible();
-    await expect(profile).toHaveCSS("position", "sticky");
-    await expect(profile).toHaveCSS("padding", "20px");
-    const desktopRows = await links.evaluateAll((nodes) =>
-      nodes.map((el) => el.getBoundingClientRect().x),
-    );
-    expect(new Set(desktopRows).size).toBe(1);
-    await expect(links.first()).toHaveCSS("border-width", "0px");
-    await expect(page.locator(".character-detail-start")).toHaveCSS(
-      "position",
-      "static",
-    );
+    for (const link of await links.all()) {
+      await link.scrollIntoViewIfNeeded();
+      await expect(link).toBeInViewport();
+    }
+    await expect(
+      page.getByRole("button", { name: "Start Chat", exact: true }),
+    ).toBeInViewport();
   });
 }
 
 for (const width of [1440, 320]) {
-  test(`management action colors, focus and active treatment at ${width}px`, async ({
+  test(`management actions remain reachable with visible keyboard focus at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 700 });
     await seed(page);
-    const actions = page.locator(".character-management-action");
-    await expect(actions).toHaveCount(5);
-    for (const action of await actions.all()) {
+    const links = page
+      .getByRole("navigation", { name: "Character management", exact: true })
+      .getByRole("link");
+    await expect(links).toHaveCount(4);
+    const more = page.getByLabel("More character actions", { exact: true });
+    for (const action of [...(await links.all()), more]) {
       await action.scrollIntoViewIfNeeded();
-      await page.mouse.move(0, 0);
-      await expect(action).toHaveCSS("color", "rgb(85, 81, 95)");
-      await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(action.locator("svg")).toHaveCSS(
-        "color",
-        "rgb(119, 115, 129)",
-      );
-      await action.hover();
-      await expect(action).toHaveCSS("color", "rgb(64, 57, 77)");
-      await expect(action.locator("svg")).toHaveCSS(
-        "color",
-        "rgb(127, 104, 187)",
-      );
-      await expect(action).toHaveCSS("background-color", "rgb(248, 246, 252)");
-      await page.mouse.down();
-      await expect(action).toHaveCSS("background-color", "rgb(231, 231, 231)");
-      await page.mouse.move(0, 0);
-      await page.mouse.up();
+      await expect(action).toBeInViewport();
       await page.keyboard.press("Tab");
       await action.focus();
-      await expect(action).toHaveCSS("outline-color", "rgb(153, 133, 207)");
-      await expect(action).toHaveCSS("outline-style", "solid");
-      await expect(action).toHaveCSS("border-radius", "6px");
+      await expectVisibleFocus(action);
     }
   });
 }

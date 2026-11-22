@@ -1,4 +1,9 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type Page,
+  type Locator,
+} from "@playwright/test";
 
 // Playwright gives every test a fresh context/localStorage. Do not clear storage
 // in an init script: that would also erase the data on refresh tests.
@@ -24,6 +29,21 @@ export const test = base.extend({
   },
 });
 export { expect };
+
+// Check the browser's actual keyboard-focus indicator without fixing its color,
+// radius, or the choice between an outline and a focus ring.
+export async function expectVisibleFocus(control: Locator) {
+  await expect(control).toBeFocused();
+  expect(
+    await control.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return (
+        (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) ||
+        style.boxShadow !== "none"
+      );
+    }),
+  ).toBe(true);
+}
 
 export async function authenticate(page: Page) {
   const response = await page.request.get("/auth/csrf");

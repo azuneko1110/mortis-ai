@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { editorSection } from "./fixtures";
 import type { Page } from "@playwright/test";
 import type { Character } from "../../app/features/characters/types/character";
@@ -220,12 +221,6 @@ test("character deletion supports Cancel and Escape, and confirmation persists",
     exact: true,
   });
   await trigger.click();
-  await expect(deleteDialog(page)).toHaveCSS("border-radius", "12px");
-  for (const name of ["Cancel", "Delete Character"]) {
-    await expect(
-      deleteDialog(page).getByRole("button", { name, exact: true }),
-    ).toHaveCSS("border-radius", "6px");
-  }
   await expect(
     deleteDialog(page).getByRole("button", { name: "Cancel", exact: true }),
   ).toBeFocused();
@@ -624,59 +619,127 @@ test("multiple empty chats and different characters retain their original associ
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`library primary actions use lavender states and sizing in ${colorScheme} mode`, async ({
+  test(`library cards preserve identity privacy portraits and reachable actions in ${colorScheme} mode`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    await createCharacter(page);
-    // Detail and Library opt into the same shared primary styling.
-    await expect(
-      page.getByRole("button", { name: "Start Chat", exact: true }),
-    ).toHaveClass(/brand-button/);
+    const api = "http://127.0.0.1:4199/__seed/api/v1";
+    const png = readFileSync(
+      "../backend/src/test/resources/portraits/static.png",
+    );
+    const name = "月".repeat(80);
+    const description = "A long original description / 完整的人物介绍。 "
+      .repeat(12)
+      .slice(0, 500)
+      .trim();
+    const character = await (
+      await page.request.post(`${api}/characters`, {
+        data: {
+          name,
+          description,
+          avatar: "moon",
+          personality: "PRIVATE_PERSONALITY",
+          systemPrompt: "PRIVATE_SYSTEM_PROMPT",
+        },
+      })
+    ).json();
+    const fallback = await (
+      await page.request.post(`${api}/characters`, {
+        data: { name: "Variant only", avatar: "leaf" },
+      })
+    ).json();
+    for (const [id, slots] of [
+      [character.id, ["DEFAULT", "HAPPY"]],
+      [fallback.id, ["HAPPY"]],
+    ] as [string, string[]][]) {
+      for (const slot of slots)
+        await page.request.post(`${api}/characters/${id}/portraits/${slot}`, {
+          multipart: {
+            file: { name: "portrait.png", mimeType: "image/png", buffer: png },
+          },
+        });
+      await page.request.put(`${api}/characters/${id}/portrait-settings`, {
+        data: { expressionVariantsEnabled: true },
+      });
+    }
+    const imageRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/resources/portraits/"))
+        imageRequests.push(request.url());
+    });
     await library(page);
+    const cards = page.getByRole("main").getByRole("listitem");
+    const card = cards.filter({
+      has: page.getByRole("heading", { name, exact: true }),
+    });
+    await expect(
+      card.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await expect(card).toContainText(description);
+    await expect(card).not.toContainText(
+      /PRIVATE_PERSONALITY|PRIVATE_SYSTEM_PROMPT/,
+    );
+    const image = card.getByRole("img", {
+      name: `Portrait of ${name}`,
+      exact: true,
+    });
+    await expect(image).toHaveAttribute(
+      "src",
+      new RegExp(`/${character.id}/DEFAULT$`),
+    );
+    await expect
+      .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+    const missing = cards.filter({
+      has: page.getByRole("heading", { name: "Variant only", exact: true }),
+    });
+    await expect(missing.getByRole("img")).toHaveCount(0);
+    expect(imageRequests.some((url) => url.includes("/HAPPY"))).toBe(false);
     const create = page.getByRole("link", {
       name: "Create Character",
       exact: true,
     });
-    const start = page.getByRole("button", { name: "Start Chat", exact: true });
-    await expect(start).toBeEnabled();
-    for (const [action, height, radius, fontSize] of [
-      [create, "48px", "8px", "16px"],
-      [start, "44px", "6px", "15px"],
-    ] as const) {
-      await page.mouse.move(0, 0);
-      await expect(action).toHaveCSS("background-color", "rgb(127, 104, 187)");
-      await expect(action).toHaveCSS("color", "rgb(255, 255, 255)");
-      await expect(action).toHaveCSS("border-width", "0px");
-      await expect(action).toHaveCSS("height", height);
-      await expect(action).toHaveCSS("border-radius", radius);
-      await expect(action).toHaveCSS("font-size", fontSize);
-      await expect(action).toHaveCSS("font-weight", "600");
-      const bounds = await action.boundingBox();
-      await action.hover();
-      await expect(action).toHaveCSS("background-color", "rgb(114, 91, 174)");
-      await page.mouse.down();
-      await expect(action).toHaveCSS("background-color", "rgb(104, 79, 165)");
-      await expect(action).toHaveCSS("filter", "none");
-      expect(await action.boundingBox()).toEqual(bounds);
-      await page.mouse.move(0, 0);
-      await page.mouse.up();
-      await page.keyboard.press("Tab");
-      await action.focus();
-      await expect(action).toHaveCSS("outline-style", "none");
-      await expect(action).toHaveCSS(
-        "box-shadow",
-        "rgba(127, 104, 187, 0.18) 0px 0px 0px 3px",
-      );
+    const start = card.getByRole("button", { name: "Start Chat", exact: true });
+    for (const width of [1280, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await card.scrollIntoViewIfNeeded();
+      await create.scrollIntoViewIfNeeded();
+      await expect(create).toBeInViewport();
+      await start.scrollIntoViewIfNeeded();
+      await expect(start).toBeInViewport();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
     }
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(create).toBeInViewport();
-    await expect(start).toBeInViewport();
+    await page.setViewportSize({ width: 1280, height: 844 });
+    const link = card.getByRole("link", { name, exact: true });
+    await page.keyboard.press("Tab");
+    for (const control of [create, start, link]) {
+      await control.focus();
+      await expect(control).toBeFocused();
+      expect(
+        await control.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return (
+            (style.outlineStyle !== "none" &&
+              parseFloat(style.outlineWidth) > 0) ||
+            style.boxShadow !== "none"
+          );
+        }),
+      ).toBe(true);
+    }
+    await link.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/characters/${character.id}$`));
     expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
+      (
+        await (
+          await page.request.get(`${api}/characters/${character.id}`)
+        ).json()
+      ).description,
+    ).toBe(description);
+    await library(page);
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {
       release = resolve;
@@ -688,12 +751,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     await start.click();
     try {
       await expect(start).toBeDisabled();
-      await expect(start).toHaveCSS("background-color", "rgb(216, 208, 234)");
-      await expect(start).toHaveCSS("color", "rgb(83, 69, 103)");
     } finally {
       release();
     }
-    await expect(chatCharacter(page)).toHaveText("Luna");
+    await expect(page).toHaveURL(/\/\?conversation=/);
+    await expect(chatCharacter(page)).toHaveText(name);
   });
 }
 

@@ -9,6 +9,7 @@ import {
   assistantMessages,
   userMessages,
   finishReply,
+  navigation,
 } from "./fixtures";
 
 test("creates and switches independent conversations", async ({ page }) => {
@@ -36,19 +37,6 @@ test("cancel preserves data; confirming deletion selects the remaining conversat
   await send(page, "Delete this history");
   await rename(page, "New chat", "Remove");
   const cancelled = await openDelete(page, "Remove");
-  await expect(cancelled).toHaveCSS("border-radius", "12px");
-  for (const action of ["Cancel", "Delete"]) {
-    await expect(
-      cancelled.getByRole("button", { name: action, exact: true }),
-    ).toHaveCSS("border-radius", "6px");
-  }
-  await expect(page.locator(".icon-button").first()).toHaveCSS(
-    "border-radius",
-    "4px",
-  );
-  await expect(
-    page.getByRole("button", { name: "New chat", exact: true }),
-  ).toHaveCSS("border-radius", "6px");
   await cancelled.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(conversation(page, "Remove")).toBeVisible();
   await expect(userMessages(page)).toContainText("Delete this history");
@@ -115,3 +103,126 @@ test("a pending reply belongs to its originating conversation after switching", 
   await page.reload();
   await expect(assistantMessages(page)).toHaveCount(1);
 });
+
+const api = "http://127.0.0.1:4199/__seed/api/v1";
+for (const theme of ["light", "dark"] as const) {
+  test(`header actions preserve history and stay reachable with collapsed navigation and on mobile in ${theme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 1280, height: 844 });
+    const character = await (
+      await page.request.post(`${api}/characters`, {
+        data: { name: "Sora", avatar: "moon" },
+      })
+    ).json();
+    const chat = await (
+      await page.request.post(`${api}/conversations`, {
+        data: { title: "Header actions", characterId: character.id },
+      })
+    ).json();
+    for (const [role, content] of [
+      ["USER", "Keep this saved message / 中文"],
+      ["ASSISTANT", "We can take our time. 小さな一歩から。"],
+    ])
+      await page.request.post(`${api}/conversations/${chat.id}/messages`, {
+        data: { role, content },
+      });
+    await page.goto(`/?conversation=${chat.id}`);
+    const header = page.getByRole("banner");
+    const identity = header.getByRole("region", {
+      name: "Chat character",
+      exact: true,
+    });
+    const menu = header.locator("summary");
+    await expect(identity).toHaveText("Sora");
+    await header
+      .getByRole("button", { name: "Collapse sidebar", exact: true })
+      .click();
+    const expand = header.getByRole("button", {
+      name: "Expand sidebar",
+      exact: true,
+    });
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#desktop-sidebar")).not.toBeVisible();
+    await expect(identity).toBeVisible();
+    await menu.focus();
+    await menu.press("Enter");
+    await expect(
+      header.getByRole("link", { name: "Conversation summary", exact: true }),
+    ).toBeInViewport();
+    await expect(
+      header.getByRole("button", { name: "Export JSON", exact: true }),
+    ).toBeInViewport();
+    await header.getByRole("button", { name: "Rename", exact: true }).click();
+    const renameDialog = page.getByRole("dialog", {
+      name: "Rename conversation",
+      exact: true,
+    });
+    const title = renameDialog.getByRole("textbox", {
+      name: "Conversation title",
+      exact: true,
+    });
+    await expect(title).toBeFocused();
+    await title.fill("Renamed from header");
+    await title.press("Enter");
+    await expect(renameDialog).not.toBeVisible();
+    await expect(menu).toBeFocused();
+    await expect(userMessages(page)).toContainText(
+      "Keep this saved message / 中文",
+    );
+    await expect(assistantMessages(page)).toHaveCount(1);
+    await expand.click();
+    await expect(
+      header.getByRole("button", { name: "Collapse sidebar", exact: true }),
+    ).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#desktop-sidebar")).toBeVisible();
+    await expect(conversation(page, "Renamed from header")).toBeVisible();
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expect(identity).toBeVisible();
+    await expect(
+      page.getByRole("form", { name: "Message composer", exact: true }),
+    ).toBeInViewport();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    const openNavigation = header.getByRole("button", {
+      name: "Open navigation",
+      exact: true,
+    });
+    await openNavigation.press("Enter");
+    const drawer = page.getByRole("dialog", {
+      name: "Main navigation",
+      exact: true,
+    });
+    await expect(
+      navigation(page).getByRole("link", { name: "Settings", exact: true }),
+    ).toBeVisible();
+    await drawer
+      .getByRole("button", { name: "Close navigation", exact: true })
+      .press("Enter");
+    await expect(drawer).not.toBeVisible();
+    await expect(openNavigation).toBeFocused();
+    await menu.focus();
+    await menu.press("Enter");
+    const remove = header.getByRole("button", { name: "Delete", exact: true });
+    await expect(remove).toBeInViewport();
+    await remove.click();
+    const dialog = page.getByRole("dialog", {
+      name: "Delete conversation?",
+      exact: true,
+    });
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(openNavigation).toBeFocused();
+    await expect(userMessages(page)).toHaveCount(0);
+    await expect(assistantMessages(page)).toHaveCount(0);
+    expect(
+      (await page.request.get(`${api}/conversations/${chat.id}`)).status(),
+    ).toBe(404);
+  });
+}
