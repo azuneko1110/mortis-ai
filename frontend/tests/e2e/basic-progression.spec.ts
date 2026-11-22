@@ -193,9 +193,6 @@ for (const width of [1440, 320])
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await page.screenshot({
-      path: test.info().outputPath(`progression-${width}.png`),
-    });
   });
 const panel = (page: Page) =>
   page.getByRole("dialog", { name: "Character events", exact: true });

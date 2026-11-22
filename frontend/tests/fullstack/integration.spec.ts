@@ -93,11 +93,21 @@ test("character CRUD and independent chats persist through the BFF and PostgreSQ
   await page
     .getByRole("link", { name: "Step 7 companion", exact: true })
     .click();
+  const more = page.getByLabel("More character actions", { exact: true });
+  await more.focus();
+  await more.press("Enter");
   await page
     .getByRole("button", { name: "Delete Character", exact: true })
     .click();
-  await page
-    .getByRole("dialog")
+  const confirmation = page.getByRole("dialog", {
+    name: "Delete character?",
+    exact: true,
+  });
+  await expect(confirmation).toContainText("Step 7 companion");
+  await expect(
+    confirmation.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  await confirmation
     .getByRole("button", { name: "Delete Character", exact: true })
     .click();
   await expect(

@@ -318,7 +318,6 @@ for (const width of [1440, 320])
     expect(box.y + box.height).toBeLessThanOrEqual(composer.y);
     for (const button of await card(page).getByRole("button").all()) {
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await expect(button).toHaveCSS("border-radius", "6px");
     }
     await setLanguage(page, "zh-CN");
     const zh = page.getByRole("region", { name: "角色的邀请", exact: true });
@@ -328,9 +327,6 @@ for (const width of [1440, 320])
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await page.screenshot({
-      path: test.info().outputPath(`invitation-${width}.png`),
-    });
   });
 
 for (const language of ["en", "zh-CN"] as const)

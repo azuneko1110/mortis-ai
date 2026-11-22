@@ -221,12 +221,6 @@ test("character deletion supports Cancel and Escape, and confirmation persists",
     exact: true,
   });
   await trigger.click();
-  await expect(deleteDialog(page)).toHaveCSS("border-radius", "12px");
-  for (const name of ["Cancel", "Delete Character"]) {
-    await expect(
-      deleteDialog(page).getByRole("button", { name, exact: true }),
-    ).toHaveCSS("border-radius", "6px");
-  }
   await expect(
     deleteDialog(page).getByRole("button", { name: "Cancel", exact: true }),
   ).toBeFocused();

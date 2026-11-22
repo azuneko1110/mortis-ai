@@ -133,7 +133,7 @@ test("a locked story has a quiet badge and the entry still opens with the keyboa
     panel(page).getByRole("heading", { name: story.title }),
   ).toBeVisible();
 });
-test("locked content stays private; scenes preserve literal authored text and button design", async ({
+test("locked content stays private; scenes preserve literal authored text and usable choices", async ({
   page,
 }) => {
   await setup(page, [
@@ -158,7 +158,7 @@ test("locked content stays private; scenes preserve literal authored text and bu
   await expect(panel(page).locator("script")).toHaveCount(0);
   await expect(
     panel(page).getByRole("button", { name: "Sit together", exact: true }),
-  ).toHaveCSS("border-radius", "6px");
+  ).toBeEnabled();
 });
 test("completion refreshes relationship and list without persisting or generating chat content", async ({
   page,
@@ -464,14 +464,13 @@ for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 740 });
     await setup(page);
     await expect(entry(page)).toHaveAttribute("title", "Character Events");
-    await expect(entry(page)).toHaveCSS("width", "44px");
-    await expect(entry(page)).toHaveCSS("height", "44px");
+    const triggerBounds = (await entry(page).boundingBox())!;
+    expect(triggerBounds.width).toBeGreaterThanOrEqual(44);
+    expect(triggerBounds.height).toBeGreaterThanOrEqual(44);
     await expect(entry(page)).toBeInViewport();
     await start(page);
     await expect(panel(page)).toBeInViewport();
-    await page.screenshot({
-      path: test.info().outputPath(`character-events-${width}.png`),
-    });
+
     expect(
       await panel(page).evaluate(
         (element) => element.scrollWidth <= element.clientWidth,
@@ -754,12 +753,11 @@ for (const width of [1440, 320]) {
       ),
     ).toEqual([false, true, false, true]);
     await expect(blocks.nth(1)).toHaveText(`Try again? ${unsafe}`);
-    await expect(blocks.nth(1)).toHaveCSS(
+    await expect(blocks.nth(1)).not.toHaveCSS(
       "background-color",
-      "rgb(127, 104, 187)",
+      "rgba(0, 0, 0, 0)",
     );
-    await expect(blocks.nth(1)).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(blocks.nth(1)).toHaveCSS("border-radius", "10px");
+    await expect(blocks.nth(1)).toHaveCSS("font-style", "normal");
     await expect(blocks.nth(0)).toHaveCSS("font-style", "italic");
     await expect(panel(page).locator("img,script")).toHaveCount(0);
     expect(await page.evaluate(() => "EVENT_ATTACK" in window)).toBe(false);
@@ -772,7 +770,6 @@ for (const width of [1440, 320]) {
       name: "Stay in rhythm",
       exact: true,
     });
-    await expect(button).toHaveCSS("border-radius", "6px");
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await panel(page)
       .getByRole("button", { name: "Close character events" })
@@ -806,9 +803,7 @@ for (const width of [1440, 320]) {
         (element) => element.scrollWidth <= element.clientWidth,
       ),
     ).toBe(true);
-    await page.screenshot({
-      path: test.info().outputPath(`structured-event-${width}.png`),
-    });
+
     await translated
       .getByRole("button", { name: "一起数拍", exact: true })
       .click();

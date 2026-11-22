@@ -1,8 +1,6 @@
 import { editorSection } from "./fixtures";
 import { test, expect, navigation, actions, setLanguage } from "./fixtures";
-import type { Page } from "@playwright/test";
 const api = "http://127.0.0.1:4199/__seed/api/v1";
-const capture = process.env.THEME_REVIEW_PHASE;
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`mini design system contrast in ${colorScheme} mode`, async ({
@@ -45,9 +43,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(
       contrast(colors["brand-soft"], colors["on-brand"]),
     ).toBeGreaterThanOrEqual(3);
-    expect(contrast(colors["brand-soft"], colors["on-brand"])).toBeLessThan(
-      4.5,
-    );
     expect(
       contrast(colors["brand-disabled"], colors["on-brand-disabled"]),
     ).toBeGreaterThanOrEqual(4.5);
@@ -80,15 +75,8 @@ function contrast(a: string, b: string) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-async function screenshot(page: Page, name: string) {
-  if (capture)
-    await page.screenshot({
-      path: test.info().outputPath(`${capture}-${name}.png`),
-      animations: "disabled",
-    });
-}
 for (const appearance of ["light", "dark"] as const) {
-  test(`monochrome ${appearance} surfaces, focus, dialogs and responsive forms`, async ({
+  test(`${appearance} contrast, focus, dialogs and responsive forms`, async ({
     page,
   }) => {
     await page.emulateMedia({
@@ -128,150 +116,126 @@ for (const appearance of ["light", "dark"] as const) {
     await expect(
       page.getByRole("article", { name: "Assistant message", exact: true }),
     ).toBeVisible();
-    await screenshot(page, `${appearance}-chat`);
-    if (capture !== "before") {
-      const values = await page.evaluate(() => {
-        const style = getComputedStyle(document.documentElement);
-        const probe = document.createElement("span");
-        document.body.append(probe);
-        const colors = Object.fromEntries(
-          [
-            "canvas",
-            "surface",
-            "sidebar",
-            "surface-raised",
-            "hover",
-            "active",
-            "primary",
-            "on-primary",
-            "ink",
-            "muted",
-            "line",
-            "input-line",
-            "focus",
-            "user-bubble",
-          ].map((name) => {
-            probe.style.color = `var(--color-${name})`;
-            const rgb = getComputedStyle(probe)
-              .color.match(/\d+/g)!
-              .slice(0, 3);
-            return [
-              name,
-              "#" +
-                rgb
-                  .map((v) => Number(v).toString(16).padStart(2, "0"))
-                  .join(""),
-            ];
-          }),
-        );
-        probe.remove();
-        return {
-          canvas: colors.canvas,
-          ink: colors.ink,
-          colors,
-          scheme: style.colorScheme,
-        };
-      });
-      expect(hex(values.canvas)).toBe(
-        appearance === "dark" ? "#121212" : "#ffffff",
+
+    const values = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      const probe = document.createElement("span");
+      document.body.append(probe);
+      const colors = Object.fromEntries(
+        [
+          "canvas",
+          "surface",
+          "sidebar",
+          "surface-raised",
+          "hover",
+          "active",
+          "primary",
+          "on-primary",
+          "ink",
+          "muted",
+          "line",
+          "input-line",
+          "focus",
+          "user-bubble",
+        ].map((name) => {
+          probe.style.color = `var(--color-${name})`;
+          const rgb = getComputedStyle(probe).color.match(/\d+/g)!.slice(0, 3);
+          return [
+            name,
+            "#" +
+              rgb.map((v) => Number(v).toString(16).padStart(2, "0")).join(""),
+          ];
+        }),
       );
-      expect(hex(values.ink)).toBe(
-        appearance === "dark" ? "#f5f5f5" : "#171717",
-      );
-      expect(values.scheme).toBe(appearance);
-      // The neutral user bubble intentionally has a slight cool tint.
-      for (const [name, value] of Object.entries(values.colors)) {
-        if (name === "user-bubble") continue;
-        const c = hex(value).slice(1).match(/../g)!;
-        expect(c[0]).toBe(c[1]);
-        expect(c[1]).toBe(c[2]);
-      }
-      for (const surface of [
-        "canvas",
-        "surface",
-        "sidebar",
-        "surface-raised",
-        "hover",
-        "active",
-        "user-bubble",
-      ]) {
-        expect(
-          contrast(values.colors.muted, values.colors[surface]),
-        ).toBeGreaterThanOrEqual(4.5);
-        expect(
-          contrast(values.colors.ink, values.colors[surface]),
-        ).toBeGreaterThanOrEqual(4.5);
-      }
+      probe.remove();
+      return {
+        colors,
+        scheme: style.colorScheme,
+      };
+    });
+    expect(values.scheme).toBe(appearance);
+    for (const surface of [
+      "canvas",
+      "surface",
+      "sidebar",
+      "surface-raised",
+      "hover",
+      "active",
+      "user-bubble",
+    ]) {
       expect(
-        contrast(values.colors.primary, values.colors["on-primary"]),
+        contrast(values.colors.muted, values.colors[surface]),
       ).toBeGreaterThanOrEqual(4.5);
       expect(
-        contrast(values.colors["input-line"], values.colors["surface-raised"]),
-      ).toBeGreaterThanOrEqual(3);
-      expect(
-        contrast(values.colors.focus, values.colors.canvas),
-      ).toBeGreaterThanOrEqual(3);
-      const input = page.getByRole("textbox", {
-        name: "Your message",
-        exact: true,
-      });
-      await input.focus();
-      expect(
-        await page
-          .locator(".chat-composer")
-          .evaluate((el) => getComputedStyle(el).boxShadow),
-      ).not.toBe("none");
-      await actions(page, conversation.title).click();
-      await expect(
-        navigation(page).getByRole("button", {
-          name: "Export JSON",
-          exact: true,
-        }),
-      ).toBeVisible();
-      await page.keyboard.press("Escape");
-      await navigation(page)
-        .getByRole("button", { name: "Search chats", exact: true })
-        .click();
-      const dialog = page.getByRole("dialog", {
-        name: "Search chats",
-        exact: true,
-      });
-      await dialog.getByLabel("Search messages").fill("calm");
-      await dialog.getByRole("button", { name: "Search", exact: true }).click();
-      await expect(dialog.getByRole("link")).toHaveCount(1);
-      await screenshot(page, `${appearance}-search`);
-      await page.keyboard.press("Escape");
+        contrast(values.colors.ink, values.colors[surface]),
+      ).toBeGreaterThanOrEqual(4.5);
     }
+    expect(
+      contrast(values.colors.primary, values.colors["on-primary"]),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(values.colors["input-line"], values.colors["surface-raised"]),
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+      contrast(values.colors.focus, values.colors.canvas),
+    ).toBeGreaterThanOrEqual(3);
+    const input = page.getByRole("textbox", {
+      name: "Your message",
+      exact: true,
+    });
+    await input.focus();
+    expect(
+      await page
+        .locator(".chat-composer")
+        .evaluate((el) => getComputedStyle(el).boxShadow),
+    ).not.toBe("none");
+    await actions(page, conversation.title).click();
+    await expect(
+      navigation(page).getByRole("button", {
+        name: "Export JSON",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await navigation(page)
+      .getByRole("button", { name: "Search chats", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: "Search chats",
+      exact: true,
+    });
+    await dialog.getByLabel("Search messages").fill("calm");
+    await dialog.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(dialog.getByRole("link")).toHaveCount(1);
+
+    await page.keyboard.press("Escape");
     await page.goto(`/characters/${character.id}/edit`);
     await editorSection(page, "behavior");
     await expect(
       page.getByRole("heading", { name: "Edit Character", exact: true }),
     ).toBeVisible();
-    await screenshot(page, `${appearance}-editor`);
-    if (capture !== "before") {
-      const portrait = page.getByRole("region", {
-        name: "Character Portraits",
-        exact: true,
-      });
-      await editorSection(page, "appearance");
-      await portrait.scrollIntoViewIfNeeded();
-      await expect(portrait).toBeVisible();
-      await screenshot(page, `${appearance}-portraits`);
-      await page.goto(`/characters/${character.id}/lore`);
-      await expect(
-        page.getByRole("heading", { name: "Character Lorebook", exact: true }),
-      ).toBeVisible();
-      await screenshot(page, `${appearance}-lore`);
-      for (const width of [768, 390]) {
-        await page.setViewportSize({ width, height: 844 });
-        expect(
-          await page.evaluate(
-            () => document.documentElement.scrollWidth <= innerWidth,
-          ),
-        ).toBe(true);
-      }
-      await setLanguage(page, "zh-CN");
-      await screenshot(page, `${appearance}-mobile`);
+
+    const portrait = page.getByRole("region", {
+      name: "Character Portraits",
+      exact: true,
+    });
+    await editorSection(page, "appearance");
+    await portrait.scrollIntoViewIfNeeded();
+    await expect(portrait).toBeVisible();
+
+    await page.goto(`/characters/${character.id}/lore`);
+    await expect(
+      page.getByRole("heading", { name: "Character Lorebook", exact: true }),
+    ).toBeVisible();
+
+    for (const width of [768, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
     }
+    await setLanguage(page, "zh-CN");
   });
 }

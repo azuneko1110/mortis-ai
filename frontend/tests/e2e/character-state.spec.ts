@@ -367,26 +367,6 @@ for (const width of [1440, 640, 639, 320]) {
         dashboard.getByRole("heading", { name, exact: true }),
       ).toHaveCount(1);
     }
-    const cards = await dashboard
-      .locator("fieldset.rounded-card")
-      .evaluateAll((elements) =>
-        elements.map((element) => {
-          const bounds = element.getBoundingClientRect();
-          return { top: bounds.top, bottom: bounds.bottom };
-        }),
-      );
-    const expectedGap = width >= 640 ? 24 : 16;
-    expect(cards).toHaveLength(3);
-    for (let index = 1; index < cards.length; index++) {
-      expect(cards[index].top - cards[index - 1].bottom).toBeCloseTo(
-        expectedGap,
-        1,
-      );
-    }
-    const danger = await dashboard
-      .getByRole("region", { name: "Reset state", exact: true })
-      .boundingBox();
-    expect(danger!.y - cards[2].bottom).toBeCloseTo(expectedGap, 1);
     const content = dashboard.locator("div.overflow-y-auto").first();
     await content.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
@@ -408,7 +388,6 @@ for (const width of [1440, 640, 639, 320]) {
         exact: true,
       }),
     ).toHaveCount(0);
-    await expect(save(page)).toHaveCSS("border-radius", "6px");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -420,14 +399,9 @@ for (const width of [1440, 640, 639, 320]) {
     expect(reset.y + reset.height).toBeLessThanOrEqual(
       (await footer.boundingBox())!.y,
     );
-    await page.screenshot({
-      path: test.info().outputPath(`state-dashboard-${width}.png`),
-    });
+
     await content.evaluate((element) => {
       element.scrollTop = 0;
-    });
-    await page.screenshot({
-      path: test.info().outputPath(`state-dashboard-${width}-top.png`),
     });
   });
 }

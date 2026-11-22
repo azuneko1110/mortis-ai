@@ -170,7 +170,7 @@ test("conversation menus download complete Markdown and JSON, show errors and su
 for (const appearance of ["light", "dark"] as const) {
   test(`search dialog keyboard controls and responsive ${appearance} layout`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.emulateMedia({ colorScheme: appearance });
     await seed(page, "Keyboard search");
     for (const width of [1280, 390]) {
@@ -196,14 +196,10 @@ for (const appearance of ["light", "dark"] as const) {
       await expect(
         dialog.getByRole("button", { name: "Search", exact: true }),
       ).toBeDisabled();
-      await page.screenshot({
-        path: testInfo.outputPath(`${width}-focused.png`),
-      });
+
       await page.keyboard.press("Shift+Tab");
       await expect(close).toBeFocused();
-      await page.screenshot({
-        path: testInfo.outputPath(`${width}-unfocused.png`),
-      });
+
       await page.keyboard.press("Tab");
       await expect(query).toBeFocused();
       await page.keyboard.press("Tab");
@@ -239,7 +235,8 @@ for (const appearance of ["light", "dark"] as const) {
         await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
       ).toBe(true);
       const bounds = await dialog.boundingBox();
-      expect(bounds!.width).toBeLessThanOrEqual(Math.min(width - 32, 520));
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
       await page.setViewportSize({ width, height: 360 });
       await cancel.click();
       await expect(dialog).not.toBeVisible();

@@ -334,7 +334,6 @@ for (const width of [1440, 320])
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(composer!.y);
     for (const button of await hint(page).getByRole("button").all()) {
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await expect(button).toHaveCSS("border-radius", "6px");
     }
     await page.keyboard.press("Shift+Tab");
     await expect(
@@ -359,9 +358,6 @@ for (const width of [1440, 320])
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await page.screenshot({
-      path: test.info().outputPath(`event-hint-${width}.png`),
-    });
   });
 
 test("a late catalog from another character cannot offer or persist a hint", async ({

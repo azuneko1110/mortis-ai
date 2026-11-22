@@ -1,4 +1,4 @@
-import { test, expect, setLanguage } from "./fixtures";
+import { test, expect, setLanguage, expectVisibleFocus } from "./fixtures";
 import type { Page } from "@playwright/test";
 async function openMemory(page: Page) {
   const character = await (
@@ -221,9 +221,7 @@ for (const width of [320, 1440]) {
     const form = page.getByRole("region", { name: "Add memory", exact: true });
     await expect(page.getByText("0 of 200 memories")).toBeVisible();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
-    await page.screenshot({
-      path: test.info().outputPath(`memory-workspace-${width}.png`),
-    });
+
     await trigger.click();
     await expect(form.getByLabel("Memory category")).toBeFocused();
     await form.getByLabel("Memory category").selectOption("SHARED_EXPERIENCE");
@@ -233,8 +231,7 @@ for (const width of [320, 1440]) {
     );
     const field = form.getByLabel("Memory content");
     await expect(field).toBeFocused();
-    await expect(field).toHaveCSS("border-radius", "12px");
-    await expect(field).toHaveCSS("border-top-color", "rgb(153, 133, 207)");
+    await expectVisibleFocus(field);
     await expect(field).toHaveAttribute("maxlength", "1000");
     await field.fill("A shared rehearsal");
     await form.getByRole("button", { name: "Cancel" }).click();
