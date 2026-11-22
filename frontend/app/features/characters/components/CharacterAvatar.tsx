@@ -10,11 +10,13 @@ export function CharacterAvatar({
   large = false,
   size,
   portrait,
+  priority,
 }: {
   avatar: AvatarPreset | null;
   large?: boolean;
   size?: "small" | "large" | "card";
   portrait?: PortraitAvatar;
+  priority?: "high";
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const source = portrait?.sources.find((src) => !failed.includes(src));
@@ -29,7 +31,8 @@ export function CharacterAvatar({
       {source ? (
         <img
           src={source}
-          loading={displaySize === "card" ? "lazy" : undefined}
+          fetchPriority={priority}
+          loading={priority === "high" ? "eager" : "lazy"}
           ref={(image) => {
             if (image?.complete && image.naturalWidth === 0)
               setFailed((items) =>

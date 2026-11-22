@@ -36,11 +36,38 @@ public class PortraitImages {
                     if(format.equals("WebP"))restoreRawWebpAlpha(bytes,normalized);
                     try{
                         var bytesOut=new LimitedOutput();if(!ImageIO.write(normalized,"png",bytesOut))throw invalid();
-                        return new Image(bytesOut.toByteArray(),width,height);
+                        return new Image(bytesOut.toByteArray(), width, height, thumbnail(normalized));
                     }finally{normalized.flush();}
                 }finally{reader.dispose();}
             }
         }catch(IOException|RuntimeException error){throw invalid();}finally{decoding.release();}
+    }
+    // All avatar surfaces use a square object-cover box, up to 80 CSS pixels.
+    // Scale the normalized pixels (including restored alpha) without changing their orientation.
+    static final int AVATAR_EDGE = 256;
+    private byte[] thumbnail(BufferedImage original) throws IOException {
+        int longest = Math.max(original.getWidth(), original.getHeight());
+        if (longest <= AVATAR_EDGE) return null;
+        int crop = Math.min(original.getWidth(), original.getHeight());
+        int x = (original.getWidth() - crop) / 2;
+        int y = (original.getHeight() - crop) / 2;
+        int edge = Math.min(crop, AVATAR_EDGE);
+        var thumbnail = new BufferedImage(edge, edge, BufferedImage.TYPE_INT_ARGB);
+        try {
+            var graphics = thumbnail.createGraphics();
+            try {
+                graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                        java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                graphics.drawImage(original, 0, 0, edge, edge, x, y, x + crop, y + crop, null);
+            } finally {
+                graphics.dispose();
+            }
+            var output = new ByteArrayOutputStream();
+            if (!ImageIO.write(thumbnail, "png", output)) throw invalid();
+            return output.toByteArray();
+        } finally {
+            thumbnail.flush();
+        }
     }
     private String signature(byte[] b){
         if(b[0]==(byte)137 && text(b,1,3).equals("PNG") && b[4]==13 && b[5]==10 && b[6]==26 && b[7]==10)return "png";

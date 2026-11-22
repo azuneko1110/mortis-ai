@@ -11,6 +11,18 @@ class PortraitStorageTest {
     @Test void writesOpaqueObjectsAndHandlesMissingObjectsIdempotently()throws Exception{
         try(var ignored=new AutoStorage(temporary.resolve("objects"))){var storage=ignored.storage;String key=UUID.randomUUID().toString();byte[] bytes=PortraitImagesTest.fixture("png");storage.write(key,bytes);assertThat(storage.read(key,bytes.length)).isEqualTo(bytes);assertThat(storage.exists(key)).isTrue();storage.delete(key);storage.delete(key);assertThat(storage.read(key,bytes.length)).isNull();assertThat(storage.exists(key)).isFalse();try(var files=Files.list(temporary.resolve("objects"))){assertThat(files.toList()).isEmpty();}}
     }
+    @Test void cleanupRemovesAvatarAndTemporarySidecarsWithTheOriginal() throws Exception {
+        try (var holder = new AutoStorage(temporary)) {
+            var storage = holder.storage;
+            String key = UUID.randomUUID().toString();
+            storage.write(key, new byte[]{1,2,3});
+            storage.writeAvatar(key, new byte[]{4,5});
+            assertThat(storage.read(key, storage.size(key, true), true)).containsExactly(4,5);
+            Files.createFile(temporary.resolve(key + ".avatar.tmp"));
+            storage.delete(key);
+            try (var files = Files.list(temporary)) { assertThat(files.toList()).isEmpty(); }
+        }
+    }
     @Test void rejectsTraversalAndLeafSymlinksWithoutReadingOrDeletingTheirTargets()throws Exception{
         Path root=temporary.resolve("objects");try(var holder=new AutoStorage(root)){
             var storage=holder.storage;for(String key:new String[]{"../secret","/etc/passwd","abc","..\\secret"})assertThatThrownBy(()->storage.read(key,1)).isInstanceOf(PortraitStorageException.class);

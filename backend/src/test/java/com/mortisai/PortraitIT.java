@@ -45,6 +45,47 @@ class PortraitIT {
     byte[] bytes(String format){try(var input=getClass().getResourceAsStream("/portraits/static."+format)){return input.readAllBytes();}catch(Exception e){throw new RuntimeException(e);}}
     Portraits.Metadata upload(UUID c,String expression){return portraits.upload(c,expression,new MockMultipartFile("file","../../portrait.png","text/plain",bytes("png")));}
     String key(UUID c,String expression){return jdbc.queryForObject("SELECT storage_key FROM character_portraits WHERE character_id=? AND expression=?",String.class,c,expression);}
+    @Test void largePortraitReplacementFailureAndRetirementCoverBothFiles() throws Exception {
+        UUID character = character();
+        var pixels = new java.awt.image.BufferedImage(512, 320, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var encoded = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(pixels, "png", encoded);
+        var file = new MockMultipartFile("file", "synthetic.png", "image/png", encoded.toByteArray());
+        var first = portraits.upload(character, "DEFAULT", file);
+        String firstKey = key(character, "DEFAULT");
+        String url = "/api/v1/characters/" + character + "/portraits/DEFAULT";
+        var original = http.getForEntity(url, byte[].class);
+        var avatar = http.getForEntity(url + "?variant=avatar", byte[].class);
+        assertThat(original.getBody()).isEqualTo(Files.readAllBytes(files.resolve(firstKey + ".png")));
+        assertThat(avatar.getBody()).isEqualTo(Files.readAllBytes(files.resolve(firstKey + ".avatar.png")));
+        assertThat(avatar.getHeaders().getETag()).isNotNull().isNotEqualTo(original.getHeaders().getETag());
+
+        var failedKey = new java.util.concurrent.atomic.AtomicReference<String>();
+        doAnswer(call -> {
+            failedKey.set(call.getArgument(0));
+            throw new PortraitStorageException();
+        }).when(storage).writeAvatar(anyString(), any());
+        assertThatThrownBy(() -> portraits.upload(character, "DEFAULT", file)).isInstanceOf(PortraitStorageException.class);
+        assertThat(store.find(character, "DEFAULT").metadata().id()).isEqualTo(first.id());
+        cleanup.run();
+        assertThat(failedKey.get()).isNotNull().isNotEqualTo(firstKey);
+        assertThat(files.resolve(failedKey.get() + ".png")).doesNotExist();
+        assertThat(files.resolve(firstKey + ".avatar.png")).exists();
+
+        doCallRealMethod().when(storage).writeAvatar(anyString(), any());
+        portraits.upload(character, "DEFAULT", file);
+        var conditional = new HttpHeaders();
+        conditional.setIfNoneMatch(avatar.getHeaders().getETag());
+        var replaced = http.exchange(url + "?variant=avatar", HttpMethod.GET, new HttpEntity<>(conditional), byte[].class);
+        assertThat(replaced.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replaced.getHeaders().getETag()).isNotEqualTo(avatar.getHeaders().getETag());
+        assertThat(files.resolve(firstKey + ".png")).doesNotExist();
+        assertThat(files.resolve(firstKey + ".avatar.png")).doesNotExist();
+        String nextKey = key(character, "DEFAULT");
+        portraits.delete(character, "DEFAULT");
+        assertThat(files.resolve(nextKey + ".png")).doesNotExist();
+        assertThat(files.resolve(nextKey + ".avatar.png")).doesNotExist();
+    }
     @Test void actualMultipartCachingIsolationSettingsAndDeletionRemainCompatible(){
         UUID a=character(),b=character();var part=new ByteArrayResource(bytes("webp")){@Override public String getFilename(){return "portrait.webp";}};var form=new LinkedMultiValueMap<String,Object>();form.add("file",part);var headers=new HttpHeaders();headers.setContentType(MediaType.MULTIPART_FORM_DATA);
         String base="/api/v1/characters/"+a;var saved=http.postForEntity(base+"/portraits/DEFAULT",new HttpEntity<>(form,headers),Portraits.Metadata.class);assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);assertThat(saved.getBody().contentType()).isEqualTo("image/png");
@@ -65,11 +106,11 @@ class PortraitIT {
     @Test void metadataFailurePreservesPreviousPortraitAndNewFileCanBeRecovered(){
         UUID c=character();upload(c,"DEFAULT");String original=key(c,"DEFAULT");jdbc.execute("ALTER TABLE character_portraits RENAME TO unavailable_portraits");
         try{assertThatThrownBy(()->upload(c,"DEFAULT")).isInstanceOf(RuntimeException.class);}finally{jdbc.execute("ALTER TABLE unavailable_portraits RENAME TO character_portraits");}
-        cleanup.run();assertThat(key(c,"DEFAULT")).isEqualTo(original);assertThat(storage.exists(original)).isTrue();assertThat(portraits.content(c,"DEFAULT").bytes()).isNotEmpty();
+        cleanup.run();assertThat(key(c,"DEFAULT")).isEqualTo(original);assertThat(storage.exists(original)).isTrue();assertThat(portraits.content(c,"DEFAULT",false,null).bytes()).isNotEmpty();
     }
     @Test void missingObjectsFallbackAndExpiredReservationsCannotBecomeMetadata(){
-        UUID c=character();upload(c,"DEFAULT");upload(c,"HAPPY");String missing=key(c,"DEFAULT");storage.delete(missing);assertThat(portraits.view(c).selectedExpression()).isNull();assertThatThrownBy(()->portraits.content(c,"DEFAULT")).isInstanceOf(com.mortisai.common.exception.ResourceNotFoundException.class);
-        String abandoned=UUID.randomUUID().toString();store.reserve(c,abandoned);storage.write(abandoned,bytes("png"));jdbc.update("UPDATE portrait_cleanup SET eligible_after=CURRENT_TIMESTAMP WHERE storage_key=?",abandoned);cleanup.run();assertThat(storage.exists(abandoned)).isFalse();assertThatThrownBy(()->store.replace(c,"CALM",abandoned,"file",new Portraits.Image(bytes("png"),4,3))).isInstanceOf(PortraitStorageException.class);
+        UUID c=character();upload(c,"DEFAULT");upload(c,"HAPPY");String missing=key(c,"DEFAULT");storage.delete(missing);assertThat(portraits.view(c).selectedExpression()).isNull();assertThatThrownBy(()->portraits.content(c,"DEFAULT",false,null)).isInstanceOf(com.mortisai.common.exception.ResourceNotFoundException.class);
+        String abandoned=UUID.randomUUID().toString();store.reserve(c,abandoned);storage.write(abandoned,bytes("png"));jdbc.update("UPDATE portrait_cleanup SET eligible_after=CURRENT_TIMESTAMP WHERE storage_key=?",abandoned);cleanup.run();assertThat(storage.exists(abandoned)).isFalse();assertThatThrownBy(()->store.replace(c,"CALM",abandoned,"file",new Portraits.Image(bytes("png"),4,3,null))).isInstanceOf(PortraitStorageException.class);
     }
     @Test void uniqueSlotsAndInvalidFormatsAreEnforced(){UUID c=character();upload(c,"DEFAULT");assertThatThrownBy(()->jdbc.update("INSERT INTO character_portraits SELECT ?,character_id,expression,?,original_filename,content_type,file_size,width,height,created_at,updated_at FROM character_portraits WHERE character_id=?",UUID.randomUUID(),UUID.randomUUID().toString(),c)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);assertThatThrownBy(()->portraits.upload(c,"DEFAULT",new MockMultipartFile("file","bad.svg","image/png","<svg/>".getBytes()))).isInstanceOf(com.mortisai.common.exception.InvalidReferenceException.class);}
 }

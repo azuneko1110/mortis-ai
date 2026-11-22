@@ -23,8 +23,10 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     request,
     async (client) => {
       const { id, slot } = identifiers(params);
+      const avatar =
+        new URL(request.url).searchParams.get("variant") === "avatar";
       const response = await client.raw(
-        `/api/v1/characters/${id}/portraits/${slot}`,
+        `/api/v1/characters/${id}/portraits/${slot}${avatar ? "?variant=avatar" : ""}`,
         {
           headers: request.headers.has("If-None-Match")
             ? { "If-None-Match": request.headers.get("If-None-Match")! }

@@ -16,7 +16,7 @@ public final class Portraits {
     public record Metadata(UUID id,UUID characterId,String expression,String originalFilename,String contentType,int fileSize,int width,int height,Instant createdAt,Instant updatedAt) {}
     public record ObjectRow(Metadata metadata,String storageKey) {}
     public record View(boolean expressionVariantsEnabled,List<Metadata> portraits,String selectedExpression) {}
-    public record Image(byte[] bytes,int width,int height) {}
+    public record Image(byte[] bytes,int width,int height,byte[] avatar) {}
     public record Changed() {}
     public record CleanupResult(int removed,int pending) {}
 }

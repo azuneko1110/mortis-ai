@@ -494,6 +494,16 @@ runs at a time; images normalize to PNG with metadata removed, output max 16 MiB
 SVG/GIF/animated/corrupt inputs fail. Serving checks ownership before conditional
 304 and uses image/png, nosniff, revision ETag, `private, no-cache, must-revalidate`.
 
+Avatar surfaces request `?variant=avatar`. Uploads over 256 pixels on either axis
+also store a private PNG thumbnail beside the normalized original. Its centered
+square crop matches the avatar display and is never upscaled. The editor reads
+the full portrait. Small and legacy portraits serve the original when a thumbnail
+is absent. Both files share the same storage key and cleanup reservation.
+When rolling back, reverting only the frontend preserves thumbnail cleanup. An
+older backend can serve originals, but replacing or deleting a portrait under
+that backend can leave its private thumbnail on disk after the cleanup row is
+consumed. Keep the thumbnail-aware backend for portrait mutations if possible.
+
 SQL reserves new keys before file writes; replacement retires old objects after
 commit. Durable cleanup handles failure/crash reservations after a one-hour window.
 ADMIN-only `POST /portraits/cleanup` with session/CSRF processes at most twenty

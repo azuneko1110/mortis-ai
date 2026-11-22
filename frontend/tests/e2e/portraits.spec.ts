@@ -42,13 +42,15 @@ test("saved portrait, local replacements, discard and Chinese removal on mobile"
     )
   ).json();
   // A missing library image must fall back without disabling character actions.
-  const imagePath = `**/resources/portraits/${c.id}/DEFAULT`;
+  const imagePath = `**/resources/portraits/${c.id}/DEFAULT?variant=avatar`;
   await page.route(imagePath, (route) =>
     route.fulfill({ status: 404, body: "" }),
   );
   const rejectedImage = page.waitForResponse(
     (response) =>
-      response.url().endsWith(`/resources/portraits/${c.id}/DEFAULT`) &&
+      response
+        .url()
+        .endsWith(`/resources/portraits/${c.id}/DEFAULT?variant=avatar`) &&
       response.status() === 404,
   );
   try {
@@ -253,14 +255,47 @@ test("optional variants persist while disabled and current mood chooses the smal
       data: { title: "Portrait chat", characterId: c.id },
     })
   ).json();
-  await page.goto(`/?conversation=${conv.id}`);
   const header = page.getByRole("region", {
     name: "Chat character",
     exact: true,
   });
-  await expect(
-    header.getByRole("img", { name: "Portrait of Portrait companion" }),
-  ).toHaveAttribute("src", /\/DEFAULT\?/);
+  // Keep the visible avatar pending through hydration and verify its reserved layout.
+  const image = header.getByRole("img", {
+    name: "Portrait of Portrait companion",
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    /\/resources\/portraits\/[^/]+\/DEFAULT\?.*variant=avatar/,
+    async (route) => {
+      await gate;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  let pendingSize;
+  try {
+    await page.goto(`/?conversation=${conv.id}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(image).toBeVisible();
+    expect(await image.evaluate((img: HTMLImageElement) => img.complete)).toBe(
+      false,
+    );
+    pendingSize = await image.evaluate((img) => [
+      img.clientWidth,
+      img.clientHeight,
+    ]);
+  } finally {
+    release();
+  }
+  await image.evaluate((img: HTMLImageElement) => img.decode());
+  expect(
+    await image.evaluate((img) => [img.clientWidth, img.clientHeight]),
+  ).toEqual(pendingSize);
+  await expect(image).toHaveAttribute("src", /\/DEFAULT\?/);
   await send(page, "Hello");
   await expect(page.getByRole("log").getByRole("img")).toHaveAttribute(
     "src",
@@ -282,6 +317,92 @@ test("optional variants persist while disabled and current mood chooses the smal
     ),
   ).toBe(true);
 });
+test("chat navigation reuses the avatar revision and revalidation respects the current account", async ({
+  page,
+}) => {
+  const c = await character(page);
+  await page.request.post(
+    `${api}/__seed/api/v1/characters/${c.id}/portraits/DEFAULT`,
+    {
+      multipart: {
+        file: { name: "synthetic.png", mimeType: "image/png", buffer: png },
+      },
+    },
+  );
+  const ids = [];
+  for (const title of ["First", "Second"]) {
+    const response = await page.request.post(
+      `${api}/__seed/api/v1/conversations`,
+      {
+        data: { title, characterId: c.id },
+      },
+    );
+    ids.push((await response.json()).id);
+  }
+  const header = page
+    .getByRole("region", { name: "Chat character" })
+    .getByRole("img");
+  await page.goto(`/?conversation=${ids[0]}`);
+  await expect(header).toHaveAttribute("fetchpriority", "high");
+  await expect(header).toHaveAttribute("loading", "eager");
+  await expect(header).toHaveAttribute("src", /variant=avatar$/);
+  const src = (await header.getAttribute("src"))!;
+  await page.getByRole("button", { name: "Second", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(ids[1]));
+  await expect(header).toHaveAttribute("src", src);
+  await header.evaluate((img: HTMLImageElement) => img.decode());
+
+  const replacement = await page.request.post(
+    `${api}/__seed/api/v1/characters/${c.id}/portraits/DEFAULT`,
+    {
+      multipart: {
+        file: { name: "replacement.png", mimeType: "image/png", buffer: png },
+      },
+    },
+  );
+  expect(replacement.ok()).toBe(true);
+  await send(page, "Hello");
+  await expect(header).toHaveAttribute(
+    "src",
+    new RegExp((await replacement.json()).id),
+  );
+  const currentSrc = (await header.getAttribute("src"))!;
+  const messageAvatar = page.getByRole("log").getByRole("img");
+  await expect(messageAvatar).toHaveAttribute("src", currentSrc);
+  await expect(messageAvatar).toHaveAttribute("loading", "lazy");
+  await header.evaluate((img: HTMLImageElement) => img.decode());
+  const image = await page.request.get(currentSrc);
+  expect(image.headers()["cache-control"]).toContain("private");
+  expect(image.headers()["cache-control"]).toContain("no-cache");
+  const headers = { "If-None-Match": image.headers().etag };
+  expect((await page.request.get(currentSrc, { headers })).status()).toBe(304);
+
+  async function csrf() {
+    const response = await page.request.get("/auth/csrf");
+    return { "X-CSRF-TOKEN": (await response.json()).token };
+  }
+  expect(
+    (await page.request.post("/auth/logout", { headers: await csrf() })).ok(),
+  ).toBe(true);
+  await page.goto("/login");
+  async function browserStatus() {
+    return page.evaluate(
+      async ({ src, headers }) => (await fetch(src, { headers })).status,
+      { src: currentSrc, headers },
+    );
+  }
+  expect(await browserStatus()).toBe(401);
+  expect(
+    (
+      await page.request.post("/auth/login", {
+        headers: await csrf(),
+        data: { email: "friend@example.test", password: "fixture-password" },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(await browserStatus()).toBe(404);
+});
+
 test("invalid files, field failures and partial saves keep the draft retryable", async ({
   page,
 }) => {

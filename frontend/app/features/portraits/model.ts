@@ -80,13 +80,16 @@ export function portraitView(v: unknown): PortraitView {
     selectedExpression: v.selectedExpression as PortraitSlot | null,
   };
 }
-export function portraitUrl(portrait: Portrait) {
-  return `/resources/portraits/${encodeURIComponent(portrait.characterId)}/${portrait.expression}?v=${encodeURIComponent(portrait.id)}`;
+export function portraitUrl(
+  portrait: Portrait,
+  variant: "original" | "avatar" = "original",
+) {
+  return `/resources/portraits/${encodeURIComponent(portrait.characterId)}/${portrait.expression}?v=${encodeURIComponent(portrait.id)}${variant === "avatar" ? "&variant=avatar" : ""}`;
 }
 // Stable logical image route: revalidates via ETag without selecting an emotion.
 export function defaultPortraitUrl(characterId: string) {
   if (!isId(characterId)) throw new Error("Invalid character ID");
-  return `/resources/portraits/${encodeURIComponent(characterId)}/DEFAULT`;
+  return `/resources/portraits/${encodeURIComponent(characterId)}/DEFAULT?variant=avatar`;
 }
 export function portraitSources(
   view: PortraitView | null | undefined,
@@ -103,7 +106,7 @@ export function portraitSources(
     ...new Set(
       slots.flatMap((slot) => {
         const p = view.portraits.find((p) => p.expression === slot);
-        return p ? [portraitUrl(p)] : [];
+        return p ? [portraitUrl(p, "avatar")] : [];
       }),
     ),
   ];

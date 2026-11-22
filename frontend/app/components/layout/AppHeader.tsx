@@ -74,6 +74,7 @@ export function AppHeader({
             className="flex min-w-0 items-center gap-3"
           >
             <CharacterAvatar
+              priority="high"
               avatar={character.avatar}
               portrait={{
                 sources: portraitSources(history?.portraits, true),

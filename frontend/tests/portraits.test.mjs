@@ -48,7 +48,7 @@ test("disabled variants always use only the default and retain variant metadata"
     selectedExpression: "DEFAULT",
   });
   assert.equal(view.portraits.length, 2);
-  assert.deepEqual(portraitSources(view), [portraitUrl(image())]);
+  assert.deepEqual(portraitSources(view), [portraitUrl(image(), "avatar")]);
 });
 test("effective mood selection uses a variant then default without reinterpreting history", () => {
   for (const mood of moods) {
@@ -58,10 +58,12 @@ test("effective mood selection uses a variant then default without reinterpretin
       selectedExpression: mood,
     });
     assert.deepEqual(portraitSources(view), [
-      portraitUrl(image(mood)),
-      portraitUrl(image()),
+      portraitUrl(image(mood), "avatar"),
+      portraitUrl(image(), "avatar"),
     ]);
-    assert.deepEqual(portraitSources(view, true), [portraitUrl(image())]);
+    assert.deepEqual(portraitSources(view, true), [
+      portraitUrl(image(), "avatar"),
+    ]);
   }
 });
 test("missing portraits use the existing avatar and missing variants use the default", () => {
@@ -80,13 +82,16 @@ test("missing portraits use the existing avatar and missing variants use the def
       portraits: [image()],
       selectedExpression: "DEFAULT",
     }),
-    [portraitUrl(image())],
+    [portraitUrl(image(), "avatar")],
   );
 });
 test("replacements change URLs, removals cannot leave a selected portrait and malformed lists are rejected", () => {
   assert.notEqual(
-    portraitUrl(image()),
-    portraitUrl(image("DEFAULT", "00000000-0000-0000-0000-000000000001")),
+    portraitUrl(image(), "avatar"),
+    portraitUrl(
+      image("DEFAULT", "00000000-0000-0000-0000-000000000001"),
+      "avatar",
+    ),
   );
   for (const value of [
     {

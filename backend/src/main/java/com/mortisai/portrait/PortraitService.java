@@ -25,11 +25,28 @@ public class PortraitService {
     public View settings(UUID character,Settings input){store.settings(character,input);return view(character);}
     public Metadata upload(UUID character,String expression,MultipartFile file){
         slot(expression);store.require(character,false);var image=images.validate(file);String key=UUID.randomUUID().toString();store.reserve(character,key);
-        try{storage.write(key,image.bytes());return store.replace(character,expression,key,filename(file.getOriginalFilename()),image);}
+        try {
+            storage.write(key, image.bytes());
+            if (image.avatar() != null) storage.writeAvatar(key, image.avatar());
+            return store.replace(character, expression, key, filename(file.getOriginalFilename()), image);
+        }
         catch(RuntimeException error){try{store.failed(key);}catch(RuntimeException cleanup){log.warn("Portrait upload cleanup remains reserved ({})",cleanup.getClass().getSimpleName());}throw error;}
     }
     static String filename(String filename){if(filename==null)return "portrait";String value=filename.replace('\\','/');value=value.substring(value.lastIndexOf('/')+1).replaceAll("[\\p{Cntrl}]","");if(value.isBlank())value="portrait";return value.substring(0,value.offsetByCodePoints(0,Math.min(value.codePointCount(0,value.length()),120)));}
     public void delete(UUID character,String expression){store.delete(character,slot(expression));}
-    public record Content(Metadata metadata,byte[] bytes) {}
-    public Content content(UUID character,String expression){var row=store.find(character,slot(expression));byte[] bytes=storage.read(row.storageKey(),row.metadata().fileSize());if(bytes==null)throw new ResourceNotFoundException("Portrait image");return new Content(row.metadata(),bytes);}
+    public record Content(String etag, byte[] bytes) {}
+    public Content content(UUID character, String expression, boolean avatar, String match) {
+        var row = store.find(character, slot(expression)); // Includes the owner check before conditional responses.
+        String key = row.storageKey();
+        int originalSize = storage.size(key, false);
+        if (originalSize < 0) throw new ResourceNotFoundException("Portrait image");
+        if (originalSize != row.metadata().fileSize()) throw new PortraitStorageException();
+        int avatarSize = avatar ? storage.size(key, true) : -1;
+        boolean thumbnail = avatarSize >= 0;
+        String etag = "\"" + row.metadata().id() + (thumbnail ? "-avatar" : "") + "\"";
+        if (etag.equals(match)) return new Content(etag, null);
+        byte[] bytes = storage.read(key, thumbnail ? avatarSize : originalSize, thumbnail);
+        if (bytes == null) throw new ResourceNotFoundException("Portrait image");
+        return new Content(etag, bytes);
+    }
 }

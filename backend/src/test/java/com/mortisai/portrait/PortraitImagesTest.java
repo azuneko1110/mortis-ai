@@ -22,6 +22,34 @@ class PortraitImagesTest {
         var decoded=ImageIO.read(new ByteArrayInputStream(result.bytes()));assertThat(decoded).isNotNull();assertThat(result.bytes()).startsWith((byte)137,(byte)80,(byte)78,(byte)71);
         if(!format.equals("jpeg"))assertThat(decoded.getRGB(3,1)>>>24).isZero();
     }
+    @Test void largePortraitKeepsFullPixelsAndAvatarMatchesCenteredCover() throws Exception {
+        var source = new java.awt.image.BufferedImage(1536, 1024, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var graphics = source.createGraphics();
+        try {
+            graphics.setColor(java.awt.Color.RED);
+            graphics.fillRect(0, 0, 256, 1024); // Outside the avatar crop.
+            graphics.setColor(java.awt.Color.BLUE);
+            graphics.fillRect(256, 0, 512, 512);
+            graphics.setColor(new java.awt.Color(0, 255, 0, 128));
+            graphics.fillRect(768, 512, 512, 512);
+        } finally {
+            graphics.dispose();
+        }
+        var upload = new ByteArrayOutputStream();
+        ImageIO.write(source, "png", upload);
+        var image = images.validate(new MockMultipartFile("file", upload.toByteArray()));
+        var original = ImageIO.read(new ByteArrayInputStream(image.bytes()));
+        assertThat(original.getWidth()).isEqualTo(1536);
+        assertThat(original.getHeight()).isEqualTo(1024);
+        assertThat(original.getRGB(1, 1)).isEqualTo(java.awt.Color.RED.getRGB());
+        assertThat(image.avatar()).startsWith((byte)137,(byte)80,(byte)78,(byte)71);
+        var avatar = ImageIO.read(new ByteArrayInputStream(image.avatar()));
+        assertThat(avatar.getWidth()).isEqualTo(256);
+        assertThat(avatar.getHeight()).isEqualTo(256);
+        for (int y : new int[]{32, 224}) for (int x : new int[]{32, 224})
+            assertThat(avatar.getRGB(x, y)).isEqualTo(original.getRGB(256 + 4*x, 4*y));
+        assertThat(images.validate(new MockMultipartFile("file", fixture("png"))).avatar()).isNull();
+    }
     static byte[] compressed()throws IOException{try(var input=PortraitImagesTest.class.getResourceAsStream("/portraits/compressed.webp")){return input.readAllBytes();}}
     @Test void compressedWebpAlphaIsPreserved()throws Exception{
         var result=images.validate(new MockMultipartFile("file",compressed()));

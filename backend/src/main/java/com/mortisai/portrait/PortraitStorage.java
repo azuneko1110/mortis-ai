@@ -36,7 +36,13 @@ public class PortraitStorage {
     }
     private static Set<OpenOption> options(OpenOption... values){return new HashSet<>(Arrays.asList(values));}
     public synchronized void write(String key,byte[] bytes){
-        open();Path temporary=name(key,".tmp"),target=name(key,".png");
+        writeObject(key, ".tmp", ".png", bytes);
+    }
+    public synchronized void writeAvatar(String key, byte[] bytes) {
+        writeObject(key, ".avatar.tmp", ".avatar.png", bytes);
+    }
+    private void writeObject(String key, String tempSuffix, String suffix, byte[] bytes) {
+        open();Path temporary=name(key,tempSuffix),target=name(key,suffix);
         try{
             var permissions=PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
             try(var channel=directory.newByteChannel(temporary,options(StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS),permissions)){
@@ -51,14 +57,34 @@ public class PortraitStorage {
         open();try{return directory.getFileAttributeView(name(key,".png"),BasicFileAttributeView.class,LinkOption.NOFOLLOW_LINKS).readAttributes().isRegularFile();}
         catch(NoSuchFileException missing){return false;}catch(IOException error){throw new PortraitStorageException();}
     }
-    public synchronized byte[] read(String key,int expectedSize){
-        open();try(var channel=directory.newByteChannel(name(key,".png"),options(StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS))){
+    public synchronized int size(String key, boolean avatar) {
+        open();
+        var path = name(key, avatar ? ".avatar.png" : ".png");
+        try {
+            var attributes = directory.getFileAttributeView(path, BasicFileAttributeView.class,
+                    LinkOption.NOFOLLOW_LINKS).readAttributes();
+            // Even a worst-case 256-square RGBA PNG is comfortably under 512 KiB.
+            int limit = avatar ? 512 * 1024 : Portraits.MAX_STORED;
+            long size = attributes.size();
+            if (!attributes.isRegularFile() || size < 1 || size > limit) throw new PortraitStorageException();
+            return (int) size;
+        } catch (NoSuchFileException missing) {
+            return -1;
+        } catch (IOException error) {
+            throw new PortraitStorageException();
+        }
+    }
+    public byte[] read(String key,int expectedSize){
+        return read(key, expectedSize, false);
+    }
+    public synchronized byte[] read(String key,int expectedSize,boolean avatar){
+        open();try(var channel=directory.newByteChannel(name(key,avatar ? ".avatar.png" : ".png"),options(StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS))){
             if(channel.size()!=expectedSize || expectedSize<1 || expectedSize>Portraits.MAX_STORED)throw new IOException("Invalid stored size");
             var buffer=ByteBuffer.allocate(expectedSize);while(buffer.hasRemaining()){if(channel.read(buffer)<0)throw new EOFException();}return buffer.array();
         }catch(NoSuchFileException missing){return null;}catch(IOException|RuntimeException error){throw new PortraitStorageException();}
     }
     public synchronized void delete(String key){
-        open();try{for(String suffix:List.of(".tmp",".png")){try{directory.deleteFile(name(key,suffix));}catch(NoSuchFileException ignored){}}}
+        open();try{for(String suffix:List.of(".tmp",".avatar.tmp",".avatar.png",".png")){try{directory.deleteFile(name(key,suffix));}catch(NoSuchFileException ignored){}}}
         catch(IOException|RuntimeException error){throw new PortraitStorageException();}
     }
     @PreDestroy public synchronized void close(){closed=true;if(directory!=null)try{directory.close();}catch(IOException ignored){}}
