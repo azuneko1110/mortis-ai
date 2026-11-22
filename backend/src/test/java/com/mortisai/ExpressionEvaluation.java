@@ -6,6 +6,8 @@ import java.time.Duration;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -152,16 +154,18 @@ final class ExpressionEvaluation {
                 boolean interrupted=Thread.interrupted();
                 try {
                     journal.seal();
-                    var failure=new LinkedHashMap<String,Object>();
-                    boolean reserved=journal.reserved(beforeAttempts+1);
-                    failure.put("planId",plan.name());failure.put("id",item.id());failure.put("attemptConsumed",reserved || gate.attempts()>beforeAttempts);
-                    failure.put("attempts",Math.max(gate.attempts(),reserved?beforeAttempts+1:beforeAttempts));
-                    failure.put("deadlineCleanupComplete",bounded.cleanupComplete());
-                    failure.put("interruptionObserved",interrupted || error instanceof GenerationFailure g && g.code().equals("cancelled"));
-                    failure.put("category",error instanceof GenerationFailure g?g.code():error.getClass().getSimpleName());
-                    if(adapter instanceof ObservedExpressionProvider observed)failure.put("providerReport",observed.report());
-                    write(directory.resolve(item.id()+".failed.json"),failure);
-                    if(reserved)journal.persisted(ExpressionAttemptJournal.State.HANDLED_FAILURE_PERSISTED);
+                    persistFailure(()->{
+                        var failure=new LinkedHashMap<String,Object>();
+                        boolean reserved=journal.reserved(beforeAttempts+1);
+                        failure.put("planId",plan.name());failure.put("id",item.id());failure.put("attemptConsumed",reserved || gate.attempts()>beforeAttempts);
+                        failure.put("attempts",Math.max(gate.attempts(),reserved?beforeAttempts+1:beforeAttempts));
+                        failure.put("deadlineCleanupComplete",bounded.cleanupComplete());
+                        failure.put("interruptionObserved",interrupted || error instanceof GenerationFailure g && g.code().equals("cancelled"));
+                        failure.put("category",error instanceof GenerationFailure g?g.code():error.getClass().getSimpleName());
+                        if(adapter instanceof ObservedExpressionProvider observed)failure.put("providerReport",observed.report());
+                        write(directory.resolve(item.id()+".failed.json"),failure);
+                        if(reserved)journal.persisted(ExpressionAttemptJournal.State.HANDLED_FAILURE_PERSISTED);
+                    });
                     throw error; // No retry, repair, fallback, continuation or resumption.
                 }finally{if(interrupted)Thread.currentThread().interrupt();}
             }
@@ -171,6 +175,25 @@ final class ExpressionEvaluation {
     }
     static void write(Path path,Object value){
         ExpressionAttemptJournal.writeNew(path,value);
+    }
+    static void persistFailure(Runnable publication){
+        // A later owner interrupt can arrive after the catch block cleared its initial flag.
+        // Isolate only terminal evidence writes; the foreground owner waits for completion
+        // without forwarding cancellation to this writer or retrying any filesystem operation.
+        var task=new FutureTask<Void>(()->{publication.run();return null;});
+        Thread.ofVirtual().name("expression-evaluation-failure-record").start(task);
+        boolean interrupted=false;
+        try{
+            for(;;){
+                try{task.get();return;}
+                catch(InterruptedException ignored){interrupted=true;}
+                catch(ExecutionException failed){
+                    if(failed.getCause() instanceof RuntimeException runtime)throw runtime;
+                    if(failed.getCause() instanceof Error fatal)throw fatal;
+                    throw new IllegalStateException("Cannot persist evaluation failure evidence");
+                }
+            }
+        }finally{if(interrupted)Thread.currentThread().interrupt();}
     }
 
     private static void require(boolean condition,String message){

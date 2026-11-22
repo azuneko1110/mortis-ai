@@ -151,6 +151,49 @@ class ExpressionReliabilityTest {
             assertThat(Files.exists(run.resolve("D-new.request.json"))).isFalse();
         }
     }
+    @Test void terminalPublicationFailureRemainsExclusiveAndIsNotRetried()throws Exception{
+        Path destination=temporary.resolve("existing-failure.json");
+        Files.writeString(destination,"preserved evidence");
+        var calls=new AtomicInteger();
+        assertThatThrownBy(()->ExpressionEvaluation.persistFailure(()->{
+            calls.incrementAndGet();
+            ExpressionAttemptJournal.writeNew(destination,Map.of("category","timeout"));
+        })).isInstanceOf(IllegalStateException.class).hasMessage("Cannot durably publish exclusive evaluation record");
+        assertThat(calls.get()).isOne();
+        assertThat(Files.readString(destination)).isEqualTo("preserved evidence");
+    }
+    @Test void interruptionDuringFailureReportingPreservesDurableEvidenceAndOriginalFailure()throws Exception{
+        Path run=temporary.resolve("interrupted-failure-report");
+        var failure=new AtomicReference<Throwable>();var restored=new AtomicBoolean();
+        var owner=new AtomicReference<Thread>();
+        try(var mock=new ExpressionUsageReportingTest.MockXai(400,response->{})){
+            var delegate=mock.provider();
+            var provider=org.mockito.Mockito.mock(ObservedExpressionProvider.class,
+                    org.mockito.AdditionalAnswers.delegatesTo(delegate));
+            org.mockito.Mockito.doAnswer(invocation->{
+                // Arrive after runInternal has consumed its initial interruption flag.
+                var report=delegate.report();
+                if(report.containsKey("httpError"))owner.get().interrupt();
+                return report;
+            }).when(provider).report();
+            Thread runner=Thread.ofPlatform().unstarted(()->{
+                try{ExpressionEvaluation.runMock(informed(run),provider);}
+                catch(Throwable error){failure.set(error);restored.set(Thread.currentThread().isInterrupted());}
+            });
+            owner.set(runner);runner.start();runner.join(6000);
+            try{
+                assertThat(runner.isAlive()).isFalse();
+                assertThat(failure.get()).isInstanceOf(GenerationFailure.class);
+                assertThat(((GenerationFailure)failure.get()).code()).isEqualTo("providerRequest");
+                assertThat(restored.get()).isTrue();
+                assertThat(mock.requests.get()).isOne();
+                assertThat(states(run)).containsExactly("ATTEMPT_RESERVED","PROVIDER_DISPATCH_INITIATED","HANDLED_FAILURE_PERSISTED");
+                var record=ExpressionEvaluation.JSON.readTree(Files.readString(run.resolve("D-old.failed.json")));
+                assertThat(record.path("attempts").asInt()).isOne();
+                assertThat(Files.exists(run.resolve("D-new.request.json"))).isFalse();
+            }finally{runner.interrupt();runner.join(3000);}
+        }
+    }
     @Test void successfulPartialResultsArePreservedWhenFourthCaseFails()throws Exception{
         Path run=temporary.resolve("partial");var count=new AtomicInteger();
         try(var mock=new ExpressionUsageReportingTest.MockXai(200,response->{if(count.incrementAndGet()==4)response.put("model","unexpected");})){
