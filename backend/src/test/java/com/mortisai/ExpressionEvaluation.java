@@ -26,7 +26,11 @@ final class ExpressionEvaluation {
                     .orElseThrow(()->new IllegalArgumentException("Explicit strict-budget or informed-cost mode required"));
         }
     }
-    record Approval(Path directory, CostMode mode, BigDecimal budget, BigDecimal reserve, BigDecimal planningEstimate) {}
+    record Approval(Path directory, CostMode mode, BigDecimal budget, BigDecimal reserve, BigDecimal planningEstimate, ExpressionEvaluationPlan plan) {
+        Approval(Path directory,CostMode mode,BigDecimal budget,BigDecimal reserve,BigDecimal estimate){
+            this(directory,mode,budget,reserve,estimate,ExpressionEvaluationPlan.EXPRESSION_STYLE_AB_V1);
+        }
+    }
 
     static String revision() throws Exception {
         var process=new ProcessBuilder("git","rev-parse","HEAD").start();
@@ -41,12 +45,13 @@ final class ExpressionEvaluation {
         private final DialogueEvaluationRun.Gate strict;
         private Consumer<ConversationContextBuilder.Context> preflight;
         private int informedAttempts;
+        private final ExpressionEvaluationPlan plan;
         private boolean stopped;
         AttemptGate(LlmProvider adapter,Approval approval,boolean live){
-            this.adapter=adapter;
+            this.adapter=adapter;this.plan=approval.plan();
             if(approval.mode()==CostMode.STRICT){
                 strict=new DialogueEvaluationRun.Gate();
-                strict.begin(new DialogueEvaluationRun(live?"xai":"fake","grok-4.7",adapter,approval.directory(),6,approval.budget(),approval.reserve()));
+                strict.begin(new DialogueEvaluationRun(live?"xai":"fake","grok-4.7",adapter,approval.directory(),plan.maxAttempts(),approval.budget(),approval.reserve()));
             }else strict=null;
         }
         synchronized int attempts(){return strict==null?informedAttempts:strict.attempts();}
@@ -58,7 +63,7 @@ final class ExpressionEvaluation {
         @Override public void checkConfiguration(){adapter.checkConfiguration();}
         @Override public synchronized String generate(ConversationContextBuilder.Context context,Cancellation cancellation,Consumer<String> delta){
             var check=preflight;preflight=null;
-            if(stopped || check==null || attempts()>=6)throw new IllegalStateException("Unarmed or exhausted evaluation");
+            if(stopped || check==null || attempts()>=plan.maxAttempts())throw new IllegalStateException("Unarmed or exhausted evaluation");
             try{
                 if(strict!=null){strict.arm(check);return strict.generate(context,cancellation,delta);}
                 check.accept(context);
@@ -81,34 +86,40 @@ final class ExpressionEvaluation {
         runInternal(approval,adapter,false,deadline,cleanup);
     }
     private static void runInternal(Approval approval,LlmProvider adapter,boolean live,Duration deadline,Duration cleanup)throws Exception{
-        var cases=ExpressionEvaluationCases.cases();
+        var plan=approval.plan();
+        var cases=plan.cases();
+        var requestHashes=plan.requestSha256();
         Path directory=approval.directory().toAbsolutePath().normalize();
         Files.createDirectory(directory,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
         ExpressionAttemptJournal.syncDirectory(directory.getParent());
         var manifest=new LinkedHashMap<String,Object>();
+        manifest.put("planId",plan.name());manifest.put("caseOrder",plan.caseOrder());
+        manifest.put("requestSha256",requestHashes);manifest.put("guidanceRevisions",plan.guidanceRevisions(revision()));
         manifest.put("mode",live?"live":"mock");manifest.put("provider",live?"xai":"fake");
-        manifest.put("model","grok-4.7");manifest.put("maxRequests",6);manifest.put("maxOutputTokens",1024);
+        manifest.put("model","grok-4.7");manifest.put("maxRequests",plan.maxAttempts());manifest.put("maxOutputTokens",1024);
         manifest.put("costMode",approval.mode().value);manifest.put("budgetUsd",approval.budget());
         manifest.put("reserveUsd",approval.reserve());manifest.put("planningEstimateUsd",approval.planningEstimate());
         manifest.put("strictReservationEnforced",approval.mode()==CostMode.STRICT);
         manifest.put("acknowledgeUncertainReasoningCharges",approval.mode()==CostMode.INFORMED);
         manifest.put("acknowledgeNoGuaranteedUsdLimit",approval.mode()==CostMode.INFORMED);
-        manifest.put("revision",revision());manifest.put("planSha256",ExpressionEvaluationCases.planHash());
-        manifest.put("fixtureSha256",ExpressionEvaluationCases.fixtureHash());manifest.put("fixture",ExpressionEvaluationCases.fixture());
+        manifest.put("revision",revision());manifest.put("planSha256",plan.planHash());
+        manifest.put("fixtureSha256",plan.fixtureHash());manifest.put("fixture",ExpressionEvaluationCases.fixture());
         manifest.put("wholeStreamDeadlineMillis",deadline.toMillis());manifest.put("cleanupBoundMillis",cleanup.toMillis());
         write(directory.resolve("manifest.json"),manifest);
-        var journal=new ExpressionAttemptJournal(directory);
+        var journal=new ExpressionAttemptJournal(directory,plan);
         if(adapter instanceof ObservedExpressionProvider observed)observed.checkpoints(checkpoint->journal.checkpoint(
                 ExpressionAttemptJournal.State.valueOf(checkpoint.name()),observed.report()));
         var bounded=new ExpressionDeadline(adapter,deadline,cleanup);
         var gate=new AttemptGate(bounded,approval,live);
         BigDecimal reportedTotal=BigDecimal.ZERO;
         for(var item:cases){
+            if(adapter instanceof ObservedExpressionProvider observed)observed.expectedRequestSha256(requestHashes.get(item.id()));
             gate.arm(context->{
                 if(!context.equals(item.context()))throw new IllegalStateException("Case context changed");
                 var request=new LinkedHashMap<String,Object>();
+                request.put("planId",plan.name());request.put("requestSha256",requestHashes.get(item.id()));
                 request.put("id",item.id());request.put("guidance",item.guidance());request.put("style",item.style());
-                request.put("context",context);request.put("planSha256",ExpressionEvaluationCases.planHash());
+                request.put("context",context);request.put("planSha256",plan.planHash());
                 request.put("costMode",approval.mode().value);request.put("reservedUsd",approval.reserve());
                 write(directory.resolve(item.id()+".request.json"),request);
                 journal.reserve(item.id(),gate.attempts()+1);
@@ -120,7 +131,7 @@ final class ExpressionEvaluation {
                 if(!result.equals(text.toString()))throw new IllegalStateException("Stream/final text mismatch");
                 Map<String,Object> report=adapter instanceof ObservedExpressionProvider observed?observed.report():Map.of();
                 var record=new LinkedHashMap<String,Object>();
-                record.put("id",item.id());record.put("mode",live?"live":"mock");record.put("raw",result);
+                record.put("planId",plan.name());record.put("id",item.id());record.put("mode",live?"live":"mock");record.put("raw",result);
                 record.put("usage",report.get("usage"));record.put("reportedCostUsd",report.get("reportedCostUsd"));
                 record.put("providerReport",report);record.put("humanScores",null);
                 if(adapter instanceof ObservedExpressionProvider){
@@ -143,7 +154,7 @@ final class ExpressionEvaluation {
                     journal.seal();
                     var failure=new LinkedHashMap<String,Object>();
                     boolean reserved=journal.reserved(beforeAttempts+1);
-                    failure.put("id",item.id());failure.put("attemptConsumed",reserved || gate.attempts()>beforeAttempts);
+                    failure.put("planId",plan.name());failure.put("id",item.id());failure.put("attemptConsumed",reserved || gate.attempts()>beforeAttempts);
                     failure.put("attempts",Math.max(gate.attempts(),reserved?beforeAttempts+1:beforeAttempts));
                     failure.put("deadlineCleanupComplete",bounded.cleanupComplete());
                     failure.put("interruptionObserved",interrupted || error instanceof GenerationFailure g && g.code().equals("cancelled"));
@@ -155,7 +166,7 @@ final class ExpressionEvaluation {
                 }finally{if(interrupted)Thread.currentThread().interrupt();}
             }
         }
-        if(gate.attempts()!=6)throw new IllegalStateException("Expected exactly six dispatches");
+        if(gate.attempts()!=plan.maxAttempts())throw new IllegalStateException("Expected exactly the selected plan dispatch count");
         System.out.println("Expression evaluation records: "+directory);
     }
     static void write(Path path,Object value){
@@ -172,14 +183,23 @@ final class ExpressionEvaluation {
         require(value.signum()>0,"Positive approval amount required");return value;
     }
     static Approval parseApproval(JsonNode a,String revision,String planHash,String fixtureHash){
+        return parseApproval(a,revision,planHash,fixtureHash,ExpressionEvaluationPlan.EXPRESSION_STYLE_AB_V1);
+    }
+    static Approval parseApproval(JsonNode a,String revision,String planHash,String fixtureHash,ExpressionEvaluationPlan plan){
+        require(a.path("planId").isString() && a.path("planId").asText().equals(plan.name())
+                && a.path("caseOrder").equals(JSON.valueToTree(plan.caseOrder()))
+                && a.path("requestSha256").equals(JSON.valueToTree(plan.requestSha256()))
+                && a.path("guidanceRevisions").equals(JSON.valueToTree(plan.guidanceRevisions(revision))),
+                "Approval does not match the fixed plan, case order, requests or guidance revisions");
         require(yes(a,"approved") && a.path("provider").asText().equals("xai")
                 && a.path("model").asText().equals("grok-4.7")
-                && a.path("maxRequests").isIntegralNumber() && a.path("maxRequests").canConvertToInt() && a.path("maxRequests").asInt()==6
+                && a.path("maxRequests").isIntegralNumber() && a.path("maxRequests").canConvertToInt() && a.path("maxRequests").asInt()==plan.maxAttempts()
                 && a.path("maxOutputTokens").isIntegralNumber() && a.path("maxOutputTokens").canConvertToInt() && a.path("maxOutputTokens").asInt()==1024,
-                "Explicit xAI/grok-4.7/six-call/1024-visible-token approval required");
+                "Explicit xAI/grok-4.7/plan-specific-attempt/1024-visible-token approval required");
         require(yes(a,"syntheticDataOnly") && yes(a,"dedicatedEvaluationKey"),"Synthetic-only scope and dedicated non-production credential approval required");
         CostMode mode=CostMode.parse(a.path("mode").asText());
         var allowed=new HashSet<>(Set.of("approved","mode","provider","model","maxRequests","maxOutputTokens",
+                "planId","caseOrder","requestSha256","guidanceRevisions",
                 "syntheticDataOnly","dedicatedEvaluationKey","planSha256","fixtureSha256","revision","directory"));
         allowed.addAll(mode==CostMode.STRICT?Set.of("budgetUsd","reserveUsd","allInBoundVerified","boundEvidence")
                 :Set.of("acknowledgeUncertainReasoningCharges","acknowledgeNoGuaranteedUsdLimit","planningEstimateUsd"));
@@ -189,7 +209,7 @@ final class ExpressionEvaluation {
             require(yes(a,"allInBoundVerified") && a.path("boundEvidence").isString() && !a.path("boundEvidence").asText().isBlank(),
                     "Verified all-in reservation including billable reasoning required");
             budget=positive(a,"budgetUsd");reserve=positive(a,"reserveUsd");
-            require(budget.compareTo(MAX_BUDGET)<=0 && reserve.multiply(BigDecimal.valueOf(6)).compareTo(budget)<=0,
+            require(budget.compareTo(MAX_BUDGET)<=0 && reserve.multiply(BigDecimal.valueOf(plan.maxAttempts())).compareTo(budget)<=0,
                     "Reservation exceeds approved strict budget (maximum USD 1.00)");
         }else{
             require(yes(a,"acknowledgeUncertainReasoningCharges") && yes(a,"acknowledgeNoGuaranteedUsdLimit"),
@@ -201,11 +221,11 @@ final class ExpressionEvaluation {
         Path directory=Path.of(a.path("directory").asText());
         require(directory.isAbsolute() && !Files.exists(directory) && Files.isDirectory(directory.getParent()),
                 "New absolute run directory with an existing parent required");
-        return new Approval(directory,mode,budget,reserve,estimate);
+        return new Approval(directory,mode,budget,reserve,estimate,plan);
     }
-    static Approval approval(Path path)throws Exception{
-        var result=parseApproval(readApproval(path),revision(),
-                ExpressionEvaluationCases.planHash(),ExpressionEvaluationCases.fixtureHash());
+    static Approval approval(Path path)throws Exception{return approval(path,ExpressionEvaluationPlan.EXPRESSION_STYLE_AB_V1);}
+    static Approval approval(Path path,ExpressionEvaluationPlan plan)throws Exception{
+        var result=parseApproval(readApproval(path),revision(),plan.planHash(),plan.fixtureHash(),plan);
         var status=new ProcessBuilder("git","status","--porcelain").start();
         require(status.getInputStream().readAllBytes().length==0 && status.waitFor()==0,"Review and commit harness before live execution");
         return result;

@@ -11,7 +11,15 @@ import subprocess
 import time
 import uuid
 
-CASES = frozenset(('D-old', 'D-new', 'R-new', 'R-old', 'L-old', 'L-new'))
+SIX_PLAN = 'EXPRESSION_STYLE_AB_V1'
+TWO_PLAN = 'LIGHT_NOVEL_TAG_CLOSURE_AB_V1'
+PLANS = {
+    SIX_PLAN: ('D-old', 'D-new', 'R-new', 'R-old', 'L-old', 'L-new'),
+    TWO_PLAN: ('L-baseline', 'L-candidate'),
+}
+BASELINE_REVISION = 'fc0e11c4f5b01c0d63f2c7975b612b554c671a64'
+CANDIDATE_REVISION = '677ff6a5487632cac79df40e61449e0154616256'
+ORIGINAL_REVISION = 'a8e2c45efbe625aab63a58871e7ba15f8ee51e64'
 STATES = frozenset(('ATTEMPT_RESERVED', 'PROVIDER_DISPATCH_INITIATED', 'COMPLETED_RESPONSE_OBSERVED',
                    'USAGE_COST_CAPTURED', 'RESULT_PERSISTED', 'HANDLED_FAILURE_PERSISTED'))
 REPO = Path(__file__).resolve().parents[2]
@@ -70,17 +78,30 @@ def pairs(items):
     return value
 
 
-def approved(path):
+def approved(path, plan_id=SIX_PLAN):
+    if plan_id not in PLANS:
+        raise Refused('Explicit supported expression plan required.')
     private_owned(path)
     if path.stat().st_size > 32768:
         raise Refused('Invalid approval.')
     a = json.loads(path.read_bytes(), object_pairs_hook=pairs)
     if type(a) is not dict:
         raise Refused('Invalid approval.')
-    fixed = dict(approved=True, provider='xai', model='grok-4.7', maxRequests=6, maxOutputTokens=1024,
+    fixed = dict(approved=True, provider='xai', model='grok-4.7', planId=plan_id, maxRequests=len(PLANS[plan_id]), maxOutputTokens=1024,
                  syntheticDataOnly=True, dedicatedEvaluationKey=True)
     if any(type(a.get(k)) is not type(v) or a.get(k) != v for k, v in fixed.items()):
-        raise Refused('Explicit independent six-case approval required.')
+        raise Refused('Explicit independent plan-specific approval required.')
+    if a.get('caseOrder') != list(PLANS[plan_id]):
+        raise Refused('Approval case order does not match the fixed plan.')
+    hashes = a.get('requestSha256')
+    if type(hashes) is not dict or set(hashes) != set(PLANS[plan_id]) or any(
+            type(value) is not str or len(value) != 64 or any(c not in '0123456789abcdef' for c in value)
+            for value in hashes.values()):
+        raise Refused('Exact reviewed request fingerprints required.')
+    expected_revisions = (dict(previous=ORIGINAL_REVISION, updated=a.get('revision')) if plan_id == SIX_PLAN
+                          else dict(baseline=BASELINE_REVISION, candidate=CANDIDATE_REVISION))
+    if a.get('guidanceRevisions') != expected_revisions:
+        raise Refused('Approval guidance provenance does not match the fixed plan.')
     mode = a.get('mode')
     if mode == 'informed-cost':
         if a.get('acknowledgeUncertainReasoningCharges') is not True or a.get('acknowledgeNoGuaranteedUsdLimit') is not True:
@@ -105,7 +126,9 @@ def approved(path):
     return a, output, key
 
 
-def final_states(output):
+def final_states(output, plan_id=SIX_PLAN):
+    if plan_id not in PLANS:
+        return dict(journalInspection='INVALID_OR_UNREADABLE', attempts=[])
     directory = output / 'attempts'
     if not directory.is_dir():
         return dict(journalInspection='UNAVAILABLE', attempts=[])
@@ -119,8 +142,10 @@ def final_states(output):
             if type(data) is not dict:
                 raise Refused('Invalid journal.')
             case, attempt, seq, state = (data.get(k) for k in ('caseId', 'attempt', 'sequence', 'state'))
-            if type(case) is not str or type(state) is not str or case not in CASES or type(attempt) is not int or not 1 <= attempt <= 6 or type(seq) is not int or not 1 <= seq <= 6 or state not in STATES:
+            if type(case) is not str or type(state) is not str or case not in PLANS[plan_id] or type(attempt) is not int or not 1 <= attempt <= len(PLANS[plan_id]) or type(seq) is not int or not 1 <= seq <= 6 or state not in STATES:
                 raise Refused('Invalid journal.')
+            if data.get('planId') != plan_id or case != PLANS[plan_id][attempt-1]:
+                raise Refused('Journal does not match selected plan.')
             if (attempt, seq) in seen:
                 raise Refused('Ambiguous journal.')
             seen.add((attempt, seq))
@@ -134,10 +159,12 @@ def final_states(output):
         return dict(journalInspection='INVALID_OR_UNREADABLE', attempts=[])
 
 
-def supervise(command, output, evidence, environment, *, cwd=None, interruption_grace=3):
+def supervise(command, output, evidence, environment, *, cwd=None, interruption_grace=3, plan_id=SIX_PLAN):
+    if plan_id not in PLANS:
+        raise Refused('Explicit supported expression plan required.')
     evidence.mkdir(mode=0o700)  # One-shot launch barrier, including process-start failures.
     sync_directory(evidence.parent)
-    write_new(evidence / 'launch-reserved.json', dict(state='LAUNCH_RESERVED', observedAtUtc=datetime.now(timezone.utc).isoformat()))
+    write_new(evidence / 'launch-reserved.json', dict(planId=plan_id, state='LAUNCH_RESERVED', observedAtUtc=datetime.now(timezone.utc).isoformat()))
     child = None
     observed_signal = None
     signal_at = None
@@ -178,7 +205,7 @@ def supervise(command, output, evidence, environment, *, cwd=None, interruption_
                 raise Refused('Interrupted before process start.')
             child = subprocess.Popen(command, cwd=cwd, env=environment, stdout=console, stderr=subprocess.STDOUT,
                                      start_new_session=True)
-            write_new(evidence / 'process-started.json', dict(state='PROCESS_STARTED', pid=child.pid,
+            write_new(evidence / 'process-started.json', dict(planId=plan_id, state='PROCESS_STARTED', pid=child.pid,
                       observedAtUtc=datetime.now(timezone.utc).isoformat()))
             while True:
                 try:
@@ -194,11 +221,11 @@ def supervise(command, output, evidence, environment, *, cwd=None, interruption_
             stop_owned_group()
             console.flush()
             os.fsync(console.fileno())
-        record = dict(state='PROCESS_EXIT_OBSERVED', exitStatus=status,
+        record = dict(planId=plan_id, state='PROCESS_EXIT_OBSERVED', exitStatus=status,
                       externalInterruptionObserved=observed_signal is not None,
                       wrapperSignal=signal.Signals(observed_signal).name if observed_signal else 'NONE',
                       childGroupCleanup=group_cleanup,
-                      observedAtUtc=datetime.now(timezone.utc).isoformat(), finalPersistedState=final_states(output))
+                      observedAtUtc=datetime.now(timezone.utc).isoformat(), finalPersistedState=final_states(output, plan_id))
         write_new(evidence / 'process-exit.json', record)
         return 128 + observed_signal if observed_signal else status if status >= 0 else 128 - status
     except Exception:
@@ -207,10 +234,10 @@ def supervise(command, output, evidence, environment, *, cwd=None, interruption_
             child.wait()
         # Only closed metadata; never persist exception messages or arbitrary command/environment data.
         try:
-            write_new(evidence / 'supervisor-failure.json', dict(state='SUPERVISOR_FAILURE',
+            write_new(evidence / 'supervisor-failure.json', dict(planId=plan_id, state='SUPERVISOR_FAILURE',
                 exitStatus=child.returncode if child else None,
                 externalInterruptionObserved=observed_signal is not None, childGroupCleanup=group_cleanup,
-                finalPersistedState=final_states(output)))
+                finalPersistedState=final_states(output, plan_id)))
         except OSError:
             pass
         raise
@@ -226,16 +253,17 @@ def supervise(command, output, evidence, environment, *, cwd=None, interruption_
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--approval', required=True, type=Path)
+    parser.add_argument('--plan', required=True, choices=tuple(PLANS))
     args = parser.parse_args()
     try:
-        approval, output, key = approved(args.approval)
+        approval, output, key = approved(args.approval, args.plan)
         evidence = output.with_name(output.name + '.process-evidence')
         command = [str(REPO / 'backend/mvnw'), '-o', '-Dtest=ApprovedExpressionEvaluation', 'test',
-            '-Dexpression.live=approved', '-Dexpression.costMode=' + approval['mode'],
+            '-Dexpression.live=approved', '-Dexpression.plan=' + args.plan, '-Dexpression.costMode=' + approval['mode'],
             '-Dexpression.approval=' + str(args.approval.resolve()), '-Djdk.httpclient.disableRetryConnect=true',
             '-Djdk.httpclient.enableAllMethodRetry=false', '-Dsurefire.rerunFailingTestsCount=0',
             '-Dsurefire.reportNameSuffix=expression-supervised-' + uuid.uuid4().hex]
-        return supervise(command, output, evidence, child_environment(key), cwd=REPO / 'backend')
+        return supervise(command, output, evidence, child_environment(key), cwd=REPO / 'backend', plan_id=args.plan)
     except (OSError, ValueError, KeyError, TypeError, Refused, subprocess.SubprocessError):
         print('Evaluation supervisor refused or stopped. Preserve evidence; no retry is authorized.')
         return 2

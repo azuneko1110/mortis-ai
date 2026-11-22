@@ -33,7 +33,7 @@ class SupervisorTest(unittest.TestCase):
     def journal(self, state='ATTEMPT_RESERVED'):
         directory = self.output / 'attempts'
         directory.mkdir(parents=True)
-        supervisor.write_new(directory / '01.json', dict(caseId='D-old', attempt=1, sequence=1, state=state))
+        supervisor.write_new(directory / '01.json', dict(planId=supervisor.SIX_PLAN, caseId='D-old', attempt=1, sequence=1, state=state))
 
     def test_success_records_exit_and_final_state_and_preserves_partial_results(self):
         self.journal()
@@ -106,6 +106,64 @@ class SupervisorTest(unittest.TestCase):
                     os.killpg(json.loads(started.read_text())['pid'], signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+
+    def plan_approval(self, plan):
+        revision = 'a' * 40
+        fixture = self.root / 'repo/backend/src/test/resources/expression/evaluation-v1.json'
+        fixture.parent.mkdir(parents=True, exist_ok=True)
+        fixture.write_text('{}')
+        value = dict(approved=True, provider='xai', model='grok-4.7', planId=plan,
+                     maxRequests=len(supervisor.PLANS[plan]), maxOutputTokens=1024,
+                     syntheticDataOnly=True, dedicatedEvaluationKey=True, mode='informed-cost',
+                     acknowledgeUncertainReasoningCharges=True, acknowledgeNoGuaranteedUsdLimit=True,
+                     caseOrder=list(supervisor.PLANS[plan]), requestSha256={case:'0'*64 for case in supervisor.PLANS[plan]},
+                     guidanceRevisions=(dict(previous=supervisor.ORIGINAL_REVISION,updated=revision) if plan==supervisor.SIX_PLAN
+                                        else dict(baseline=supervisor.BASELINE_REVISION,candidate=supervisor.CANDIDATE_REVISION)),
+                     revision=revision,fixtureSha256=supervisor.hashlib.sha256(fixture.read_bytes()).hexdigest(),
+                     planSha256='b'*64,directory=str(self.output.resolve()))
+        return value
+
+    def test_each_fixed_plan_requires_matching_order_count_provenance_and_fingerprints(self):
+        for plan in supervisor.PLANS:
+            value = self.plan_approval(plan)
+            path = self.root / ('approval-' + plan + '.json')
+            def read(candidate):
+                path.write_text(json.dumps(candidate)); path.chmod(0o600)
+                with patch.object(supervisor,'REPO',self.root/'repo'), patch.dict(os.environ,{'XAI_EVALUATION_API_KEY':'xai-SYNTHETIC_ONLY'},clear=True), patch.object(supervisor.subprocess,'check_output',side_effect=[('a'*40+'\n').encode(),b'']):
+                    return supervisor.approved(path,plan)
+            self.assertEqual(read(value)[0]['maxRequests'],len(supervisor.PLANS[plan]))
+            other = supervisor.TWO_PLAN if plan==supervisor.SIX_PLAN else supervisor.SIX_PLAN
+            variants=[dict(value,planId=other),dict(value,maxRequests=len(supervisor.PLANS[other])),
+                      dict(value,caseOrder=list(reversed(value['caseOrder']))),dict(value,requestSha256={}),
+                      dict(value,guidanceRevisions={}),dict(value,revision='c'*40),dict(value,fixtureSha256='c'*64)]
+            for field in ('planId','caseOrder','requestSha256','guidanceRevisions','maxRequests'):
+                candidate=dict(value);candidate.pop(field);variants.append(candidate)
+            for candidate in variants:
+                with self.assertRaises(supervisor.Refused): read(candidate)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.evidence.exists())
+
+    def test_supervisor_cli_binds_selected_fixed_plan_to_java_entry_point(self):
+        for plan in supervisor.PLANS:
+            with patch.object(sys,'argv',['run_expression_evaluation.py','--plan',plan,'--approval',str(self.root/'fixture.json')]), patch.object(supervisor,'approved',return_value=({'mode':'informed-cost'},self.output,'fixture-only')), patch.object(supervisor,'supervise',return_value=0) as launch:
+                self.assertEqual(supervisor.main(),0)
+                command=launch.call_args.args[0]
+                self.assertIn('-Dexpression.plan='+plan,command)
+                self.assertIn('-Dtest=ApprovedExpressionEvaluation',command)
+                self.assertIn('-Dsurefire.rerunFailingTestsCount=0',command)
+                self.assertIn('-Djdk.httpclient.disableRetryConnect=true',command)
+                self.assertEqual(launch.call_args.kwargs['plan_id'],plan)
+
+    def test_two_case_journal_and_process_exit_are_bound_to_selected_plan(self):
+        directory=self.output/'attempts';directory.mkdir(parents=True)
+        supervisor.write_new(directory/'01.json',dict(planId=supervisor.TWO_PLAN,caseId='L-baseline',attempt=1,sequence=1,state='ATTEMPT_RESERVED'))
+        self.assertEqual(supervisor.final_states(self.output,supervisor.TWO_PLAN)['attempts'][0]['caseId'],'L-baseline')
+        self.assertEqual(supervisor.final_states(self.output,supervisor.SIX_PLAN)['journalInspection'],'INVALID_OR_UNREADABLE')
+        supervisor.supervise([sys.executable,'-B','-c','raise SystemExit(0)'],self.output,self.evidence,supervisor.child_environment(),plan_id=supervisor.TWO_PLAN)
+        self.assertEqual(self.record('process-exit.json')['planId'],supervisor.TWO_PLAN)
+        self.assertEqual(self.record('process-exit.json')['finalPersistedState']['attempts'][0]['attempt'],1)
+        supervisor.write_new(directory/'03.json',dict(planId=supervisor.TWO_PLAN,caseId='L-candidate',attempt=3,sequence=1,state='ATTEMPT_RESERVED'))
+        self.assertEqual(supervisor.final_states(self.output,supervisor.TWO_PLAN)['journalInspection'],'INVALID_OR_UNREADABLE')
 
     def test_atomic_write_never_replaces_records(self):
         path = self.root / 'record.json'

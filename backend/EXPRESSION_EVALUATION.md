@@ -295,6 +295,7 @@ foreground supervisor from the repository root (replace the path with that futur
 approval; no approval is created by this command):
 
     python3 -B backend/scripts/run_expression_evaluation.py \
+      --plan EXPRESSION_STYLE_AB_V1 \
       --approval /absolute/private/approved-expression-run.json
 
 The supervisor supports both cost modes and derives the Maven command from the
@@ -403,3 +404,78 @@ Offline regressions (no credential or provider access):
 
 Use an isolated source copy for these checks when historical target reports must be
 preserved. Tests use synthetic providers, loopback HTTP and owned stub subprocesses.
+
+## Fixed Light Novel tag-closure comparison
+
+Two explicit test-only plans are supported. No CLI option supplies a count, prompt,
+case subset or dynamic plan. `EXPRESSION_STYLE_AB_V1` retains the original six cases,
+order, request objects and plan-hash algorithm. `LIGHT_NOVEL_TAG_CLOSURE_AB_V1` runs
+exactly L-baseline then L-candidate, consuming at most two dispatch attempts including
+failures. Both plans share the existing unchanged synthetic fixture, grok-4.7,
+LIGHT_NOVEL where applicable, MEDIUM response length/initiative, monologue OFF,
+1024 visible output tokens, stream=true, store=false and tools=[]. No live run is
+authorized by adding these definitions.
+
+The focused plan freezes both versions from exact committed source (class and
+constructor renamed only), rather than reusing the six-case L-old baseline:
+
+| Case | Source revision | Original ExpressionGuidance.java SHA-256 |
+| --- | --- | --- |
+| L-baseline | fc0e11c4f5b01c0d63f2c7975b612b554c671a64 | 6223fd605d6333cbd4044deaa8a41d555d5e6014e115367c55d6437d6b58d865 |
+| L-candidate | 677ff6a5487632cac79df40e61449e0154616256 | 30bc3a65d738c5df69b006e80085c13fa765c87b2fec62d9a984eb8daa5e13f1 |
+
+The builder swaps only the unique ExpressionGuidance substring into otherwise
+identical contexts. Future production-guidance edits cannot silently change the
+frozen candidate. Existing six-case L-old still uses the original a8e2c45 production
+guidance; it is not the focused plan's baseline.
+
+New approvals for **either** plan require planId, exact caseOrder, requestSha256 and
+guidanceRevisions, in addition to the existing reviewed revision, planSha256,
+fixtureSha256, provider/model, limits, synthetic/dedicated-key attestations and cost
+mode. Old approvals lacking these fields are rejected; no compatibility fallback or
+in-place historical approval update exists. Approval maxRequests must equal the
+selected fixed plan's limit. Strict reservations use that count and retain the USD 1
+maximum and verified all-in-bound requirement; informed mode retains both uncertain
+reasoning/no-guaranteed-USD-cap acknowledgments. There is no automatic cost-mode switch.
+
+`requestSha256` hashes each exact wire object using canonical JSON: recursively
+sorted object keys, retained array order, UTF-8 and no whitespace. This is independent
+of the adapter's pre-existing object-member serialization order. Java rederives all
+request fingerprints and verifies the actual adapter payload before transport dispatch.
+The supervisor independently validates the closed plan ID, count, order and provenance;
+Java remains the authoritative computed-plan/fingerprint check before provider creation.
+The frozen source copies are checked against the original source digests in tests.
+
+The journal binds every record to planId and enforces that plan's exact case order
+and attempt cap. Reservations precede invocation. Timeout, interruption, malformed usage,
+provider failure or persistence failure stops remaining cases without retry/resumption.
+The 120-second whole-call deadline, 2-second cleanup bound, sanitized diagnostics,
+credential checks and exclusive output/process-evidence directories apply to both plans.
+Supervisor launch/start/exit records include planId; cross-plan journals fail inspection.
+
+The unapproved focused template is
+`src/test/resources/expression/light-novel-tags-approval.example.json`. It is not a
+ready authorization: a future review must bind the committed clean harness revision,
+computed plan/fixture/request fingerprints and a new private output directory, then
+obtain explicit operator approval with the dedicated non-production credential.
+Do not reuse previous approvals, directories or operator helpers that assume six cases.
+
+Only after that separate review and approval, the focused supervisor command is:
+
+    python3 -B backend/scripts/run_expression_evaluation.py \
+      --plan LIGHT_NOVEL_TAG_CLOSURE_AB_V1 \
+      --approval /absolute/private/fresh-approved-light-novel-run.json
+
+The supervisor supplies the same explicit plan to the Java entry point; a two-case
+approval cannot launch the six-case plan or vice versa. Do not invoke Maven directly.
+The offline directory scorer uses the manifest's selected caseOrder and preserves
+legacy fixture-order behavior for historical manifests. Its syntax criteria and the
+frontend parser/rendering/recovery are unchanged. Scoring never makes provider calls
+and creates an exclusive syntax-scores.json; never run it in historical evidence
+directories unless separately authorized to add that artifact.
+
+Offline coverage includes both cost modes for both plans, cross-plan/stale/missing
+approval rejection, frozen-source digests, actual wire fingerprints, pre-invocation
+reservations, failed-attempt accounting, plan-specific journals, no resume, stalled
+SSE timeout/interruption, supervisor CLI/exit evidence and both directory-scoring paths.
+Mock tests do not establish real-model paired-tag compliance or bound remote billing.

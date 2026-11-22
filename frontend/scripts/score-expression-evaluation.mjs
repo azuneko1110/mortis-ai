@@ -93,7 +93,10 @@ export async function scoreDirectory(directory) {
     await readFile(resolve(directory, "manifest.json"), "utf8"),
   );
   const rows = [];
-  for (const item of manifest.fixture.order) {
+  // Execution order is explicit in fixed-plan manifests. Historical six-case manifests retain their fixture order.
+  const order =
+    manifest.caseOrder?.map((id) => ({ id })) ?? manifest.fixture.order;
+  for (const item of order) {
     let record;
     try {
       record = JSON.parse(

@@ -8,11 +8,12 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 /** Explicit selection + approval only. Outside default Surefire/Failsafe class discovery. */
 @EnabledIfSystemProperty(named="expression.live", matches="approved")
 class ApprovedExpressionEvaluation {
-    @Test void sixApprovedCallsOnly() throws Exception {
+    @Test void fixedApprovedPlanOnly() throws Exception {
         if (!"true".equals(System.getProperty("jdk.httpclient.disableRetryConnect"))
                 || !"false".equals(System.getProperty("jdk.httpclient.enableAllMethodRetry","false")))
             throw new IllegalArgumentException("Disable HTTP connect retries before constructing the adapter");
-        var approval=ExpressionEvaluation.approval(Path.of(System.getProperty("expression.approval","")));
+        var plan=ExpressionEvaluationPlan.parse(System.getProperty("expression.plan",""));
+        var approval=ExpressionEvaluation.approval(Path.of(System.getProperty("expression.approval","")),plan);
         if (!approval.mode().value.equals(System.getProperty("expression.costMode","")))
             throw new IllegalArgumentException("Command cost mode must explicitly match approval mode");
         var provider=providerForCredential(System.getenv("XAI_EVALUATION_API_KEY"));

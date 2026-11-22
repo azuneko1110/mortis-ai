@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.Arguments;
 import static org.assertj.core.api.Assertions.*;
 
 class ExpressionReliabilityTest {
@@ -226,8 +228,11 @@ class ExpressionReliabilityTest {
         assertThatThrownBy(()->journal.reserve("D-old",7)).isInstanceOf(IllegalStateException.class);
         assertThat(states(run)).hasSize(30);
     }
-    @ParameterizedTest @ValueSource(booleans={false,true})
-    void blockedSseReadIsBoundedAndCleansUpOnDeadlineOrInterruption(boolean interrupt)throws Exception{
+    static java.util.stream.Stream<Arguments> streamPlans(){
+        return Arrays.stream(ExpressionEvaluationPlan.values()).flatMap(plan->java.util.stream.Stream.of(false,true).map(interrupt->Arguments.of(interrupt,plan)));
+    }
+    @ParameterizedTest @MethodSource("streamPlans")
+    void blockedSseReadIsBoundedAndCleansUpOnDeadlineOrInterruption(boolean interrupt,ExpressionEvaluationPlan plan)throws Exception{
         var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var calls=new AtomicInteger();
         HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/v1/responses",exchange->{
@@ -241,7 +246,7 @@ class ExpressionReliabilityTest {
         Path run=temporary.resolve(interrupt?"interrupted":"blocked");var failure=new AtomicReference<Throwable>();var restored=new AtomicBoolean();
         var provider=new ObservedExpressionProvider(new XaiSettings("fixture-only","grok-4.7","http://127.0.0.1:"+server.getAddress().getPort()+"/v1",120,1024));
         Thread runner=Thread.ofPlatform().unstarted(()->{
-            try{ExpressionEvaluation.runMock(informed(run),provider,Duration.ofMillis(interrupt?10000:700),Duration.ofSeconds(2));}
+            try{ExpressionEvaluation.runMock(new ExpressionEvaluation.Approval(run,ExpressionEvaluation.CostMode.INFORMED,null,null,null,plan),provider,Duration.ofMillis(interrupt?10000:700),Duration.ofSeconds(2));}
             catch(Throwable error){failure.set(error);restored.set(Thread.currentThread().isInterrupted());}
         });
         try{
@@ -252,13 +257,13 @@ class ExpressionReliabilityTest {
             assertThat(((GenerationFailure)failure.get()).code()).isEqualTo(interrupt?"cancelled":"timeout");
             assertThat(restored.get()).isEqualTo(interrupt);
             assertThat(calls.get()).isOne();
-            var record=ExpressionEvaluation.JSON.readTree(Files.readString(run.resolve("D-old.failed.json")));
+            var record=ExpressionEvaluation.JSON.readTree(Files.readString(run.resolve(plan.caseOrder().getFirst()+".failed.json")));
             // Local worker/hook completion is the cleanup oracle. Remote write failures depend on
             // TCP buffering and JDK body draining, and need not be observable within a fixed delay.
             assertThat(record.path("deadlineCleanupComplete").asBoolean()).isTrue();
             assertThat(record.path("interruptionObserved").asBoolean()).isEqualTo(interrupt);
             assertThat(states(run)).containsExactly("ATTEMPT_RESERVED","PROVIDER_DISPATCH_INITIATED","HANDLED_FAILURE_PERSISTED");
-            assertThat(Files.exists(run.resolve("D-new.request.json"))).isFalse();
+            assertThat(Files.exists(run.resolve(plan.caseOrder().get(1)+".request.json"))).isFalse();
         }finally{release.countDown();runner.interrupt();runner.join(3000);server.stop(0);}
     }
 }

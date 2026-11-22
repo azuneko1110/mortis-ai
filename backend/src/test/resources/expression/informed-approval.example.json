@@ -13,5 +13,26 @@
   "planSha256": "COPY_FROM_REVIEWED_DRY_MANIFEST",
   "fixtureSha256": "COPY_FROM_REVIEWED_DRY_MANIFEST",
   "revision": "COPY_REVIEWED_CLEAN_HARNESS_COMMIT",
-  "directory": "/absolute/existing/private-parent/new-expression-run"
+  "directory": "/absolute/existing/private-parent/new-expression-run",
+  "planId": "EXPRESSION_STYLE_AB_V1",
+  "caseOrder": [
+    "D-old",
+    "D-new",
+    "R-new",
+    "R-old",
+    "L-old",
+    "L-new"
+  ],
+  "requestSha256": {
+    "D-old": "COPY_REVIEWED_REQUEST_SHA256",
+    "D-new": "COPY_REVIEWED_REQUEST_SHA256",
+    "R-new": "COPY_REVIEWED_REQUEST_SHA256",
+    "R-old": "COPY_REVIEWED_REQUEST_SHA256",
+    "L-old": "COPY_REVIEWED_REQUEST_SHA256",
+    "L-new": "COPY_REVIEWED_REQUEST_SHA256"
+  },
+  "guidanceRevisions": {
+    "previous": "a8e2c45efbe625aab63a58871e7ba15f8ee51e64",
+    "updated": "COPY_REVIEWED_CLEAN_HARNESS_COMMIT"
+  }
 }

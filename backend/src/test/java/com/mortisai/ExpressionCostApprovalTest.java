@@ -22,6 +22,10 @@ class ExpressionCostApprovalTest {
         node.put("revision",REVISION);node.put("planSha256",ExpressionEvaluationCases.planHash());
         node.put("fixtureSha256",ExpressionEvaluationCases.fixtureHash());
         node.put("directory",temporary.resolve("new-run").toString());
+        var plan=ExpressionEvaluationPlan.EXPRESSION_STYLE_AB_V1;
+        node.put("planId",plan.name());node.set("caseOrder",ExpressionEvaluation.JSON.valueToTree(plan.caseOrder()));
+        node.set("requestSha256",ExpressionEvaluation.JSON.valueToTree(plan.requestSha256()));
+        node.set("guidanceRevisions",ExpressionEvaluation.JSON.valueToTree(plan.guidanceRevisions(REVISION)));
         return node;
     }
     private ExpressionEvaluation.Approval parse(ObjectNode node){
@@ -35,6 +39,7 @@ class ExpressionCostApprovalTest {
     }
     @Test void missingInvalidOrAmbiguousApprovalNeverSelectsInformedMode() throws Exception{
         for(String field:List.of("approved","mode","provider","model","maxRequests","maxOutputTokens",
+                "planId","caseOrder","requestSha256","guidanceRevisions",
                 "syntheticDataOnly","dedicatedEvaluationKey","acknowledgeUncertainReasoningCharges",
                 "acknowledgeNoGuaranteedUsdLimit","planSha256","fixtureSha256","revision","directory")){
             var node=informed();node.remove(field);

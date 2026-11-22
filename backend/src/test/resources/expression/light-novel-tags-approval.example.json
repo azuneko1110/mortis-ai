@@ -1,0 +1,30 @@
+{
+  "approved": false,
+  "mode": "informed-cost",
+  "provider": "xai",
+  "model": "grok-4.7",
+  "maxRequests": 2,
+  "maxOutputTokens": 1024,
+  "syntheticDataOnly": true,
+  "dedicatedEvaluationKey": false,
+  "acknowledgeUncertainReasoningCharges": false,
+  "acknowledgeNoGuaranteedUsdLimit": false,
+  "planningEstimateUsd": "1.00",
+  "planSha256": "COPY_FROM_REVIEWED_DRY_MANIFEST",
+  "fixtureSha256": "COPY_FROM_REVIEWED_DRY_MANIFEST",
+  "revision": "COPY_REVIEWED_CLEAN_HARNESS_COMMIT",
+  "directory": "/absolute/existing/private-parent/new-light-novel-run",
+  "planId": "LIGHT_NOVEL_TAG_CLOSURE_AB_V1",
+  "caseOrder": [
+    "L-baseline",
+    "L-candidate"
+  ],
+  "requestSha256": {
+    "L-baseline": "COPY_REVIEWED_REQUEST_SHA256",
+    "L-candidate": "COPY_REVIEWED_REQUEST_SHA256"
+  },
+  "guidanceRevisions": {
+    "baseline": "fc0e11c4f5b01c0d63f2c7975b612b554c671a64",
+    "candidate": "677ff6a5487632cac79df40e61449e0154616256"
+  }
+}

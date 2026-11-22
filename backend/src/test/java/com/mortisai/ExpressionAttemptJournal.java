@@ -7,25 +7,29 @@ import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.*;
+import com.mortisai.generation.ExpressionEvaluationPlan;
 
 /** Evaluation-only append-only journal. A reservation is permission consumed, not proof of network receipt. */
 final class ExpressionAttemptJournal {
     enum State { ATTEMPT_RESERVED, PROVIDER_DISPATCH_INITIATED, COMPLETED_RESPONSE_OBSERVED,
         USAGE_COST_CAPTURED, RESULT_PERSISTED, HANDLED_FAILURE_PERSISTED }
-    static final Set<String> CASES=Set.of("D-old","D-new","R-new","R-old","L-old","L-new");
     private final Path directory;
+    private final ExpressionEvaluationPlan plan;
     private String id;
     private int attempt,sequence;
     private State state;
     private boolean callbacks;
     private boolean writeFailed;
-    ExpressionAttemptJournal(Path run)throws Exception {
+    ExpressionAttemptJournal(Path run)throws Exception {this(run,ExpressionEvaluationPlan.EXPRESSION_STYLE_AB_V1);}
+    ExpressionAttemptJournal(Path run,ExpressionEvaluationPlan plan)throws Exception {
+        this.plan=plan;
         directory=run.resolve("attempts");
         Files.createDirectory(directory,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
         syncDirectory(run);
     }
     synchronized void reserve(String id,int attempt) {
-        if(writeFailed || !CASES.contains(id) || attempt<1 || attempt>6 || attempt!=this.attempt+1
+        if(writeFailed || attempt<1 || attempt>plan.maxAttempts() || attempt!=this.attempt+1
+                || !plan.caseOrder().get(attempt-1).equals(id)
                 || (this.attempt>0 && state!=State.RESULT_PERSISTED))
             throw new IllegalStateException("Invalid journal reservation");
         this.id=id;this.attempt=attempt;sequence=0;state=null;callbacks=true;
@@ -62,7 +66,7 @@ final class ExpressionAttemptJournal {
         callbacks=false;append(next,Map.of());
     }
     private void append(State next,Map<String,Object> safe) {
-        var record=new LinkedHashMap<String,Object>();record.put("caseId",id);record.put("attempt",attempt);
+        var record=new LinkedHashMap<String,Object>();record.put("planId",plan.name());record.put("caseId",id);record.put("attempt",attempt);
         record.put("sequence",sequence+1);record.put("state",next.name());record.put("observedAtUtc",Instant.now().toString());
         record.putAll(safe);
         try {

@@ -16,6 +16,8 @@ public final class ObservedExpressionProvider implements LlmProvider {
     private final Map<String,Object> report=Collections.synchronizedMap(new LinkedHashMap<>());
     public enum Checkpoint { PROVIDER_DISPATCH_INITIATED, COMPLETED_RESPONSE_OBSERVED, USAGE_COST_CAPTURED }
     private Consumer<Checkpoint> checkpoints=checkpoint->{};
+    private String expectedRequestSha256;
+    public void expectedRequestSha256(String expected){expectedRequestSha256=Objects.requireNonNull(expected);}
     private boolean completed;
     private boolean used;
     private Map<String,Boolean> optionalUsagePresence=Map.of();
@@ -76,6 +78,7 @@ public final class ObservedExpressionProvider implements LlmProvider {
         }
         input.addFirst(new ConversationContextBuilder.Turn("system",system.toString()));
         require(request.path("input").equals(json.valueToTree(input)),"request_context_changed");
+        if(expectedRequestSha256!=null)require(ExpressionEvaluationPlan.fingerprint(request).equals(expectedRequestSha256),"request_fingerprint_changed");
         report.put("request",request); // Approved synthetic context only, no authorization headers.
         // Local intent only: the transport has not yet proved receipt by any server.
         checkpoints.accept(Checkpoint.PROVIDER_DISPATCH_INITIATED);
