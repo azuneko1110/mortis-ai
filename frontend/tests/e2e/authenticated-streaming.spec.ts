@@ -231,12 +231,42 @@ test("an ordinary stream disconnect does not expire an active session or retry a
   page,
 }) => {
   await start(page);
-  await page.request.post(`${fixture}/__disconnect`);
-  await expect(page.getByRole("status")).toContainText("Response interrupted");
+  await page.request.post(`${fixture}/__delta`);
+  await expect(
+    page.getByRole("article", { name: "Assistant is generating", exact: true }),
+  ).toContainText("你好");
+  let release!: () => void;
+  const recovery = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*.data*", async (route) => {
+    if (route.request().method() === "GET") await recovery;
+    await route.continue();
+  });
+  const history = page.getByRole("region", {
+    name: "Conversation history",
+    exact: true,
+  });
+  const notice = page.getByRole("region", {
+    name: "Response interrupted",
+    exact: true,
+  });
+  try {
+    await page.request.post(`${fixture}/__disconnect`);
+    // Keep recovery pending to reproduce CI's overlapping typing/notice statuses.
+    await expect(history.getByRole("status")).toBeVisible();
+    await expect(notice).toBeVisible();
+    await expect(notice.getByRole("status")).toContainText(
+      "Response interrupted",
+    );
+  } finally {
+    release();
+  }
+  await expect(history.getByRole("status")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Retry response", exact: true }),
-  ).toBeVisible();
+    notice.getByRole("button", { name: "Retry response", exact: true }),
+  ).toBeEnabled();
   await expect(page.getByLabel("Signed-in account").first()).toContainText(
     "Fixture Member",
   );
