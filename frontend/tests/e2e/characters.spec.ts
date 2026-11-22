@@ -685,7 +685,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
     await expect(image).toHaveAttribute(
       "src",
-      new RegExp(`/${character.id}/DEFAULT$`),
+      `/resources/portraits/${character.id}/DEFAULT?variant=avatar`,
     );
     await expect
       .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
