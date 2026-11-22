@@ -300,7 +300,7 @@ compliance or narration frequency.
 
 ### Relationship and mood
 
-See the [Relationship Progression Persistence Contract](RELATIONSHIP_PERSISTENCE.md)
+See the [relationship state persistence and lifecycle contract](CONVERSATION_PROGRESSION.md#relationship-state-persistence-and-lifecycle)
 for ownership, cross-conversation persistence, reset, and evaluation guarantees.
 The [Character Event Engine Foundation](CHARACTER_EVENTS.md) documents the authenticated
 event/choice APIs, lifecycle, validated outcomes, idempotency, reset epochs, and
