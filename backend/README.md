@@ -677,6 +677,7 @@ establishes contracts/persistence, not live account access or model quality.
   Never auto-replay an unsafe/paid request after reauthentication.
 - Generation failure: distinguish application-session errors from provider key,
   permissions, quota, model, timeout, and unavailable errors; inspect safe codes.
+  For an isolated xAI client check, see the [one-request diagnostic guide](docs/XAI_DIAGNOSTICS.md).
 - Portrait failures: verify actual absolute path, POSIX filesystem support and private
   permissions; restore matching DB/files, then use bounded ADMIN cleanup if needed.
 - A crash may leave private `mortis-export-*.tmp` files in the JDK temp directory;
