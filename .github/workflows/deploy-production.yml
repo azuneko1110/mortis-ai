@@ -1,0 +1,85 @@
+name: Verify published production release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publisher_run_id:
+        description: Numeric run ID from Publish production images
+        required: true
+        type: string
+      publisher_attempt:
+        description: Attempt number within the publisher run
+        required: true
+        type: string
+      expected_sha:
+        description: Full lowercase commit SHA published by that attempt
+        required: true
+        type: string
+      scope:
+        description: Intended service selection (informational only)
+        type: choice
+        default: full
+        options: [frontend, backend, full]
+      mode:
+        description: Intended operation (informational only)
+        type: choice
+        default: preflight
+        options: [preflight, apply]
+
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    steps:
+      - name: Require canonical main
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != "azuneko1110/mortis-ai" || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Select main in the canonical Mortis AI repository."
+            exit 1
+          fi
+
+      - name: Check out verifier at the dispatch SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, same pin as publisher
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: deploy/scripts/verify-published-release.py
+          sparse-checkout-cone-mode: false
+
+      - name: Verify published evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHER_RUN_ID: ${{ inputs.publisher_run_id }}
+          PUBLISHER_ATTEMPT: ${{ inputs.publisher_attempt }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REQUESTED_SCOPE: ${{ inputs.scope }}
+          REQUESTED_MODE: ${{ inputs.mode }}
+        run: |
+          set -o pipefail
+          python3 -I deploy/scripts/verify-published-release.py | tee "$RUNNER_TEMP/release-verification.txt"
+
+      - name: Summarize verification
+        if: always()
+        shell: bash
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          if [[ "$RESULT" == success ]]; then
+            echo '## PASS — published release verified'
+          else
+            echo '## FAIL — release verification did not pass'
+          fi >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s "$RUNNER_TEMP/release-verification.txt" ]]; then
+            cat "$RUNNER_TEMP/release-verification.txt" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Verification evidence unavailable. See the failed job step.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo 'Phase 1 performs release verification only.' >> "$GITHUB_STEP_SUMMARY"

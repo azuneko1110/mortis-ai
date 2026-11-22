@@ -62,9 +62,21 @@ python3 -B -m unittest discover -s deploy/tests -p 'test_*.py'
 
 The release tests use temporary private environment files and a Docker double. The packaged installer integration assertions run in the backend CI integration profile using its disposable PostgreSQL fixture. Rehearse the exact candidate on a disposable production-shaped stack before first VPS activation.
 
+## Phase 1 — verify a published release in Actions
+
+The manual **Verify published production release** workflow checks GitHub and GHCR from a GitHub-hosted runner. Both `preflight` and `apply` record the intended operation in the summary. Both choices verify the complete published pair, including for a single-service selection. The existing operator procedure above is still required for host preflight and deployment.
+
+1. Once the workflow is on the default branch, open **Actions → Publish production images**. Choose a successful run on `main` with its artifact still available. Open the intended attempt. The run ID and attempt number are in the publisher summary URL ending in `/actions/runs/<id>/attempts/<attempt>`. Copy the complete 40-character commit SHA from that summary.
+2. Open **Actions → Verify published production release → Run workflow**. Select branch `main`. Enter the run ID, attempt and full lowercase SHA from step 1. Select `full` and `preflight` for a first check and click **Run workflow**.
+3. Open the new verification run's **Summary**. A **PASS** identifies the publisher attempt, commit, artifact ID, archive digest and both verified GHCR references. Compare these with the selected release. For a negative test, dispatch again with one hexadecimal character changed in the expected SHA. Expect **FAIL** at the publisher identity check and a failed job.
+
+The verifier uses the built-in job token with read access to contents, Actions and both GHCR packages. Its only checkout is the verification code at the dispatch SHA. The publisher run and the selected attempt must both be successful. Each named CI workflow's latest main-push run for the release SHA must be successful. An incomplete result set fails verification. The downloaded ZIP must match GitHub's recorded SHA-256. The verifier reads the single root `release.json` in memory and verifies both registry references by digest, following the AMD64 manifest and configuration to check the platform and OCI source/revision labels.
+
+On failure, inspect the stage in the summary. Check the original run, CI conclusions, artifact retention (90 days), or package read access as appropriate. Signed download URLs, credentials and raw API responses stay out of the verifier's diagnostics. PASS is point-in-time evidence about the published images. Live schema, application health and mixed-version API compatibility are checked separately by the existing release procedure and the operator.
+
 ## Automated deployment design status
 
-Actions publishes images. An independent operator approves and invokes production
+Actions publishes and verifies images. An independent operator approves and invokes production
 releases on the host. Automation is deferred pending an approved identity, transport,
 trust policy, approval gate and disposable rehearsal. Keep execution credentials
 off Actions until those controls exist.
