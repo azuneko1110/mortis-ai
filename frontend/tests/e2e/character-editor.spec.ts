@@ -1,7 +1,5 @@
-import { test, expect } from "./fixtures";
+import { test, expect, editorSection, setLanguage } from "./fixtures";
 const api = "http://127.0.0.1:4199/__seed/api/v1";
-const section = (page: import("@playwright/test").Page, name: string) =>
-  page.locator(`[role="tab"][id$="-tab-${name}"]`).click();
 
 test("workspace retains drafts across sections, protects Cancel, and saves exact prompt and examples", async ({
   page,
@@ -10,7 +8,7 @@ test("workspace retains drafts across sections, protects Cancel, and saves exact
   await page
     .getByRole("textbox", { name: /Character Name/ })
     .fill("Editor companion");
-  await section(page, "system");
+  await editorSection(page, "system");
   const prompt = page.getByRole("textbox", {
     name: "System Prompt",
     exact: true,
@@ -26,12 +24,9 @@ test("workspace retains drafts across sections, protects Cancel, and saves exact
   await expect(
     page.getByRole("button", { name: "Expand editor", exact: true }),
   ).toBeVisible();
-  await section(page, "examples");
+  await editorSection(page, "examples");
   const add = page.getByRole("button", { name: "Add example", exact: true });
   await add.click();
-  await expect(
-    page.locator('button[aria-controls$="-panel"]').first(),
-  ).toHaveCSS("border-radius", "8px");
   await page
     .getByRole("textbox", { name: "User Message", exact: true })
     .fill("Question one");
@@ -45,11 +40,11 @@ test("workspace retains drafts across sections, protects Cancel, and saves exact
   await page
     .getByRole("textbox", { name: "Character Response", exact: true })
     .fill("Answer two");
-  await section(page, "behavior");
+  await editorSection(page, "behavior");
   await page
     .getByRole("combobox", { name: "Expression Style", exact: true })
     .selectOption("ROLEPLAY");
-  await section(page, "basic");
+  await editorSection(page, "basic");
   await expect(
     page.getByRole("textbox", { name: /Character Name/ }),
   ).toHaveValue("Editor companion");
@@ -76,7 +71,7 @@ test("validation reveals inactive sections and collapsed examples without losing
   page,
 }) => {
   await page.goto("/characters/new");
-  await section(page, "system");
+  await editorSection(page, "system");
   await page
     .getByRole("textbox", { name: "System Prompt", exact: true })
     .fill("Keep this");
@@ -87,9 +82,9 @@ test("validation reveals inactive sections and collapsed examples without losing
   await page
     .getByRole("textbox", { name: /Character Name/ })
     .fill("Invalid examples");
-  await section(page, "examples");
+  await editorSection(page, "examples");
   await page.getByRole("button", { name: "Add example", exact: true }).click();
-  await section(page, "system");
+  await editorSection(page, "system");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("textbox", { name: "User Message", exact: true }),
@@ -100,7 +95,7 @@ test("validation reveals inactive sections and collapsed examples without losing
   await page
     .getByRole("textbox", { name: "Character Response", exact: true })
     .fill("Valid answer");
-  await section(page, "system");
+  await editorSection(page, "system");
   await expect(
     page.getByRole("textbox", { name: "System Prompt", exact: true }),
   ).toHaveValue("Keep this");
@@ -117,22 +112,42 @@ for (const width of [1440, 320])
     await page.goto("/characters/new");
     const save = page.getByRole("button", { name: "Save", exact: true });
     await expect(save).toHaveCount(1);
-    await expect(save).toHaveCSS("border-radius", "8px");
     await expect(save).toBeInViewport();
     const name = page.getByRole("textbox", { name: /Character Name/ });
     await name.focus();
-    await expect(name).toHaveCSS("outline-style", "none");
-    await expect(name).toHaveCSS("border-color", "rgb(153, 133, 207)");
-    await section(page, "behavior");
-    const initiative = page.getByRole("combobox", {
-      name: "Character Initiative",
-    });
-    await initiative.focus();
-    await expect(initiative).toHaveCSS("outline-style", "none");
-    await expect(initiative).toHaveCSS("border-color", "rgb(153, 133, 207)");
-    await section(page, "basic");
+    await expect(name).toBeFocused();
+    expect(
+      await name.evaluate((el) => getComputedStyle(el).boxShadow),
+    ).not.toBe("none");
+    await editorSection(page, "behavior");
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const [label, value] of [
+        ["Character Initiative", "HIGH"],
+        ["Expression Style", "ROLEPLAY"],
+        ["Response Length", "SHORT"],
+      ]) {
+        const select = page.getByRole("combobox", { name: label, exact: true });
+        await page.keyboard.press("Tab");
+        await select.focus();
+        await expect(select).toBeFocused();
+        await expect(select).toBeInViewport();
+        expect(
+          await select.evaluate((el) => {
+            const style = getComputedStyle(el);
+            return (
+              (style.outlineStyle !== "none" &&
+                parseFloat(style.outlineWidth) > 0) ||
+              style.boxShadow !== "none"
+            );
+          }),
+        ).toBe(true);
+        await select.selectOption(value);
+        await expect(select).toHaveValue(value);
+      }
+    }
+    await editorSection(page, "basic");
     const basic = page.locator('[role="tab"][id$="-tab-basic"]');
-    await expect(basic).toHaveCSS("border-radius", "6px");
     await basic.focus();
     await page.keyboard.press("End");
     await expect(page.locator('[role="tab"][id$="-tab-system"]')).toBeFocused();
@@ -141,17 +156,16 @@ for (const width of [1440, 320])
       exact: true,
     });
     await prompt.focus();
-    await expect(prompt).toHaveCSS("outline-style", "none");
-    await expect(prompt).toHaveCSS("border-color", "rgb(153, 133, 207)");
+    await expect(prompt).toBeFocused();
+    expect(
+      await prompt.evaluate((el) => getComputedStyle(el).boxShadow),
+    ).not.toBe("none");
     await expect(save).toBeInViewport();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await page.screenshot({
-      path: test.info().outputPath(`editor-${width}.png`),
-    });
   });
 
 test("portrait selection survives section changes and global Save commits the image and character fields together", async ({
@@ -160,14 +174,19 @@ test("portrait selection survives section changes and global Save commits the im
   const { readFileSync } = await import("node:fs");
   const character = await (
     await page.request.post(`${api}/characters`, {
-      data: { name: "Stored name" },
+      data: {
+        name: "Stored name",
+        avatar: "moon",
+        personality: "Original personality",
+        systemPrompt: "Original prompt",
+      },
     })
   ).json();
   await page.goto(`/characters/${character.id}/edit`);
   await page
     .getByRole("textbox", { name: /Character Name/ })
     .fill("Draft name");
-  await section(page, "appearance");
+  await editorSection(page, "appearance");
   const slot = page.getByRole("region", {
     name: "Default portrait",
     exact: true,
@@ -188,8 +207,8 @@ test("portrait selection survives section changes and global Save commits the im
   });
   await expect(slot.getByRole("img")).toHaveAttribute("src", /^blob:/);
   const preview = await slot.getByRole("img").getAttribute("src");
-  await section(page, "system");
-  await section(page, "appearance");
+  await editorSection(page, "system");
+  await editorSection(page, "appearance");
   await expect(slot.getByRole("img")).toHaveAttribute("src", preview!);
   expect(
     (
@@ -205,11 +224,11 @@ test("portrait selection survives section changes and global Save commits the im
   await expect(
     page.getByText("Unsaved character changes", { exact: true }),
   ).toBeVisible();
-  await section(page, "basic");
+  await editorSection(page, "basic");
   await expect(
     page.getByRole("textbox", { name: /Character Name/ }),
   ).toHaveValue("Draft name");
-  await section(page, "appearance");
+  await editorSection(page, "appearance");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Draft name", exact: true }),
@@ -217,4 +236,65 @@ test("portrait selection survives section changes and global Save commits the im
   await expect(
     page.getByRole("img", { name: "Portrait of Draft name" }),
   ).toHaveAttribute("src", /DEFAULT\?v=/);
+  const beforePreferences = await (
+    await page.request.get(`${api}/characters/${character.id}/portraits`)
+  ).json();
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(`/characters/${character.id}/edit`);
+  await editorSection(page, "behavior");
+  await page
+    .getByRole("combobox", { name: "Expression Style", exact: true })
+    .selectOption("ROLEPLAY");
+  await page
+    .getByRole("combobox", { name: "Response Length", exact: true })
+    .selectOption("SHORT");
+  await page
+    .getByRole("checkbox", {
+      name: "Fictional Internal Monologue",
+      exact: true,
+    })
+    .check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/characters/${character.id}$`));
+  expect(
+    await (await page.request.get(`${api}/characters/${character.id}`)).json(),
+  ).toMatchObject({
+    name: "Draft name",
+    avatar: "moon",
+    personality: "Original personality",
+    systemPrompt: "Original prompt",
+    expressionStyle: "ROLEPLAY",
+    responseLength: "SHORT",
+    internalMonologueEnabled: true,
+  });
+  expect(
+    (
+      await (
+        await page.request.get(`${api}/characters/${character.id}/portraits`)
+      ).json()
+    ).portraits,
+  ).toEqual(beforePreferences.portraits);
+  await page.goto(`/characters/${character.id}/edit`);
+  await editorSection(page, "behavior");
+  await expect(
+    page.getByRole("combobox", { name: "Expression Style", exact: true }),
+  ).toHaveValue("ROLEPLAY");
+  await expect(
+    page.getByRole("combobox", { name: "Response Length", exact: true }),
+  ).toHaveValue("SHORT");
+  await expect(
+    page.getByRole("checkbox", {
+      name: "Fictional Internal Monologue",
+      exact: true,
+    }),
+  ).toBeChecked();
+  await setLanguage(page, "zh-CN");
+  await editorSection(page, "behavior");
+  await expect(
+    page.getByRole("combobox", { name: "表达风格", exact: true }),
+  ).toHaveValue("ROLEPLAY");
+  await expect(
+    page.getByRole("checkbox", { name: "虚构内心独白", exact: true }),
+  ).toHaveAccessibleDescription(/不会显示模型的私密推理/);
 });

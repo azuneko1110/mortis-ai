@@ -41,12 +41,33 @@ test("saved portrait, local replacements, discard and Chinese removal on mobile"
       },
     )
   ).json();
+  // A missing library image must fall back without disabling character actions.
+  const imagePath = `**/resources/portraits/${c.id}/DEFAULT`;
+  await page.route(imagePath, (route) =>
+    route.fulfill({ status: 404, body: "" }),
+  );
+  const rejectedImage = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/resources/portraits/${c.id}/DEFAULT`) &&
+      response.status() === 404,
+  );
+  try {
+    await page.goto("/characters");
+    await rejectedImage;
+    const card = page.getByRole("main").getByRole("listitem");
+    await expect(card.getByRole("img")).toHaveCount(0);
+    await expect(
+      card.getByRole("button", { name: "Start Chat", exact: true }),
+    ).toBeEnabled();
+  } finally {
+    await page.unroute(imagePath);
+  }
   const conv = await (
     await page.request.post(`${api}/__seed/api/v1/conversations`, {
       data: { title: "Portrait", characterId: c.id },
     })
   ).json();
-  await page.reload();
+  await page.goto(`/characters/${c.id}/edit`);
   await editorSection(page, "appearance");
   await page.setViewportSize({ width: 320, height: 650 });
   const slot = page.getByRole("region", {

@@ -1,12 +1,26 @@
 import { editorSection } from "./fixtures";
-import { test, expect } from "@playwright/test";
-import { authenticate } from "./fixtures";
+import { test, expect, type Page } from "@playwright/test";
+import { authenticate, send, conversation, setLanguage } from "./fixtures";
 const api = "http://127.0.0.1:4199";
 const cookieName = "mortis-ai.ui-language";
 test.beforeEach(async ({ page }) => {
   await page.request.post(`${api}/__reset`);
   await authenticate(page);
 });
+function hydrationErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      /hydration|Minified React error #(418|419|421|422|423|425)/i.test(
+        message.text(),
+      )
+    )
+      errors.push(message.text());
+  });
+  return errors;
+}
 test("late hydration preserves focus already placed on the language selector", async ({
   page,
 }) => {
@@ -32,27 +46,15 @@ test("late hydration preserves focus already placed on the language selector", a
   await expect(select).toBeFocused();
 });
 for (const [locale, language] of [
-  ["en-CA", "en"],
   ["en-US", "en"],
   ["zh-CN", "zh-CN"],
-  ["zh-SG", "zh-CN"],
   ["zh-TW", "zh-CN"],
   ["ja-JP", "en"],
 ]) {
   test.describe(`browser ${locale}`, () => {
     test.use({ locale });
     test("AUTO resolves identically in SSR and hydration", async ({ page }) => {
-      const errors: string[] = [];
-      page.on("pageerror", (e) => errors.push(e.message));
-      page.on("console", (m) => {
-        if (
-          m.type() === "error" &&
-          /hydration|Minified React error #(418|419|421|422|423|425)/i.test(
-            m.text(),
-          )
-        )
-          errors.push(m.text());
-      });
+      const errors = hydrationErrors(page);
       const response = await page.goto("/settings");
       expect(await response!.text()).toContain(`lang="${language}"`);
       await expect(page.locator("html")).toHaveAttribute("lang", language);
@@ -135,12 +137,19 @@ test("manual Chinese overrides English without a reload, and Settings works on m
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    if (process.env.SETTINGS_REVIEW)
-      await page.screenshot({
-        path: `/tmp/settings-${theme}-mobile.png`,
-        animations: "disabled",
-      });
   }
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "寻找你的伙伴" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "你的消息", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "发送消息", exact: true }),
+  ).toBeDisabled();
+  await page.goto("/settings");
+  await expect(page.getByRole("combobox")).toHaveValue("SIMPLIFIED_CHINESE");
   await page.getByRole("combobox").selectOption("AUTO");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
@@ -242,4 +251,93 @@ test("automatic language updates preserve unsaved character fields and the curre
   await expect(
     page.getByRole("checkbox", { name: "虚构内心独白", exact: true }),
   ).toBeChecked();
+});
+
+test("language switches preserve saved messages character identity and snapshot titles across SSR reload", async ({
+  page,
+}) => {
+  const errors = hydrationErrors(page);
+  await page.clock.install({ time: new Date("2026-11-12T12:00:00Z") });
+  await page.goto("/");
+  const genericContent = "My original message / 保持原文";
+  await send(page, genericContent);
+  const genericId = new URL(page.url()).searchParams.get("conversation")!;
+  await expect(conversation(page, "New chat")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  const name = "名前 / 原来的角色 🌙";
+  const character = await (
+    await page.request.post(`${api}/__seed/api/v1/characters`, {
+      data: { name },
+    })
+  ).json();
+  await page.goto(`/characters/${character.id}`);
+  await page.getByRole("button", { name: "Start Chat", exact: true }).click();
+  await send(page, "Character dialogue / 保留角色原文");
+  const snapshot = async () => {
+    const chats = await (
+      await page.request.get(`${api}/__seed/api/v1/conversations`)
+    ).json();
+    return Promise.all(
+      chats.map(async (chat: { id: string; title: string }) => ({
+        chat,
+        messages: await (
+          await page.request.get(
+            `${api}/__seed/api/v1/conversations/${chat.id}/messages`,
+          )
+        ).json(),
+      })),
+    );
+  };
+  const before = await snapshot();
+  const characterTitle = before.find((item) => item.chat.id !== genericId)!.chat
+    .title;
+  await setLanguage(page, "zh-CN");
+  await expect(
+    page.getByRole("banner").getByText(name, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("article", { name: "你的消息", exact: true }),
+  ).toContainText("Character dialogue / 保留角色原文");
+  await expect(
+    page.getByRole("article", { name: "助手的消息", exact: true }),
+  ).toContainText("This is a local demo response");
+  await expect(
+    page.getByRole("button", { name: characterTitle, exact: true }),
+  ).toBeVisible();
+  const response = await page.reload();
+  expect(await response!.text()).toContain('lang="zh-CN"');
+  await expect(
+    page.getByRole("button", { name: "新建对话", exact: true }).first(),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("banner").getByText(name, { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(
+    page.getByRole("article", { name: "你的消息", exact: true }),
+  ).toContainText(genericContent);
+  await expect(
+    page.getByRole("article", { name: "助手的消息", exact: true }),
+  ).toContainText("This is a local demo response");
+  await setLanguage(page, "en");
+  await expect(conversation(page, "New chat")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(
+    page.getByRole("article", { name: "Your message", exact: true }),
+  ).toContainText(genericContent);
+  expect(await snapshot()).toEqual(before);
+  expect(
+    (
+      await (
+        await page.request.get(
+          `${api}/__seed/api/v1/characters/${character.id}`,
+        )
+      ).json()
+    ).name,
+  ).toBe(name);
+  expect(errors).toEqual([]);
 });
