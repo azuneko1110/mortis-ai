@@ -67,6 +67,10 @@
     "responseError": "The response could not be completed. Retry this turn or send a new message.",
     "stop": "Stop generating",
     "retryResponse": "Retry response",
+    "interruption": {
+      "title": "Response interrupted",
+      "description": "Saved messages are kept. Retry to check or finish this turn."
+    },
     "streamingResponse": "Assistant is generating",
     "fictionalThought": "Fictional thought:",
     "cancellation": {

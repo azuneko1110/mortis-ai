@@ -150,6 +150,29 @@ textarea:focus-visible {
   @apply outline-solid outline-2 outline-offset-2 outline-focus;
 }
 
+/* Interrupted stream feedback is scoped to the chat status card. */
+.interrupted-reply-card {
+  background: color-mix(in srgb, var(--color-brand-soft) 6%, var(--color-card));
+  border-color: color-mix(
+    in srgb,
+    var(--color-brand-soft) 24%,
+    var(--color-card)
+  );
+}
+
+.interrupted-reply-icon {
+  background: color-mix(
+    in srgb,
+    var(--color-brand-soft) 14%,
+    var(--color-card)
+  );
+}
+
+.interrupted-reply-retry:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 3px;
+}
+
 /* The shared composer owns its focus boundary; other textarea outlines remain. */
 .chat-composer {
   border-color: var(--color-composer-line);

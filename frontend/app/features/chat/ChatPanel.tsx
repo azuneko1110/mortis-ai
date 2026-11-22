@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useTranslation } from "react-i18next";
 import { WelcomeScreen } from "~/components/chat/WelcomeScreen";
+import { InterruptedReplyNotice } from "./components/InterruptedReplyNotice";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessageList } from "./components/ChatMessageList";
 import { useChat } from "./hooks/useChat";
@@ -31,6 +32,7 @@ export function ChatPanel() {
     retryGeneration,
     cancellation,
   } = useChat();
+  const interrupted = error?.kind === "interrupted" && !historyError;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {conversationId && (hasOlder || hasNewer || browsing) && (
@@ -81,13 +83,16 @@ export function ChatPanel() {
           streamingSegments={streamingSegments}
         />
       )}
-      <ApiFeedback error={error} retry={Boolean(historyError)} />
+      <ApiFeedback
+        error={interrupted ? null : error}
+        retry={Boolean(historyError)}
+      />
       {cancellation && (
         <p role="status" className="mx-auto px-4 py-2 text-sm text-muted">
           {t(`chat.cancellation.${cancellation}`)}
         </p>
       )}
-      {canRetry && !isResponding && (
+      {canRetry && !isResponding && !interrupted && (
         <button
           type="button"
           onClick={retryGeneration}
@@ -97,6 +102,13 @@ export function ChatPanel() {
         </button>
       )}
       <CharacterEventHint busy={isGenerating || loading} />
+      {interrupted && (
+        <InterruptedReplyNotice
+          canRetry={canRetry}
+          busy={isResponding}
+          onRetry={retryGeneration}
+        />
+      )}
       <ChatInput
         conversationId={conversationId}
         characterName={character?.name}
