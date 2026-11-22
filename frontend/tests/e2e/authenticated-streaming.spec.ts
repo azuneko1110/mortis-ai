@@ -232,7 +232,8 @@ test("an ordinary stream disconnect does not expire an active session or retry a
 }) => {
   await start(page);
   await page.request.post(`${fixture}/__disconnect`);
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Response interrupted");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Retry response", exact: true }),
   ).toBeVisible();
