@@ -28,7 +28,6 @@ test("keyboard reaches the composer, sends, and retains a visible focus indicato
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(input(page)).toBeFocused();
-  await expect(input(page)).toHaveCSS("outline-style", "none");
   expect(
     await page
       .locator(".chat-composer")
@@ -41,6 +40,17 @@ test("keyboard reaches the composer, sends, and retains a visible focus indicato
   ).toContainText("Keyboard message");
   await expect(input(page)).toBeFocused();
   await finishReply(page);
+  // Composer-specific focus treatment must not erase other textarea indicators.
+  await page.goto("/characters/new");
+  const description = page.getByRole("textbox", {
+    name: "Description",
+    exact: true,
+  });
+  await description.focus();
+  await expect(description).toBeFocused();
+  expect(
+    await description.evaluate((el) => getComputedStyle(el).boxShadow),
+  ).not.toBe("none");
 });
 
 test("conversation disclosure opens and closes with the keyboard", async ({
@@ -164,6 +174,9 @@ test.describe("mobile navigation", () => {
     });
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(close).toBeFocused();
+    await expect(
+      drawer.getByRole("link", { name: "Settings", exact: true }),
+    ).toBeVisible();
     await page.keyboard.press("Shift+Tab");
     await expect(
       drawer.getByRole("button", { name: "Log out", exact: true }),

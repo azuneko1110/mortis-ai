@@ -10,10 +10,15 @@ async function openSummary(page: Page) {
     )
   ).json();
   await page.goto(`/?conversation=${conversation.id}`);
-  await page.getByRole("banner").locator("summary").click();
-  await page
+  const header = page.getByRole("banner");
+  await header.locator("summary").focus();
+  await header.locator("summary").press("Enter");
+  await header
     .getByRole("link", { name: "Conversation summary", exact: true })
     .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/conversations/${conversation.id}/summary$`),
+  );
   await expect(
     page.getByRole("heading", { name: "Conversation summary", exact: true }),
   ).toBeVisible();
