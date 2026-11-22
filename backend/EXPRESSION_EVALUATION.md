@@ -236,8 +236,8 @@ No defensible numerical maximum TOTAL charge has been established from these req
 limits. Strict mode still requires an actual all-in bound; never insert a guessed
 reserve. Informed mode may record a USD 1.00 planning estimate, but that value is
 neither a reservation, a stopping threshold nor a guaranteed maximum. Actual reported
-cost may exceed it, including within a single request. The attempt cap is six, not
-a dollar cap. Do not change account billing configuration as part of this task.
+cost may exceed it, including within a single request. Each plan limits dispatch
+attempts. Do not change account billing configuration as part of this task.
 
 The evaluation observer captures usage.cost_in_usd_ticks and converts it exactly
 using 1 USD = 10^10 ticks, without estimating charges from token prices. Normal chat
@@ -250,19 +250,23 @@ valid available charge fields for reconciliation before another authorization.
 
 ## Approval gates and conditional live command
 
-Execution requires ALL of the following:
+Both plans require the following:
 
 1. Review and commit the test harness, then rerun the mock preparation at that clean
    revision. No commit is created automatically by this task.
-2. Explicit operator approval of xAI, exact grok-4.7, at most SIX dispatch attempts
-   including failures, 1024 maximum VISIBLE output tokens, and a new private run directory.
+2. Approve xAI, exact model grok-4.7, the selected plan’s fixed attempt limit
+   (six for EXPRESSION_STYLE_AB_V1 or two for LIGHT_NOVEL_TAG_CLOSURE_AB_V1),
+   1024 maximum visible output tokens per request, and a new private run directory.
+   Failed dispatches consume attempts.
 3. Select exactly one mode. Strict requires a substantiated all-in per-attempt
-   reservation including reasoning, six of which fit budgetUsd (maximum USD 1.00).
+   reservation including reasoning. The reservation multiplied by the selected plan’s
+   attempt limit must fit budgetUsd (maximum USD 1.00).
    Informed requires acknowledgeUncertainReasoningCharges=true and
    acknowledgeNoGuaranteedUsdLimit=true; it has no budgetUsd or reserveUsd fields.
    There is no automatic fallback between modes. Missing/unknown mode, mixed fields,
    duplicate JSON keys and invalid approval types fail closed.
-4. Reviewed planSha256 AND fixtureSha256 from the dry manifest, and matching clean Git revision.
+4. Match the reviewed plan ID, case order, request hashes, guidance revisions,
+   planSha256, fixtureSha256 and clean Git revision.
 5. A new absolute directory whose parent exists; existing output prevents reuse.
 6. Explicit syntheticDataOnly=true and dedicatedEvaluationKey=true attestations.
    Supply only a dedicated NON-PRODUCTION key as XAI_EVALUATION_API_KEY. There is
@@ -280,8 +284,9 @@ Execution requires ALL of the following:
    dispatch attempt. These checks apply only to the evaluation entry point; they
    do not prove provider-side key identity, permissions, expiry or billing readiness.
 
-For strict mode copy src/test/resources/expression/approval.example.json to a private
-file outside the repository (0600). For informed mode use informed-approval.example.json.
+For the six-case plan, copy `src/test/resources/expression/approval.example.json`
+(strict) or its sibling `informed-approval.example.json` to a private file outside
+the repository (0600). The [focused plan](#fixed-light-novel-tag-closure-comparison) has its own template.
 Both have approved=false and dedicatedEvaluationKey=false; informed acknowledgments
 are also false. Fill them ONLY after actual operator approval. Never reuse an old
 approval that lacks mode, visible-token scope or the exact fixture fingerprint.
@@ -309,7 +314,7 @@ them. Both execute sequentially in the foreground and consume a slot on provider
 No retry, fallback model, automatic repair, paid judge, request chaining, hosted tool,
 background job or application/conversation write is authorized. A failed/uncertain
 attempt stops the run and cannot be resumed using the same directory. Do not create
-another directory to bypass the six-call authorization; reconcile and seek separate
+another directory to bypass the approved attempt limit; reconcile and seek separate
 approval if a later run is desired. A reservation gate cannot enforce an external
 provider cap if its input bound is wrong.
 

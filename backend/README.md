@@ -622,8 +622,11 @@ Remove after bootstrap. Identical bootstrap retries verify, never overwrite acco
 Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` reads only
 the journal, not completion safety. Recover by checking target/backups and resuming
 prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
-`verify` checks ownership through V13; `verify-security` checks V14 security;
-**verify-schema** is the current V19 deployment gate. Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
+`verify` checks ownership through V13, `verify-security` checks V14 security, and
+`verify-schema` validates the installed V19 schema. For application releases, the
+release tool checks live migration history and invokes `verify-release-schema`
+from the selected backend image, with one [pinned legacy exception](../deploy/PRODUCTION_UPDATE.md#schema-evidence).
+Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
 truncate tables, disable constraints, or repair checksums to hide a failure. Never
 run the old unauthenticated runtime against a migrated multi-user database.
 

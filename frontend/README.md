@@ -240,9 +240,9 @@ localized character-name placeholder when available.
 
 The backend uses bounded, untrusted demonstrations to guide tone without adding
 fake messages to history; see [prompt and persistence rules](../backend/README.md#character-system).
-The backend requires the explicit V17 schema upgrade before starting this version;
-follow its [installation procedure](../backend/README.md#postgresql-and-flyway-migrations)
-with verified backups, never migrate the development database via a test harness.
+The backend validates schema V19 before serving HTTP. For an older installation,
+follow the [explicit upgrade procedure](../backend/README.md#explicit-installation-and-upgrades)
+with writers stopped and backups verified. Use disposable databases for test harnesses.
 
 - Character/library CRUD, portraits, initiative, expression settings, lore, memory,
   relationship/mood, and conversation summaries use server-backed routes. See
