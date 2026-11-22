@@ -1,6 +1,7 @@
 """Offline admission tests with synthetic approvals and a private disposable ledger."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import hashlib
 import importlib.util
 import json
 import os
@@ -52,6 +53,39 @@ class AdmissionTest(unittest.TestCase):
     def count(self):
         with closing(sqlite3.connect(self.ledger)) as db:
             return db.execute("SELECT count(*) FROM receipts").fetchone()[0]
+
+    def published_manifest(self):
+        return {"run": "https://github.com/azuneko1110/mortis-ai/actions/runs/101/attempts/2",
+                "commit": self.request["commit"], "images": {"FRONTEND": self.request["frontend_image"],
+                                                            "BACKEND": self.request["backend_image"]}}
+
+    def approval_for_bytes(self, raw):
+        digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+        return json.dumps(dict(self.request, manifest_digest=digest)).encode()
+
+    def test_manifest_handoff_preserves_exact_publisher_bytes(self):
+        raw = (json.dumps(self.published_manifest(), indent=2) + "\n").encode()
+        approval = self.approval_for_bytes(raw)
+        self.assertIs(admission.match_manifest_bytes(approval, raw), raw)
+        with self.assertRaisesRegex(admission.Refusal, "^manifest_digest_mismatch$"):
+            admission.match_manifest_bytes(approval, raw.rstrip())
+        self.assertEqual(self.count(), 0)
+
+    def test_matching_byte_digest_still_requires_all_publisher_identities(self):
+        manifest = self.published_manifest()
+        for changes in ({"run": manifest["run"].replace("/101/", "/102/")},
+                        {"run": manifest["run"][:-1] + "3"}, {"commit": "7" * 40},
+                        {"images": dict(manifest["images"], BACKEND=self.request["frontend_image"])},
+                        {"images": dict(manifest["images"], FRONTEND=self.request["backend_image"])},
+                        {"private-extra-field": True}):
+            raw = json.dumps(dict(manifest, **changes)).encode()
+            with self.subTest(fields=list(changes)), self.assertRaisesRegex(admission.Refusal, "^manifest_identity_mismatch$"):
+                admission.match_manifest_bytes(self.approval_for_bytes(raw), raw)
+
+    def test_malformed_manifest_rejected_without_echoing_input(self):
+        for raw in (b"", b" " * 32769, b"\xff", b"{", b'{"images":{"private":0,"private":0}}'):
+            with self.subTest(size=len(raw)), self.assertRaisesRegex(admission.Refusal, "^invalid_manifest$"):
+                admission.match_manifest_bytes(self.approval_for_bytes(raw), raw)
 
     def test_every_allowed_operation_only_creates_an_offline_receipt(self):
         for i, scope in enumerate(("backend", "frontend", "full")):

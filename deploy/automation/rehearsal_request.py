@@ -72,6 +72,26 @@ def fingerprint(request):
     return hashlib.sha256(canonical).hexdigest()
 
 
+def match_manifest_bytes(approval_bytes, manifest_bytes):
+    """Offline integrity check against an independently acquired approval. Grants no authority."""
+    approval = parse(approval_bytes)
+    require(isinstance(manifest_bytes, bytes) and 0 < len(manifest_bytes) <= 32768, "invalid_manifest")
+    digest = "sha256:" + hashlib.sha256(manifest_bytes).hexdigest()
+    require(digest == approval["manifest_digest"], "manifest_digest_mismatch")
+    try:
+        manifest = json.loads(manifest_bytes.decode("utf-8"), object_pairs_hook=unique_keys)
+    except (ValueError, RecursionError, Refusal):
+        raise Refusal("invalid_manifest") from None
+    expected = {
+        "run": (f"https://github.com/azuneko1110/mortis-ai/actions/runs/{approval['publisher_run_id']}"
+                f"/attempts/{approval['publisher_attempt']}"),
+        "commit": approval["commit"],
+        "images": {"FRONTEND": approval["frontend_image"], "BACKEND": approval["backend_image"]},
+    }
+    require(manifest == expected, "manifest_identity_mismatch")
+    return manifest_bytes
+
+
 def read_approval(directory, request_id):
     # The embedding process selects the directory beneath administrator-controlled parents.
     try:
