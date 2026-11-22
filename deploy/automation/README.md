@@ -1,8 +1,10 @@
 # Disposable deployment rehearsal
 
-The implemented operations are offline request admission and an in-memory check of exact manifest bytes against an independently acquired approval. The tests use synthetic evidence and a private temporary ledger. A successful admission response is `recorded_offline`. It is a historical receipt with no executable work attached to it. The module has no CLI, SSH listener, network client, subprocess invocation, privilege grant or worker.
+The implemented operations are offline request admission, an in-memory manifest check, and a local execution simulation with a test-only fake engine. The tests use synthetic evidence and a private temporary ledger. A successful admission response is `recorded_offline`. It is a historical receipt with no executable work attached to it. The modules have no CLI, SSH listener, network client, subprocess invocation, privilege grant or worker.
 
 The [Phase 2.2 rehearsal design](PHASE_2_2.md) specifies the independent operator approval flow, fixed disposable target, execution state transitions, crash recovery and provisioning gates.
+
+The [Phase 2.3 simulation](PHASE_2_3.md) implements the execution ledger and demonstrates interrupted activation, lost responses and evidence-based recovery using independent local fixtures.
 
 ## Choosing the host boundary
 

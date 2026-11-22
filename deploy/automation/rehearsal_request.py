@@ -112,12 +112,13 @@ def read_approval(directory, request_id):
         raise Refusal("not_authorized") from None
 
 
-def open_ledger(path):
+def open_ledger(path, *, readonly=False):
     # mode=rw fails closed if a ledger disappears. Normal submissions cannot initialize one.
     info = path.lstat()
     require(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600
             and info.st_uid == os.geteuid() and info.st_nlink == 1, "ledger_unavailable")
-    return sqlite3.connect(path.absolute().as_uri() + "?mode=rw", uri=True, timeout=2)
+    mode = "ro" if readonly else "rw"
+    return sqlite3.connect(path.absolute().as_uri() + "?mode=" + mode, uri=True, timeout=2)
 
 
 def initialize_ledger(path, target):
