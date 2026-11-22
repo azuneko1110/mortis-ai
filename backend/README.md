@@ -258,12 +258,10 @@ Streaming holds possible partial line labels until they resolve; completion and
 reload use the same recovery. Unknown/incomplete final labels, inline/quoted
 brackets, user messages and unversioned paired legacy text remain literal. Recovery
 never updates stored messages, API responses, exports, or provider history.
-No character records are changed by this guidance update.
 
 ### Expression validation follow-up
 
-This milestone changes prompt guidance, not runtime validation. Keep four separate
-questions in tests and evaluation:
+Evaluate character expression on four independent criteria:
 
 - **Guidance compliance:** whether a generated reply follows the requested format/style.
 - **Structural validity:** exact v1 header, supported paired tags, closure, flat segments
@@ -282,21 +280,10 @@ Segment bodies must fit the 2048 UTF-16 unit limit and contain no ambiguous
 tag-like bracket syntax. Multiple unclosed or nested tags fall outside this
 recovery. The raw reply still fails [canonical scoring](EXPRESSION_EVALUATION.md#syntax-and-semantic-scoring).
 
-The parser itself exposes no structural-validity result. Java cannot reuse it directly
-without introducing a cross-runtime dependency. A follow-up should establish shared
-v1 conformance fixtures/specification with the current parser before adding a strict
-validity signal or backend validator; do not create a competing Java-only grammar.
-
-That follow-up must also choose a streaming failure policy. Provider deltas may
-already be visible when completion arrives, and unfinished narrative previews can
-become literal fallback text at completion. Rejecting or repairing only persisted
-output would not undo the display or preserve stream/storage agreement. Consider
-validation-aware provisional streaming versus buffering before accepting a reply,
-with explicit completion/error behavior. Preserve raw text and historical read
-compatibility; never silently classify ambiguous prose as dialogue. No final-response
-rejection, normalization, paid repair/retry call, or provider schema change is added
-here. Deterministic mocks establish prompt wiring and text preservation, not real-model
-compliance or narration frequency.
+Chat streams provider deltas as they arrive and persists the raw response. Runtime
+generation does not reject or repair a reply after streaming. The offline scorer
+checks the original text for canonical syntax; deterministic fixtures verify prompt
+assembly and rendering, while prose quality requires reviewing generated replies.
 
 ### Relationship and mood
 
@@ -308,7 +295,7 @@ explicit development fixture. A character-scoped Chat event panel presents choic
 and results. The [First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)
 requires an explicit enable flag and exact character UUID; the default catalog stays
 empty. Contextual invitations require a separate default-disabled owner preference; see
-[Step 6D setup, API and limits](EVENT_INVITATIONS.md).
+[invitation setup, API and limits](EVENT_INVITATIONS.md).
 The [deterministic conversation progression guide](CONVERSATION_PROGRESSION.md)
 documents the durable scoring ledger, participation/anti-farming policy, reset/lock
 guarantees and default-disabled owner opt-in. Character State settings expose

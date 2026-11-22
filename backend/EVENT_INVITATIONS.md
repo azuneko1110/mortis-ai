@@ -34,10 +34,11 @@ implicit sample registration or automatic opt-in. Unlike the separate
 Spring development profile. Keep the pilot disabled unless intentionally configured.
 
 First Practice Together requires stage STRANGER, Familiarity >=10 and Trust
->=5 for new version 4 attempts, and has no prerequisite event. Version **3** adds optional invitation metadata;
-its scene, choices, outcomes, thresholds and promotion match version 2. Versions
-1 and 2 remain registered unchanged for pinned attempts and historical receipts.
-New attempts use version 4; an old active/completed event prevents another invite.
+
+> =5 for new version 4 attempts, and has no prerequisite event. Version **3** adds optional invitation metadata;
+> its scene, choices, outcomes, thresholds and promotion match version 2. Versions
+> 1 and 2 remain registered unchanged for pinned attempts and historical receipts.
+> New attempts use version 4; an old active/completed event prevents another invite.
 
 ## Trigger and timing policy
 
@@ -104,11 +105,11 @@ All paths below are under `/api/v1/characters/{id}/events/invitations` and enfor
 ownership. Writes require existing CSRF protection and an empty JSON object `{}`;
 client-supplied rewards, availability, attempt UUIDs or trigger results are rejected.
 
-| Operation | Result |
-| --- | --- |
-| `GET /` | `{ "invitation": null }` or the current valid OFFERED snapshot |
-| `POST /{invitationId}/accept` | Existing authoritative event `Detail` |
-| `POST /{invitationId}/dismiss` | DISMISSED snapshot; no gameplay mutation |
+| Operation                      | Result                                                         |
+| ------------------------------ | -------------------------------------------------------------- |
+| `GET /`                        | `{ "invitation": null }` or the current valid OFFERED snapshot |
+| `POST /{invitationId}/accept`  | Existing authoritative event `Detail`                          |
+| `POST /{invitationId}/dismiss` | DISMISSED snapshot; no gameplay mutation                       |
 
 Offers expose ID, character ID, event ID/version, epoch, server-assigned attempt ID,
 status, localized typed `content`, offered time and expiry. Acceptance rechecks
@@ -130,31 +131,22 @@ Dismiss retries use the same offer ID and reconcile with an authoritative catalo
 read; no gameplay or scoring action follows.
 
 The invitation occupies the existing card slot above the composer and takes
-priority over Step 6C. Its generic hint identity is recorded as already presented
+priority over the generic availability hint. Its generic hint identity is recorded as already presented
 for that owner/character/event/epoch, preventing a redundant generic notice after
 postponement. Other generic events and Sparkles manual access remain available;
 this local presentation metadata never changes gameplay or server suppression.
 The invitation hides while generating, loading history or viewing the event dialog.
 It never steals focus on discovery or modifies composer drafts. Narration/dialogue
-reuse the typed Step 6B renderer and locale fallback; generic labels are translated.
+reuse the typed event renderer and locale fallback; generic labels are translated.
 
 ## Schema and isolated verification
 
 Normal startup validates schema **V19** and never automatically migrates an existing
 database. V1–V18 are unchanged. For an operator-authorized target, follow the full
-[stopped-writer, verified-backup procedure](README.md#explicit-installation-and-upgrades),
-then explicitly run these commands with that target's isolated environment:
-
-```sh
-java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
-  --installation-command=upgrade-schema --confirm-database=HOST:PORT/DATABASE --acknowledge-backup=true
-java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
-  --installation-command=verify-schema --confirm-database=HOST:PORT/DATABASE
-```
+[stopped-writer, verified-backup procedure](README.md#explicit-installation-and-upgrades) before upgrading and verifying the target.
 
 Upgrade adds two empty tables and a false-default column without changing scores,
 modes, settings versions or historical event receipts. It does not enable invites.
-No personal development database was used for this implementation's tests.
 
 With Java 25, Node 24, pnpm and Docker:
 
@@ -183,80 +175,10 @@ basic progression is effective **or** invitations are enabled. A worker delayed
 beyond that window or changes on another device may require reopening Sparkles or
 reloading; there is no push subscription. Server validation remains authoritative.
 
-Next milestone: review the authored trigger/decline experience and add a small
-curated second scenario with deterministic tests. AI-generated introductions,
-semantic triggers, transcript integration and free-text choices remain deferred.
+Only the explicitly registered pilot has authored invitation metadata. Keyword
+matching cannot establish user intent. Introductions and choices are authored;
+offers have no semantic trigger or transcript integration.
 
-## Implementation map and actual verification (2026-11-19)
-
-Files added:
-
-- Backend `characterevent/EventInvitationPolicy.java`, `EventInvitationService.java`,
-  `EventInvitationWorker.java`, `EventInvitationController.java`.
-- `src/main/resources/db/migration/V19__add_contextual_event_invitations.sql`.
-- Backend `EventInvitationIT`, `EventInvitationMigrationIT`,
-  `characterevent/EventInvitationPolicyTest`.
-- Frontend `features/character-state/NaturalInvitationSettings.tsx`,
-  `tests/event-invitations.test.mjs`, `tests/e2e/event-invitations.spec.ts`.
-- This guide.
-
-Existing components/contracts updated:
-
-- Backend `CharacterEvent`, `CharacterEventService`, `FirstPracticeCharacterEvent`,
-  `EventProblem`, `CharacterState`, `CharacterStateService`, `GenerationStore`, and
-  `InstallationCommand` (schema gate 19).
-- Frontend `CharacterEventDiscovery`, `CharacterEventEntry`, `CharacterEventHint`,
-  `useCharacterEvents`, event `model`, `summaryReader`, `hintSuppression`,
-  `CharacterStateDashboard`, state `model`/`progressionRefresh`, `ChatPanel`,
-  `character-events.server`, API error types, state/event resource routes and both
-  locale dictionaries.
-- Test fixture cleanup lists now include the independent tables. Older migration
-  tests explicitly pin their original migration boundary; startup tests reject
-  V18. First Practice tests expect latest version 4 while retaining old archives.
-  Frontend State tests, in-memory backend fixture and real-stack pilot were extended.
-- Backend README, Character Events guide and frontend README link the new behavior
-  and current schema requirements.
-
-| Check | Actual result |
-| --- | --- |
-| Java 25 `./mvnw clean verify -Pintegration` | 263 unit + 219 integration tests passed; no skipped tests |
-| Final focused backend rerun, including manual message exclusion and recovery lock order | 3 policy + 29 integration tests passed (20 invitation, 7 generation, 1 migration, 1 startup) |
-| `pnpm test` | 316 tests passed |
-| `pnpm exec playwright test` | 259 Chromium tests passed |
-| Final focused invitation browser rerun, including keyboard postponement | 6 tests passed |
-| `pnpm exec playwright test --config playwright.pilot.config.ts` | 1 isolated real-stack pilot passed |
-| Typecheck, ESLint, translation structure, Prettier, `git diff --check` | Passed |
-
-Backend cases cover consent/defaults and all modes, owner/CSRF/forged-field rejection,
-locked/available/irrelevant contexts, failed/cancelled/manual sources, original
-receipt replay and duplicate completion, latest-context supersession, settings
-boundaries, basic-worker ordering, independent reward credit, cooldown/expiry,
-cross-conversation suppression, idempotent dismissal, concurrent/HTTP acceptance,
-accepted completion replay, conflicting manual starts, archived v2 completion,
-character cleanup, conversation deletion and Reset fencing.
-
-Browser cases cover saved versus draft consent, OFF independence and Reset,
-authored bilingual rendering, shared-card priority, no automatic start, fixed-ID
-acceptance, uncertain-commit reconciliation, server dismissal with fresh browser
-storage, retained manual access/scores, streaming visibility, preserved action-time
-composer drafts, keyboard focus, 44px targets and 6px buttons. Desktop 1440px and
-mobile 320px screenshots were inspected: narration/dialogue/buttons fit above the
-composer without horizontal overflow. The real-stack pilot proves the source hook,
-asynchronous offer and existing gameplay integration, exactly one fake normal-chat
-provider request, and zero additional embeddings.
-
-All PostgreSQL instances used were disposable. Existing personal database state,
-production data and paid providers were not accessed. No migration was run against
-the personal development database. No production event registration was enabled.
-
-Remaining limitations are deliberate: keyword matches cannot understand intent;
-finite polling can require manual refresh after a delayed worker; invitation
-metadata has character-lifetime retention; and only the explicitly configured pilot
-has invitation authoring. No semantic, AI-generated or transcript-integrated event
-introductions were implemented. The recommended next milestone remains authored
-scenario/trigger usability review before considering a separately scoped AI design.
-
-Step 6G retains invitation version 3 as an archive and adds version 4 with the
-shared 10/5 introductory gate. Versions 1–3 still require 10/10; invitation
-content, timing, matching and idempotency are unchanged. See the Character Events
-guide for compatibility and pacing details.
+Version 4 uses the 10/5 introductory gate. Archived versions 1–3 retain 10/10
+eligibility for pinned attempts. See [event version compatibility](CHARACTER_EVENTS.md#version-compatibility)
+for receipts, version selection and replay.

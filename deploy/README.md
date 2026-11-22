@@ -385,63 +385,16 @@ snapshot alone is not an off-server backup. Keep recovery credentials independen
 
 ## Isolated image verification
 
-Step 2B built both production Dockerfiles for `linux/amd64` on an ARM64 Docker
-Desktop host. Frontend build tooling initially exited with `Illegal instruction`
-under emulation; building portable assets on `BUILDPLATFORM` resolved it without
-changing the AMD64 runtime or target-specific production dependency installation.
-Native AMD64 verification is still needed before release.
+Earlier disposable image checks exercised a V16 installation on ARM64 under
+AMD64 emulation. The frontend builds portable assets on `BUILDPLATFORM` to avoid
+emulated build-tool failures. Verify each release image against its required
+schema (currently V19) and on native AMD64 under the target resource budget.
 
-The disposable verification used unique project/container names, random test
-credentials, PostgreSQL tmpfs storage, and separate portrait/Caddy volumes. All
-test networks were internal, no ports were published, provider keys were empty,
-and restart policies were disabled for the test. Production limits and Secure
-cookies were retained. Container identities, database targets, mounts and ownership
-labels were checked before installation and cleanup. Production Compose was not
-started, and the development database was never queried.
-
-Observations from the V16 image verification:
-
-- Normal startup refuses an empty database without creating application tables.
-- The real CLI completes prepare/bootstrap/backfill/finalize/security/schema
-  installation through V16, using a private bootstrap file owned by UID 10001.
-  Installation is COMPLETE, with one disposable ACTIVE ADMIN and JDBC session tables.
-- Backend/frontend health checks pass without creating sessions. Migration history
-  is unchanged by normal startup and backend recreation.
-- Internal SSR, static JS/CSS, favicon, anonymous access rejection, and CSRF
-  Set-Cookie propagation work with Secure, HttpOnly and SameSite=Lax intact.
-- Application processes run non-root, bounded temporary storage is writable, and
-  portrait storage persists across container recreation. ImageIO PNG read/write,
-  SecureDirectoryStream and CA trust-store loading work in the runtime JRE.
-- The production Caddyfile validates, and its disposable state mounts are correct.
-  This does not test certificate issuance or live HTTPS proxying.
-- Dockerfile static checks report no warnings. Compose configuration, Markdown
-  formatting, documentation links and Git whitespace checks pass.
-
-These image verification results predate V17; repeat the image checks against the
-selected release image and its required schema before release. The current backend
-requires V19.
-
-Build output includes existing React Router future-flag/Vite deprecation notices
-and Java/Maven deprecated-API warnings. These did not prevent either image build.
-No dependency upgrades or application/security changes were made for these notices.
-
-Local AMD64 image sizes were 321.2 MiB (frontend) and 360.3 MiB (backend). After
-30 seconds without test traffic, with normal health probes still enabled:
-
-| Service    | Idle memory | Observed cgroup peak | CPU snapshot | Limit    |
-| ---------- | ----------- | -------------------- | ------------ | -------- |
-| Backend    | 519.3 MiB   | 591.2 MiB            | 1.02%        | 1536 MiB |
-| Frontend   | 205.1 MiB   | 278.7 MiB            | 0.01%        | 512 MiB  |
-| PostgreSQL | 116.5 MiB   | 131.6 MiB            | 0.09%        | 768 MiB  |
-
-The JVM process RSS was about 539 MiB, with a configured 768 MiB maximum heap;
-RSS and container accounting are different measures. Peaks include startup and
-smoke probes (including a short additional ImageIO JVM), not sustained load.
-No cgroup OOM events occurred. The host had 10 CPUs and about 7.7 GiB available to
-Docker and used ARM64 emulation for AMD64 runtimes; these measurements do not
-validate CPX22 capacity. Caddy was validated but did not serve HTTPS traffic.
-Disposable containers, tmpfs data, volumes and networks were removed after each
-run. Local application image tags/build caches were retained; nothing was pushed.
+Check that normal startup rejects an empty database and leaves migration history
+unchanged after installation and recreation. Verify JDBC sessions, Secure cookies
+and CSRF, health probes, non-root filesystem access, portrait persistence,
+ImageIO/CA loading and Caddy configuration. HTTPS acceptance uses the separate
+harness below.
 
 For any repeat run, derive a separate configuration from production Compose with
 a fresh project name, replace SQL storage with tmpfs, remove all published ports,

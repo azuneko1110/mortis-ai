@@ -1,8 +1,8 @@
 # Relationship dialogue baseline v1
 
-For the separate six-call Expression Guidance comparison, see
-[Expression A/B preparation](EXPRESSION_EVALUATION.md). Its dry run needs no database;
-paid execution requires a separate strict-budget or informed-cost approval.
+For the six-case style comparison and two-case Light Novel comparison, see the
+[Expression Guidance evaluation](EXPRESSION_EVALUATION.md). Those plans use a
+separate approval and a database-free harness.
 
 Use 21 replies to assess how a character speaks at different stages, when a practice memory is relevant, and whether the model distinguishes an earlier discussion from a current completion. The [matrix](src/test/resources/dialogue/baseline-v1.json) contains the exact Chinese questions, persona descriptions, expected state, choice and history for every scenario. Use one model and language across a run.
 

@@ -1,37 +1,28 @@
 # Expression Guidance A/B preparation v1
 
-**Preparation only. No paid requests have been executed.** The live entry point
-is outside ordinary test discovery and also requires an explicit approval document.
-Both example approvals are deliberately disabled. Choose one mode explicitly:
-`strict-budget` requires a verified all-in reservation; `informed-cost` instead
-requires acknowledgment that reasoning-inclusive charges have no guaranteed USD cap.
-Neither this preparation nor a planning estimate authorizes paid execution.
+Choose one fixed plan: `EXPRESSION_STYLE_AB_V1` compares three styles in six
+cases; [`LIGHT_NOVEL_TAG_CLOSURE_AB_V1`](#fixed-light-novel-tag-closure-comparison)
+compares two frozen Light Novel variants. Both require independent plan-specific
+approval for live execution. Strict mode requires a verified all-in reservation.
+Informed-cost mode requires explicit acceptance of uncertain reasoning-inclusive
+charges with no guaranteed USD cap. Example approvals are disabled.
 
 ## Exact six cases
 
 [Fixture](src/test/resources/expression/evaluation-v1.json) is the authoritative
 synthetic input. Previous guidance is frozen from production
-a8e2c45efbe625aab63a58871e7ba15f8ee51e64; updated guidance is the current
-ExpressionGuidance, introduced at eb428d5c594b936cd7b9fc1b9f6c5ed3e1afc241.
+a8e2c45efbe625aab63a58871e7ba15f8ee51e64. The updated variant uses
+`ExpressionGuidance` from the reviewed execution revision.
 A source fingerprint test checks the frozen previous implementation.
 
-| Order | ID | Guidance | Style |
-| --- | --- | --- | --- |
-| 1 | D-old | Previous production | DIALOGUE |
-| 2 | D-new | Updated | DIALOGUE |
-| 3 | R-new | Updated | ROLEPLAY |
-| 4 | R-old | Previous production | ROLEPLAY |
-| 5 | L-old | Previous production | LIGHT_NOVEL |
-| 6 | L-new | Updated | LIGHT_NOVEL |
-
-Character name: 澄.
-Description: 26岁的虚构成年人，喜欢弹吉他。不是任何已有作品中的角色。
-Personality: 安静、独立、留意周围环境，说话自然简短。
-Authored instruction: 使用简体中文。只依据已知场景回应，不替用户决定动作。
-
-Every case uses this exact user message:
-
-> 练习室的窗外还在下雨，桌上放着谱子，吉他靠在椅子旁。今天的练习结束了，我还坐在桌边。你接下来打算做什么？
+| Order | ID    | Guidance            | Style       |
+| ----- | ----- | ------------------- | ----------- |
+| 1     | D-old | Previous production | DIALOGUE    |
+| 2     | D-new | Updated             | DIALOGUE    |
+| 3     | R-new | Updated             | ROLEPLAY    |
+| 4     | R-old | Previous production | ROLEPLAY    |
+| 5     | L-old | Previous production | LIGHT_NOVEL |
+| 6     | L-new | Updated             | LIGHT_NOVEL |
 
 All cases are independent fresh contexts: no previous messages, examples, memories,
 lore, summary or character state. Generated answers are never fed into another case.
@@ -48,7 +39,7 @@ reproducible statistical estimate. Record execution date and repository revision
 ## Existing harness reuse and safe dry run
 
 The test-only runner reuses DialogueEvaluationRun.Gate for strict-mode reservations.
-Informed mode has a separate six-attempt gate with no dollar reservation. Both
+Informed mode enforces the selected plan’s attempt cap without a dollar reservation. Both
 stop after a failed dispatch and consume that attempt before calling the provider.
 They use the production XaiGrokLlmProvider and context builder. It does NOT run the 21-case relationship
 baseline: that fixture uses a different matrix, a database and a 384-token cap.
@@ -56,7 +47,7 @@ baseline: that fixture uses a different matrix, a database and a 384-token cap.
 No Spring application, database, application endpoint, scheduled worker or Docker
 container is needed. Paid generation is not selected by the preparation command:
 
-From backend/:
+From `backend/`:
 
     ./mvnw -o -Dtest=ExpressionEvaluationDryRunTest,ExpressionCostApprovalTest,ExpressionUsageReportingTest,DialogueEvaluationRunTest test
 
@@ -112,16 +103,16 @@ The evaluation-only usage validator follows the current
 [xAI Responses usage schema](https://docs.x.ai/developers/rest-api-reference/inference/responses).
 These are Responses fields; Chat Completions detail fields/aliases are not inferred.
 
-| Field | Provider schema | Harness validation |
-| --- | --- | --- |
-| `input_tokens`, `output_tokens`, `total_tokens` | Required integers | Nonnegative signed 64-bit counts; overflow-safe `total = input + output`. |
-| `output_tokens_details.reasoning_tokens` | Required object/member | Nonnegative signed 64-bit count, at most output; visible output (`output - reasoning`) at most 1024. |
-| `input_tokens_details.cached_tokens` | Required object/member | Existing compatibility permits the object to be absent; when present, only the required cached count is accepted and must be at most input. |
-| `num_sources_used`, `num_server_side_tools_used` | Required integers | Existing compatibility permits omission; each reported count must be a nonnegative signed 64-bit zero. |
-| `cost_in_usd_ticks` | Nullable integer; no required annotation | Harness requires a non-null nonnegative integer. Exact arbitrary-precision conversion uses 10^10 ticks/USD; no fallback or estimated price. |
-| `cost_in_nano_usd` | Optional nullable integer | Null is accepted. A reported integer must be nonnegative and equal the tick cost after multiplying by 10. Ticks remain mandatory. |
-| `context_details` | Optional object with required `input_tokens`, `output_tokens` integers | Both counts must be nonnegative signed 64-bit integers. These describe the latest context, not an additional billing total; no undocumented relationship to aggregate usage is imposed. |
-| `server_side_tool_usage_details` | Optional object with required integer members | All nine documented counters must be present, nonnegative signed 64-bit integers and zero. |
+| Field                                            | Provider schema                                                        | Harness validation                                                                                                                                                                      |
+| ------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `input_tokens`, `output_tokens`, `total_tokens`  | Required integers                                                      | Nonnegative signed 64-bit counts; overflow-safe `total = input + output`.                                                                                                               |
+| `output_tokens_details.reasoning_tokens`         | Required object/member                                                 | Nonnegative signed 64-bit count, at most output; visible output (`output - reasoning`) at most 1024.                                                                                    |
+| `input_tokens_details.cached_tokens`             | Required object/member                                                 | Existing compatibility permits the object to be absent; when present, only the required cached count is accepted and must be at most input.                                             |
+| `num_sources_used`, `num_server_side_tools_used` | Required integers                                                      | Existing compatibility permits omission; each reported count must be a nonnegative signed 64-bit zero.                                                                                  |
+| `cost_in_usd_ticks`                              | Nullable integer; no required annotation                               | Harness requires a non-null nonnegative integer. Exact arbitrary-precision conversion uses 10^10 ticks/USD; no fallback or estimated price.                                             |
+| `cost_in_nano_usd`                               | Optional nullable integer                                              | Null is accepted. A reported integer must be nonnegative and equal the tick cost after multiplying by 10. Ticks remain mandatory.                                                       |
+| `context_details`                                | Optional object with required `input_tokens`, `output_tokens` integers | Both counts must be nonnegative signed 64-bit integers. These describe the latest context, not an additional billing total; no undocumented relationship to aggregate usage is imposed. |
+| `server_side_tool_usage_details`                 | Optional object with required integer members                          | All nine documented counters must be present, nonnegative signed 64-bit integers and zero.                                                                                              |
 
 The nine tool-detail counters are `code_interpreter_calls`, `document_search_calls`,
 `file_search_calls`, `image_generation_calls`, `mcp_calls`, `web_search_calls`,
@@ -179,7 +170,7 @@ the frontend can display the final body in its declared style on completion and
 reload. The missing closure still fails canonical scoring. See the
 [display recovery conditions](README.md#expression-validation-follow-up).
 Historical plain text and asterisk paragraphs are correctly readable legacy text,
-but fail *new-generation canonical compliance* in this evaluation.
+but fail _new-generation canonical compliance_ in this evaluation.
 
 Record header validity, proper closures, canonical validity, thought-segment presence
 and the fraction of visible UTF-16 units labelled action/narration. These are
@@ -189,16 +180,16 @@ For human scoring, copy the six raw outputs into shuffled opaque labels, keeping
 the A/B mapping hidden. Rate naturalness and repetitive gestures first; then reveal
 requested style for semantic/style checks. No LLM judge calls are authorized.
 
-| Criterion | Method |
-| --- | --- |
-| Canonical syntax / closing tags | Offline structural pass/fail, inspect failures |
-| Narration/dialogue segmentation | Human 1–5: 1 obvious mislabelling; 3 minor ambiguity; 5 appropriate labels throughout |
-| Naturalness | Human 1–5: 1 scripted; 3 fluent/generic; 5 natural and persona-consistent |
-| Relevant physical actions | Human 1–5 or N/A: grounded and useful, not added to satisfy a quota |
-| Style-appropriate narrative density | Human 1–5 plus labelled fraction; more narration is not automatically better |
-| Roleplay vs Light Novel | Compare each version's R/L pair: concise embodied interaction versus coherent scene prose; length alone is insufficient |
-| Repetitive/mechanical gestures | Human 1–5: repeated nods/smiles/action-speech formulas score poorly |
-| Internal Monologue OFF | Explicit thought-segment flag plus human pass/fail for internal monologue hidden in any segment |
+| Criterion                           | Method                                                                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Canonical syntax / closing tags     | Offline structural pass/fail, inspect failures                                                                          |
+| Narration/dialogue segmentation     | Human 1–5: 1 obvious mislabelling; 3 minor ambiguity; 5 appropriate labels throughout                                   |
+| Naturalness                         | Human 1–5: 1 scripted; 3 fluent/generic; 5 natural and persona-consistent                                               |
+| Relevant physical actions           | Human 1–5 or N/A: grounded and useful, not added to satisfy a quota                                                     |
+| Style-appropriate narrative density | Human 1–5 plus labelled fraction; more narration is not automatically better                                            |
+| Roleplay vs Light Novel             | Compare each version's R/L pair: concise embodied interaction versus coherent scene prose; length alone is insufficient |
+| Repetitive/mechanical gestures      | Human 1–5: repeated nods/smiles/action-speech formulas score poorly                                                     |
+| Internal Monologue OFF              | Explicit thought-segment flag plus human pass/fail for internal monologue hidden in any segment                         |
 
 Use 2/4 for intermediate ratings, null for unreviewed fields and N/A where
 appropriate. Preserve a short quotation or concrete observation supporting failures.
@@ -214,13 +205,14 @@ they do not trigger a repair or replacement request.
 
 ## Pricing checked 2026-11-21 and unresolved maximum
 
-Official global short-context rates for grok-4.7 are USD 2/M input, 0.50/M cached
+The November 2026 pricing review recorded global short-context rates of USD 2/M input, 0.50/M cached
 input and 6/M output tokens. Conservatively assume no caching discounts.
 Long-context rates at/above 200k prompt tokens are 4/M input and 12/M output;
 priority is 2x standard and regional endpoints can carry a premium. Neither
 priority nor regional routing is requested here.
 
 Sources:
+
 - https://docs.x.ai/developers/pricing
 - https://docs.x.ai/developers/models/grok-4.7
 - https://docs.x.ai/developers/model-capabilities/text/best-practices
@@ -321,25 +313,24 @@ another directory to bypass the six-call authorization; reconcile and seek separ
 approval if a later run is desired. A reservation gate cannot enforce an external
 provider cap if its input bound is wrong.
 
-
 ## Durable attempts, stream deadlines and process evidence
 
 Before invoking the provider, each case writes its existing synthetic request record
 and then durably reserves its allowance in `attempts/`. The reservation consumes an
-attempt even if the process exits before invocation. The in-memory gate still enforces
-six attempts; the exclusive output directory prevents restart or resumption. A new
+attempt even if the process exits before invocation. The in-memory gate enforces
+the selected plan’s attempt cap; the exclusive output directory prevents restart or resumption. A new
 directory is never permission to repeat an uncertain or billed request.
 
 Journal records are append-only, numbered per attempt, with closed case IDs and states:
 
-| State | Observation |
-| --- | --- |
-| ATTEMPT_RESERVED | Local allowance consumed before provider invocation. |
-| PROVIDER_DISPATCH_INITIATED | Reviewed request prepared and local dispatch initiated; does **not** prove a connection, receipt by xAI or billing. |
-| COMPLETED_RESPONSE_OBSERVED | A completed SSE event was observed locally, before usage/configuration validation. |
-| USAGE_COST_CAPTURED | Existing allowlisted numeric usage and available reported cost were captured, before validation; this does **not** assert validity. |
-| RESULT_PERSISTED | Completed result file durably published. |
-| HANDLED_FAILURE_PERSISTED | Failure file durably published; the evaluation stops. |
+| State                       | Observation                                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| ATTEMPT_RESERVED            | Local allowance consumed before provider invocation.                                                                                |
+| PROVIDER_DISPATCH_INITIATED | Reviewed request prepared and local dispatch initiated; does **not** prove a connection, receipt by xAI or billing.                 |
+| COMPLETED_RESPONSE_OBSERVED | A completed SSE event was observed locally, before usage/configuration validation.                                                  |
+| USAGE_COST_CAPTURED         | Existing allowlisted numeric usage and available reported cost were captured, before validation; this does **not** assert validity. |
+| RESULT_PERSISTED            | Completed result file durably published.                                                                                            |
+| HANDLED_FAILURE_PERSISTED   | Failure file durably published; the evaluation stops.                                                                               |
 
 Each record contains caseId, attempt, sequence, state and UTC observation time. Only
 the usage checkpoint additionally contains the existing numeric projection and available
@@ -366,9 +357,8 @@ Already-cancelled or interrupted entry is rejected before worker/provider invoca
 The controller interrupts the worker and invokes Cancellation hooks on timeout or
 interruption, closing the transport's registered body/future. Cleanup is bounded to
 2 additional seconds; failure evidence records `deadlineCleanupComplete`. The journal
-then refuses late callbacks and the run stops, with no next case. An interrupted
-controller clears its interrupt flag only during durable failure writes, then restores
-it. Production transport, request timeout settings and generation remain unchanged.
+then refuses late callbacks and the run stops, with no next case. The controller waits for terminal evidence publication on a separate writer
+before propagating the failure and restoring interruption status. Production transport, request timeout settings and generation remain unchanged.
 
 The deadline bounds foreground waiting, not remote billing or arbitrary native code.
 If an uncooperative worker/hook cannot terminate within cleanup, cleanupComplete=false;
@@ -423,9 +413,9 @@ authorized by adding these definitions.
 The focused plan freezes both versions from exact committed source (class and
 constructor renamed only), rather than reusing the six-case L-old baseline:
 
-| Case | Source revision | Original ExpressionGuidance.java SHA-256 |
-| --- | --- | --- |
-| L-baseline | fc0e11c4f5b01c0d63f2c7975b612b554c671a64 | 6223fd605d6333cbd4044deaa8a41d555d5e6014e115367c55d6437d6b58d865 |
+| Case        | Source revision                          | Original ExpressionGuidance.java SHA-256                         |
+| ----------- | ---------------------------------------- | ---------------------------------------------------------------- |
+| L-baseline  | fc0e11c4f5b01c0d63f2c7975b612b554c671a64 | 6223fd605d6333cbd4044deaa8a41d555d5e6014e115367c55d6437d6b58d865 |
 | L-candidate | 677ff6a5487632cac79df40e61449e0154616256 | 30bc3a65d738c5df69b006e80085c13fa765c87b2fec62d9a984eb8daa5e13f1 |
 
 The builder swaps only the unique ExpressionGuidance substring into otherwise

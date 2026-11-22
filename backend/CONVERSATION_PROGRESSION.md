@@ -262,8 +262,7 @@ generation scope and the durable ledger, and V19 added contextual invitations.
 The current backend validates V19 before serving HTTP.
 Existing installations require the explicit backed-up, writers-stopped
 [`upgrade-schema` / `verify-schema` procedure](README.md#explicit-installation-and-upgrades).
-Do not enable fixtures or apply migrations to personal/development databases through
-a test harness. No existing database was migrated by this implementation's tests.
+Run integration tests only against their disposable database.
 
 From `backend/`, with Java 25 and Docker:
 

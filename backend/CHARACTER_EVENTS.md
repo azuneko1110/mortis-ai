@@ -5,8 +5,8 @@ The foundation can derive eligibility, start an attempt, resolve a registered
 outcome, and atomically apply relationship rewards and an optional one-stage
 promotion. Authenticated gameplay APIs expose authored scenes and predefined
 choices through the existing engine. The production definition catalog is empty
-by default; a frontend event panel is available in character-bound Chat. No
-automatic chat trigger, evaluation, or provider request is added.
+by default; a frontend event panel is available in character-bound Chat. Eligible turns
+may produce an opt-in invitation. Starting the event requires player action.
 
 ## Definitions and registration
 
@@ -26,7 +26,7 @@ ordered `Choice(id,text,outcomeKey)` records, and optional outcome narration. Ch
 IDs must be unique and reference registered outcomes. Authored text is literal,
 not a prompt or template: title up to 160 characters, introduction/narration up
 to 4000, and choice text up to 500. Presentation requires 1–32 choices. Legacy strings render as plain narration. Optional structured narration/dialogue
-bundles are described under Step 6B below. There is no free-text resolver.
+bundles are described under Structured authored content below. There is no free-text resolver.
 Definitions without presentation remain internal and are omitted from gameplay APIs.
 Identifiers use lowercase letters, digits, dots, underscores, and hyphens, start
 with a letter, and contain at most 80 characters. Definitions allow at most 32
@@ -286,30 +286,18 @@ production character story or an automatic trigger.
 
 Code-based registration remains immutable per process. Custom-character authoring
 will need a validated, versioned definition loader and ownership policy; there is
-no authoring endpoint or runtime definition editing in this step.
+no authoring endpoint or runtime definition editing.
 
-## Verification and remaining UI work
+## Gameplay verification and chat presentation
 
-`CharacterEventChoicesTest` verifies content/choice validation and development
-registration isolation. `CharacterEventApiIT` exercises real login/CSRF, ownership,
-scene disclosure, choice mapping, stable replay, conflicting choices, reset,
-conversation deletion, version mismatches, forged fields, concurrent requests,
-and rollback after a receipt-write failure. `CharacterEventChoiceMigrationIT`
-verifies V16 data survives V17 without fabricated receipts. Step 3 engine and
-state/evaluation tests remain regression gates. Tests use disposable PostgreSQL
-and provider fakes; no paid requests are needed.
+`CharacterEventApiIT` covers login/CSRF, ownership, scene disclosure, conflicting
+choices, concurrent replay and receipt rollback. `CharacterEventChoiceMigrationIT`
+checks that V16 progress survives V17 without fabricated choice receipts.
 
-Step 4B now provides a responsive Character Events dialog in the Chat header.
-It consumes summaries, resumes via GET detail, retains attempt/choice identity
-through retries and reloads, renders authored content as literal narration, and
-refreshes event summaries and current relationship state after completion. Reset
-confirmation now explains event replay. See [frontend integration details](../frontend/README.md#character-events-in-chat).
-
-The API still provides no typed character-dialogue content. The frontend does not
-infer speakers, parse narration as chat expressions, fabricate assistant messages,
-or insert events into persisted chat history. UI strings are localized separately
-from backend-authored text. No automatic trigger, event notification, free-text
-resolver, runtime authoring, or paid evaluation is added.
+The Chat header dialog resumes attempts via GET detail, retains attempt and choice
+identity through retries and reloads, and refreshes summaries and state after
+completion. It renders authored narration and explicitly labelled dialogue outside
+chat history. See [frontend integration details](../frontend/README.md#character-events-in-chat).
 
 ## First Practice Together pilot (Step 6A)
 
@@ -325,8 +313,8 @@ bilingual title and Chinese plain text. Content is authored, never model-generat
 
 Unlock requires exactly **STRANGER**, Familiarity **>=10**, Trust **>=5**, and the
 configured character UUID. There are no prerequisite events. Scores alone never
-start this event or change Stage. The player must open Character Events in an
-existing character-bound conversation, start it, and select a displayed choice.
+start this event or change Stage. The player starts it from Character Events in a
+character-bound conversation or accepts an eligible invitation, then selects a displayed choice.
 
 | Choice ID      | Tone                                  | Outcome ID   | Familiarity | Trust | Promotion    |
 | -------------- | ------------------------------------- | ------------ | ----------- | ----- | ------------ |
@@ -374,9 +362,6 @@ is hidden while the definition targets another UUID.
 Normal use can opt in to free basic progression and converse until both thresholds
 are met, under the unchanged cooldown and rolling limits. Reset does not refill
 those limits. Advanced manual score editing remains an explicit alternative.
-The original Step 6A needed no schema change beyond V18. Step 6D requires V19;
-this milestone never upgrades a personal database. Use the existing explicit maintenance procedure separately
-if your installation is still on an older schema.
 
 ### Isolated verification
 
@@ -401,10 +386,7 @@ no existing development database, personal character, or paid service is used.
 
 Additional character-specific events should use separately reviewed, versioned
 trusted definitions with explicit UUID eligibility and authored outcomes. There is
-no user-editable event authoring interface. A future natural-discovery milestone
-could offer a dismissible availability hint after confirmed state refresh, retaining
-server-side eligibility and an explicit player start. Automatic triggering is not
-implemented here.
+no user-editable event authoring interface.
 
 ## Structured authored content (Step 6B)
 
@@ -480,41 +462,25 @@ clients cannot start an older version by submitting a stale version number.
 Completed attempts still return their stored receipt before checking current
 eligibility. No new version grants another completion in the same reset epoch.
 
-Step 6B registered version 1 unchanged plus version 2. The three choice IDs,
+Versions 1 and 2 differ in presentation. The three choice IDs,
 outcome IDs, thresholds, rewards and promotion are identical. Old version 1
 attempts resume/complete as plain text; version 1 JSON receipts without `content`
-deserialize and replay unchanged. After Reset, new attempts now use version 4 (Step 6G introductory balance). No
-existing row is rewritten or migrated, and schema V18 was sufficient for Step 6B; Step 6D now requires V19.
+deserialize and replay unchanged. After reset, new attempts use version 4.
 
 Do not remove archived definitions while unfinished attempts need them. Missing
 archives retain the existing safe definition-mismatch behavior. Retirement and
 cancellation tooling remain deferred. Definition registration still requires an
 explicit enable flag and exact private character UUID.
 
-### Verification and next milestone
+### Discovery and invitations
 
-Backend tests cover malformed blocks, immutable ordered text, locale completeness,
-version archives, unchanged outcomes, pre-upgrade version 1 attempts and old/new
-stored receipts. Browser tests cover literal unsafe-looking strings, both UI
-languages, fallback adapters, desktop/mobile wrapping, focus, touch targets and
-legacy scenes. The disposable real-stack pilot test now uses version 4 and verifies
-normal-chat unlock, resume, outcome/replay, deletion, Reset and provider counts.
-No migration or personal database is used by these tests.
+The dismissible availability hint uses summary status and reset epoch. Suppression
+is scoped by owner, character, event and epoch. View opens the list without starting
+an attempt. See [discovery behavior and storage limitations](../frontend/README.md#character-event-availability-hints-step-6c).
 
-Step 6C adds a frontend-only dismissible availability hint using this existing
-summary status and reset epoch. Reads are shared with the dialog, suppression is
-scoped by owner/character/event/epoch, and View opens the existing list without
-starting an attempt. No backend contract, schema, scoring or event definition change
-is needed. See [discovery behavior and storage limitations](../frontend/README.md#character-event-availability-hints-step-6c).
-[Step 6D contextual invitations](EVENT_INVITATIONS.md) now add optional authored
-metadata in version 3 and explicit default-off consent. Semantic triggering and
-AI-generated story authoring remain deferred.
-
-## Contextual invitations (Step 6D)
-
-See [consent, trigger policy, V19 migration, API, retry and verification](EVENT_INVITATIONS.md).
-The immutable version 3 pilot adds bilingual invitation metadata; versions 1/2 and
-all scoring/outcomes remain unchanged. No invitation starts gameplay without Accept.
+Version 3 adds authored bilingual invitation metadata. Offers require separate,
+default-off consent and explicit acceptance. See the [invitation guide](EVENT_INVITATIONS.md)
+for trigger policy, V19 schema, API and retry behavior.
 
 ## First-event pacing (Step 6G)
 
@@ -537,27 +503,9 @@ advertises v4. It cannot silently start an older version; manual Sparkles access
 can start v4, and existing invitation cooldown history remains intact. Accepted
 v3 invitations and their pinned attempts/receipts continue using registered v3.
 
-Implementation map: backend `CharacterState.java` centralizes promotion minimums;
-`FirstPracticeCharacterEvent.java` registers the new version and immutable archives.
-The frontend `CharacterStateDashboard.tsx` updates the existing numeric table (shared
-by English/Chinese labels); no translation keys or API fields were necessary.
-`CharacterStateTest`, `FirstPracticeCharacterEventTest`, `FirstPracticeCharacterEventIT`
-and `EventInvitationIT` cover bounds, manual validation, zero-score credit pacing,
-all choices, archives, receipts, invitations and reset/idempotency. Frontend
-`character-state.spec.ts`, `gameplay-clarity.spec.ts` and `pilot-event.pilot.ts`
-assert the displayed thresholds and real-stack unlock. Backend README, progression
-and invitation guides, and frontend README describe the updated contract.
-
-Step 6G verification: final backend reports contain 265 unit and 223 integration
-passes (after correcting and rerunning the one-credit and archived-v2 fixtures).
-The final focused rerun passed 10 unit and 32 integration cases. Frontend results:
-317 unit tests, 268 Chromium tests, and one guarded disposable full-stack pilot
-passed; typecheck, lint, formatting and translation checks passed. The pilot uses
-9/5 plus a real fake-provider chat credit; the backend pacing test separately starts
-at zero and earns all ten credits with injected time, reaching 10/5 at 18 minutes.
-No production cooldowns were weakened. The full-stack test verifies exactly one
-fake chat request and zero additional embeddings. No personal database was used,
-no schema change was introduced, and no relationship-aware dialogue was implemented.
+The backend pacing test earns all ten credits from zero with an injected clock.
+The disposable pilot starts at 9/5 and verifies unlock with one fake chat request
+and zero additional embeddings. See the isolated verification command above.
 
 ## Verified shared experiences in ordinary chat
 
@@ -573,11 +521,11 @@ First Practice Together v1–v4 share the following authored facts. The mapping
 pins those four historical versions independently of current event registration,
 so disabling invitations or retiring the playable pilot preserves verified recall.
 
-| Stored choice | Stored outcome | Detail available for recall |
-| --- | --- | --- |
-| `encourage` | `encouraged` | The player encouraged another try at the character's pace. |
-| `keep-time` | `in-time` | The player counted the beat through a chord change. |
-| `take-it-easy` | `easygoing` | The player reassured the character about missed notes and they played on. |
+| Stored choice  | Stored outcome | Detail available for recall                                               |
+| -------------- | -------------- | ------------------------------------------------------------------------- |
+| `encourage`    | `encouraged`   | The player encouraged another try at the character's pace.                |
+| `keep-time`    | `in-time`      | The player counted the beat through a chord change.                       |
+| `take-it-easy` | `easygoing`    | The player reassured the character about missed notes and they played on. |
 
 V1 plain-text receipts and later receipts with localized outcome snapshots use
 the same identity checks. The resolver omits engine-only V16 completions,
