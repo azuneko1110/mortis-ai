@@ -8,6 +8,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -17,12 +18,17 @@ spec = importlib.util.spec_from_file_location("release", DEPLOY / "scripts/deplo
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
+# Independent expectations for the installed production target.
+PROJECT = "mortis-ai-production"
+SOURCE = "https://github.com/azuneko1110/mortis-ai"
+LEGACY_REF = "ghcr.io/azuneko1110/mortis-ai-backend@sha256:f014f60300f2ec136f2c6c173405d6608cb78e79157761ad1fa7a23770465871"
+LEGACY_REVISION = "a8e2c45efbe625aab63a58871e7ba15f8ee51e64"
 OLD = {s: {"ref": f"ghcr.io/azuneko1110/mortis-ai-{s}@sha256:" + "1"*64,
-           "commit": release.BASELINE_COMMIT} for s in release.APPS}
-OLD["backend"]["ref"] = release.BASELINE_BACKEND
+           "commit": LEGACY_REVISION} for s in release.APPS}
+OLD["backend"]["ref"] = LEGACY_REF
 NEW = {s: {"ref": f"ghcr.io/azuneko1110/mortis-ai-{s}@sha256:" + "2"*64,
            "commit": "b"*40} for s in release.APPS}
-MANIFEST = {"run": release.SOURCE + "/actions/runs/123/attempts/1", "commit": "b"*40,
+MANIFEST = {"run": SOURCE + "/actions/runs/123/attempts/1", "commit": "b"*40,
             "images": {s.upper(): v["ref"] for s, v in NEW.items()}}
 SECRET = "private-value-do-not-log"
 
@@ -36,13 +42,13 @@ class DockerFixture(release.Host):
                 ref = data["ref"]
                 self.images[ref] = {"Id": ref.split("@")[1], "RepoDigests": [ref], "Os": "linux",
                                     "Architecture": "amd64", "Config": {"Labels": {
-                                        "org.opencontainers.image.source": release.SOURCE,
+                                        "org.opencontainers.image.source": SOURCE,
                                         "org.opencontainers.image.revision": data["commit"]}}}
         self.rows = {}
         services = self.render(base / ".env")["services"]
         for s in release.SERVICES:
             ref = services[s]["image"]
-            labels = {"com.docker.compose.project": release.PROJECT, "com.docker.compose.service": s,
+            labels = {"com.docker.compose.project": PROJECT, "com.docker.compose.service": s,
                       "com.docker.compose.project.config_files": str(base / "compose.yaml"),
                       "com.docker.compose.config-hash": ref}
             self.rows[s] = {"Id": s, "Image": self.images.get(ref, {}).get("Id", s),
@@ -52,7 +58,7 @@ class DockerFixture(release.Host):
         for s, vol, dest in [("backend", "portraits", "/var/lib/mortis/portraits"),
                              ("postgres", "postgres_data", "/var/lib/postgresql/data"),
                              ("caddy", "caddy_data", "/data"), ("caddy", "caddy_config", "/config")]:
-            self.rows[s]["Mounts"].append({"Type": "volume", "Name": f"{release.PROJECT}_{vol}", "Destination": dest, "Source": "/volumes/" + f"{release.PROJECT}_{vol}"})
+            self.rows[s]["Mounts"].append({"Type": "volume", "Name": f"{PROJECT}_{vol}", "Destination": dest, "Source": "/volumes/" + f"{PROJECT}_{vol}"})
         self.residual_verifier = False
         self.database_internal = True
         self.started, self.pulled, self.verified = [], [], []
@@ -63,31 +69,31 @@ class DockerFixture(release.Host):
     def render(self, path):
         env = dict(line.split("=", 1) for line in path.read_text().splitlines() if line and not line.startswith("#"))
         services = {s: {"image": env[s.upper()+"_IMAGE"], "environment": {}} for s in release.APPS}
-        services["backend"]["environment"] = {"DB_NAME": release.DATABASE, "DB_PORT": "5432",
+        services["backend"]["environment"] = {"DB_NAME": "mortis_ai_production", "DB_PORT": "5432",
                                               "DB_HOST": "postgres", "DB_PASSWORD": env["DB_PASSWORD"]}
         if getattr(self, "extra_change", False) and path != self.base / ".env":
             services["backend"]["environment"]["DB_PASSWORD"] = "unexpected change"
         services["frontend"]["environment"] = {"PUBLIC_ORIGIN": "https://mortisai.app"}
         services["installer"] = {"image": services["backend"]["image"]}
         services.update({s: {"image": s, "environment": {}} for s in ("postgres", "caddy")})
-        return {"name": release.PROJECT, "services": services}
+        return {"name": PROJECT, "services": services}
 
     def docker(self, *args, stage, stdin=None, **options):
         def check(condition):
             if not condition:
                 raise AssertionError(f"Unexpected command at {stage}")
         if args[:2] == ("ps", "-aq"):
-            if args[-1] == f"name=^/{release.VERIFIER}$":
+            if args[-1] == "name=^/mortis-ai-production-release-verifier$":
                 return "leftover" if self.residual_verifier else ""
             return "\n".join(self.rows)
         if args[:2] == ("network", "inspect"):
-            name = args[2].removeprefix(release.PROJECT + "_")
+            name = args[2].removeprefix(PROJECT + "_")
             internal = self.database_internal if name == "database" else name == "application"
             return json.dumps([{"Name": args[2], "Driver": "bridge", "Internal": internal,
-                                "Labels": {"com.docker.compose.project": release.PROJECT, "com.docker.compose.network": name},
+                                "Labels": {"com.docker.compose.project": PROJECT, "com.docker.compose.network": name},
                                 "Containers": {self.rows[s]["Id"]: {} for s in ("backend", "postgres")}}])
         if args[:2] == ("volume", "inspect"):
-            return json.dumps([{"Driver": "local", "Labels": {"com.docker.compose.project": release.PROJECT},
+            return json.dumps([{"Driver": "local", "Labels": {"com.docker.compose.project": PROJECT},
                                 "Mountpoint": "/volumes/"+args[2]}])
         if args[0] == "inspect":
             return json.dumps([self.rows[s] for s in args[1:]])
@@ -98,7 +104,7 @@ class DockerFixture(release.Host):
             self.pulled.append(args[3])
             release.require(args[3] in self.images, "Image missing in registry")
             return ""
-        check(args[:4] == ("compose", "-p", release.PROJECT, "--env-file"))
+        check(args[:4] == ("compose", "-p", PROJECT, "--env-file"))
         model = self.render(Path(args[4]))
         check(args[5:7] == ("-f", str(self.base / "compose.yaml")))
         cmd = args[7:]
@@ -108,13 +114,15 @@ class DockerFixture(release.Host):
             return "\n".join(s+" "+v["image"] for s, v in model["services"].items())
         if cmd[:2] == ("exec", "-T"):
             check("default_transaction_read_only=on" in cmd[3] and cmd[4] == "postgres"
-                  and "flyway_schema_history" in stdin and "generate_series(1,19)" in stdin)
+                  and "current_database()='mortis_ai_production' AND current_schema()='public'" in stdin
+                  and "current_setting('server_version_num')::int / 10000=17" in stdin
+                  and "public.flyway_schema_history" in stdin and "generate_series(1,19)" in stdin)
             return self.sql_result
         if cmd[:2] == ("-f", "-"):
             check(cmd[2:10] == ("--profile", "maintenance", "run", "--rm", "-T", "--no-deps", "--pull", "never"))
-            check(cmd[10:13] == ("--name", release.VERIFIER, "installer") and len(cmd) == 15 and cmd[-1] == "--confirm-database=postgres:5432/mortis_ai_production")
+            check(cmd[10:13] == ("--name", "mortis-ai-production-release-verifier", "installer") and len(cmd) == 15 and cmd[-1] == "--confirm-database=postgres:5432/mortis_ai_production")
             ref = json.loads(stdin)["services"]["installer"]["image"]
-            expected = "verify-schema" if ref == release.BASELINE_BACKEND else "verify-release-schema"
+            expected = "verify-schema" if ref == LEGACY_REF else "verify-release-schema"
             check(cmd[13] == "--installation-command="+expected)
             self.verified.append(ref)
             release.require(not self.needs_migration, "Flyway validation failed")
@@ -151,7 +159,7 @@ class ReleaseTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
-        for name in release.FILES:
+        for name in ("compose.yaml", "Caddyfile"):
             shutil.copyfile(DEPLOY / name, self.base / name)
         self.env = self.base / ".env"
         self.original = ("# unrelated settings\r\nDB_PASSWORD="+SECRET+"\r\n"+
@@ -205,7 +213,7 @@ class ReleaseTest(unittest.TestCase):
         with patch.object(release, "staged", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()) as output:
             release.plan_release(self.host, self.base, OLD, release.APPS, False, expect_noop=True)
         self.assertEqual(output.getvalue().strip(), "Verified application changes: none")
-        self.assertEqual(self.host.verified, [release.BASELINE_BACKEND])
+        self.assertEqual(self.host.verified, [LEGACY_REF])
         self.assertFalse(self.host.started or self.host.pulled or self.records())
 
     def test_baseline_drift_stops_before_verifier(self):
@@ -260,7 +268,7 @@ class ReleaseTest(unittest.TestCase):
         record = self.records()[0]
         self.deploy(rollback=record["id"])
         self.assertEqual(self.host.started, list(release.APPS)*2)
-        self.assertEqual(self.host.verified[-1], release.BASELINE_BACKEND)
+        self.assertEqual(self.host.verified[-1], LEGACY_REF)
         self.assertEqual(self.env.read_bytes(), self.original)
         with self.assertRaises(release.Refused):
             self.deploy(rollback=record["id"])
@@ -362,7 +370,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_wrong_host_and_concurrent_operation(self):
         with patch.object(sys, "argv", ["deploy-release.py", "--manifest", str(self.manifest)]), \
-             patch.object(release, "BASE", self.base), \
+             patch.object(release.ProductionTarget, "base", self.base), \
              patch.object(release.pwd, "getpwuid") as user, \
              patch.object(release.socket, "gethostname") as hostname:
             user.return_value.pw_name = "deploy"
@@ -379,6 +387,151 @@ class ReleaseTest(unittest.TestCase):
                 os.close(fd)
         self.assertFalse(self.host.started)
 
+    def test_identity_uses_kernel_hostname_and_effective_account(self):
+        with patch.dict(os.environ, HOSTNAME="mortis-ai-prod-01", USER="deploy", LOGNAME="deploy"), \
+             patch.object(sys, "argv", ["tool", "--manifest", str(self.manifest)]), \
+             patch.object(release.socket, "gethostname") as hostname, \
+             patch.object(release.os, "geteuid", return_value=12345), \
+             patch.object(release.pwd, "getpwuid") as user, \
+             patch.object(release, "manifest", side_effect=AssertionError("identity guard bypassed")):
+            hostname.return_value = "mortis-ai-prod-01.local"
+            user.return_value.pw_name = "deploy"
+            with self.assertRaisesRegex(release.Refused, "authorized deploy"):
+                release.main()
+            hostname.return_value = "mortis-ai-prod-01"
+            user.return_value.pw_name = "root"
+            with self.assertRaisesRegex(release.Refused, "authorized deploy"):
+                release.main()
+            user.assert_called_once_with(12345)
+
+    def test_deployment_root_must_be_canonical_owned_and_protected(self):
+        self.assertEqual(release.ProductionTarget.base, Path("/opt/mortis-ai/deploy"))
+        alias = self.base / "alias"
+        alias.symlink_to(self.base, target_is_directory=True)
+        with patch.object(sys, "argv", ["tool", "--manifest", str(self.manifest)]), \
+             patch.object(release.socket, "gethostname", return_value="mortis-ai-prod-01"), \
+             patch.object(release.pwd, "getpwuid") as user, patch.object(release, "manifest") as manifest:
+            user.return_value.pw_name = "deploy"
+            for path, mode in ((alias, 0o700), (self.base, 0o770)):
+                self.base.chmod(mode)
+                with patch.object(release.ProductionTarget, "base", path), \
+                     self.assertRaisesRegex(release.Refused, "directory ownership"):
+                    release.main()
+            with patch.object(release.ProductionTarget, "base") as root:
+                root.resolve.return_value = root
+                root.stat.return_value.st_uid = -1
+                root.stat.return_value.st_mode = 0o755
+                with self.assertRaisesRegex(release.Refused, "directory ownership"):
+                    release.main()
+            manifest.assert_not_called()
+
+    def test_standalone_cli_rejects_override_flags(self):
+        installed = self.base / "tool" / "deploy-release.py"
+        installed.parent.mkdir()
+        shutil.copyfile(DEPLOY / "scripts/deploy-release.py", installed)
+        command = [sys.executable, "-I", str(installed)]
+        help_text = subprocess.check_output([*command, "--help"], cwd=installed.parent, text=True)
+        for flag in ("--manifest", "--rollback", "--only", "--apply", "--expect-noop"):
+            self.assertIn(flag, help_text)
+        for flag in ("--target", "--base", "--compose-file", "--project", "--docker", "--database", "--user"):
+            with self.subTest(flag=flag):
+                result = subprocess.run([*command, "--manifest", "unused", flag, "other"],
+                                        cwd=installed.parent, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("unrecognized arguments", result.stderr)
+
+    def test_inherited_environment_cannot_redirect_compose_or_https(self):
+        overrides = {"COMPOSE_PROJECT_NAME": "other", "COMPOSE_FILE": "/other/compose.yaml",
+                     "DOCKER_HOST": "tcp://other", "DOCKER_CONTEXT": "other", "DB_NAME": "other",
+                     "DOMAIN": "other", "MORTIS_DEPLOY_TARGET": "other", "PATH": "/other/bin"}
+        with patch.dict(os.environ, overrides), patch.object(release.subprocess, "run") as run:
+            # Load afresh to cover overrides consumed during module initialization as well as at invocation.
+            isolated = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(isolated)
+            self.assertEqual(isolated.ProductionTarget.base, Path("/opt/mortis-ai/deploy"))
+            run.return_value = subprocess.CompletedProcess([], 0, "200", "")
+            host = isolated.Host(isolated.ProductionTarget.base)
+            host.compose("ps", stage="inventory")
+            host.https()
+            docker, curl = run.call_args_list
+            self.assertEqual(docker.args[0], ["/usr/bin/sudo", "-n", "-H", "/usr/bin/docker", "--host",
+                             "unix:///var/run/docker.sock", "compose", "-p", PROJECT, "--env-file",
+                             "/opt/mortis-ai/deploy/.env", "-f", "/opt/mortis-ai/deploy/compose.yaml", "ps"])
+            self.assertEqual(curl.args[0], ["/usr/bin/curl", "--disable", "--noproxy", "*", "--proto", "=https",
+                             "--resolve", "mortisai.app:443:127.0.0.1", "--max-time", "15", "--silent",
+                             "--output", "/dev/null", "--write-out", "%{http_code}", "https://mortisai.app/login"])
+            for call in (docker, curl):
+                self.assertEqual(call.kwargs["env"], {"PATH": "/usr/bin:/bin", "LANG": "C",
+                                 "HOME": release.pwd.getpwuid(os.geteuid()).pw_dir})
+
+    def test_manifest_cli_defaults_to_full_preflight(self):
+        with patch.object(sys, "argv", ["deploy-release.py", "--manifest", str(self.manifest)]), \
+             patch.object(release.socket, "gethostname", return_value="mortis-ai-prod-01"), \
+             patch.object(release.pwd, "getpwuid") as user, \
+             patch.object(release.ProductionTarget, "base", self.base), \
+             patch.object(release, "Host", return_value=self.host) as host:
+            user.return_value.pw_name = "deploy"
+            release.main()
+        host.assert_called_once_with(self.base)
+        self.assertEqual(self.host.verified, [NEW["backend"]["ref"]])
+        self.assertFalse(self.host.started or self.host.pulled or self.records())
+        self.assertEqual(self.env.read_bytes(), self.original)
+
+    def test_config_pins_checked_before_compose(self):
+        for name in ("Caddyfile", "compose.yaml"):
+            path = self.base / name
+            original = path.read_bytes()
+            path.write_bytes(original + b"\n")
+            with self.subTest(name=name), patch.object(self.host, "model", side_effect=AssertionError), \
+                 self.assertRaisesRegex(release.Refused, "Unreviewed production"):
+                self.deploy(apply=False)
+            path.write_bytes(original)
+
+    def test_model_requires_production_database_origin_and_project(self):
+        model = self.host.model()
+        backend = model["services"]["backend"]["environment"]
+        frontend = model["services"]["frontend"]["environment"]
+        for obj, key in ((model, "name"), (backend, "DB_HOST"), (backend, "DB_PORT"), (backend, "DB_NAME"),
+                         (frontend, "PUBLIC_ORIGIN"), (model["services"]["installer"], "image")):
+            with self.subTest(key=key), patch.dict(obj, {key: "other"}), \
+                 patch.object(self.host, "containers", side_effect=AssertionError), \
+                 self.assertRaisesRegex(release.Refused, "Unexpected production"):
+                self.host.snapshot(model)
+
+    def test_image_requires_linux_canonical_digest_and_source(self):
+        ref = NEW["frontend"]["ref"]
+        image = self.host.images[ref]
+        labels = image["Config"]["Labels"]
+        for obj, change in ((image, {"Os": "windows"}), (image, {"RepoDigests": [OLD["frontend"]["ref"]]}),
+                            (labels, {"org.opencontainers.image.source": "other"})):
+            with patch.dict(obj, change), self.assertRaisesRegex(release.Refused, "digest, source or commit"):
+                self.host.image("frontend", ref, NEW["frontend"]["commit"])
+
+    def test_legacy_schema_exception_requires_both_digest_and_revision(self):
+        host = release.Host(self.base)
+        for backend, command in ((OLD["backend"], "verify-schema"),
+                                 (dict(OLD["backend"], commit="b"*40), "verify-release-schema"),
+                                 (dict(NEW["backend"], commit=LEGACY_REVISION), "verify-release-schema")):
+            with self.subTest(backend=backend), patch.object(host, "require_verifier_absent"), \
+                 patch.object(host, "compose", side_effect=["t", f"Installation {command} succeeded. State: COMPLETE."]) as compose:
+                host.schema(backend)
+                self.assertEqual(compose.call_args.args[-2:], ("--installation-command=" + command,
+                                 "--confirm-database=postgres:5432/mortis_ai_production"))
+
+    def test_interruption_after_env_replacement_keeps_failed_record_without_retry(self):
+        with patch.object(self.host, "up", side_effect=KeyboardInterrupt) as up, \
+             self.assertRaises(KeyboardInterrupt):
+            self.deploy()
+        up.assert_called_once_with("backend")
+        record, = self.records()
+        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["previous"], OLD)
+        self.assertEqual(record["target"], NEW)
+        self.assertEqual({svc: item["ref"] for svc, item in record["observed"].items()},
+                         {svc: item["ref"] for svc, item in OLD.items()})
+        for item in NEW.values():
+            self.assertIn(item["ref"].encode(), self.env.read_bytes())
+
     def test_concurrent_env_edit_is_preserved(self):
         edited = self.original + b"# operator change\n"
         render = self.host.model
@@ -394,7 +547,6 @@ class ReleaseTest(unittest.TestCase):
         self.assertFalse(self.host.started)
 
     def test_diagnostic_redaction(self):
-        from subprocess import CompletedProcess
-        with patch.object(release.subprocess, "run", return_value=CompletedProcess([], 1, SECRET, SECRET)):
+        with patch.object(release.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, SECRET, SECRET)):
             with self.assertRaisesRegex(release.Refused, "^registry: exit 1$"):
                 release.execute(["unused"], "registry")

@@ -18,18 +18,55 @@ import sys
 import tempfile
 import uuid
 
-BASE = Path("/opt/mortis-ai/deploy")
-PROJECT = "mortis-ai-production"
-DATABASE = "mortis_ai_production"
-SOURCE = "https://github.com/azuneko1110/mortis-ai"
-APPS = ("backend", "frontend")  # startup order
+# These service roles and backend-first activation order are release-engine invariants.
+APPS = ("backend", "frontend")
 SERVICES = ("postgres", "caddy", *APPS)
-VERIFIER = PROJECT + "-release-verifier"
-# Reviewed V19 deployment contract. Changes require a manual infrastructure review.
-FILES = {"compose.yaml": "da6ef0d107c66a535d857f42b28b7a452a370d9422fd25245fe1ff3a9b56375d",
-         "Caddyfile": "f700c86aee8d20c6ecff4cb09a0cd5a3fa3cedd4e62b9e40ee4d86218388ce2a"}
-BASELINE_BACKEND = "ghcr.io/azuneko1110/mortis-ai-backend@sha256:f014f60300f2ec136f2c6c173405d6608cb78e79157761ad1fa7a23770465871"
-BASELINE_COMMIT = "a8e2c45efbe625aab63a58871e7ba15f8ee51e64"
+
+
+class ProductionTarget:
+    """Reviewed production bindings. The CLI has no target selection or override."""
+
+    hostname = "mortis-ai-prod-01"
+    account = "deploy"
+    base = Path("/opt/mortis-ai/deploy")
+    project = "mortis-ai-production"
+    docker_command = ("/usr/bin/sudo", "-n", "-H", "/usr/bin/docker", "--host",
+                      "unix:///var/run/docker.sock")
+
+    compose_file = "compose.yaml"
+    file_pins = (
+        (compose_file, "da6ef0d107c66a535d857f42b28b7a452a370d9422fd25245fe1ff3a9b56375d"),
+        ("Caddyfile", "f700c86aee8d20c6ecff4cb09a0cd5a3fa3cedd4e62b9e40ee4d86218388ce2a"),
+    )
+    volumes = (("backend", "portraits", "/var/lib/mortis/portraits"),
+               ("postgres", "postgres_data", "/var/lib/postgresql/data"),
+               ("caddy", "caddy_data", "/data"), ("caddy", "caddy_config", "/config"))
+    networks = (("database", True), ("application", True), ("proxy", False), ("provider_egress", False))
+
+    source = "https://github.com/azuneko1110/mortis-ai"
+    image_prefix = "ghcr.io/azuneko1110/mortis-ai-"
+    image_os = "linux"
+    image_arch = "amd64"
+    platform = f"{image_os}/{image_arch}"
+    domain = "mortisai.app"
+    origin = "https://" + domain
+
+    db_host = "postgres"
+    db_port = "5432"
+    database = "mortis_ai_production"
+    installer_database = f"{db_host}:{db_port}/{database}"
+    psql_command = (f"exec psql -XqAtw -h /var/run/postgresql -p {db_port} -v ON_ERROR_STOP=1 "
+                    '-U "$POSTGRES_USER" -d "$POSTGRES_DB"')
+    verifier = project + "-release-verifier"
+    # Only this exact deployed digest AND revision may use the pre-Phase-1 verifier.
+    legacy_backend = "ghcr.io/azuneko1110/mortis-ai-backend@sha256:f014f60300f2ec136f2c6c173405d6608cb78e79157761ad1fa7a23770465871"
+    legacy_revision = "a8e2c45efbe625aab63a58871e7ba15f8ee51e64"
+    schema_sql = f"""SELECT current_database()='{database}' AND current_schema()='public'
+          AND current_setting('server_version_num')::int / 10000=17
+          AND (SELECT state='COMPLETE' FROM public.installation_state WHERE singleton)
+          AND bool_and(success AND checksum IS NOT NULL AND type='SQL')
+          AND array_agg(version ORDER BY installed_rank)=ARRAY(SELECT i::varchar FROM generate_series(1,19) i)
+          FROM public.flyway_schema_history;"""
 
 
 class Refused(Exception):
@@ -46,7 +83,7 @@ def matches(pattern, value):
 
 
 def valid_ref(service, ref):
-    return matches(r"ghcr\.io/azuneko1110/mortis-ai-" + service + r"@sha256:[0-9a-f]{64}", ref)
+    return matches(re.escape(ProductionTarget.image_prefix) + service + r"@sha256:[0-9a-f]{64}", ref)
 
 
 def unique_keys(items):
@@ -78,7 +115,7 @@ def checked_pair(pair):
 def manifest(path):
     doc = read_json(path)
     require(isinstance(doc, dict) and set(doc) == {"commit", "images", "run"}
-            and matches(re.escape(SOURCE) + r"/actions/runs/[1-9][0-9]*/attempts/[1-9][0-9]*", doc["run"])
+            and matches(re.escape(ProductionTarget.source) + r"/actions/runs/[1-9][0-9]*/attempts/[1-9][0-9]*", doc["run"])
             and isinstance(doc["images"], dict) and set(doc["images"]) == {"FRONTEND", "BACKEND"},
             "Expected the paired release.json from the canonical publisher")
     return checked_pair({s: {"ref": doc["images"][s.upper()], "commit": doc["commit"]} for s in APPS})
@@ -124,7 +161,7 @@ def save_record(path, record):
 
 
 def checked_files(base):
-    for name, digest in FILES.items():
+    for name, digest in ProductionTarget.file_pins:
         path = base / name
         require(not path.is_symlink() and hashlib.sha256(path.read_bytes()).hexdigest() == digest,
                 f"Unreviewed production {name}; manual review required")
@@ -151,19 +188,19 @@ class Host:
         self.base = base
 
     def docker(self, *args, stage, **options):
-        return execute(["/usr/bin/sudo", "-n", "-H", "/usr/bin/docker", "--host",
-                        "unix:///var/run/docker.sock", *args], stage, **options)
+        return execute([*ProductionTarget.docker_command, *args], stage, **options)
 
     def compose(self, *args, stage, envfile=None, **options):
-        return self.docker("compose", "-p", PROJECT, "--env-file", str(envfile or self.base / ".env"),
-                           "-f", str(self.base / "compose.yaml"), *args, stage=stage, **options)
+        return self.docker("compose", "-p", ProductionTarget.project, "--env-file", str(envfile or self.base / ".env"),
+                           "-f", str(self.base / ProductionTarget.compose_file), *args, stage=stage, **options)
 
     def model(self, envfile=None):
         return json.loads(self.compose("--profile", "maintenance", "config", "--format", "json",
                                        stage="render Compose configuration", envfile=envfile))
 
     def containers(self):
-        ids = self.docker("ps", "-aq", "--no-trunc", "--filter", f"label=com.docker.compose.project={PROJECT}",
+        ids = self.docker("ps", "-aq", "--no-trunc", "--filter",
+                          f"label=com.docker.compose.project={ProductionTarget.project}",
                           "--filter", "label=com.docker.compose.oneoff=False", stage="inventory project").split()
         if not ids:
             return {}
@@ -172,8 +209,9 @@ class Host:
         for item in data:
             labels = item["Config"]["Labels"]
             svc = labels["com.docker.compose.service"]
-            require(svc in SERVICES and svc not in rows and labels["com.docker.compose.project"] == PROJECT
-                    and labels["com.docker.compose.project.config_files"] == str(self.base / "compose.yaml"),
+            require(svc in SERVICES and svc not in rows
+                    and labels["com.docker.compose.project"] == ProductionTarget.project
+                    and labels["com.docker.compose.project.config_files"] == str(self.base / ProductionTarget.compose_file),
                     "Unexpected Compose project, service, replica or override")
             rows[svc] = item
         return rows
@@ -183,19 +221,21 @@ class Host:
         image, = json.loads(self.docker("image", "inspect", ref, stage=f"inspect cached {svc} image"))
         labels = image["Config"]["Labels"]
         revision = labels.get("org.opencontainers.image.revision")
-        require(image["Os"] == "linux" and image["Architecture"] == "amd64"
-                and ref in (image.get("RepoDigests") or []) and labels.get("org.opencontainers.image.source") == SOURCE
+        require(image["Os"] == ProductionTarget.image_os and image["Architecture"] == ProductionTarget.image_arch
+                and ref in (image.get("RepoDigests") or [])
+                and labels.get("org.opencontainers.image.source") == ProductionTarget.source
                 and matches("[0-9a-f]{40}", revision) and (expected is None or revision == expected),
                 f"{svc} platform, digest, source or commit mismatch")
         return {"ref": ref, "commit": revision}, image["Id"]
 
     def snapshot(self, model):
-        require(model["name"] == PROJECT and set(model["services"]) == {*SERVICES, "installer"},
+        require(model["name"] == ProductionTarget.project and set(model["services"]) == {*SERVICES, "installer"},
                 "Unexpected production Compose model")
         services = model["services"]
         env = services["backend"]["environment"]
-        require(env["DB_HOST"] == "postgres" and env["DB_PORT"] == "5432" and env["DB_NAME"] == DATABASE
-                and services["frontend"]["environment"]["PUBLIC_ORIGIN"] == "https://mortisai.app"
+        require(env["DB_HOST"] == ProductionTarget.db_host and env["DB_PORT"] == ProductionTarget.db_port
+                and env["DB_NAME"] == ProductionTarget.database
+                and services["frontend"]["environment"]["PUBLIC_ORIGIN"] == ProductionTarget.origin
                 and services["installer"]["image"] == services["backend"]["image"], "Unexpected production target")
         rows = self.containers()
         require(set(rows) == set(SERVICES), "Incomplete production project")
@@ -214,24 +254,22 @@ class Host:
             if svc in APPS:
                 pair[svc], image_id = self.image(svc, config["Image"])
                 require(image_id == row["Image"], f"{svc} running image identity mismatch")
-        for svc, name, destination in (("backend", "portraits", "/var/lib/mortis/portraits"),
-                                       ("postgres", "postgres_data", "/var/lib/postgresql/data"),
-                                       ("caddy", "caddy_data", "/data"), ("caddy", "caddy_config", "/config")):
+        for svc, name, destination in ProductionTarget.volumes:
             mounts = [m for m in rows[svc]["Mounts"] if m["Destination"] == destination]
-            require(len(mounts) == 1 and mounts[0]["Type"] == "volume" and mounts[0]["Name"] == f"{PROJECT}_{name}",
+            require(len(mounts) == 1 and mounts[0]["Type"] == "volume"
+                    and mounts[0]["Name"] == f"{ProductionTarget.project}_{name}",
                     f"Unexpected {svc} persistent mount")
             volume, = json.loads(self.docker("volume", "inspect", mounts[0]["Name"], stage=f"inspect {svc} volume"))
             require(volume["Driver"] == "local" and not volume.get("Options")
-                    and volume["Labels"].get("com.docker.compose.project") == PROJECT
+                    and volume["Labels"].get("com.docker.compose.project") == ProductionTarget.project
                     and volume["Mountpoint"] == mounts[0]["Source"], f"Unexpected {svc} volume identity")
         # Compose run can create missing project resources even with --no-deps.
         # Require the existing networks, including the exact database peers, first.
-        nets = {"database": True, "application": True, "proxy": False, "provider_egress": False}
-        for name, internal in nets.items():
-            full = f"{PROJECT}_{name}"
+        for name, internal in ProductionTarget.networks:
+            full = f"{ProductionTarget.project}_{name}"
             network, = json.loads(self.docker("network", "inspect", full, stage=f"inspect {name} network"))
             require(network["Name"] == full and network["Driver"] == "bridge" and network["Internal"] == internal
-                    and network["Labels"].get("com.docker.compose.project") == PROJECT
+                    and network["Labels"].get("com.docker.compose.project") == ProductionTarget.project
                     and network["Labels"].get("com.docker.compose.network") == name,
                     f"Unexpected {name} network identity")
             if name == "database":
@@ -240,28 +278,24 @@ class Host:
         return pair, {s: (r["Id"], r["State"]["StartedAt"], r["RestartCount"]) for s, r in rows.items()}
 
     def pull(self, svc, ref):
-        self.docker("pull", "--platform", "linux/amd64", ref, stage=f"pull approved {svc} digest", timeout=600)
+        self.docker("pull", "--platform", ProductionTarget.platform, ref,
+                    stage=f"pull approved {svc} digest", timeout=600)
 
     def schema(self, backend):
         # This additional live gate also protects the reviewed pre-Phase-1 V19 installer.
-        sql = """SELECT current_database()='mortis_ai_production' AND current_schema()='public'
-          AND current_setting('server_version_num')::int / 10000=17
-          AND (SELECT state='COMPLETE' FROM public.installation_state WHERE singleton)
-          AND bool_and(success AND checksum IS NOT NULL AND type='SQL')
-          AND array_agg(version ORDER BY installed_rank)=ARRAY(SELECT i::varchar FROM generate_series(1,19) i)
-          FROM public.flyway_schema_history;"""
         result = self.compose("exec", "-T", "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=15000",
-                              "postgres", "sh", "-ec", 'exec psql -XqAtw -h /var/run/postgresql -p 5432 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
-                              stdin=sql, stage="read live PostgreSQL/Flyway history")
+                              "postgres", "sh", "-ec", ProductionTarget.psql_command,
+                              stdin=ProductionTarget.schema_sql, stage="read live PostgreSQL/Flyway history")
         require(result == "t", "Expected complete PG17 public V1-V19 history; manual schema review required")
-        legacy = backend == {"ref": BASELINE_BACKEND, "commit": BASELINE_COMMIT}
+        legacy = backend == {"ref": ProductionTarget.legacy_backend, "commit": ProductionTarget.legacy_revision}
         command = "verify-schema" if legacy else "verify-release-schema"
         override = json.dumps({"services": {"installer": {"image": backend["ref"]}}})
         self.require_verifier_absent()
         try:
             result = self.compose("-f", "-", "--profile", "maintenance", "run", "--rm", "-T", "--no-deps",
-                                  "--pull", "never", "--name", VERIFIER, "installer", "--installation-command=" + command,
-                                  "--confirm-database=postgres:5432/" + DATABASE,
+                                  "--pull", "never", "--name", ProductionTarget.verifier, "installer",
+                                  "--installation-command=" + command,
+                                  "--confirm-database=" + ProductionTarget.installer_database,
                                   stdin=override, stage="verify packaged release migrations against live schema")
         finally:
             self.require_verifier_absent()
@@ -269,9 +303,9 @@ class Host:
                 "Missing authoritative installer success; manual schema review required")
 
     def require_verifier_absent(self):
-        ids = self.docker("ps", "-aq", "--no-trunc", "--filter", f"name=^/{VERIFIER}$",
+        ids = self.docker("ps", "-aq", "--no-trunc", "--filter", f"name=^/{ProductionTarget.verifier}$",
                           stage="check for residual verification container")
-        require(not ids, f"Container {VERIFIER} exists; inspect before retry")
+        require(not ids, f"Container {ProductionTarget.verifier} exists; inspect before retry")
 
     def up(self, svc):
         self.compose("up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait",
@@ -279,8 +313,8 @@ class Host:
 
     def https(self):
         status = execute(["/usr/bin/curl", "--disable", "--noproxy", "*", "--proto", "=https",
-                          "--resolve", "mortisai.app:443:127.0.0.1", "--max-time", "15", "--silent",
-                          "--output", "/dev/null", "--write-out", "%{http_code}", "https://mortisai.app/login"],
+                          "--resolve", f"{ProductionTarget.domain}:443:127.0.0.1", "--max-time", "15", "--silent",
+                          "--output", "/dev/null", "--write-out", "%{http_code}", ProductionTarget.origin + "/login"],
                          "Caddy HTTPS login probe")
         require(status == "200", "Caddy HTTPS login probe did not return 200")
 
@@ -407,20 +441,22 @@ def main():
     require(not args.rollback or not args.only, "Rollback always restores the recorded pair")
     require(not args.expect_noop or not (args.apply or args.rollback or args.only),
             "--expect-noop requires a paired manifest preflight")
-    require(socket.gethostname() == "mortis-ai-prod-01" and pwd.getpwuid(os.geteuid()).pw_name == "deploy",
+    require(socket.gethostname() == ProductionTarget.hostname
+            and pwd.getpwuid(os.geteuid()).pw_name == ProductionTarget.account,
             "Run from the authorized deploy account on mortis-ai-prod-01")
-    require(BASE.resolve() == BASE and BASE.stat().st_uid in (0, os.geteuid())
-            and not BASE.stat().st_mode & 0o022,
+    base = ProductionTarget.base
+    require(base.resolve() == base and base.stat().st_uid in (0, os.geteuid())
+            and not base.stat().st_mode & 0o022,
             "Unexpected deployment directory ownership permissions or symlink")
     pair = manifest(args.manifest) if args.manifest else None
     # Directory inode is stable across atomic .env replacement; dry runs share this lock.
-    lock = os.open(BASE, os.O_DIRECTORY | os.O_NOFOLLOW)
+    lock = os.open(base, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Refused("Another release operation holds the host lock") from None
-        plan_release(Host(BASE), BASE, pair, [args.only] if args.only else APPS, args.apply, args.rollback, args.expect_noop)
+        plan_release(Host(base), base, pair, [args.only] if args.only else APPS, args.apply, args.rollback, args.expect_noop)
     finally:
         os.close(lock)
 
