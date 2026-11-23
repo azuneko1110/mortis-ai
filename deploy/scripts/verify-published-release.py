@@ -136,12 +136,12 @@ def check_success(run):
             "Run must be completed and successful.")
 
 
-def check_publisher(github, run_id, attempt, sha):
+def check_dispatch(github, run_id, attempt, sha, workflow):
     path = f"/runs/{run_id}"
     current = github.metadata(path)
     selected = github.metadata(f"{path}/attempts/{attempt}")
     for run in (current, selected):
-        check_run_identity(run, PUBLISHER, "workflow_dispatch", sha)
+        check_run_identity(run, workflow, "workflow_dispatch", sha)
         check_success(run)
         require(positive_integer(run["id"]) and run["id"] == run_id, "Publisher run ID mismatch.")
         require(positive_integer(run["run_attempt"]) and positive_integer(run["workflow_id"]),
@@ -171,20 +171,26 @@ def check_ci(github, workflow, sha, repository_id):
     require(len(numbers) == len(rows), "Ambiguous CI run numbers.")
     latest = max(rows, key=lambda row: row["run_number"])
     check_success(latest)
+    return latest
 
 
-def read_manifest(archive, sha, run_url):
+def read_member(archive, name):
     with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
-        entries = [item for item in bundle.infolist() if item.orig_filename == "release.json"]
-        require(len(entries) == 1, "Expected one root release.json.")
+        entries = [item for item in bundle.infolist() if item.orig_filename == name]
+        require(len(entries) == 1, f"Expected one root {name}.")
         item = entries[0]
         require(0 < item.file_size <= MANIFEST_LIMIT and not item.flag_bits & 1
                 and stat.S_IFMT(item.external_attr >> 16) in (0, stat.S_IFREG)
                 and item.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED),
-                "Invalid release.json archive entry.")
+                f"Invalid {name} archive entry.")
         with bundle.open(item) as member:
             raw = member.read(MANIFEST_LIMIT + 1)
-        require(len(raw) == item.file_size, "Incomplete release.json.")
+        require(len(raw) == item.file_size, f"Incomplete {name}.")
+    return raw
+
+
+def read_manifest(archive, sha, run_url):
+    raw = read_member(archive, "release.json")
     doc = parse_object(raw)
     require(set(doc) == {"commit", "images", "run"} and doc["commit"] == sha and doc["run"] == run_url,
             "Manifest fields, commit or publisher URL mismatch.")
@@ -194,11 +200,10 @@ def read_manifest(archive, sha, run_url):
         prefix = f"ghcr.io/azuneko1110/mortis-ai-{service}@"
         require(matches(re.escape(prefix) + DIGEST, images[service.upper()]),
                 f"Expected canonical immutable {service} reference.")
-    return images
+    return raw, images
 
 
-def get_artifact(github, run_id, attempt, sha, repository_id):
-    name = f"images-{sha}-{run_id}-{attempt}"
+def get_artifact(github, run_id, name, sha, repository_id):
     query = urlencode({"name": name, "per_page": 100})
     page = github.metadata(f"/runs/{run_id}/artifacts?{query}")
     rows = [row for row in complete_list(page, "artifacts") if row["name"] == name]
@@ -264,7 +269,7 @@ class Registry:
                 and labels["org.opencontainers.image.revision"] == sha, "Image source or revision mismatch.")
 
 
-def verify(github, registry, run_id, attempt, sha, scope, mode):
+def collect_evidence(github, registry, run_id, attempt, sha, scope, mode):
     with checking("Dispatch inputs"):
         require(matches(r"[1-9][0-9]{0,18}", run_id) and matches(r"[1-9][0-9]{0,18}", attempt),
                 "Expected positive decimal run ID and attempt.")
@@ -273,17 +278,40 @@ def verify(github, registry, run_id, attempt, sha, scope, mode):
     run_id, attempt = int(run_id), int(attempt)
     run_url = f"{SOURCE}/actions/runs/{run_id}/attempts/{attempt}"
     with checking("Publisher"):
-        repository_id = check_publisher(github, run_id, attempt, sha)
+        repository_id = check_dispatch(github, run_id, attempt, sha, PUBLISHER)
+    ci = {}
     for workflow in CI:
         with checking(workflow):
-            check_ci(github, workflow, sha, repository_id)
+            ci[workflow] = check_ci(github, workflow, sha, repository_id)
     with checking("Release artifact"):
-        artifact, archive = get_artifact(github, run_id, attempt, sha, repository_id)
+        artifact, archive = get_artifact(github, run_id, f"images-{sha}-{run_id}-{attempt}", sha, repository_id)
     with checking("Release manifest"):
-        images = read_manifest(archive, sha, run_url)
+        raw, images = read_manifest(archive, sha, run_url)
     for service in SERVICES:
         with checking(f"GHCR {service}"):
             registry.verify_image(images[service.upper()], sha)
+    return {"repository_id": repository_id, "ci": ci, "artifact": artifact,
+            "manifest": raw, "images": images, "run_url": run_url}
+
+
+def verification_record(evidence, run_id, attempt, sha, scope, mode):
+    ci = {}
+    for name, row in evidence["ci"].items():
+        require(positive_integer(row["id"]) and positive_integer(row["run_attempt"]), "Invalid CI identity.")
+        ci[name] = [row["id"], row["run_attempt"]]
+    return {"version": 1, "repository_id": evidence["repository_id"], "ci": ci,
+            "publisher_run_id": int(run_id), "publisher_attempt": int(attempt), "commit": sha,
+            "scope": scope, "mode": mode, "artifact_id": evidence["artifact"]["id"],
+            "archive_digest": evidence["artifact"]["digest"], "manifest_digest": digest_of(evidence["manifest"]),
+            "frontend_image": evidence["images"]["FRONTEND"], "backend_image": evidence["images"]["BACKEND"]}
+
+
+def verify(github, registry, run_id, attempt, sha, scope, mode, record_path=None):
+    evidence = collect_evidence(github, registry, run_id, attempt, sha, scope, mode)
+    artifact, images, run_url = evidence["artifact"], evidence["images"], evidence["run_url"]
+    if record_path is not None:
+        with checking("Verification record"), open(record_path, "x", encoding="ascii") as output:
+            json.dump(verification_record(evidence, run_id, attempt, sha, scope, mode), output, sort_keys=True)
     return (f"Publisher [run {run_id}, attempt {attempt}]({run_url}) verified for `{sha}`.\n\n"
             f"Both main-push CI workflows passed. Artifact `{artifact['id']}` matched `{artifact['digest']}`.\n\n"
             f"- Frontend: `{images['FRONTEND']}`\n- Backend: `{images['BACKEND']}`\n\n"
@@ -298,7 +326,7 @@ def main():
             require(token and actor, "Missing GitHub read credentials.")
         print(verify(GitHub(token), Registry(actor, token), os.getenv("PUBLISHER_RUN_ID"),
                      os.getenv("PUBLISHER_ATTEMPT"), os.getenv("EXPECTED_SHA"),
-                     os.getenv("REQUESTED_SCOPE"), os.getenv("REQUESTED_MODE")))
+                     os.getenv("REQUESTED_SCOPE"), os.getenv("REQUESTED_MODE"), os.getenv("VERIFICATION_RECORD")))
     except Refused as error:
         print(f"Verification stopped. {error}")
         return 1

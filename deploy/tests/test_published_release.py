@@ -44,7 +44,7 @@ def workflow_run(filename, event, run_id):
             "head_branch": "main", "conclusion": "success", "status": "completed"}
 
 
-class PublishedReleaseTest(unittest.TestCase):
+class PublishedReleaseFixture(unittest.TestCase):
     def setUp(self):
         self.publisher = workflow_run("publish-images.yml", "workflow_dispatch", 73)
         self.attempt = deepcopy(self.publisher)
@@ -135,6 +135,8 @@ class PublishedReleaseTest(unittest.TestCase):
         args.update(changes)
         return release.verify(release.GitHub("test-token"), release.Registry("user", "test-token"), **args)
 
+
+class PublishedReleaseTest(PublishedReleaseFixture):
     def test_valid_pair_checks_both_images_in_all_modes(self):
         for scope in ("frontend", "backend", "full"):
             for mode in ("preflight", "apply"):
