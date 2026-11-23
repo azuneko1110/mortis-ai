@@ -15,7 +15,7 @@ from deploy.automation import operator_approval as approval
 from deploy.tests import test_operator_approval as operator
 
 
-class ExecutionApprovalTests(operator.CollectionFixture):
+class ExecutionApprovalFixture(operator.CollectionFixture):
     def setUp(self):
         super().setUp()
         self.root = Path(self.temp.name)
@@ -51,6 +51,38 @@ class ExecutionApprovalTests(operator.CollectionFixture):
         return execution.collect(self.gh, self.registry_client, self.policy, self.marker, self.observed, "73",
                                  "2", operator.fixtures.SHA, "81", "2", "frontend", "apply", "600")
 
+    def fixture_host(self):
+        # Emulate the trusted installation paths/UID in our private temp tree; run the real record transactions.
+        for name in ("config", "store"):
+            (self.root / name).mkdir()
+        config, store = self.root / "config", self.root / "store"
+        key, pin = operator.fixture_signer(self.root)
+        (config / "allowed_signers").write_text(pin.read_text().replace(approval.PRINCIPAL, execution.PRINCIPAL))
+        (config / "policy.json").write_bytes(approval.encode(self.policy))
+        (config / "observation.json").write_bytes(self.observed)
+        installed = {}
+        for field, (src, fingerprint) in execution.REVIEWED_FILES.items():
+            path = self.root / src.name
+            path.write_bytes(src.read_bytes())
+            path.chmod(0o444)
+            installed[field] = (path, fingerprint)
+        for path in config.iterdir():
+            path.chmod(0o444)
+        read = approval.read_file
+
+        def fixture_read(path, limit, *, owner=None, mode=None):
+            return read(path, limit, owner=os.getuid() if owner == 0 else owner, mode=mode)
+
+        for hook in (patch.object(execution, "CONFIG", config), patch.object(execution, "STORE", store),
+                     patch.object(execution, "host_marker", return_value=self.marker),
+                     patch.dict(execution.REVIEWED_FILES, installed), patch.object(approval, "check_directory"),
+                     patch.object(approval, "read_file", side_effect=fixture_read)):
+            hook.start()
+            self.addCleanup(hook.stop)
+        return key, store / "approvals.sqlite"
+
+
+class ExecutionApprovalTests(ExecutionApprovalFixture):
     def test_execution_collection_requires_phase_one_record_for_exact_operation(self):
         self.record["scope"] = "full"
         self.proof_archive()
@@ -91,36 +123,6 @@ class ExecutionApprovalTests(operator.CollectionFixture):
         with self.assertRaisesRegex(approval.Refusal, "observation_mismatch"):
             self.collect()
         self.assertFalse(self.calls)
-
-    def fixture_host(self):
-        # Emulate the trusted installation paths/UID in our private temp tree; run the real record transactions.
-        for name in ("config", "store"):
-            (self.root / name).mkdir()
-        config, store = self.root / "config", self.root / "store"
-        key, pin = operator.fixture_signer(self.root)
-        (config / "allowed_signers").write_text(pin.read_text().replace(approval.PRINCIPAL, execution.PRINCIPAL))
-        (config / "policy.json").write_bytes(approval.encode(self.policy))
-        (config / "observation.json").write_bytes(self.observed)
-        installed = {}
-        for field, (src, fingerprint) in execution.REVIEWED_FILES.items():
-            path = self.root / src.name
-            path.write_bytes(src.read_bytes())
-            path.chmod(0o444)
-            installed[field] = (path, fingerprint)
-        for path in config.iterdir():
-            path.chmod(0o444)
-        read = approval.read_file
-
-        def fixture_read(path, limit, *, owner=None, mode=None):
-            return read(path, limit, owner=os.getuid() if owner == 0 else owner, mode=mode)
-
-        for hook in (patch.object(execution, "CONFIG", config), patch.object(execution, "STORE", store),
-                     patch.object(execution, "host_marker", return_value=self.marker),
-                     patch.dict(execution.REVIEWED_FILES, installed), patch.object(approval, "check_directory"),
-                     patch.object(approval, "read_file", side_effect=fixture_read)):
-            hook.start()
-            self.addCleanup(hook.stop)
-        return key, store / "approvals.sqlite"
 
     def test_separate_signature_publication_expiry_revocation_and_no_claim(self):
         raw = self.collect()

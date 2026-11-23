@@ -31,6 +31,7 @@ class Bundle:
     manifest: bytes
     baseline: tuple  # Frontend, backend immutable references from the independent approval
     contract_digest: str
+    app_ids: tuple = ()  # Optional independent administrator observation, frontend then backend
 
 
 @dataclass(frozen=True)
@@ -61,7 +62,7 @@ class Observation:
 
 
 @contextmanager
-def _transaction(path, *, readonly=False):
+def _transaction(path, *, readonly=False, application_id=None):
     try:
         with closing(admission.open_ledger(path, readonly=readonly)) as db, db:
             db.row_factory = sqlite3.Row
@@ -73,6 +74,8 @@ def _transaction(path, *, readonly=False):
                 db.execute("PRAGMA fullfsync=ON")
                 db.execute("PRAGMA foreign_keys=ON")
                 db.execute("BEGIN IMMEDIATE")
+            if application_id is not None:
+                require(db.execute("PRAGMA application_id").fetchone()[0] == application_id, "wrong_execution_ledger")
             yield db
     except (sqlite3.Error, OSError):
         raise Refusal("ledger_unavailable") from None
@@ -157,14 +160,13 @@ def _result_from_evidence(plan, seen, activated):
     return "completed"
 
 
-class Simulation:
-    def __init__(self, ledger, approvals, bundle_for, engine, observe, review_authority):
-        self.ledger = ledger
-        self.approvals = approvals
-        self.bundle_for = bundle_for
-        self.engine = engine
-        self.observe = observe
-        self.review_authority = review_authority
+class ExecutionLedger:
+    """Shared receipt-independent state machine. Subclasses supply the authorization gate and fixture driver."""
+
+    ledger_id = 0
+
+    def _transaction(self, *, readonly=False):
+        return _transaction(self.ledger, readonly=readonly, application_id=self.ledger_id)
 
     def _observation(self, journal_id):
         try:
@@ -178,26 +180,17 @@ class Simulation:
             return None
         return seen
 
-    def _authorization(self, db, request):
+    def _ledger_policy(self, db, request):
         policy = db.execute("SELECT target,review_required FROM policy WHERE id=1").fetchone()
         require(policy and request["target"] == policy["target"], "wrong_target")
         require(policy["review_required"] == 0, "operator_review_required")
         rid = request["request_id"]
-        require(admission.read_approval(self.approvals, rid) == request, "not_authorized")
         receipt = db.execute("SELECT fingerprint FROM receipts WHERE request_id=?", (rid,)).fetchone()
         if receipt:
             require(receipt["fingerprint"] == admission.fingerprint(request), "conflicting_identity")
-        require(request["issued_at"] <= int(time.time()) < request["expires_at"], "approval_inactive")
-        bundle = self.bundle_for(rid)
-        require(isinstance(bundle, Bundle) and admission.matches(bundle.contract_digest, admission.DIGEST)
-                and isinstance(bundle.baseline, tuple) and len(bundle.baseline) == 2, "invalid_bundle")
-        admission.match_manifest_bytes(json.dumps(request).encode(), bundle.manifest)
-        for svc, ref in zip(SERVICES, bundle.baseline):
-            require(admission.matches(ref, r"ghcr\.io/azuneko1110/mortis-ai-" + svc + "@" + admission.DIGEST),
-                    "invalid_bundle")
-        digest = admission.fingerprint({"version": 1, "request": admission.fingerprint(request),
-                                        "baseline": bundle.baseline, "contract": bundle.contract_digest})
-        return bundle, digest
+
+    def _plan(self, row):
+        return _plan_from(row)
 
     @staticmethod
     def _available(db, target):
@@ -209,9 +202,9 @@ class Simulation:
         request = admission.parse(raw)
         rid = request["request_id"]
         fp = admission.fingerprint(request)
-        with _transaction(self.ledger) as db:
+        with self._gate(request) as (db, authorize):
             self._available(db, request["target"])
-            bundle, digest = self._authorization(db, request)
+            bundle, digest = authorize()
             row = db.execute("SELECT fingerprint,bundle_digest FROM executions WHERE request_id=?", (rid,)).fetchone()
             if row:
                 require((row["fingerprint"], row["bundle_digest"]) == (fp, digest), "conflicting_identity")
@@ -226,11 +219,130 @@ class Simulation:
         return self.status(rid)
 
     def status(self, rid):
-        with _transaction(self.ledger, readonly=True) as db:
+        with self._transaction(readonly=True) as db:
             return _status_fields(_get_row(db, rid))
 
+    def _start(self, db, rid, seen, bundle):
+        db.execute("UPDATE executions SET initial_ids=? WHERE request_id=?", (json.dumps(seen.instance_ids), rid))
+        _transition(db, rid, "approved", "started", "before_fake_engine")
+
+    def run(self, raw):
+        request = admission.parse(raw)
+        rid = request["request_id"]
+        with _host_lock(self.ledger):
+            with self._transaction(readonly=True) as db:
+                row = _get_row(db, rid)
+                require(row["fingerprint"] == admission.fingerprint(request), "conflicting_identity")
+                if row["state"] != "approved":
+                    return _status_fields(row)
+            with self._gate(request) as (db, authorize):
+                row = _get_row(db, rid)
+                require(row["fingerprint"] == admission.fingerprint(request), "conflicting_identity")
+                self._available(db, row["target"])
+                bundle, digest = authorize()
+                require(digest == row["bundle_digest"], "conflicting_identity")
+                seen = self._observation(row["journal_id"])
+                require(seen is not None and seen.configured == seen.running == bundle.baseline
+                        and (not bundle.app_ids or seen.instance_ids[:2] == bundle.app_ids)
+                        and seen.healthy is True and seen.clean is True and seen.journal is None,
+                        "baseline_unverified")
+                self._start(db, rid, seen, bundle)
+                plan = self._plan(_get_row(db, rid))
+            try:
+                self._invoke(plan, request, bundle)
+            except Exception:
+                # A return code/exception proves neither success nor the activation boundary.
+                pass
+            self._finish(plan)
+        return self.status(rid)
+
+    def _result(self, db, plan, seen, activated):
+        return _result_from_evidence(plan, seen, activated)
+
+    @contextmanager
+    def _finish_gate(self, plan, reviewer):
+        with self._transaction() as db:
+            yield db, False
+
+    def _finish(self, plan, reviewer=None):
+        seen = self._observation(plan.journal_id)
+        with self._finish_gate(plan, reviewer) as (db, withdrawn):
+            old = _get_row(db, plan.request_id)["state"]
+            expected_states = ("reconciliation_required",) if reviewer else ("started", "activation_intent")
+            require(old in expected_states, "invalid_transition")
+            activated = db.execute("SELECT 1 FROM execution_events WHERE request_id=? AND state='activation_intent'",
+                                   (plan.request_id,)).fetchone() is not None
+            result = self._result(db, plan, seen, activated)
+            if activated and withdrawn:
+                result = "outcome_uncertain"
+            evidence = None if seen is None else admission.fingerprint(vars(seen))
+            if reviewer and result == "outcome_uncertain":
+                _event(db, plan.request_id, old, "insufficient_observations", reviewer, evidence)
+                return
+            reason = "revoked_in_flight" if activated and withdrawn else "observations_checked"
+            _transition(db, plan.request_id, old, result, reason, reviewer, evidence)
+
+    def recover(self, rid):
+        """Inspect an abandoned slot after reacquiring the host lock. Never reenter the engine."""
+        with _host_lock(self.ledger), self._transaction() as db:
+            old = _get_row(db, rid)["state"]
+            if old in ("started", "activation_intent"):
+                _transition(db, rid, old, "outcome_uncertain", "interrupted_execution")
+        return self.status(rid)
+
+    def reconcile(self, rid):
+        """Local operator boundary. Authority and observations come only from setup-owned adapters."""
+        with _host_lock(self.ledger):
+            with self._transaction(readonly=True) as db:
+                row = _get_row(db, rid)
+                require(row["state"] in ("outcome_uncertain", "reconciliation_required"), "invalid_transition")
+                plan = self._plan(row)
+            reviewer = self.review_authority(plan)
+            require(admission.matches(reviewer, r"[a-z][a-z0-9_-]{0,31}"), "review_not_authorized")
+            with self._transaction() as db:
+                if row["state"] == "outcome_uncertain":
+                    _transition(db, rid, "outcome_uncertain", "reconciliation_required", "operator_review", reviewer)
+            self._finish(plan, reviewer)
+        return self.status(rid)
+
+
+class Simulation(ExecutionLedger):
+    """Phase 2.3 model with unsigned fixture approvals."""
+
+    def __init__(self, ledger, approvals, bundle_for, engine, observe, review_authority):
+        self.ledger = ledger
+        self.approvals = approvals
+        self.bundle_for = bundle_for
+        self.engine = engine
+        self.observe = observe
+        self.review_authority = review_authority
+
+    def _authorization(self, db, request):
+        self._ledger_policy(db, request)
+        rid = request["request_id"]
+        require(admission.read_approval(self.approvals, rid) == request, "not_authorized")
+        require(request["issued_at"] <= int(time.time()) < request["expires_at"], "approval_inactive")
+        bundle = self.bundle_for(rid)
+        require(isinstance(bundle, Bundle) and admission.matches(bundle.contract_digest, admission.DIGEST)
+                and isinstance(bundle.baseline, tuple) and len(bundle.baseline) == 2, "invalid_bundle")
+        admission.match_manifest_bytes(json.dumps(request).encode(), bundle.manifest)
+        for svc, ref in zip(SERVICES, bundle.baseline):
+            require(admission.matches(ref, r"ghcr\.io/azuneko1110/mortis-ai-" + svc + "@" + admission.DIGEST),
+                    "invalid_bundle")
+        digest = admission.fingerprint({"version": 1, "request": admission.fingerprint(request),
+                                        "baseline": bundle.baseline, "contract": bundle.contract_digest})
+        return bundle, digest
+
+    @contextmanager
+    def _gate(self, request):
+        with self._transaction() as db:
+            yield db, lambda: self._authorization(db, request)
+
+    def _invoke(self, plan, request, bundle):
+        self.engine.run(plan, lambda: self._activation(plan, request))
+
     def _activation(self, plan, request):
-        with _transaction(self.ledger) as db:
+        with self._transaction() as db:
             require(plan.mode == "apply" and plan.baseline != plan.desired, "invalid_activation")
             _, digest = self._authorization(db, request)
             require(digest == plan.bundle_digest, "conflicting_identity")
@@ -240,67 +352,3 @@ class Simulation:
                     and isinstance(seen.journal, dict) and seen.journal.get("identity") == plan.journal_identity()
                     and seen.journal.get("phase") == "applying", "activation_evidence_unavailable")
             _transition(db, plan.request_id, "started", "activation_intent", "before_config_change")
-
-    def run(self, raw):
-        request = admission.parse(raw)
-        rid = request["request_id"]
-        with _host_lock(self.ledger):
-            with _transaction(self.ledger) as db:
-                row = _get_row(db, rid)
-                require(row["fingerprint"] == admission.fingerprint(request), "conflicting_identity")
-                if row["state"] != "approved":
-                    return _status_fields(row)
-                self._available(db, row["target"])
-                bundle, digest = self._authorization(db, request)
-                require(digest == row["bundle_digest"], "conflicting_identity")
-                seen = self._observation(row["journal_id"])
-                require(seen is not None and seen.configured == seen.running == bundle.baseline
-                        and seen.healthy is True and seen.clean is True and seen.journal is None,
-                        "baseline_unverified")
-                db.execute("UPDATE executions SET initial_ids=? WHERE request_id=?", (json.dumps(seen.instance_ids), rid))
-                _transition(db, rid, "approved", "started", "before_fake_engine")
-                plan = _plan_from(_get_row(db, rid))
-            try:
-                self.engine.run(plan, lambda: self._activation(plan, request))
-            except Exception:
-                # A return code/exception proves neither success nor the activation boundary.
-                pass
-            self._finish(plan)
-        return self.status(rid)
-
-    def _finish(self, plan, reviewer=None):
-        seen = self._observation(plan.journal_id)
-        with _transaction(self.ledger) as db:
-            old = _get_row(db, plan.request_id)["state"]
-            expected_states = ("reconciliation_required",) if reviewer else ("started", "activation_intent")
-            require(old in expected_states, "invalid_transition")
-            activated = db.execute("SELECT 1 FROM execution_events WHERE request_id=? AND state='activation_intent'",
-                                   (plan.request_id,)).fetchone() is not None
-            result = _result_from_evidence(plan, seen, activated)
-            evidence = None if seen is None else admission.fingerprint(vars(seen))
-            if reviewer and result == "outcome_uncertain":
-                _event(db, plan.request_id, old, "insufficient_observations", reviewer, evidence)
-                return
-            _transition(db, plan.request_id, old, result, "observations_checked", reviewer, evidence)
-
-    def recover(self, rid):
-        """Inspect an abandoned slot after reacquiring the host lock. Never reenter the engine."""
-        with _host_lock(self.ledger), _transaction(self.ledger) as db:
-            old = _get_row(db, rid)["state"]
-            if old in ("started", "activation_intent"):
-                _transition(db, rid, old, "outcome_uncertain", "interrupted_execution")
-        return self.status(rid)
-
-    def reconcile(self, rid):
-        """Local operator boundary. Authority and observations come only from setup-owned adapters."""
-        with _host_lock(self.ledger):
-            with _transaction(self.ledger) as db:
-                row = _get_row(db, rid)
-                require(row["state"] in ("outcome_uncertain", "reconciliation_required"), "invalid_transition")
-                plan = _plan_from(row)
-                reviewer = self.review_authority(plan)
-                require(admission.matches(reviewer, r"[a-z][a-z0-9_-]{0,31}"), "review_not_authorized")
-                if row["state"] == "outcome_uncertain":
-                    _transition(db, rid, "outcome_uncertain", "reconciliation_required", "operator_review", reviewer)
-            self._finish(plan, reviewer)
-        return self.status(rid)

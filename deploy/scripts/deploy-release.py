@@ -341,6 +341,15 @@ def private_directory(path):
 
 def plan_release(host, base, release, only, apply, rollback=None, expect_noop=False):
     """Caller holds the exclusive deployment-directory lock through verification."""
+    _plan_release(host, base, release, only, apply, rollback, expect_noop, checkpoints=None)
+
+
+def _plan_release(host, base, release, only, apply, rollback, expect_noop, *, checkpoints):
+    if checkpoints is not None:
+        # Integration fixtures must replace both external I/O methods. No installed launcher uses this branch.
+        require(type(host).docker is not Host.docker and type(host).https is not Host.https and rollback is None,
+                "Offline checkpoints require simulated Docker and HTTPS")
+
     envpath = base / ".env"
     info = checked_files(base)
     initial = envpath.read_bytes()
@@ -365,14 +374,20 @@ def plan_release(host, base, release, only, apply, rollback=None, expect_noop=Fa
     desired = patch_env(initial, previous, target)
     host.https()
 
-    identity = uuid.uuid4().hex
+    identity = checkpoints.journal_id if checkpoints is not None else uuid.uuid4().hex
+    require(matches("[a-f0-9]{32}", identity), "Invalid release record ID")
     record = {"id": identity, "at": datetime.now(timezone.utc).isoformat(), "previous": previous,
               "target": target, "release": release, "rollback_of": rollback, "changed": changed,
               "status": "checking"}
     journal = history / (identity + ".json")
-    if apply:
+    if checkpoints is not None:
+        require(not journal.exists() and not journal.is_symlink(), "Ambiguous execution journal")
+        record["execution"] = checkpoints.journal_identity()
+    if apply or checkpoints is not None:
         history.mkdir(mode=0o700, exist_ok=True)
         private_directory(history)
+        if checkpoints is not None:
+            sync_dir(base)  # persist a newly created history directory before the independent ledger checkpoint
         save_record(journal, record)
         print("Release record:", identity, flush=True)
     try:
@@ -381,9 +396,14 @@ def plan_release(host, base, release, only, apply, rollback=None, expect_noop=Fa
         for svc in APPS:
             if svc in needed:
                 item = release[svc]
-                if apply and item != previous[svc]:
+                if apply and checkpoints is None and item != previous[svc]:
                     host.pull(svc, item["ref"])
                 host.image(svc, item["ref"], item["commit"])
+        if checkpoints is not None:
+            require(all(pair["backend"]["ref"] != ProductionTarget.legacy_backend for pair in (previous, release)),
+                    "Execution rehearsal requires the packaged release schema verifier")
+            if previous["backend"] not in (target["backend"], release["backend"]):
+                host.schema(previous["backend"])
         host.schema(release["backend"])
         if target["backend"] != release["backend"]:
             host.schema(target["backend"])
@@ -399,11 +419,19 @@ def plan_release(host, base, release, only, apply, rollback=None, expect_noop=Fa
             require(envpath.read_bytes() == initial and host.model() == model and host.snapshot(model) == (previous, ids),
                     "Configuration or running fleet changed during preflight")
             print("Verified application changes:", ", ".join(changed) or "none")
+            if checkpoints is not None and not (apply and changed):
+                checkpoints.verified()
             if not apply:
+                if checkpoints is not None:
+                    record["status"] = "verified_preflight"
+                    save_record(journal, record)
+                    checkpoints.finished()
                 return
             if changed:
                 record["status"] = "applying"
                 save_record(journal, record)  # durable previous pair before the first live edit
+                if checkpoints is not None:
+                    checkpoints.verified()  # returns only after the independent activation-intent commit
                 os.replace(tmp, envpath)
                 sync_dir(base)
                 require(host.model() == expected, "Published Compose model differs from preflight")
@@ -415,9 +443,13 @@ def plan_release(host, base, release, only, apply, rollback=None, expect_noop=Fa
             host.https()
         record["status"] = "healthy"
         save_record(journal, record)
+        if checkpoints is not None:
+            checkpoints.finished()
         print("Healthy application pair verified; release record:", identity)
     except (Exception, KeyboardInterrupt) as error:
         if apply:
+            if checkpoints is not None:
+                record["failure_checkpoint"] = record["status"]
             record["status"] = "failed"
             record["reason"] = str(error) if isinstance(error, Refused) else "interrupted or invalid local state"
             try:
