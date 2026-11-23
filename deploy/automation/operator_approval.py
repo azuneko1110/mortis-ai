@@ -58,11 +58,15 @@ def validate_policy(policy):
 
 
 def validate_decision(raw, policy, now):
+    validate_policy(policy)
+    return _validate_decision(raw, policy, now, NAMESPACE)
+
+
+def _validate_decision(raw, policy, now, namespace):
     decision = object_from(raw)
     require(set(decision) == {"format", "policy", "request", "manifest", "ci",
                               "verification_artifact", "artifact_expires_at"}
-            and decision["format"] == NAMESPACE, "invalid_decision")
-    validate_policy(policy)
+            and decision["format"] == namespace, "invalid_decision")
     require(encode(decision["policy"]) == encode(policy), "policy_mismatch")
     req_raw = encode(decision["request"])
     req = admission.parse(req_raw)
@@ -113,25 +117,30 @@ def check_instance(target):
     require(read_file(lab / "target", 128, owner=0, mode=0o444) == (target + "\n").encode(), "wrong_target")
 
 
-def verify_signature(raw, signature, signers):
+def verify_signature(raw, signature, signers, *, principal=PRINCIPAL, namespace=NAMESPACE):
     require(isinstance(signature, bytes) and 0 < len(signature) <= SIGNATURE_LIMIT, "invalid_signature")
     with tempfile.NamedTemporaryFile() as temp:
         temp.write(signature)
         temp.flush()
         result = subprocess.run(
-            ["/usr/bin/ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", PRINCIPAL,
-             "-n", NAMESPACE, "-s", temp.name], input=raw, stdout=subprocess.DEVNULL,
+            ["/usr/bin/ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", principal,
+             "-n", namespace, "-s", temp.name], input=raw, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, timeout=5)
     require(result.returncode == 0, "invalid_signature")
 
 
 def initialize(path, target):
     """Provision once, as the approval owner, in a pre-provisioned private directory."""
+    _initialize(path, target, application_id=0)
+
+
+def _initialize(path, target, application_id):
     require(admission.matches(target, r"rehearsal-[a-f0-9]{32}"), "invalid_policy")
     os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     with closing(admission.open_ledger(path)) as db, db:
         db.execute("PRAGMA synchronous=EXTRA")
         db.execute("BEGIN IMMEDIATE")
+        db.execute(f"PRAGMA application_id={int(application_id)}")
         db.execute("CREATE TABLE instance(target TEXT PRIMARY KEY)")
         db.execute("INSERT INTO instance VALUES(?)", (target,))
         db.execute("CREATE TABLE approvals(id TEXT PRIMARY KEY, decision BLOB NOT NULL, signature BLOB NOT NULL,"
@@ -147,10 +156,16 @@ def initialize(path, target):
 def operate(path, policy, signers, action, *, raw=b"", signature=b"", rid=None):
     """Serialize publication and revocation. Check is a read-only, point-in-time decision."""
     validate_policy(policy)
+    return _operate(path, policy, signers, action, raw=raw, signature=signature, rid=rid,
+                    validate=validate_decision, principal=PRINCIPAL, namespace=NAMESPACE, application_id=0)
+
+
+def _operate(path, policy, signers, action, *, validate, principal, namespace, application_id,
+             raw=b"", signature=b"", rid=None):
     require(action in ("publish", "revoke", "check"), "unknown_action")
     if action == "publish":
-        verify_signature(raw, signature, signers)
-        rid = validate_decision(raw, policy, int(time.time()))["request_id"]
+        verify_signature(raw, signature, signers, principal=principal, namespace=namespace)
+        rid = validate(raw, policy, int(time.time()))["request_id"]
     elif action == "check":
         presented = admission.parse(raw)
         rid = presented["request_id"]
@@ -163,6 +178,7 @@ def operate(path, policy, signers, action, *, raw=b"", signature=b"", rid=None):
         else:
             db.execute("PRAGMA synchronous=EXTRA")
             db.execute("BEGIN IMMEDIATE")
+        require(db.execute("PRAGMA application_id").fetchone() == (application_id,), "wrong_store")
         require(db.execute("SELECT target FROM instance").fetchall() == [(policy["target"],)], "wrong_target")
         revoked = db.execute("SELECT revoked_at FROM revocations WHERE id=?", (rid,)).fetchone()
         now = int(time.time())
@@ -173,7 +189,7 @@ def operate(path, policy, signers, action, *, raw=b"", signature=b"", rid=None):
             return dict(result, status="revoked", at=revoked[0] if revoked else now)
         require(revoked is None, "approval_revoked")
         if action == "publish":
-            validate_decision(raw, policy, now)
+            validate(raw, policy, now)
             require(db.execute("SELECT 1 FROM approvals WHERE id=?", (rid,)).fetchone() is None, "id_already_used")
             db.execute("INSERT INTO approvals VALUES(?,?,?,?,?)", (rid, raw, signature, now, os.geteuid()))
             status = "published"
@@ -181,11 +197,11 @@ def operate(path, policy, signers, action, *, raw=b"", signature=b"", rid=None):
             row = db.execute("SELECT decision,signature,published_at FROM approvals WHERE id=?", (rid,)).fetchone()
             require(row is not None, "unknown_approval")
             raw, signature, now = row
-            verify_signature(raw, signature, signers)
-            authorized = validate_decision(raw, policy, int(time.time()))
+            verify_signature(raw, signature, signers, principal=principal, namespace=namespace)
+            authorized = validate(raw, policy, int(time.time()))
             require(authorized == presented, "request_mismatch")
             status = "matched"
-        return dict(result, status=status, published_at=now, signer=PRINCIPAL,
+        return dict(result, status=status, published_at=now, signer=principal,
                     decision_sha256=hashlib.sha256(raw).hexdigest())
 
 

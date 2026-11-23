@@ -40,7 +40,7 @@ def sign(key, raw, namespace=approval.NAMESPACE):
                           input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
 
 
-class CollectionTests(fixtures.PublishedReleaseFixture):
+class CollectionFixture(fixtures.PublishedReleaseFixture):
     def setUp(self):
         super().setUp()
         self.policy = policy_for(self.manifest["images"])
@@ -87,6 +87,8 @@ class CollectionTests(fixtures.PublishedReleaseFixture):
         return collector.collect(self.gh, self.registry_client, self.policy, "73", "2", fixtures.SHA,
                                  "81", "2", "frontend", "apply", "600")
 
+
+class CollectionTests(CollectionFixture):
     def test_verified_release_to_signed_approval_and_revocation(self):
         root = Path(self.temp.name)
         key, signers = fixture_signer(root)

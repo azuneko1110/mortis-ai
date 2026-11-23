@@ -19,6 +19,15 @@ _spec.loader.exec_module(release)
 
 def collect(github, registry, policy, pub, attempt, sha, verifier, verifier_attempt, scope, mode, ttl):
     approval.validate_policy(policy)
+    decision = _verified_decision(github, registry, policy, pub, attempt, sha, verifier, verifier_attempt,
+                                  scope, mode, ttl, approval.NAMESPACE)
+    raw = approval.encode(decision)
+    approval.validate_decision(raw, policy, int(time.time()))
+    return raw
+
+
+def _verified_decision(github, registry, policy, pub, attempt, sha, verifier, verifier_attempt, scope, mode,
+                       ttl, namespace):
     for number in (pub, attempt, verifier, verifier_attempt):
         admission.require(admission.matches(number, r"[1-9][0-9]{0,18}") and approval.valid_number(int(number)),
                           "invalid_selector")
@@ -43,13 +52,10 @@ def collect(github, registry, policy, pub, attempt, sha, verifier, verifier_atte
     request.update(request_id=secrets.token_hex(16), target=policy["target"], issued_at=now,
                    expires_at=min(now + int(ttl), expires), verifier_run_id=vid,
                    verifier_attempt=vat, verifier_sha=code_sha)
-    decision = {"format": approval.NAMESPACE, "policy": policy, "request": request,
-                "ci": record["ci"], "artifact_expires_at": expires,
-                "verification_artifact": {"id": artifact["id"], "digest": artifact["digest"]},
-                "manifest": evidence["manifest"].decode("utf-8")}
-    raw = approval.encode(decision)
-    approval.validate_decision(raw, policy, now)
-    return raw
+    return {"format": namespace, "policy": policy, "request": request,
+            "ci": record["ci"], "artifact_expires_at": expires,
+            "verification_artifact": {"id": artifact["id"], "digest": artifact["digest"]},
+            "manifest": evidence["manifest"].decode("utf-8")}
 
 
 def main(args):

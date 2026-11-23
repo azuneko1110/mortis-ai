@@ -1,0 +1,211 @@
+name: mortis-ai-rehearsal
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-database-environment: &database-environment
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: mortis_ai_rehearsal
+  DB_USER: mortis_rehearsal
+  DB_PASSWORD: ${DB_PASSWORD:?Set a fresh rehearsal database password}
+
+services:
+  caddy:
+    image: docker.io/library/caddy@sha256:${CADDY_SHA256:?Verified Caddy digest required}
+    platform: linux/amd64
+    pull_policy: never
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:443:443"
+    volumes:
+      - type: bind
+        source: ./Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/mortis-rehearsal-tls/server.pem
+        target: /etc/caddy/rehearsal-tls/server.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/mortis-rehearsal-tls/server-key.pem
+        target: /etc/caddy/rehearsal-tls/server-key.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [proxy]
+    depends_on:
+      frontend:
+        condition: service_healthy
+    mem_limit: 128m
+    stop_grace_period: 30s
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  frontend:
+    image: ghcr.io/azuneko1110/mortis-ai-frontend@sha256:${FRONTEND_SHA256:?Verified frontend digest required}
+    platform: linux/amd64
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      BACKEND_API_URL: http://backend:8080
+      PUBLIC_ORIGIN: https://mortis-rehearsal.test
+      NODE_OPTIONS: --max-old-space-size=256
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,noexec,size=32m,mode=1777
+    networks: [proxy, application]
+    depends_on:
+      backend:
+        condition: service_healthy
+    # Loopback-only liveness; application requests require the Caddy peer.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz',{redirect:'manual',signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.status===204?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: 512m
+    stop_grace_period: 60s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  backend:
+    image: ghcr.io/azuneko1110/mortis-ai-backend@sha256:${BACKEND_SHA256:?Verified backend digest required}
+    platform: linux/amd64
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      <<: *database-environment
+      APP_HOST: 0.0.0.0
+      APP_PORT: "8080"
+      # Deliberately fixed: a host/development environment cannot disable Secure.
+      SESSION_COOKIE_SECURE: "true"
+      SESSION_TIMEOUT: 30m
+      PORTRAIT_STORAGE_DIR: /var/lib/mortis/portraits
+      JAVA_TOOL_OPTIONS: -Xms256m -Xmx768m
+      SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 30s
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "2"
+      LLM_PROVIDER: openai
+      OPENAI_API_KEY: ""
+      XAI_API_KEY: ""
+      MEMORY_SEMANTIC_ENABLED: "false"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,noexec,size=384m,mode=1777
+    volumes:
+      - portraits:/var/lib/mortis/portraits
+    networks: [application, database, provider_egress]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # TCP liveness only. Release acceptance separately checks COMPLETE/V19.
+    # This does NOT prove continued database readiness or provider availability.
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    mem_limit: 1536m
+    stop_grace_period: 60s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  postgres:
+    image: docker.io/pgvector/pgvector@sha256:${POSTGRES_SHA256:?Verified PG17 pgvector digest required}
+    platform: linux/amd64
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mortis_ai_rehearsal
+      POSTGRES_USER: mortis_rehearsal
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a fresh rehearsal database password}
+    command:
+      [
+        "postgres",
+        "-c",
+        "shared_buffers=128MB",
+        "-c",
+        "work_mem=4MB",
+        "-c",
+        "maintenance_work_mem=64MB",
+        "-c",
+        "max_connections=30",
+      ]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 768m
+    stop_grace_period: 60s
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  installer:
+    image: ghcr.io/azuneko1110/mortis-ai-backend@sha256:${BACKEND_SHA256:?Verified backend digest required}
+    platform: linux/amd64
+    pull_policy: never
+    profiles: [maintenance]
+    restart: "no"
+    environment:
+      <<: *database-environment
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx512m
+    # Safe default even if someone starts the maintenance profile explicitly.
+    command:
+      - --installation-command=status
+      - --confirm-database=postgres:5432/mortis_ai_rehearsal
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,noexec,size=64m,mode=1777
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 768m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+networks:
+  proxy: {}
+  application:
+    internal: true
+  database:
+    internal: true
+  provider_egress:
+    internal: true
+
+# Fresh volumes scoped to mortis-ai-rehearsal.
+volumes:
+  postgres_data: {}
+  portraits: {}
+  caddy_data: {}
+  caddy_config: {}
