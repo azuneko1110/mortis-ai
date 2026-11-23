@@ -4,6 +4,8 @@ The admission and simulation modules support offline request admission, an in-me
 
 The separate [Phase 2.4B.2 operator procedure](PHASE_2_4B_2.md) covers independent release collection on a workstation, an operator signature, and a host-local publisher with its own approval and revocation store. The transport and execution interfaces are outside that publisher.
 
+[Phase 2.4B.2 core acceptance results](PHASE_2_4B_2_RESULTS.md)
+
 The [Phase 2.2 rehearsal design](PHASE_2_2.md) specifies the independent operator approval flow, fixed disposable target, execution state transitions, crash recovery and provisioning gates.
 
 The [Phase 2.3 simulation](PHASE_2_3.md) implements the execution ledger and demonstrates interrupted activation, lost responses and evidence-based recovery using independent local fixtures.
