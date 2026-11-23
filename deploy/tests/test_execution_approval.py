@@ -16,10 +16,11 @@ from deploy.tests import test_operator_approval as operator
 
 
 class ExecutionApprovalFixture(operator.CollectionFixture):
+    marker = "rehearsal-" + "1" * 32
+
     def setUp(self):
         super().setUp()
         self.root = Path(self.temp.name)
-        self.marker = "rehearsal-" + "1" * 32
         repo = 1453294300
         for row in (self.publisher, self.attempt, self.verifier_run, self.selected, *(v[0] for v in self.ci.values())):
             for name in ("repository", "head_repository"):

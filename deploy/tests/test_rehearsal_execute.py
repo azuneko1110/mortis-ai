@@ -110,10 +110,10 @@ class IntegratedFixture(a2.ExecutionApprovalFixture):
             engine._plan_release(self.host, self.base, engine.manifest(path), only, plan.mode == "apply", None, False,
                                 checkpoints=replace(checkpoints, verified=verified))
 
-    def issue(self, scope="frontend", mode="apply", key="f"):
+    def issue(self, scope="frontend", mode="apply", key="f", request_id=None):
         self.record.update(scope=scope, mode=mode)
         self.proof_archive()
-        with patch.object(operator.collector.secrets, "token_hex", return_value=key*32):
+        with patch.object(operator.collector.secrets, "token_hex", return_value=request_id or key*32):
             raw = execution.collect(self.gh, self.registry_client, self.policy, self.marker, self.observed, "73",
                                     "2", operator.fixtures.SHA, "81", "2", scope, mode, "600")
         signature = operator.sign(self.key, raw, execution.NAMESPACE)
