@@ -13,17 +13,18 @@ from unittest.mock import patch
 
 from deploy.automation import b1_boundary as b1
 from deploy.automation import b2_coordination as b2
+from deploy.tests import b2_hold_probe as hold
 
 BASE = Path("/var/lib/mortis-rehearsal-b2-fixture")
 CASES = ("claim-first", "revoke-first", "revoke-activation", "kill-claim", "lost-ack", "kill-helper")
 OWNER, WORKER = "m24execapprove", "m24b1exec"
 
 
-def export():
+def export(*, supplemental=False):
     # Run only in an empty local directory as a non-root developer.
     from deploy.tests.test_rehearsal_execute import IntegratedFixture, operator
     b2.require(os.geteuid() != 0 and not any(Path.cwd().iterdir()), "fresh_directory_required")
-    for case in CASES:
+    for case in ((hold.CASE,) if supplemental else CASES):
         folder = Path(case)
         folder.mkdir()
         export_case(folder, IntegratedFixture, operator)
@@ -40,6 +41,12 @@ def export_case(folder, fixture_type, operator):
                     "allowed_signers": (fixture.root / "config/allowed_signers").read_bytes(),
                     "policy": b2.approval.encode(fixture.policy), "observation": fixture.observed,
                     "manifest": operator.fixtures.encode(fixture.manifest)}
+        if folder.name == hold.CASE:
+            with patch.object(operator.collector.secrets, "token_hex", return_value=os.urandom(16).hex()):
+                second = fixture.collect()
+            material["decision-b"] = second
+            material["signature-b"] = operator.sign(fixture.key, second, b2.execution.NAMESPACE)
+            hold.requests(raw, second)
         for name, data in material.items():
             with (folder / name).open("xb") as output:
                 output.write(data)
@@ -55,14 +62,19 @@ def wait_for(predicate):
 
 
 def drill(action, case):
-    b2.require(case in CASES and action in ("seed", "init-ledger", "owner", "worker", "recover"), "invalid_drill")
-    is_owner = action in ("owner", "seed")
+    supplemental = case == hold.CASE
+    if supplemental:
+        b2.require(action in hold.ACTIONS, "invalid_drill")
+    else:
+        b2.require(case in CASES and action in ("seed", "init-ledger", "owner", "worker", "recover"), "invalid_drill")
+    is_owner = action in ("owner", "seed", "owner-a", "owner-b", "owner-audit")
     role, peer = (OWNER, WORKER) if is_owner else (WORKER, OWNER)
     b1.local_target(role)  # enforce real host, marker, account, primary group and locked shell
     b2.require(set(os.environ) <= {"PATH", "LANG", "LC_CTYPE"} and os.environ.get("PATH") == "/usr/bin:/bin",
                "unexpected_environment")
-    folder = BASE / case
-    public = BASE / "public" / case
+    base = hold.BASE if supplemental else BASE
+    folder = base / case
+    public = base / "public" / case
     b2.approval.check_directory(public, 0, 0o755)
     def read(name):
         return b2.approval.read_file(public / name, b2.approval.LIMIT, owner=0, mode=0o444)
@@ -106,54 +118,76 @@ def drill(action, case):
     anchor = os.open(gates, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         order = b2.OrderingLock(anchor, tuple(pins["gate"]), 0)
-        phases = ["prepare", "claim"]
-        if case not in ("revoke-first", "kill-claim"):
-            phases.append("activation")
-        if case in ("revoke-activation", "lost-ack", "kill-helper"):
-            phases.append("finish")
         ipc = folder / "ipc"
         b2.approval.check_directory(ipc, pwd.getpwnam(OWNER).pw_uid, 0o2710)
-        if action == "owner":
+        decisions = {rid: (raw, sig)}
+        if supplemental:
+            raw_b, sig_b = read("decision-b"), read("signature-b")
+            a, b = hold.requests(raw, raw_b)
+            decisions[b["request_id"]] = (raw_b, sig_b)
+            phases = hold.endpoints(action)
+        else:
+            phases = ["prepare", "claim"]
+            if case not in ("revoke-first", "kill-claim"):
+                phases.append("activation")
+            if case in ("revoke-activation", "lost-ack", "kill-helper"):
+                phases.append("finish")
+        if is_owner:
             owner = b2.ApprovalOwner(store, target, signers, lambda: (policy, observed), order, tuple(pins["owner"]),
                                      role_uids=(os.getuid(), peer_uid))
-            serve_schedule(owner, phases, ipc, case, raw, sig, rid)
+            if supplemental:
+                hold.owner_step(action, owner, decisions, lambda label: accept_one(ipc, label))
+            else:
+                serve_schedule(owner, phases, ipc, case, raw, sig, rid)
         else:
-            evidence, observe, fake_engine = fixture_driver(db, ipc, case, policy, observed, manifest)
-            worker = b2.FixtureCoordinator(db, order, connector(phases, ipc), lambda _: (raw, sig), signers,
+            checkpoint = "kill-claim" if supplemental else case
+            evidence, observe, fake_engine = fixture_driver(db, ipc, checkpoint, policy, observed, manifest)
+            worker = b2.FixtureCoordinator(db, order, connector(phases, ipc), decisions.__getitem__, signers,
                                            evidence, observe, fake_engine, lambda _: None, tuple(pins["worker"]),
                                            role_uids=(os.getuid(), peer_uid))
-            run_worker(worker, action, case, rid, wire, ipc)
+            if supplemental:
+                if action == "worker-a":
+                    wait_for(lambda: (ipc / "prepare-a.ready").exists())  # owner has published both decisions
+                hold.worker_step(action, worker, a, b)
+            else:
+                run_worker(worker, action, case, rid, wire, ipc)
     finally:
         os.close(anchor)
+
+
+@contextmanager
+def accept_one(ipc, label):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        listener.settimeout(12)
+        address = ipc / label
+        listener.bind(str(address))  # Never unlink or rebind an old endpoint.
+        os.chmod(address, 0o660)
+        listener.listen(1)
+        (ipc / (label + ".ready")).touch(exist_ok=False)
+        conn, _ = listener.accept()
+        with conn:
+            yield conn
 
 
 def serve_schedule(owner, phases, ipc, case, raw, sig, rid):
     owner.mutate("publish", raw=raw, signature=sig)
     for phase in phases:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
-            listener.settimeout(12)
-            address = ipc / phase
-            listener.bind(str(address))  # fresh directory; never unlink or rebind a previous endpoint
-            os.chmod(address, 0o660)
-            listener.listen(1)
-            (ipc / (phase + ".ready")).touch(exist_ok=False)
-            conn, _ = listener.accept()
-            with conn:
-                send = b2.Channel.send
-                def send_reply(channel, obj):
-                    if case == "kill-helper" and phase == "activation" and "accepted" in obj:
-                        os.kill(os.getpid(), signal.SIGKILL)  # only this disposable helper
-                    if case == "lost-ack" and phase == "activation" and "accepted" in obj:
-                        raise b2.Refusal("injected_lost_response")
-                    send(channel, obj)
-                try:
-                    with patch.object(b2.Channel, "send", send_reply):
-                        owner.serve_once(conn)
-                except b2.Refusal as exc:
-                    expected = (str(exc) == "approval_revoked" and case.startswith("revoke-")
-                                or str(exc) == "injected_lost_response" and case == "lost-ack")
-                    if not expected:
-                        raise
+        with accept_one(ipc, phase) as conn:
+            send = b2.Channel.send
+            def send_reply(channel, obj):
+                if case == "kill-helper" and phase == "activation" and "accepted" in obj:
+                    os.kill(os.getpid(), signal.SIGKILL)  # only this disposable helper
+                if case == "lost-ack" and phase == "activation" and "accepted" in obj:
+                    raise b2.Refusal("injected_lost_response")
+                send(channel, obj)
+            try:
+                with patch.object(b2.Channel, "send", send_reply):
+                    owner.serve_once(conn)
+            except b2.Refusal as exc:
+                expected = (str(exc) == "approval_revoked" and case.startswith("revoke-")
+                            or str(exc) == "injected_lost_response" and case == "lost-ack")
+                if not expected:
+                    raise
         if (phase == "prepare" and case == "revoke-first"
                 or phase == "claim" and case == "revoke-activation"
                 or phase == "activation" and case == "claim-first"):
@@ -262,6 +296,8 @@ def run_worker(worker, action, case, rid, wire, ipc):
 if __name__ == "__main__":
     if sys.argv[1:] == ["export"]:
         export()
+    elif sys.argv[1:] == ["export-hold"]:
+        export(supplemental=True)
     else:
         # The published fixture uses a fixed synthetic clock. Never alter the OS clock.
         with patch.object(time, "time", return_value=1893456000):
