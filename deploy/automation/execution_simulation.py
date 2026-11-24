@@ -202,7 +202,7 @@ class ExecutionLedger:
         request = admission.parse(raw)
         rid = request["request_id"]
         fp = admission.fingerprint(request)
-        with self._gate(request) as (db, authorize):
+        with self._gate(request, "prepare") as (db, authorize):
             self._available(db, request["target"])
             bundle, digest = authorize()
             row = db.execute("SELECT fingerprint,bundle_digest FROM executions WHERE request_id=?", (rid,)).fetchone()
@@ -235,7 +235,7 @@ class ExecutionLedger:
                 require(row["fingerprint"] == admission.fingerprint(request), "conflicting_identity")
                 if row["state"] != "approved":
                     return _status_fields(row)
-            with self._gate(request) as (db, authorize):
+            with self._gate(request, "claim") as (db, authorize):
                 row = _get_row(db, rid)
                 require(row["fingerprint"] == admission.fingerprint(request), "conflicting_identity")
                 self._available(db, row["target"])
@@ -334,7 +334,7 @@ class Simulation(ExecutionLedger):
         return bundle, digest
 
     @contextmanager
-    def _gate(self, request):
+    def _gate(self, request, phase):
         with self._transaction() as db:
             yield db, lambda: self._authorization(db, request)
 

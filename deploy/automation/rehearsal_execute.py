@@ -135,7 +135,7 @@ class OfflineCoordinator(ledger.ExecutionLedger):
             raise Refusal("authorization_unavailable") from None
 
     @contextmanager
-    def _gate(self, request):
+    def _gate(self, request, phase):
         with self._approval_snapshot(request["target"]) as store, self._transaction() as db:
             self._ledger_policy(db, request)
             yield db, lambda: self._signed_bundle(store, request)
@@ -157,6 +157,10 @@ class OfflineCoordinator(ledger.ExecutionLedger):
         row = store.execute("SELECT decision,signature FROM approvals WHERE id=?", (rid,)).fetchone()
         require(row is not None, "unknown_approval")
         raw, signature = row
+        return self._verify_copy(raw, signature, request)
+
+    def _verify_copy(self, raw, signature, request):
+        rid = request["request_id"]
         approval.verify_signature(raw, signature, self.signers, principal=execution.PRINCIPAL,
                                   namespace=execution.NAMESPACE)
         scan_started = int(time.time())
@@ -204,7 +208,7 @@ class OfflineCoordinator(ledger.ExecutionLedger):
 
     def _verified(self, plan, request):
         changed_apply = plan.mode == "apply" and plan.desired != plan.baseline
-        with self._gate(request) as (db, authorize):
+        with self._gate(request, "activation" if changed_apply else "verify") as (db, authorize):
             bundle, digest = authorize()
             require(digest == plan.bundle_digest and bundle.app_ids == plan.initial_ids[:2], "conflicting_identity")
             seen = self._observation(plan.journal_id)
