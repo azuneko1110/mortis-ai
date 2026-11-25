@@ -17,6 +17,7 @@ class PreflightTests(unittest.TestCase):
             self.s.owner.publish(c.signed_fixture(rid))
         for decision in (self.a, self.b):
             self.s.prepare(decision)
+            self.s.authorize(decision)
 
     def counts(self, ordinal):
         entry = self.s.daemon.counts[(c.INSTALL, c.A, "submit", ordinal)]
@@ -402,3 +403,368 @@ class PreflightTests(unittest.TestCase):
                 self.assertEqual(self.s.status(c.A), "held")
                 self.assertEqual(self.s.execute(self.a), "held")
                 self.assertEqual(self.s.daemon.operations, list(c.VERBS))
+
+    def test_overlapping_withdrawals_survive_restart_in_both_orders(self):
+        for first, second in ((c.A, c.B), (c.B, c.A)):
+            with self.subTest(first=first):
+                self.reset()
+                pending = []
+                def overlap(_):
+                    pending.append(self.s.owner.revoke(second))
+                self.s.clock.at("owner.revoked.commit", overlap)
+                outcome = self.s.owner.revoke(first)
+                self.s.restart()
+                for sequence, rid in enumerate((first, second), 3):
+                    status = self.s.owner.status(rid)
+                    self.assertEqual((status["disposition"], status["request_seq"]), ("revoked", sequence))
+                    with self.assertRaisesRegex(Refused, "invalid_approval_change"):
+                        self.s.owner.publish(c.signed_fixture(rid))
+                self.assertEqual((outcome, pending), ("committed", ["pending"]))
+                with self.assertRaisesRegex(Refused, "approval_revoked"):
+                    self.s.execute(self.a)
+                self.check_hold()
+
+    def test_terminal_head_must_be_the_last_legal_operation_chain(self):
+        for field, value in (("ordinal", 0), ("owner_sequence", 0), ("event", 1), ("extra_event", None)):
+            with self.subTest(field=field):
+                self.reset()
+                self.success()
+                row = self.s.ledger.read(c.A)
+                if field == "extra_event":
+                    row["events"].append(row["claim_projection"])
+                else:
+                    row[field] = value
+                self.s.ledger.write(c.A, row, "test.corruption")
+                self.check_hold(3)
+
+    def test_wrong_image_same_object_stops_start(self):
+        self.s.clock.at("before.start", lambda _: setattr(self.s.daemon, "verifier_image", digest("other")))
+        with self.assertRaisesRegex(Refused, "fleet_changed"):
+            self.s.execute(self.a)
+        self.assertEqual(self.counts(2), (0, 0, 0, 0))
+        self.check_hold(1)
+
+    def test_expiry_at_actual_ledger_commit(self):
+        for stage in ("pending", "confirmed"):
+            for clock in ("now", "utc_offset"):
+                with self.subTest(stage=stage, clock=clock):
+                    self.reset()
+                    self.s.clock.at("ledger." + stage + ".commit", lambda _: setattr(self.s.clock, clock, 101))
+                    with self.assertRaises(Refused):
+                        self.s.execute(self.a)
+                    row = self.s.ledger.read(c.A)
+                    self.assertEqual(row["state"], "approved" if stage == "pending" else "started")
+                    self.assertEqual(row["confirmed"], stage == "pending")
+                    self.assertEqual(self.counts(1), (0, 0, 0, 0))
+                    self.check_hold()
+
+    def test_reader_excluded_during_approval_commit(self):
+        def enter(_):
+            with self.assertRaisesRegex(Refused, "approval_writer_busy"):
+                with self.s.ordering.shared("committer"):
+                    self.fail("snapshot opened during an exclusive transaction")
+        self.s.clock.at("owner.revoked.commit", enter)
+        self.assertEqual(self.s.owner.revoke(c.A), "committed")
+        self.s.restart()
+        self.assertEqual(self.s.owner.status(c.A)["disposition"], "revoked")
+
+    def test_status_rejects_wrong_identity_stale_and_missing_witnesses(self):
+        for case in ("ledger_id", "ledger_journal", "old_event", "pending_event", "journal_id", "no_closure",
+                     "no_agreement", "no_journal", "no_grant", "owner_rollback", "quiescence"):
+            with self.subTest(case=case):
+                self.reset()
+                self.success()
+                row, log = self.s.ledger.read(c.A), self.s.journal.read(c.A)
+                if case == "ledger_id":
+                    row["events"][0][1] = c.B
+                elif case == "ledger_journal":
+                    row["claim"]["journal_id"] = "other"
+                elif case == "old_event":
+                    row["projection"] = row["events"][9]
+                elif case == "pending_event":
+                    del row["events"][6]
+                elif case == "journal_id":
+                    log["journal"]["journal_id"] = "other"
+                elif case == "no_closure":
+                    record = self.s.lifecycle.store.read(c.A)
+                    record["admission"] = None
+                    self.s.lifecycle.store.write(c.A, record, "test.corruption")
+                elif case == "no_grant":
+                    record = self.s.lifecycle.store.read(c.A)
+                    del record["grant"]
+                    self.s.lifecycle.store.write(c.A, record, "test.corruption")
+                elif case == "owner_rollback":
+                    self.s.approvals.restore({})
+                elif case == "quiescence":
+                    log["journal"]["quiescence"] = digest("unknown")
+                else:
+                    del log[case.removeprefix("no_")]
+                self.s.ledger.write(c.A, row, "test.corruption")
+                self.s.journal.write(c.A, log, "test.corruption")
+                self.check_hold(3)
+
+    def test_image_binding_through_start_and_final_evidence(self):
+        self.success()
+        log = self.s.journal.read(c.A)
+        object_id = log["result1"]["object_id"]
+        for i, verb in enumerate(c.VERBS, 1):
+            self.assertEqual(log[f"spend{i}"]["image"], self.a.pair[1])
+            self.assertEqual(log["journal"]["receipts"][i - 1], dict(
+                verb=verb, role="verifier", image=self.a.pair[1], object_id=object_id))
+        # Present an internally rehashed success, including a matching closure. The
+        # underlying start receipt still identifies an image outside the fixed plan.
+        log["receipt2"]["image"] = digest("other")
+        log["journal"]["receipts"][1] = log["receipt2"]
+        jhash = digest(log["journal"])
+        row = self.s.ledger.read(c.A)
+        row["finish"]["query"]["final_journal_digest"] = jhash
+        log["agreement"].update(journal=jhash, finish=digest(row["finish"]))
+        self.s.ledger.write(c.A, row, "test.corruption")
+        self.s.journal.write(c.A, log, "test.corruption")
+        outside = self.s.lifecycle.status(c.A)
+        outside["closure"] = digest(log["agreement"])
+        self.s.lifecycle.store.write(c.A, dict(grant=self.s.lifecycle.selected(c.A), admission=outside), "test.corruption")
+        self.check_hold(3)
+
+    def test_image_replacement_during_start_handoff_or_after_acceptance(self):
+        for barrier, counts in (("transport.last_byte", (1, 1, 0, 0)), ("daemon.accepted", (1, 1, 1, 0))):
+            with self.subTest(barrier=barrier):
+                self.reset()
+                def replace_image(_):
+                    self.s.daemon.verifier_image = digest("other")
+                self.s.clock.at("before.start", lambda _: self.s.clock.at(barrier, replace_image))
+                with self.assertRaisesRegex(Refused, "verifier_replaced"):
+                    self.s.execute(self.a)
+                self.assertEqual(self.counts(2), counts)
+                self.check_hold(1)
+
+    def test_same_id_stale_good_observation_cannot_start_wrong_image(self):
+        from unittest.mock import patch
+        original = c.Mediator.sample
+        def replay(mediator, ready, origin, final):
+            report = original(mediator, ready, origin, final)
+            if origin:
+                # Fresh envelope enclosing the previous approved image's fleet projection.
+                report["fleet_digest"] = digest(c.expected_view(1, origin["object_id"]))
+            return report
+        self.s.clock.at("before.start", lambda _: setattr(self.s.daemon, "verifier_image", digest("other")))
+        with patch.object(c.Mediator, "sample", replay), self.assertRaisesRegex(Refused, "fleet_changed"):
+            self.s.execute(self.a)
+        self.assertEqual(self.counts(2), (0, 0, 0, 0))
+        self.check_hold(1)
+
+    def test_external_selection_and_ack_precede_any_attachment(self):
+        from unittest.mock import patch
+        for case in ("absent", "grant_for_B", "wrong_install", "wrong_launch", "unavailable",
+                     "outside.launch.commit", "outside.launch.ack", "supervisor.before_attach"):
+            with self.subTest(case=case):
+                self.reset()
+                if case in ("absent", "grant_for_B"):
+                    grants = {c.B: self.s.lifecycle.store.read(c.B)} if case == "grant_for_B" else {}
+                    self.s.lifecycle.store.restore(grants)
+                elif case in ("wrong_install", "wrong_launch"):
+                    g = self.s.lifecycle.selected(c.A)
+                    if case == "wrong_install":
+                        g["identity"]["installation"] = "other"
+                    else:
+                        g["launch"] = "other"
+                    self.s.lifecycle.store.write(c.A, dict(grant=g, admission=None), "test.corruption")
+                elif case == "unavailable":
+                    self.s.lifecycle.available = False
+                else:
+                    self.s.clock.crash_at(case)
+                with patch.object(c, "Mediator", side_effect=AssertionError("premature attachment")):
+                    if case in ("wrong_install", "wrong_launch"):
+                        self.assertEqual(self.s.execute(self.a), "held")
+                    else:
+                        with self.assertRaises((Refused, Interrupted)):
+                            self.s.execute(self.a)
+                durable = case in ("outside.launch.ack", "supervisor.before_attach")
+                self.assertEqual(self.s.lifecycle.status(c.A) is not None, durable)
+                self.assertFalse(self.s.journal.read(c.A))
+                self.assertEqual(self.counts(1), (0, 0, 0, 0))
+                if durable:
+                    self.check_hold()
+        self.reset()
+        self.success()
+        trace = self.s.clock.trace
+        self.assertLess(trace.index("outside.launch.ack"), trace.index("supervisor.attached"))
+        self.assertLess(trace.index("supervisor.attached"), trace.index("actuator.reservation.file_sync"))
+
+    def test_prepare_and_status_replays_cannot_attach_mediator(self):
+        from unittest.mock import patch
+        for completed in (True, False):
+            self.reset()
+            if completed:
+                self.success()
+            else:
+                self.s.clock.crash_at("spent.create")
+                with self.assertRaises(Interrupted):
+                    self.s.execute(self.a)
+            self.s.restart()
+            with patch.object(c, "Mediator", side_effect=AssertionError("status acquired transport")):
+                self.assertEqual(self.s.execute(self.a), "completed" if completed else "held")
+                fresh = c.Simulation()
+                fresh.owner.publish(self.a)
+                fresh.prepare(self.a)
+                self.assertIsNone(fresh.lifecycle.status(c.A))
+
+    def test_proof_handlers_are_independently_required(self):
+        from unittest.mock import patch
+        for peer in (c.Committer, c.LedgerReader):
+            self.reset()
+            with patch.object(peer, "projection", side_effect=Refused("unavailable")), self.assertRaisesRegex(
+                    Refused, "unavailable"):
+                self.s.execute(self.a)
+            self.assertNotIn("spend1", self.s.journal.read(c.A))
+            self.check_hold()
+
+    def test_copy_cannot_deliver_suspended_final_instruction(self):
+        image = self.s.guest_image()
+        returned = []
+        def fork(deliver):
+            self.s.restore_copy(image)
+            with self.assertRaisesRegex(Refused, "lineage_denied"):
+                deliver()
+            returned.append(True)
+        self.s.clock.at("transport.last_byte", fork)
+        with self.assertRaisesRegex(Refused, "lineage_denied"):
+            self.s.execute(self.a)
+        self.assertEqual(returned, [True])
+        self.assertEqual(self.counts(1), (1, 0, 0, 0))
+        self.assertEqual(self.s.status(c.B), "held")
+
+    def test_clone_retirement_does_not_cancel_original_accepted_work(self):
+        image = self.s.guest_image()
+        self.s.clock.crash_at("daemon.accepted")
+        with self.assertRaises(Interrupted):
+            self.s.execute(self.a)
+        self.s.restore_copy(image)
+        self.s.daemon.complete((c.INSTALL, c.A, "submit", 1))
+        self.assertEqual(self.counts(1), (1, 1, 1, 1))
+        for decision in (self.a, self.b):
+            with self.assertRaisesRegex(Refused, "lineage_denied"):
+                self.s.execute(decision)
+
+    def test_independent_peer_death_during_gate_and_after_cutoff(self):
+        for role in ("executor", "owner", "committer", "actuator"):
+            for barrier in ("ipc.OWNER_COMMIT_ACK.committer", "ipc.OWNER_USE_ACK.actuator",
+                            "transport.partial", "actuator.handoff1.ack"):
+                with self.subTest(role=role, barrier=barrier):
+                    self.reset()
+                    survivors = []
+                    def die(_):
+                        self.s.kill_peer(role)
+                        survivors.extend(self.s.ordering.holders)
+                        self.assertEqual(self.s.owner.revoke(c.A), "pending" if survivors else "committed")
+                    self.s.clock.at("before.create", lambda _: self.s.clock.at(barrier, die))
+                    with self.assertRaises(Refused):
+                        self.s.execute(self.a)
+                    holders = {"actuator", "committer"} if barrier.endswith(".committer") else {"actuator"}
+                    self.assertEqual(set(survivors), holders - {role})
+                    self.assertEqual(self.s.owner.status(c.A)["disposition"], "revoked")
+                    if barrier == "actuator.handoff1.ack":
+                        # A complete handoff can finish once even if the mediator is dead.
+                        key = (c.INSTALL, c.A, "submit", 1)
+                        if self.counts(1)[2] == 0:
+                            self.s.daemon.accept(key)
+                        if self.counts(1)[3] == 0:
+                            self.s.daemon.complete(key)
+                        self.assertEqual(self.counts(1), (1, 1, 1, 1))
+                        self.check_hold(1)
+                    else:
+                        attempts = int(barrier == "transport.partial")
+                        self.assertEqual(self.counts(1), (attempts,0, 0, 0))
+                        self.check_hold()
+
+    def test_stopped_committer_keeps_its_lock_until_reaped(self):
+        def stop(_):
+            self.s.stop_peer("committer")
+            self.assertEqual(self.s.owner.revoke(c.A), "pending")
+        self.s.clock.at("ledger.confirmed.commit", stop)
+        with self.assertRaisesRegex(Refused, "wrong_peer"):
+            self.s.execute(self.a)
+        self.assertEqual(self.s.ordering.holders, {"committer"})
+        self.assertEqual(self.s.owner.status(c.A)["disposition"], "published")
+        self.assertEqual(self.s.status(c.A), "held")
+        with self.assertRaisesRegex(Refused, "job_live"):
+            self.s.restart()
+        self.s.kill_peer("committer")
+        self.assertEqual(self.s.owner.status(c.A)["disposition"], "revoked")
+        self.check_hold()
+
+    def test_two_fresh_successful_runs_are_identical(self):
+        def capture():
+            self.success()
+            return (self.s.clock.trace[:], self.s.guest_image(), self.s.lifecycle.store.snapshot(),
+                    [self.counts(i) for i in (1, 2, 3)])
+        first = capture()
+        self.reset()
+        self.assertEqual(first, capture())
+
+    def test_proof_client_gets_only_bound_request_endpoints(self):
+        from unittest.mock import patch
+        original = c.Actuator.witnesses
+        observed = []
+        def inspect_client(act, gate, *routes):
+            self.assertEqual(len(routes), 2)
+            for route in routes:
+                self.assertTrue(callable(route))
+                for operation in ("send", "receive", "transition", "row", "projection", "register"):
+                    self.assertFalse(hasattr(route, operation))
+            observed.append(gate)
+            return original(act, gate, *routes)
+        with patch.object(c.Actuator, "witnesses", inspect_client):
+            self.success()
+        self.assertEqual(len(observed), 5)  # Claim, three operations, Finish
+
+    def test_late_commit_ack_does_not_issue_positive_proof(self):
+        self.s.clock.at("ledger.confirmed.ack", lambda _: setattr(self.s.clock, "utc_offset", 101))
+        start = len(self.s.clock.trace)
+        with self.assertRaisesRegex(Refused, "approval_expired"):
+            self.s.execute(self.a)
+        self.assertTrue(self.s.reader.status(c.A)["confirmed"])
+        self.assertNotIn("ipc.COMMIT_PROOF.actuator", self.s.clock.trace[start:])
+        self.check_hold()
+
+    def test_extra_consumed_operation_invalidates_completion(self):
+        self.success()
+        log = self.s.journal.read(c.A)
+        log["spend4"] = dict(log["spend3"], key=[c.INSTALL, c.A, "submit", 4])
+        self.s.journal.write(c.A, log, "test.corruption")
+        self.check_hold(3)
+
+    def test_outside_authority_compares_the_requested_job_to_its_selection(self):
+        grant = self.s.lifecycle.selected(c.A)
+        wrong = (c.Job(self.b, grant["launch"]), c.Job(self.a, "another-launch"),
+                 c.Job(replace(self.a, mode="apply"), grant["launch"]))
+        for job in wrong:
+            with self.subTest(job=job), self.assertRaisesRegex(Refused, "outside_denied"):
+                self.s.lifecycle.admit(self.s.handle, job)
+        self.assertIsNone(self.s.lifecycle.status(c.A))
+        self.assertIsNone(self.s.lifecycle.status(c.B))
+        self.success()
+
+    def test_local_publication_alone_cannot_launch(self):
+        fresh = c.Simulation()
+        fresh.owner.publish(self.a)
+        fresh.prepare(self.a)
+        with self.assertRaisesRegex(Refused, "outside_denied"):
+            fresh.execute(self.a)
+        self.assertIsNone(fresh.lifecycle.status(c.A))
+        self.assertFalse(fresh.journal.read(c.A))
+        self.assertFalse(fresh.daemon.operations)
+
+    def test_conflicting_publication_cannot_reinstate_withdrawn_approval(self):
+        def conflict(_):
+            with self.assertRaisesRegex(Refused, "approval_change_pending"):
+                self.s.owner.publish(self.a)
+        self.s.clock.at("owner.revoked.commit", conflict)
+        self.assertEqual(self.s.owner.revoke(c.A), "committed")
+        self.s.restart()
+        with self.assertRaisesRegex(Refused, "invalid_approval_change"):
+            self.s.owner.publish(self.a)
+        self.assertEqual(self.s.owner.status(c.A)["request_seq"], 3)
+        with self.assertRaisesRegex(Refused, "approval_revoked"):
+            self.s.execute(self.a)
+        self.check_hold()

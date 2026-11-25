@@ -86,13 +86,15 @@ class Store:
         self._durable = deepcopy(image)
         self._visible = deepcopy(image)
 
-    def write(self, key, value, label, *, file=False):
+    def write(self, key, value, label, *, file=False, validate=None):
         self._visible[key] = deepcopy(value)
         if file:
             self.clock.point(label + ".file_sync")
             self.clock.point(label + ".dir_sync")
         else:
             self.clock.point(label + ".commit")
+        if validate is not None:
+            validate()  # no scheduling point between validation and the durable assignment
         self._durable[key] = deepcopy(value)
         self.clock.point(label + ".ack")
 
@@ -102,25 +104,39 @@ class Ordering:
     def __init__(self):
         self.holders = set()
         self.waiters = []
+        self.writing = False
+        self.stopped = set()
+
+    def drain(self):
+        while self.waiters and not self.holders and not self.writing:
+            writer = self.waiters.pop(0)
+            self.writing = True
+            try:
+                writer()
+            finally:
+                self.writing = False
+
+    def release(self, holder):
+        self.stopped.discard(holder)
+        self.holders.discard(holder)
+        self.drain()
 
     @contextmanager
     def shared(self, holder):
+        require(not self.writing, "approval_writer_busy")
         require(holder not in self.holders, "lock_reentry")
         self.holders.add(holder)
         try:
             yield
         finally:
-            self.holders.remove(holder)
-            if not self.holders:
-                queued, self.waiters = self.waiters, []
-                for writer in queued:
-                    writer()
+            if holder not in self.stopped:
+                self.release(holder)
 
     def exclusive(self, writer):
-        if self.holders:
-            self.waiters.append(writer)
-        else:
-            writer()
+        pending = bool(self.holders or self.writing)
+        self.waiters.append(writer)
+        self.drain()
+        return "pending" if pending else "committed"
 
 
 # Closed body schemas for the reviewed C3.1 profile. PROPOSE is outside the control channel.
@@ -157,6 +173,10 @@ class Switch:
         self.instances = {}
         self.sent = {}
 
+    def stop(self, role):
+        require(role in self.instances, "wrong_peer")
+        self.instances[role] = None
+
     def register(self, role):
         port = Port(self, role)
         self.instances[role] = port.instance
@@ -171,7 +191,11 @@ class Port:
         self._sent = Counter()
         self._received = Counter()
 
+    def check_live(self):
+        require(self.instance is self._switch.instances.get(self.role), "wrong_peer")
+
     def send(self, kind, recipient, gate, body, reply=None):
+        self.check_live()
         self._sent[recipient] += 1
         header = dict(v=3, kind=kind, sender=self.role, recipient=recipient, gate_digest=gate,
                       seq=self._sent[recipient], challenge=self._switch.clock.nonce(),
@@ -204,12 +228,18 @@ def frame_digest(packet):
     return digest(json.loads(packet.wire[4:])[0])
 
 
-def exchange(caller, peer, gate, kind, body, reply_kind, respond):
-    """Direct challenged RPC; callbacks run only after the addressed endpoint accepts."""
-    challenge = caller.send(kind, peer.role, gate, body)
-    request = peer.receive(challenge, caller.role, kind, gate)
-    reply = peer.send(reply_kind, caller.role, gate, respond(request), challenge)
-    return caller.receive(reply, peer.role, reply_kind, gate, challenge)
+def handler(port, sender, kind, reply_kind, answer):
+    """The recipient owns the responding port and the fixed request handler."""
+    def dispatch(gate, challenge):
+        request = port.receive(challenge, sender, kind, gate)
+        return port.send(reply_kind, sender, gate, answer(gate, request), challenge)
+    return dispatch
+
+
+def exchange(caller, recipient, gate, kind, body, reply_kind, dispatch):
+    challenge = caller.send(kind, recipient, gate, body)
+    reply = dispatch(gate, challenge)
+    return caller.receive(reply, recipient, reply_kind, gate, challenge)
 
 
 class Lifecycle:
@@ -224,24 +254,71 @@ class Lifecycle:
         require(self.available and handle is self.handle and not self.store.read("retired"),
                 "lineage_denied")
 
-    def status(self, rid):
-        return self.store.read(rid)
+    def record(self, rid):
+        row = self.store.read(rid)
+        if row is None:
+            return {}
+        require(isinstance(row, dict) and set(row) == {"grant", "admission"} and isinstance(row["grant"], dict),
+                "invalid_outside_record")
+        admission = row["admission"]
+        require(admission is None or (isinstance(admission, dict) and set(admission) == {"job", "closure"}
+                and admission["job"] == row["grant"]["job"]), "invalid_outside_record")
+        return row
 
-    def admit(self, handle, rid, job, instance):
+    def status(self, rid):
+        return self.record(rid).get("admission")
+
+    def selected(self, rid):
+        return self.record(rid).get("grant")
+
+    def next_launch(self):
+        return digest(["outside-launch", len(self.store.snapshot()) + 1])
+
+    def grant(self, job):
+        """Independent operator fixture selects the exact job before a request arrives."""
+        def eligible():
+            self.check(self.handle)
+            require(self.store.read(job.rid) is None and job.launch == self.next_launch(), "grant_conflict")
+        grant = dict(identity=job.identity, launch=job.launch, job=job.binding)
+        self.store.write(job.rid, dict(grant=grant, admission=None), "outside.grant", validate=eligible)
+
+    def selected_launch(self, handle, rid):
         self.check(handle)
-        require(self.store.read(rid) is None, "launch_consumed")
-        require(all(r["closure"] for r in self.store.snapshot().values()), "target_blocked")
-        self.store.write(rid, dict(job=job, closure=None), "outside.launch")
-        self._registered[job] = instance
+        grant = self.selected(rid)
+        require(grant, "outside_denied")
+        return grant["launch"]
+
+    def admit(self, handle, job):
+        def eligible():
+            self.check(handle)
+            require(self.store.clock.utc() < job.decision.expires, "approval_expired")
+            require(self.selected(job.rid) == dict(identity=job.identity, launch=job.launch, job=job.binding),
+                    "outside_denied")
+            require(self.status(job.rid) is None, "launch_consumed")
+            require(all(not row["admission"] or row["admission"]["closure"]
+                        for row in self.store.snapshot().values()), "target_blocked")
+        eligible()
+        record = dict(grant=self.selected(job.rid), admission=dict(job=job.binding, closure=None))
+        self.store.write(job.rid, record, "outside.launch", validate=eligible)
+        self.admitted(handle, job.rid, job.binding)
+        # Only this live return capability may attach the original supervisor's mediator.
+        def attach(instance):
+            self.admitted(handle, job.rid, job.binding)
+            require(job.binding not in self._registered, "launch_consumed")
+            self._registered[job.binding] = instance
+            return lambda agreement: self.close(handle, job.rid, job.binding, agreement, instance)
+        return attach
 
     def admitted(self, handle, rid, job):
         self.check(handle)
-        require(self.store.read(rid) == dict(job=job, closure=None), "launch_inactive")
+        require(self.status(rid) == dict(job=job, closure=None) and self.selected(rid)["job"] == job, "launch_inactive")
 
     def close(self, handle, rid, job, agreement, instance):
         require(instance is not None and instance is self._registered.get(job), "wrong_closer")
         self.admitted(handle, rid, job)
-        self.store.write(rid, dict(job=job, closure=agreement), "outside.close")
+        record = dict(grant=self.selected(rid), admission=dict(job=job, closure=agreement))
+        self.store.write(rid, record, "outside.close",
+                         validate=lambda: self.admitted(handle, rid, job))
 
     def retire(self):
         self.store.write("retired", True, "outside.retire")
@@ -253,6 +330,8 @@ class FakeDaemon:
         self.configured = self.running = tuple(pair)
         self.identity = "fixture-daemon-1"
         self.verifier = None
+        self.verifier_image = None
+        self.verifier_role = None
         self.state = "absent"
         self.db_grants = ("select-schema",)
         self.network_peers = ("fixture-db",)
@@ -265,34 +344,41 @@ class FakeDaemon:
         self._next_id = 0
 
     def inspect(self):
+        safe = self.db_grants == ("select-schema",) and self.network_peers == ("fixture-db",) and not self.mounts
         return dict(configured=self.configured, running=self.running, daemon=self.identity,
-                    object_id=self.verifier, state=self.state, safe_spec=(self.db_grants == ("select-schema",)
-                    and self.network_peers == ("fixture-db",) and self.mounts == ()),
+                    object_id=self.verifier, image=self.verifier_image, role=self.verifier_role,
+                    state=self.state, safe_spec=safe,
                     schema_matches=self.schema_matches and self.candidate_claims_success, idle=not self.queue)
 
     def attempt(self, key):
         self.counts[key]["attempt"] += 1
 
-    def handoff(self, key, verb, operand):
+    def handoff(self, key, verb, operand, image, role):
         self.counts[key]["handoff"] += 1
-        self.queue[key] = (verb, operand, False)
+        self.queue[key] = (verb, operand, image, role, False)
 
     def accept(self, key):
-        verb, operand, accepted = self.queue[key]
+        verb, operand, image, role, accepted = self.queue[key]
         require(not accepted and verb in ("create", "start", "remove"), "daemon_rejected")
         if operand != self.verifier:
             del self.queue[key]
             raise Refused("object_replaced")
-        self.queue[key] = (verb, operand, True)
+        if verb != "create" and (image, role) != (self.verifier_image, self.verifier_role):
+            del self.queue[key]
+            raise Refused("verifier_replaced")
+        self.queue[key] = (verb, operand, image, role, True)
         self.counts[key]["accepted"] += 1
 
     def complete(self, key):
-        verb, operand, accepted = self.queue[key]
+        verb, operand, image, role, accepted = self.queue[key]
         require(accepted and operand == self.verifier, "daemon_pending")
+        if verb != "create":
+            require((image, role) == (self.verifier_image, self.verifier_role), "verifier_replaced")
         if verb == "create":
             require(self.state == "absent", "residual")
             self._next_id += 1
             self.verifier = digest(["fake-container", self._next_id])
+            self.verifier_image, self.verifier_role = image, role
             self.state = "created"
         elif verb == "start":
             require(self.state == "created", "bad_verifier_state")
@@ -300,7 +386,8 @@ class FakeDaemon:
         else:
             require(self.state == "exited", "bad_verifier_state")
             self.verifier, self.state = None, "absent"
+            self.verifier_image = self.verifier_role = None
         del self.queue[key]
         self.counts[key]["effect"] += 1
         self.operations.append(verb)
-        return self.verifier
+        return dict(verb=verb, object_id=self.verifier if verb == "create" else operand, image=image, role=role)
