@@ -173,8 +173,9 @@ export function useConversationManager(
     });
     return result;
   }
-  function discardResetChats(characterId: string, ids: string[]) {
-    const removed = new Set(ids);
+  function discardConversations(ids: string[]) {
+    const removed = new Set(ids.filter((id) => !retired.current.has(id)));
+    if (!removed.size) return;
     retired.current = new Set([...retired.current, ...removed]);
     setRemovedIds(retired.current);
     for (const chat of removed) {
@@ -193,12 +194,15 @@ export function useConversationManager(
     setCancellations(retain);
     setRetryable((items) => items.filter((chat) => !removed.has(chat)));
     setResponding((items) => items.filter((chat) => !removed.has(chat)));
+  }
+  function discardResetChats(characterId: string, ids: string[]) {
+    discardConversations(ids);
     const destination = new URLSearchParams(navigation.location?.search).get(
       "conversation",
     );
     if (
-      (selected.current && removed.has(selected.current)) ||
-      (destination && removed.has(destination))
+      (selected.current && ids.includes(selected.current)) ||
+      (destination && ids.includes(destination))
     )
       void navigate(`/characters/${characterId}`, { replace: true });
   }
@@ -309,6 +313,7 @@ export function useConversationManager(
       logout?.busy ||
       !ready ||
       !content.trim() ||
+      retired.current.has(key) ||
       pending.current.has(key) ||
       (origin && stopping.current.has(origin))
     )
@@ -580,6 +585,7 @@ export function useConversationManager(
     busy: mutation.busy || creatingConversation || !!logout?.busy,
     createConversation,
     selectConversation,
+    discardConversations,
     resetCharacter,
     renameConversation,
     deleteConversation,

@@ -46,7 +46,21 @@ public class CompleteCharacterReset {
                 WHERE character_id=? AND owner_id=? AND (status<>'DONE' OR completed_sequence IS NOT NULL)
                 """, character, owner);
         jdbc.update("DELETE FROM character_event_invitations WHERE character_id=? AND owner_id=?", character, owner);
-        jdbc.update("DELETE FROM character_turn_progression WHERE character_id=? AND owner_id=?", character, owner);
+        // Only discard a progression identity after its own retired capture is durable.
+        // A different character may already own the unique invitation capture for this key.
+        jdbc.update("""
+                DELETE FROM character_turn_progression p USING character_event_invitation_turns t
+                WHERE p.character_id=? AND p.owner_id=? AND t.generation_id=p.generation_id
+                    AND t.character_id=p.character_id AND t.owner_id=p.owner_id
+                    AND t.status='DONE' AND t.completed_sequence IS NULL
+                """, character, owner);
+        jdbc.update("""
+                UPDATE character_turn_progression SET status='STALE', reason='COMPLETE_RESET',
+                    credited=FALSE, familiarity_change=0, trust_change=0, fingerprint=NULL, shingles=NULL,
+                    relationship_version_before=NULL, relationship_version_after=NULL, attempts=0,
+                    claim_id=NULL, lease_until=NULL, processed_at=CURRENT_TIMESTAMP
+                WHERE character_id=? AND owner_id=?
+                """, character, owner);
         jdbc.update("UPDATE character_progression_controls SET fingerprint_key=NULL WHERE character_id=?", character);
         jdbc.update("DELETE FROM character_state_evaluations WHERE character_id=?", character);
         jdbc.update("DELETE FROM memory_llm_jobs WHERE character_id=?", character);

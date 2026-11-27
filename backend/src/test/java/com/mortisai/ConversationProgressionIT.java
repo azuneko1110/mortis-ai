@@ -450,4 +450,30 @@ class ConversationProgressionIT {
         }
     }
 
+    @Test void completeResetRetiresCreditWhenAnotherCharacterOwnsTheInvitationCapture() {
+        UUID a = character(), b = character(), client = UUID.randomUUID();
+        UUID first = conversation(a), key = generations.key(first, client);
+        generations.begin(first, key, TEXTS.get(0));
+        generations.complete(first, key, ASSISTANT);
+        conversations.delete(first);
+        var originalCapture = jdbc.queryForMap("SELECT * FROM character_event_invitation_turns WHERE generation_id=?",key);
+
+        enabled(b,true);
+        UUID second = conversation(b);
+        assertThat(generations.key(second,client)).isEqualTo(key);
+        generations.begin(second,key,TEXTS.get(1));
+        generations.complete(second,key,ASSISTANT);
+        drain();
+        assertThat(row(key).get("credited")).isEqualTo(true);
+        completeReset.reset(b,versions(states.get(b)));
+        assertThat(jdbc.queryForMap("SELECT * FROM character_event_invitation_turns WHERE generation_id=?",key)).isEqualTo(originalCapture);
+        enabled(b,true);
+        UUID fresh = conversation(b);
+        assertThatThrownBy(() -> generations.begin(fresh,generations.key(fresh,client),TEXTS.get(1)))
+                .isInstanceOf(GenerationFailure.class).extracting("code").isEqualTo("stale");
+        UUID newKey = turn(b,1);
+        drain();
+        assertThat(row(newKey).get("credited")).isEqualTo(true);
+        assertThat(states.get(b).relationship().familiarity()).isEqualTo(1);
+    }
 }

@@ -47,7 +47,8 @@ import static org.assertj.core.api.Assertions.*;
 @org.springframework.test.context.TestPropertySource(properties="mortis.security.cookie-secure=false")
 @org.springframework.test.context.TestExecutionListeners(listeners=AuthenticatedFixture.class,mergeMode=org.springframework.test.context.TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
 @org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties="mortis.openai.timeout-seconds=5")
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"mortis.openai.timeout-seconds=5",
+        "mortis.progression.worker.enabled=false","mortis.events.invitations.worker.enabled=false"})
 @Import({GenerationIT.Fakes.class, AuthTestConfiguration.class})
 class GenerationIT {
     @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer(org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:0.8.7-pg17-trixie").asCompatibleSubstituteFor("postgres"));

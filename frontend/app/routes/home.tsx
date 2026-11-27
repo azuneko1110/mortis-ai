@@ -23,8 +23,10 @@ export async function loader({ request }: Route.LoaderArgs) {
       ["after", params.get("after")],
     ])
       if (value) windowParams.set(key!, value);
+    let conversationMissing = false;
     if (!id)
       return {
+        conversationMissing,
         conversationId: null,
         characterId: undefined,
         target: null,
@@ -37,14 +39,25 @@ export async function loader({ request }: Route.LoaderArgs) {
       };
     try {
       if (!isId(id)) throw new ApiError("notFound", 404);
-      const [window, conversation] = await Promise.all([
+      const [history, detail] = await Promise.allSettled([
         archiveApi.window(id, windowParams, request.signal, client),
-        conversationsApi.get(id, request.signal, client).catch((error) => {
-          if (error instanceof ApiAuthError) throw error;
-          return null;
-        }),
+        conversationsApi.get(id, request.signal, client),
       ]);
+      // An anchored history request can also return 404 for a missing message.
+      // Only the conversation read or an unanchored window establishes deletion.
+      conversationMissing =
+        (detail.status === "rejected" &&
+          safeError(detail.reason).kind === "notFound") ||
+        (!windowParams.size &&
+          history.status === "rejected" &&
+          safeError(history.reason).kind === "notFound");
+      if (conversationMissing) throw new ApiError("notFound", 404);
+      if (history.status === "rejected") throw history.reason;
+      if (detail.status === "rejected" && detail.reason instanceof ApiAuthError)
+        throw detail.reason;
+      const conversation = detail.status === "fulfilled" ? detail.value : null;
       return {
+        conversationMissing,
         conversationId: id,
         characterId: conversation?.characterId,
         portraits: conversation?.characterId
@@ -54,13 +67,14 @@ export async function loader({ request }: Route.LoaderArgs) {
               client,
             )
           : null,
-        ...window,
+        ...history.value,
         target,
         browsing: windowParams.size > 0,
         error: null as UiError | null,
       };
     } catch (error) {
       return {
+        conversationMissing,
         conversationId: id,
         characterId: undefined,
         target,

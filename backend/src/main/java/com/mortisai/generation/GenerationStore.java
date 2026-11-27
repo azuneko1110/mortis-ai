@@ -16,16 +16,22 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GenerationStore {
+    // Both marker types reserve the same owner-scoped generation identity.
+    private static final String RETIRED_KEY = """
+            SELECT generation_id FROM character_event_invitation_turns
+                WHERE generation_id=? AND owner_id=? AND status='DONE' AND completed_sequence IS NULL
+            UNION ALL SELECT generation_id FROM character_turn_progression
+                WHERE generation_id=? AND owner_id=? AND reason='COMPLETE_RESET'
+            """;
     /** Preserve old owned receipt IDs; namespace new client keys across accounts. */
     public UUID key(UUID conversation,UUID clientKey) {
         UUID owner = com.mortisai.security.CurrentUser.id();
         if (jdbc.queryForObject("""
                 SELECT EXISTS(
-                    SELECT 1 FROM chat_generations g JOIN conversations c ON c.id=g.conversation_id
+                    SELECT g.request_id FROM chat_generations g JOIN conversations c ON c.id=g.conversation_id
                         WHERE g.request_id=? AND c.id=? AND c.owner_id=?
-                    UNION ALL SELECT 1 FROM character_event_invitation_turns
-                        WHERE generation_id=? AND owner_id=? AND status='DONE' AND completed_sequence IS NULL)
-                """, Boolean.class, clientKey, conversation, owner, clientKey, owner))
+                    UNION ALL
+                """ + RETIRED_KEY + ")", Boolean.class, clientKey, conversation, owner, clientKey, owner, clientKey, owner))
             return clientKey;
         try {
             byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest((com.mortisai.security.CurrentUser.id()+"\n"+clientKey).getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -72,10 +78,8 @@ public class GenerationStore {
         }
         if (jdbc.queryForObject("SELECT count(*) FROM chat_generations WHERE conversation_id=? AND status='running'",Integer.class,conversationId)>0) throw new GenerationFailure("busy");
         if (user==null) {
-            if (jdbc.queryForObject("""
-                    SELECT EXISTS(SELECT 1 FROM character_event_invitation_turns
-                        WHERE generation_id=? AND owner_id=? AND status='DONE' AND completed_sequence IS NULL)
-                    """, Boolean.class, requestId, com.mortisai.security.CurrentUser.id()))
+            UUID owner = com.mortisai.security.CurrentUser.id();
+            if (jdbc.queryForObject("SELECT EXISTS(" + RETIRED_KEY + ")", Boolean.class, requestId, owner, requestId, owner))
                 throw new GenerationFailure("stale");
             invitations.capture(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id(),requestId);
             var scope=progression.capture(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id());

@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent } from "react";
 import { portraitSources } from "../../portraits/model";
 import { useTranslation } from "react-i18next";
 import { useRouteLoaderData, useNavigation, useNavigate } from "react-router";
@@ -11,12 +12,19 @@ export function useChat() {
   const manager = useConversations();
   const history = useRouteLoaderData<typeof loader>("routes/home");
   const id = history?.conversationId ?? null;
+  const missing = history?.conversationMissing === true;
+  const discardMissing = useEffectEvent((missingId: string) =>
+    manager.discardConversations([missingId]),
+  );
+  useEffect(() => {
+    if (missing && id) discardMissing(id);
+  }, [missing, id]);
   const characters = useCharacters();
   const characterId =
     history?.characterId !== undefined
       ? history.characterId
       : manager.conversations.find((item) => item.id === id)?.characterId;
-  const stream = id ? manager.streams[id] : undefined;
+  const stream = id && !missing ? manager.streams[id] : undefined;
   const messages = [...(history?.messages ?? [])];
   for (const confirmed of [stream?.user, stream?.assistant])
     if (confirmed && !messages.some((item) => item.id === confirmed.id))
@@ -37,10 +45,11 @@ export function useChat() {
       }),
     },
     messages,
-    isGenerating: Boolean(id && manager.responding.includes(id)),
-    cancellation: id ? manager.cancellations[id] : undefined,
+    isGenerating: Boolean(!missing && id && manager.responding.includes(id)),
+    cancellation: !missing && id ? manager.cancellations[id] : undefined,
     canRetry: Boolean(
       id &&
+      !missing &&
       manager.retryable.includes(id) &&
       manager.cancellations[id] !== "pending",
     ),
@@ -62,6 +71,7 @@ export function useChat() {
     loading: navigation.state !== "idle" || manager.busy,
     historyError: history?.error,
     sendMessage: async (content: string) => {
+      if (missing) return false;
       if (id && history?.browsing) await navigate(`/?conversation=${id}`);
       return manager.sendMessage(content, t("conversations.defaultTitle"));
     },
