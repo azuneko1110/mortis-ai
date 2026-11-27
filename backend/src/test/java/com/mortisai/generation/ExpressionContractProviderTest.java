@@ -1,5 +1,6 @@
 package com.mortisai.generation;
 
+import com.mortisai.ResponseSourceFixture;
 import com.mortisai.character.Character;
 import com.mortisai.character.*;
 import com.mortisai.message.MessageRole;
@@ -13,11 +14,56 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
+import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 
 /** Request/transport regression only: fixture output is not evidence of model compliance. */
 class ExpressionContractProviderTest {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("com.mortisai.ResponseSourceFixture#cases")
+    void bothAdaptersReturnExactSourceAcrossDeltaBoundaries(ResponseSourceFixture fixture) throws Exception {
+        // Escape isolated UTF-16 halves in JSON before encoding the SSE frame as UTF-8.
+        var json = JsonMapper.builder().build();
+        var wireJson = json.writer().with(JsonWriteFeature.ESCAPE_NON_ASCII);
+        var wire = new AtomicReference<byte[]>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/responses", exchange -> {
+            try (exchange) {
+                byte[] body = wire.get();
+                exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            var providers = List.of(
+                    new OpenAiLlmProvider(new LlmSettings("fixture", "fixture", url, 5, 20, 32000, 1024), json),
+                    new XaiGrokLlmProvider(new XaiSettings("fixture", "fixture", url, 5, 1024), json));
+            var context = new ConversationContextBuilder.Context(List.of(new ConversationContextBuilder.Turn("user", "Hello")));
+            for (var chunks : List.of(List.of(fixture.source()), fixture.utf16Chunks())) {
+                var frames = new StringBuilder();
+                for (String chunk : chunks) {
+                    frames.append("data: ").append(wireJson.writeValueAsString(Map.of(
+                            "type", "response.output_text.delta", "delta", chunk))).append("\r\n\r\n");
+                }
+                frames.append("data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\r\n\r\n");
+                wire.set(frames.toString().getBytes(StandardCharsets.UTF_8));
+                for (LlmProvider provider : providers) {
+                    var received = new ArrayList<String>();
+                    String accumulated = provider.generate(context, new Cancellation(), received::add);
+                    assertThat(received).isEqualTo(chunks);
+                    assertThat(String.join("", received)).isEqualTo(fixture.source());
+                    assertThat(accumulated).isEqualTo(fixture.source());
+                }
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
     static Stream<Arguments> replies() {
         String header = "[[mortis-expression:v1]]\n";
         return Stream.of(

@@ -84,7 +84,7 @@ public class GenerationStore {
         if (rows.isEmpty() || !"running".equals(rows.getFirst().get("status"))) throw new GenerationFailure("cancelled");
         var latest=messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,1));
         if (latest.isEmpty() || !latest.getFirst().getId().equals(rows.getFirst().get("user_message_id"))) throw new GenerationFailure("stale");
-        var saved=service.create(conversationId,new MessageRequest(MessageRole.ASSISTANT,content));
+        var saved=service.createGeneratedAssistant(conversationId,content);
         messages.flush();
         jdbc.update("UPDATE chat_generations SET status='completed',assistant_message_id=?,completed_sequence=nextval('completed_turn_sequence') WHERE request_id=?",saved.id(),requestId);
         var user=messages.findById((UUID)rows.getFirst().get("user_message_id")).orElseThrow(() -> new GenerationFailure("stale"));

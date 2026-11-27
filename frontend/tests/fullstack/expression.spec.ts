@@ -69,6 +69,8 @@ test("structured expression streams split tags, survives refresh and settings ch
   expect(history).toHaveLength(2);
   expect(history[1].content).toContain("[[mortis-expression:v1]]\n");
   expect(history[1].content).toContain("[thought]有点高兴。[/thought]");
+  // These characters are outside the final tag and belong to the provider source.
+  expect(history[1].content.endsWith("[/dialogue]\r\n\t ")).toBe(true);
   expect(history[1].content).not.toContain("PRIVATE_REASONING_NOT_VISIBLE");
   expect(await calls()).toHaveLength(before + 1);
   const payload = (await calls()).at(-1);

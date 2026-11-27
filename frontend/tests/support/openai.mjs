@@ -186,7 +186,7 @@ const server = createServer(async (req, res) => {
     text =
       "[[mortis-expression:v1]]\n[dialogue]你好，欢迎回来。[/dialogue][action]轻轻放下吉他。[/action]" +
       (thought ? "[thought]有点高兴。[/thought]" : "") +
-      '[narration]灯光柔和。[/narration][dialogue]<img src=x onerror="alert(1)"> javascript:alert(1)[/dialogue]';
+      '[narration]灯光柔和。[/narration][dialogue]<img src=x onerror="alert(1)"> javascript:alert(1)[/dialogue]\r\n\t ';
     for (let offset = 0; offset < text.length; offset += 7) {
       const delta = text.slice(offset, offset + 7);
       expressionTimers.push(

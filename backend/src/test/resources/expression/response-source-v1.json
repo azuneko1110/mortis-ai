@@ -1,0 +1,261 @@
+{
+  "description": "Synthetic source-preservation corpus. source is the exact input and the oracle for accepted generated assistant text from provider deltas through persistence, replay and history. observedBlocks and optional observedPreviewBlocks characterize Step 1 character presentation. Update observations explicitly when a deferred limitation is addressed.",
+  "cases": [
+    {
+      "id": "closed-dialogue-control",
+      "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。"
+        }
+      ]
+    },
+    {
+      "id": "extra-bracket-in-dialogue",
+      "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。][/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。]"
+        }
+      ],
+      "knownLimitation": "A bracket inside a closed body is indistinguishable from authored punctuation."
+    },
+    {
+      "id": "extra-bracket-after-closer",
+      "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。]"
+        }
+      ],
+      "knownLimitation": "Step 2/3: the literal suffix is merged into the speech block."
+    },
+    {
+      "id": "extra-bracket-in-unclosed-dialogue",
+      "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。]"
+        }
+      ],
+      "knownLimitation": "The body is recovered for display. The missing closer stays missing in the source."
+    },
+    {
+      "id": "extra-bracket-in-plain-dialogue",
+      "source": "有空就来敲门。]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。]"
+        }
+      ]
+    },
+    {
+      "id": "extra-bracket-after-narration-closer",
+      "source": "[[mortis-expression:v1]]\n[narration]门开了。[/narration]]",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "门开了。"
+        },
+        {
+          "type": "dialogue",
+          "text": "]"
+        }
+      ],
+      "knownLimitation": "Step 3: the current reader creates a separate speech bubble for the literal suffix."
+    },
+    {
+      "id": "indented-plain-paragraphs",
+      "source": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   ",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   "
+        }
+      ]
+    },
+    {
+      "id": "padded-v1-header",
+      "source": "\n [[mortis-expression:v1]]\n[narration]门开了。[/narration][dialogue]Hello.[/dialogue]\t\r\n",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "\n [[mortis-expression:v1]]\n[narration]门开了。[/narration][dialogue]Hello.[/dialogue]\t\r\n"
+        }
+      ],
+      "knownLimitation": "Step 3: the current reader treats a padded header as literal. Saving the source must not change its interpretation."
+    },
+    {
+      "id": "crlf-header",
+      "source": "[[mortis-expression:v1]]\r\n[dialogue]“Hello.”[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[[mortis-expression:v1]]\r\n[dialogue]“Hello.”[/dialogue]"
+        }
+      ],
+      "knownLimitation": "Step 3: the v1 reader recognizes only LF after the marker."
+    },
+    {
+      "id": "multiline-unicode-dialogue",
+      "source": "[[mortis-expression:v1]]\n[dialogue]\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n"
+        }
+      ]
+    },
+    {
+      "id": "narration-only",
+      "source": "[[mortis-expression:v1]]\n[narration]窗外很安静。[/narration]",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "窗外很安静。"
+        }
+      ]
+    },
+    {
+      "id": "alternating-types",
+      "source": "[[mortis-expression:v1]]\n[narration]Dusk.[/narration][dialogue]谁？[/dialogue][action]敲门。[/action][thought]Maybe…[/thought][dialogue]Come in.[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "Dusk."
+        },
+        {
+          "type": "dialogue",
+          "text": "谁？"
+        },
+        {
+          "type": "narration",
+          "text": "敲门。"
+        },
+        {
+          "type": "narration",
+          "text": "Maybe…"
+        },
+        {
+          "type": "dialogue",
+          "text": "Come in."
+        }
+      ]
+    },
+    {
+      "id": "header-only",
+      "source": "[[mortis-expression:v1]]\n",
+      "observedBlocks": [],
+      "knownLimitation": "Step 2: the header alone passes raw nonblank validation and produces no visible body."
+    },
+    {
+      "id": "empty-structured-body",
+      "source": "[[mortis-expression:v1]]\n[dialogue][/dialogue]",
+      "observedBlocks": [],
+      "knownLimitation": "Step 2: raw nonblank validation currently permits a completed turn with no visible body and can feed markup to progression."
+    },
+    {
+      "id": "whitespace-only-structured-body",
+      "source": "[[mortis-expression:v1]]\n[action] \t\r\n [/action]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": " \t\r\n "
+        }
+      ],
+      "knownLimitation": "Step 2: the body has no visible prose. Step 3: grouping puts its whitespace in a dialogue block."
+    },
+    {
+      "id": "short-plain-reply",
+      "source": "ok",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "ok"
+        }
+      ]
+    },
+    {
+      "id": "short-wrapped-reply",
+      "source": "[[mortis-expression:v1]]\n[dialogue]ok[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "ok"
+        }
+      ],
+      "knownLimitation": "Step 2: the plain and wrapped replies render alike, but tag letters can currently change progression eligibility."
+    },
+    {
+      "id": "legacy-bare-labels",
+      "source": "[action]她抬头。\n[dialogue]Hello.",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "她抬头。\n"
+        },
+        {
+          "type": "dialogue",
+          "text": "Hello."
+        }
+      ]
+    },
+    {
+      "id": "legacy-paired-tags",
+      "source": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]"
+        }
+      ]
+    },
+    {
+      "id": "legacy-asterisk-paragraph",
+      "source": "*她抬头。*\n\n“Hello, *friend*.”",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "她抬头。\n\n"
+        },
+        {
+          "type": "dialogue",
+          "text": "“Hello, *friend*.”"
+        }
+      ]
+    },
+    {
+      "id": "unclosed-final-narration-with-ascii-brackets",
+      "source": "[[mortis-expression:v1]]\n[narration]Look at [A].",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[narration]Look at [A]."
+        }
+      ],
+      "observedPreviewBlocks": [
+        {
+          "type": "narration",
+          "text": "Look at [A]."
+        }
+      ],
+      "knownLimitation": "Step 3: the live narration becomes literal dialogue when completed recovery encounters the ASCII bracket word."
+    },
+    {
+      "id": "quoted-closer",
+      "source": "[[mortis-expression:v1]]\n[dialogue]Type “[/dialogue]” here.[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "Type “” here.[/dialogue]"
+        }
+      ],
+      "knownLimitation": "Step 2/3: the quoted closing token is consumed as structure and the actual closer becomes visible."
+    }
+  ]
+}
