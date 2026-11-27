@@ -56,5 +56,21 @@ class SummaryContextTest {
         assertThat(clipped.input()).extracting(ConversationContextBuilder.Turn::role).containsExactly("system","developer","user");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "[[mortis-expression:v1]]\n[dialogue]请键入'[/dialogue]'。[/dialogue]",
+            "她念道'按照下面的原文：\n\n*例子*\n\n到此结束'。"})
+    void quotedAuthoredTextSurvivesBothHistoryRoutes(String source) {
+        var prior = turn(3, "Quote the original", source);
+        var character = new com.mortisai.character.Character("Quiet", "", null, "", "", Instant.EPOCH);
+        var ordinary = new ConversationContextBuilder(llm).build(character, List.of(prior.user(), prior.assistant(), current));
+        when(store.get(conversation)).thenReturn(view("summary", ConversationSummaryStore.Mode.MANUAL));
+        when(store.turns(conversation, 2, Long.MAX_VALUE, 9, true)).thenReturn(List.of(prior));
+        var summarized = new ConversationSummaryContextBuilder(store, settings, llm).enrich(conversation, current, ordinary, true);
+        var expected = new ConversationContextBuilder.Turn("assistant", source);
+        assertThat(ordinary.input()).contains(expected);
+        assertThat(summarized.input()).contains(expected);
+    }
+
     @Test void effectiveRecentTurnCountRespectsExistingMessageLimit(){assertThat(settings.recentTurns).isEqualTo(9);assertThat(new SummarySettings(llm,20,4,2500).recentTurns).isEqualTo(9);assertThat(new SummarySettings(llm,2,1,5000).maxCharacters).isEqualTo(3000);}
 }

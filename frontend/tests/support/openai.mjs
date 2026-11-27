@@ -178,6 +178,21 @@ const server = createServer(async (req, res) => {
         })),
     });
   }
+  if (!extraction && last.includes("[generic-marker]"))
+    text = "[[mortis-expression:v1]]";
+  if (!extraction && last.includes("[generic-padded]"))
+    text = "  [[mortis-expression:v1]]\n[action]wave[/action]";
+  if (!extraction && last.includes("[malformed-utf8]")) {
+    if (requests.filter((r) => r.input.at(-1)?.content === last).length === 1) {
+      res.write('data: {"type":"response.output_text.delta","delta":"');
+      res.write(Buffer.from([0xc3, 0x28]));
+      res.write('"}\n\n');
+      event({ type: "response.completed", response: { status: "completed" } });
+      res.end();
+      return;
+    }
+    text = "雨🌙�";
+  }
   if (!extraction && last.includes("[history-expression]"))
     text =
       "[[mortis-expression:v1]]\r\n[action]点头。[/action][dialogue]Type “[/dialogue]” 🌙]";

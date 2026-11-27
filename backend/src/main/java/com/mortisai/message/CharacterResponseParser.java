@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 /** Interprets completed character source. No parsing decisions depend on provider or application state. */
 public final class CharacterResponseParser {
     private static final String MARKER = "[[mortis-expression:v1]]";
+    static final String GENERIC_HEADER = MARKER + "\n";
     private static final int BODY_LIMIT = 2048;
     private static final Pattern TAG = Pattern.compile("\\[(/?)(dialogue|narration|action|thought)\\]");
     private CharacterResponseParser() {}
@@ -29,6 +30,12 @@ public final class CharacterResponseParser {
         static final int PENDING = -2, ABSENT = -1;
         private int cursor;
         private boolean marker;
+
+        static int readGeneric(CharSequence source, int end) {
+            for (int i = 0; i < Math.min(end, GENERIC_HEADER.length()); i++)
+                if (source.charAt(i) != GENERIC_HEADER.charAt(i)) return ABSENT;
+            return end < GENERIC_HEADER.length() ? PENDING : GENERIC_HEADER.length();
+        }
 
         int read(CharSequence source, int end, boolean finished) {
             if (!marker) {
@@ -55,7 +62,7 @@ public final class CharacterResponseParser {
     static final class Versioned {
         final List<Segment> committed = new ArrayList<>();
         private final ArrayDeque<Kind> open = new ArrayDeque<>();
-        private final ArrayDeque<Character> quotes = new ArrayDeque<>();
+        private final Quotes quotes = new Quotes();
         private final int headerEnd;
         private int cursor, pending, start, body;
         private boolean nested, uncertainTail;
@@ -69,13 +76,15 @@ public final class CharacterResponseParser {
             var tag = TAG.matcher(source);
             while (cursor < end) {
                 char c = source.charAt(cursor);
-                if (c == '\\') {
+                if (quotes.backtick(c)) {
+                    cursor++;
+                } else if (c == '\\') {
                     if (!finished && cursor + 1 == end) return;
                     cursor = Math.min(end, cursor + 2);
-                } else if (c != '[' || !quotes.isEmpty()) {
+                } else if (c != '[' || quotes.active()) {
                     // Apostrophes depend on the following complete code point.
                     if (!finished && (c == '\'' || c == '’') && cursor + 1 == end) return;
-                    trackQuote(source, cursor++, quotes);
+                    quotes.track(source, cursor++);
                 } else if (!tag.region(cursor, end).lookingAt()) {
                     boolean partial = partialTag(source, cursor, end);
                     if (!finished && partial) return;
@@ -111,7 +120,7 @@ public final class CharacterResponseParser {
         List<Segment> tail(boolean finished) {
             var tail = new ArrayList<Segment>(2);
             if (open.size() == 1 && !nested && !uncertainTail
-                    && (!finished || (quotes.isEmpty() && cursor - body <= BODY_LIMIT))) {
+                    && (!finished || (!quotes.active() && cursor - body <= BODY_LIMIT))) {
                 addLiteral(tail, pending, start);
                 tail.add(new Segment(open.peek(), Reading.RECOVERED, start, body, cursor, cursor));
             } else addLiteral(tail, pending, cursor);
@@ -119,6 +128,7 @@ public final class CharacterResponseParser {
         }
 
         CharacterResponse completed(String source) {
+            quotes.endRun();
             var segments = new ArrayList<>(committed);
             segments.addAll(tail(true));
             return new CharacterResponse(source, Format.V1, headerEnd, segments);
@@ -134,26 +144,58 @@ public final class CharacterResponseParser {
     }
 
     // Quoted tokens are authored text. An unfinished quotation keeps the uncertain tail literal.
-    static void trackQuote(CharSequence source, int i, ArrayDeque<Character> quotes) {
-        char c = source.charAt(i);
-        if (!quotes.isEmpty() && quotes.peek() == '`') {
-            if (c == '`') quotes.pop();
-            return;
+    static final class Quotes {
+        private final ArrayDeque<Character> closers = new ArrayDeque<>();
+        private int codeDelimiter, run;
+
+        boolean backtick(char c) {
+            if (c == '`') {
+                run++;
+                return true;
+            }
+            endRun();
+            return false;
         }
-        boolean apostrophe = c == '\'' || c == '’';
-        boolean followsWord = i > 0 && Character.isLetterOrDigit(Character.codePointBefore(source, i));
-        if (apostrophe && followsWord && i + 1 < source.length() && Character.isLetterOrDigit(Character.codePointAt(source, i + 1))) return;
-        if (!quotes.isEmpty() && quotes.peek() == c) { quotes.pop(); return; }
-        char closer = switch (c) {
-            case '“' -> '”';
-            case '‘' -> '’';
-            case '「' -> '」';
-            case '『' -> '』';
-            case '"', '`' -> c;
-            case '\'' -> followsWord ? 0 : c;
-            default -> 0;
-        };
-        if (closer != 0) quotes.push(closer);
+
+        void endRun() {
+            if (run == 0) return;
+            if (codeDelimiter == 0) codeDelimiter = run;
+            else if (codeDelimiter == run) codeDelimiter = 0;
+            run = 0;
+        }
+
+        boolean active() { return codeDelimiter != 0 || !closers.isEmpty(); }
+
+        void track(CharSequence source, int i) {
+            if (codeDelimiter != 0) return;
+            char c = source.charAt(i);
+            boolean apostrophe = c == '\'' || c == '’';
+            if (!apostrophe && c != '"' && c < 0x80) return;
+            // CJK quotations commonly touch the preceding word. Keep contractions
+            // and trailing possessives in space-delimited writing as authored.
+            boolean followsWord = apostrophe && i > 0 && apostropheWord(Character.codePointBefore(source, i));
+            if (followsWord && i + 1 < source.length() && apostropheWord(Character.codePointAt(source, i + 1))) return;
+            if (!closers.isEmpty() && closers.peek() == c) { closers.pop(); return; }
+            char closer = switch (c) {
+                case '“' -> '”';
+                case '‘' -> '’';
+                case '「' -> '」';
+                case '『' -> '』';
+                case '«' -> '»';
+                case '‹' -> '›';
+                case '"' -> c;
+                case '\'' -> followsWord ? 0 : c;
+                default -> 0;
+            };
+            if (closer != 0) closers.push(closer);
+        }
+
+        private static boolean apostropheWord(int cp) {
+            return Character.isLetterOrDigit(cp) && switch (Character.UnicodeScript.of(cp)) {
+                case HAN, HIRAGANA, KATAKANA, HANGUL, BOPOMOFO -> false;
+                default -> true;
+            };
+        }
     }
 
     static void addLiteral(List<Segment> segments, int start, int end) {

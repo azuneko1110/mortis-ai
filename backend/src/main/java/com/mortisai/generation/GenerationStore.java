@@ -73,6 +73,8 @@ public class GenerationStore {
         var recent=new ArrayList<>(messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,settings.historyLimit)));
         Collections.reverse(recent);
         var character=conversation.getCharacterId()==null?null:characters.findByIdAndOwnerId(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id()).orElse(null);
+        if (character != null && !previous.isEmpty() && previous.getFirst().get("progression_character_id") == null)
+            progression.recordDisabledRetryScope(requestId, character.getId(), com.mortisai.security.CurrentUser.id());
         var history = recent.stream().map(MessageResponse::from).toList();
         var context = character == null ? builder.build(null, history) : builder.build(character, history,
                 memories.context(character.getId()), CharacterState.context(states.get(character.getId())),

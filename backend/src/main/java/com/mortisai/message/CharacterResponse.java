@@ -1,6 +1,7 @@
 package com.mortisai.message;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** Completed interpretation. Offsets are half-open UTF-16 indices into the exact source.
  * The header occupies [0, headerEnd). Each segment covers the next contiguous source
@@ -39,8 +40,17 @@ public record CharacterResponse(String source, Format format, int headerEnd, Lis
         return Character.isWhitespace(cp) || Character.isSpaceChar(cp) || cp == 0x85;
     }
 
+    // Unicode 16 DerivedCoreProperties.txt, Default_Ignorable_Code_Point.
+    // Java's regex engine has no property name for it. Using the ranges preserves
+    // potentially visible format characters such as the Arabic number sign.
+    private static final String DEFAULT_IGNORABLE =
+            "\\x{00AD}\\x{034F}\\x{061C}\\x{115F}-\\x{1160}\\x{17B4}-\\x{17B5}\\x{180B}-\\x{180F}"
+            + "\\x{200B}-\\x{200F}\\x{202A}-\\x{202E}\\x{2060}-\\x{206F}\\x{3164}\\x{FE00}-\\x{FE0F}"
+            + "\\x{FEFF}\\x{FFA0}\\x{FFF0}-\\x{FFF8}\\x{1BCA0}-\\x{1BCA3}\\x{1D173}-\\x{1D17A}\\x{E0000}-\\x{E0FFF}";
+    private static final Pattern VISIBLE = Pattern.compile("[^\\p{IsWhite_Space}\\p{javaWhitespace}\\p{Cc}"
+            + DEFAULT_IGNORABLE + "\\x{FFF9}-\\x{FFFB}\\x{13430}-\\x{1343F}]"); // annotation/layout controls
+
     public boolean hasVisibleContent() {
-        return visibleText().codePoints().anyMatch(cp -> !space(cp) && !Character.isISOControl(cp)
-                && Character.getType(cp) != Character.FORMAT);
+        return VISIBLE.matcher(visibleText()).find();
     }
 }

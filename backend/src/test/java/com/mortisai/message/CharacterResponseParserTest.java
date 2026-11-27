@@ -4,6 +4,7 @@ import com.mortisai.ResponseSourceFixture;
 import static com.mortisai.message.CharacterResponse.*;
 import static com.mortisai.message.CharacterResponseParser.parse;
 import static org.assertj.core.api.Assertions.*;
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,16 @@ class CharacterResponseParserTest {
         assertThat(cursor).isEqualTo(source.length());
     }
 
+    @Test void ignorableScalarsAloneCannotEstablishVisibility() {
+        for (String ignorable : List.of("\uFE0E", "\u180B", "\uDB40\uDD00", "\u115F", "\u3164", "\u200D")) {
+            assertThat(parse(HEADER + "[action]" + ignorable + "[/action]").hasVisibleContent()).isFalse();
+            assertThat(parse("雨" + ignorable).visibleText()).isEqualTo("雨" + ignorable);
+            assertThat(parse("雨" + ignorable).hasVisibleContent()).isTrue();
+        }
+        assertThat(parse("\u0600").hasVisibleContent()).isTrue();
+        assertThat(parse("\u0301").hasVisibleContent()).isTrue();
+    }
+
     @Test void adjacentBodiesKeepTheirOwnSpansAndParticipationBoundary() {
         var reply = parse(HEADER + "[action]One[/action][dialogue][/dialogue][dialogue]Two[/dialogue]");
         assertThat(reply.visibleText()).isEqualTo("OneTwo");
@@ -65,7 +76,7 @@ class CharacterResponseParserTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"「她说：“用 [/dialogue] 和 [thought]。”」", "\"Write '[action]' and [/dialogue] here.\"",
-            "Don't hide [A], [甲] or 🌙.", "It's James' desk.", "`[/dialogue]`",
+            "请键入'Type [/dialogue]'然后继续。", "Don't hide [A], [甲] or 🌙.", "It's James' desk.", "`[/dialogue]`",
             "Write \\[dialogue] here.", "The note says \"use \\\"[/dialogue]\\\" here.\""})
     void quotedTokensAndAuthoredPunctuationRemainInTheBody(String body) {
         var reply = parse(HEADER + "[dialogue]" + body + "[/dialogue]");

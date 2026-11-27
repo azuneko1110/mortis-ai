@@ -2,7 +2,6 @@ package com.mortisai.message;
 
 import static com.mortisai.message.CharacterResponse.*;
 import static com.mortisai.message.CharacterResponseParser.addLiteral;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -23,7 +22,7 @@ final class LegacyCharacterResponse {
         if (!labeled && source.indexOf('*') < 0) return plain(source);
         var labels = new ArrayList<Label>();
         var protectedText = new BitSet();
-        var quotes = new ArrayDeque<Character>();
+        var quotes = new CharacterResponseParser.Quotes();
         char fence = 0;
         int fenceLength = 0;
         for (int line = 0; line < source.length();) {
@@ -33,7 +32,7 @@ final class LegacyCharacterResponse {
             if (end > line && source.charAt(end - 1) == '\r') end--;
             int body = line;
             var label = LABEL.matcher(source).region(line, end);
-            if (labeled && fence == 0 && quotes.isEmpty() && label.lookingAt()) {
+            if (labeled && fence == 0 && !quotes.active() && label.lookingAt()) {
                 labels.add(new Label(line, label.end(), Kind.valueOf(label.group(1).toUpperCase(Locale.ROOT))));
                 body = label.end();
             }
@@ -58,15 +57,17 @@ final class LegacyCharacterResponse {
     }
 
     private static void markQuotedMarkers(String source, int start, int end, char marker,
-                                          ArrayDeque<Character> quotes, BitSet protectedText) {
+                                          CharacterResponseParser.Quotes quotes, BitSet protectedText) {
         for (int i = start; i < end; i++) {
             char c = source.charAt(i);
+            if (quotes.backtick(c)) continue;
             if (c == '\\' && i + 1 < end) {
                 protectedText.set(++i);
             } else if (c == marker) {
-                if (!quotes.isEmpty()) protectedText.set(i);
-            } else CharacterResponseParser.trackQuote(source, i, quotes);
+                if (quotes.active()) protectedText.set(i);
+            } else quotes.track(source, i);
         }
+        quotes.endRun();
     }
 
     private static CharacterResponse labels(String source, List<Label> labels, BitSet protectedText) {

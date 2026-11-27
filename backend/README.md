@@ -248,9 +248,12 @@ bubbles, and labels fictional thoughts for assistive technology.
 
 Inside the completion transaction, the backend checks ownership, the running receipt
 and the latest user message before interpreting the character reply. A reply with
-only structural syntax, whitespace, control characters or Unicode format characters
-uses the existing retryable generation error. The saved user message and request ID
+only structural syntax, whitespace, layout controls or default-ignorable Unicode
+code points uses the existing retryable generation error. The saved user message and request ID
 can be reused. A period, a Chinese character or an emoji is sufficient to complete.
+A variation selector or grapheme joiner alone cannot qualify. Visible bases with
+accents, emoji sequences and potentially visible format marks retain their exact source.
+[Unicode 16 default-ignorable property](https://www.unicode.org/Public/16.0.0/ucd/DerivedCoreProperties.txt)
 Previously completed receipts replay their stored assistant even when its body looks empty.
 
 The Java parser returns the exact source, its format, the header extent and an ordered
@@ -267,7 +270,7 @@ memory, state evidence, search and exports continue to read the stored source.
 | v1 marker on its own line | Accept LF, CRLF, leading whitespace and spaces or tabs following the marker. A marker alone at EOF also establishes the header. A marker followed by prose on the same line is literal. Body whitespace is exact. |
 | Flat paired tags | Keep each authored boundary, including adjacent segments of the same kind. A clearly paired body over 2,048 UTF-16 units is classified as recovered. The whole reply is limited to 16,000 units. |
 | Final opener with a missing closer | Recover one unambiguous final body of at most 2,048 units. Ordinary brackets such as `[A]` and `[甲]` survive. Nested, mismatched, partially closed or uncertain spans stay literal. Previously recognized bodies keep their types. |
-| Quotations, escapes and suffixes | Tokens inside paired straight, curly, Chinese or backtick quotes are body text. A backslash protects the following character during recognition. An unresolved quote can leave its span literal. A final `]` inside dialogue is dialogue punctuation. The same character after a closer is a separate literal segment. |
+| Quotations, escapes and suffixes | Tokens inside paired straight, curly, Chinese or angle quotes and matching runs of backticks are body text. Straight quotes can directly follow a Chinese word. A backslash protects the following character during recognition. An unresolved quote can leave its span literal. A final `]` inside dialogue is dialogue punctuation. The same character after a closer is a separate literal segment. |
 | Historical bare labels | Recognize line-leading dialogue, action and narration labels from the first line, outside quotations and code fences. A single label needs an attached body. A single spaced label or a region with an unquoted closing tag stays literal. A later ambiguous region preserves earlier established labels. |
 | Historical asterisks | A whole single-asterisk paragraph can mark narration. Preserve its outer spacing and paragraph separators. Inline or repeated asterisks, stars inside quotations, fenced or indented code, escaped stars and ambiguous paragraphs stay literal. |
 
@@ -369,13 +372,17 @@ generic turn in a detached chat uses generic layout. If a failed character turn
 is retried with a generic prompt after deletion, successful completion releases
 its orphaned progression capture in the same transaction so future reads identify
 the successful attempt. A deleted character cannot receive progression work.
-Historical receipts that predate this distinction can only use surviving evidence.
+A pre-V18 receipt retried under an attached character records that observed
+attachment in a disabled progression tuple. The retry cannot establish progression
+consent. Already completed historical receipts can only use surviving evidence.
 
 For manual or imported history with neither an attachment nor a receipt, an
-explicit v1 header or at least two canonically recognized bare labels supplies
+explicit v1 header with body segments or at least two canonically recognized bare labels supplies
 evidence for character layout. Plain text, a lone label and asterisk-only
 ambiguity keep their authored text in the generic bubble. Known generic turns
-support inline v1 segments and otherwise display their source. Historical rows
+opt in to inline v1 only with the exact marker at offset zero followed immediately
+by LF. A lone marker, padded marker or CRLF header is literal. A missing final
+closer in generic history retains its opening tag. Historical rows
 exceeding the 16,000 UTF-16-unit generation limit display the full source literally.
 
 React consumes the supplied ranges, coalesces live changes per animation frame
@@ -481,7 +488,7 @@ remain unchanged. Restart marks orphan running receipts failed, without paid rep
 Coordination is single-instance; in-flight context can retain an earlier snapshot.
 
 Both providers use Responses HTTP/SSE, `store:false`, and visible output-text events
-only. Reasoning events/encrypted content are excluded. A valid provider completion
+only. Malformed UTF-8 fails generation. A correctly encoded U+FFFD is ordinary text. Reasoning events/encrypted content are excluded. A valid provider completion
 and nonblank output are required; refusal, truncation or EOF alone cannot commit.
 Visible output is capped at 16000 characters to fit the persisted message contract.
 Context combines application rules, subordinate character guidance/state/initiative/

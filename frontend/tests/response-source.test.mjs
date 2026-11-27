@@ -73,3 +73,15 @@ test("invalid presentation cannot rewrite a committed prefix or slice outside th
     ),
   );
 });
+
+test("generic presentation keeps the deployed reader's opt-in across frontend and backend versions", async () => {
+  const { readLegacyMessage } =
+    await import("../app/features/chat/expression/blocks.ts");
+  for (const { source, segments } of corpus.genericCases) {
+    const display = readPresentation({ mode: "generic", segments }, source);
+    assert.deepEqual(
+      displaySegments(source, display.segments),
+      readLegacyMessage(source, false),
+    );
+  }
+});

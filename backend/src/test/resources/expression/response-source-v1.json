@@ -1060,6 +1060,184 @@
         "hasVisibleContent": true
       },
       "knownLimitation": "Pre-Step 3 observation: the legacy frontend treats even a quoted closer as evidence against a bare section label."
+    },
+    {
+      "id": "selector-only",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]️[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]️[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "️",
+            "start": 35,
+            "end": 36
+          }
+        ],
+        "hasVisibleContent": false
+      }
+    },
+    {
+      "id": "grapheme-joiner-only",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]͏[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]͏[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "͏",
+            "start": 35,
+            "end": 36
+          }
+        ],
+        "hasVisibleContent": false
+      }
+    },
+    {
+      "id": "multilingual-visible",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]❤️ 👩‍💻 é 雨。[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]❤️ 👩‍💻 é 雨。[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "❤️ 👩‍💻 é 雨。",
+            "start": 35,
+            "end": 49
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "straight-quoted-cjk-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]请键入'[/dialogue]'。[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]请键入'[/dialogue]'。[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "请键入'[/dialogue]'。",
+            "start": 35,
+            "end": 52
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "quoted-legacy-paragraph",
+      "characterHistory": "她念道'按照下面的原文：\n\n*例子*\n\n到此结束'。",
+      "source": "她念道'按照下面的原文：\n\n*例子*\n\n到此结束'。",
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PLAIN",
+            "text": "她念道'按照下面的原文：\n\n*例子*\n\n到此结束'。",
+            "start": 0,
+            "end": 26
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "guillemet-legacy-paragraph",
+      "characterHistory": "She read «\n\n*example*\n\n» aloud.",
+      "source": "She read «\n\n*example*\n\n» aloud.",
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PLAIN",
+            "text": "She read «\n\n*example*\n\n» aloud.",
+            "start": 0,
+            "end": 31
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "backtick-run-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]Type ``[/dialogue]`` here.[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]Type ``[/dialogue]`` here.[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "Type ``[/dialogue]`` here.",
+            "start": 35,
+            "end": 61
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    }
+  ],
+  "genericCases": [
+    {
+      "source": "[[mortis-expression:v1]]",
+      "segments": [
+        [
+          "dialogue",
+          0,
+          24
+        ]
+      ]
+    },
+    {
+      "source": " [[mortis-expression:v1]]\n[action]wave[/action]",
+      "segments": [
+        [
+          "dialogue",
+          0,
+          47
+        ]
+      ]
+    },
+    {
+      "source": "[[mortis-expression:v1]]\r\n[action]wave[/action]",
+      "segments": [
+        [
+          "dialogue",
+          0,
+          47
+        ]
+      ]
+    },
+    {
+      "source": "[[mortis-expression:v1]]\n[action]wave[/action]",
+      "segments": [
+        [
+          "action",
+          33,
+          37
+        ]
+      ]
+    },
+    {
+      "source": "[[mortis-expression:v1]]\n[dialogue]example",
+      "segments": [
+        [
+          "dialogue",
+          25,
+          42
+        ]
+      ]
     }
   ]
 }

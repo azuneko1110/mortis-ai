@@ -11,16 +11,22 @@ public record ReplyPresentation(String mode, List<Span> segments) {
     @JsonFormat(shape = JsonFormat.Shape.ARRAY)
     @JsonPropertyOrder({"type", "start", "end"})
     public record Span(String type, int start, int end) {
-        static Span from(CharacterResponse.Segment s) {
+        static Span completed(CharacterResponse.Segment s, boolean character) {
+            if (!character && s.reading() == CharacterResponse.Reading.RECOVERED)
+                return new Span("dialogue", s.start(), s.end());
+            return body(s);
+        }
+
+        static Span body(CharacterResponse.Segment s) {
             return new Span(s.kind().name().toLowerCase(Locale.ROOT), s.bodyStart(), s.bodyEnd());
         }
     }
 
     public static ReplyPresentation from(CharacterResponse reply, boolean character) {
-        if (!character && reply.format() != CharacterResponse.Format.V1)
+        if (!character && !reply.source().startsWith(CharacterResponseParser.GENERIC_HEADER))
             return plain(reply.source(), false);
         return new ReplyPresentation(character ? "character" : "generic",
-                reply.segments().stream().map(Span::from).toList());
+                reply.segments().stream().map(s -> Span.completed(s, character)).toList());
     }
 
     /** Unknown origin occurs for imported/manual rows. A v1 header or multiple recognized historical
@@ -28,7 +34,7 @@ public record ReplyPresentation(String mode, List<Span> segments) {
     public static ReplyPresentation read(String source, boolean character, boolean knownGeneric) {
         if (source.length() <= Message.MAX_CONTENT_LENGTH) {
             var reply = CharacterResponseParser.parse(source);
-            boolean structured = reply.format() == CharacterResponse.Format.V1
+            boolean structured = (reply.format() == CharacterResponse.Format.V1 && !reply.segments().isEmpty())
                     || (reply.format() == CharacterResponse.Format.LABELS && reply.segments().stream()
                         .filter(segment -> segment.reading() == CharacterResponse.Reading.LEGACY).limit(2).count() == 2);
             return from(reply, character || (!knownGeneric && structured));

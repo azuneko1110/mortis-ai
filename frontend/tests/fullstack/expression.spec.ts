@@ -401,3 +401,101 @@ test("ordinary and summary-enabled next turns use the same repaired history whil
     original,
   );
 });
+
+test("generic literal headers survive streaming, replay, refresh and reopening", async ({
+  page,
+  request,
+}) => {
+  const conv = await (
+    await request.post(`${api}/conversations`, {
+      data: { title: "Generic markers" },
+    })
+  ).json();
+  const path = `${api}/conversations/${conv.id}`;
+  const location = `/?conversation=${conv.id}`;
+  await page.goto(location);
+  for (const [prompt, raw] of [
+    ["[generic-marker]", "[[mortis-expression:v1]]"],
+    ["[generic-padded]", "  [[mortis-expression:v1]]\n[action]wave[/action]"],
+  ]) {
+    const sending = page.waitForRequest(
+      (r) => r.method() === "POST" && r.url().endsWith("/resources/generate"),
+    );
+    await page
+      .getByRole("textbox", { name: "Your message", exact: true })
+      .fill(prompt);
+    await page
+      .getByRole("button", { name: "Send message", exact: true })
+      .click();
+    const { requestId } = (await sending).postDataJSON();
+    if (prompt === "[generic-padded]")
+      await expect(
+        page.getByRole("article", {
+          name: "Assistant is generating",
+          exact: true,
+        }),
+      ).toContainText("[[mortis-expression:v1]]");
+    const last = page
+      .getByRole("article", { name: "Assistant message", exact: true })
+      .last();
+    const check = () =>
+      expect(last.locator("[data-expression]")).toHaveJSProperty(
+        "textContent",
+        raw,
+      );
+    await check();
+    const message = (
+      await (await request.get(`${path}/messages/window`)).json()
+    ).messages.at(-1);
+    expect(message.content).toBe(raw);
+    // Pre-presentation backends return the same content without display ranges.
+    if (message.presentation !== undefined)
+      expect(message.presentation).toEqual({
+        mode: "generic",
+        segments: [["dialogue", 0, raw.length]],
+      });
+    const replay = await request.post(`${path}/generate`, {
+      data: { requestId, content: prompt },
+    });
+    const frame = (await replay.text())
+      .split(/\r?\n\r?\n/)
+      .find((f) => f.startsWith("event:completed"))!;
+    expect(JSON.parse(frame.split(/\r?\ndata:/)[1]).assistantMessage).toEqual(
+      message,
+    );
+    await page.reload();
+    await check();
+    await page.goto("/");
+    await page.goto(location);
+    await check();
+  }
+});
+
+test("malformed provider UTF-8 fails before persistence and an exact retry accepts a literal replacement character", async ({
+  request,
+}) => {
+  const conv = await (
+    await request.post(`${api}/conversations`, {
+      data: { title: "Wire decoding" },
+    })
+  ).json();
+  const path = `${api}/conversations/${conv.id}`;
+  const data = {
+    requestId: crypto.randomUUID(),
+    content: `[malformed-utf8] ${conv.id}`,
+  };
+  const generate = async () =>
+    (await request.post(`${path}/generate`, { data })).text();
+  const messages = async () => (await request.get(`${path}/messages`)).json();
+  const first = await generate();
+  expect(first).toContain("event:error");
+  expect(first).toContain('"code":"unexpected"');
+  expect(first).not.toContain("event:completed");
+  const failed = await messages();
+  expect(failed).toHaveLength(1);
+  expect(await generate()).toContain("event:completed");
+  const saved = await messages();
+  expect(saved).toHaveLength(2);
+  expect(saved[0]).toEqual(failed[0]);
+  expect(saved[1].content).toBe("雨🌙�");
+});

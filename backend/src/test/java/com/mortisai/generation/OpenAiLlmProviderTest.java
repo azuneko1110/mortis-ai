@@ -15,6 +15,20 @@ class OpenAiLlmProviderTest {
         var data=new ArrayList<String>();ResponsesApiTransport.readEvents(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)),data::add,()->false);
         assertThat(data).containsExactly("{\"text\":\n\"你好 🌙\"}");
     }
+    @Test void splitUtf8CodePointsDecodeExactlyAndMalformedSequencesFail() throws Exception {
+        byte[] wire = "data: 雨❤️🌙�\n\n".getBytes(StandardCharsets.UTF_8);
+        var split = new ByteArrayInputStream(wire) {
+            @Override public synchronized int read(byte[] bytes, int offset, int length) {
+                return super.read(bytes, offset, Math.min(1, length));
+            }
+        };
+        var frames = new ArrayList<String>();
+        ResponsesApiTransport.readEvents(split, frames::add, () -> false);
+        assertThat(frames).containsExactly("雨❤️🌙�");
+        assertThatThrownBy(() -> ResponsesApiTransport.readEvents(
+                new ByteArrayInputStream(new byte[]{(byte) 0xc3, 0x28}), frames::add, () -> false))
+                .isInstanceOf(java.nio.charset.MalformedInputException.class);
+    }
     @Test void missingKeyFailsOnlyWhenGenerationIsRequested() {
         var provider=new OpenAiLlmProvider(settings("",8080),JsonMapper.builder().build());
         assertThatThrownBy(provider::checkConfiguration).isInstanceOfSatisfying(GenerationFailure.class,e->assertThat(e.code()).isEqualTo("configuration"));

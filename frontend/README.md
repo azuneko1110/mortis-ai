@@ -253,7 +253,7 @@ with writers stopped and backups verified. Use disposable databases for test har
   compatibility reader. [Message presentation contract](../backend/README.md#message-presentation-and-streaming)
 - Selection uses `/?conversation=<UUID>`; search targets add `&message=<UUID>`.
   History uses bounded Older/Newer/Latest windows, not full-list hydration.
-  Revalidation refreshes confirmed history and sidebar recency. Character deletion
+  After the started event, history and sidebar recency refresh while deltas continue to render. Confirmed messages reconcile by backend ID. Character deletion
   detaches conversations; conversation deletion removes messages.
 - Search is explicitly submitted against persisted text. Menus export complete
   Markdown/JSON independently of visible history. Downloads validate decoded byte

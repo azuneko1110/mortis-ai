@@ -188,7 +188,7 @@ class GenerationIT {
                 .containsEntry("status","STALE").containsEntry("completed_sequence",null);
         org.mockito.Mockito.verify(memoryWorker, org.mockito.Mockito.never()).submit(internal);
 
-        provider.chunks = List.of("[[mortis-expression:v1]]\n[narration]雨。[/narration]");
+        provider.chunks = List.of("[[mortis-expression:v1]]\n[narration]雨。❤️[/narration]");
         var retry = generationData(path, request, "Continue the conversation");
         assertThat(retry.getFirst().required("userMessage")).isEqualTo(user);
         var assistant = retry.getLast().required("assistantMessage");
@@ -196,6 +196,23 @@ class GenerationIT {
         assertThat(generationData(path, request, "Continue the conversation").getLast().required("assistantMessage")).isEqualTo(assistant);
         org.mockito.Mockito.verify(memoryWorker).submit(internal);
         assertThat(messages.list(conversation)).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @MethodSource("com.mortisai.ResponseSourceFixture#genericCases")
+    void genericCompletionReplayAndReadsHonorTheExactHeader(ResponseSourceFixture.GenericCase fixture) {
+        UUID conversation = conversation(), request = UUID.randomUUID();
+        String path = "/api/v1/conversations/" + conversation;
+        provider.chunks = fixture.source().chars().mapToObj(unit -> String.valueOf((char) unit)).toList();
+        var frames = generationData(path, request, "Generic reply");
+        var saved = frames.getLast().required("assistantMessage");
+        var expected = new ReplyPresentation("generic", fixture.segments());
+        assertThat(saved.required("content").asString()).isEqualTo(fixture.source());
+        assertThat(saved.required("presentation")).isEqualTo(json.valueToTree(expected));
+        assertThat(generationData(path, request, "Generic reply").getLast().required("assistantMessage")).isEqualTo(saved);
+        var window = http.getForObject(path + "/messages/window", MessageWindow.Window.class);
+        assertThat(window.messages().getLast().presentation()).isEqualTo(expected);
+        assertThat(messages.list(conversation).getLast()).isEqualTo(window.messages().getLast());
     }
 
     @Test void genericMarkupIsOrdinarySourceAndHistoricalEmptyCharacterRepliesRemainInspectable() {
@@ -214,6 +231,31 @@ class GenerationIT {
         assertThat(historical.required("presentation").required("mode").asString()).isEqualTo("character");
         var window = http.getForObject(path + "/messages/window?target=" + generic.required("id").asString(), MessageWindow.Window.class);
         assertThat(window.messages().getLast().content()).isEqualTo(raw);
+    }
+
+    @Test void retryOfPreScopeReceiptKeepsItsKnownCharacterOriginWithoutGainingConsent() {
+        UUID character = characters.create(new CharacterRequest("Temporary", "", null, "", "")).id();
+        UUID conversation = conversations.create(new CreateConversationRequest("Retry", character)).id();
+        UUID request = UUID.randomUUID(), internal = generations.key(conversation, request);
+        UUID user = messages.create(conversation, new MessageRequest(MessageRole.USER, "Hello")).id();
+        jdbc.update("INSERT INTO chat_generations(request_id, conversation_id, user_message_id, status) VALUES (?,?,?,'failed')",
+                internal, conversation, user);
+        jdbc.update("INSERT INTO character_progression_controls(character_id,basic_enabled) VALUES (?,TRUE) "
+                + "ON CONFLICT(character_id) DO UPDATE SET basic_enabled=TRUE", character);
+        String path = "/api/v1/conversations/" + conversation;
+        provider.chunks = List.of("*waves*");
+        var retry = generationData(path, request, "Hello");
+        assertThat(retry.getFirst().required("userMessage").required("id").asString()).isEqualTo(user.toString());
+        var assistant = retry.getLast().required("assistantMessage");
+        assertThat(assistant.required("presentation").required("mode").asString()).isEqualTo("character");
+        assertThat(jdbc.queryForMap("SELECT progression_character_id,progression_enabled FROM chat_generations WHERE request_id=?", internal))
+                .containsEntry("progression_character_id", character).containsEntry("progression_enabled", false);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression WHERE generation_id=?", Integer.class, internal)).isZero();
+        characters.delete(character);
+        assertThat(generationData(path, request, "Hello").getLast().required("assistantMessage")).isEqualTo(assistant);
+        var window = http.getForObject(path + "/messages/window", MessageWindow.Window.class);
+        assertThat(window.messages().getLast().presentation()).isEqualTo(new ReplyPresentation("character",
+                List.of(new ReplyPresentation.Span("narration", 1, 6))));
     }
 
     @Test void deletionDuringGenerationKeepsTheOriginalPromptTypeAndRetryUsesTheDetachedChat() {

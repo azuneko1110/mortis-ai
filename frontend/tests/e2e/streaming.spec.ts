@@ -180,3 +180,100 @@ test("provider quota failures identify OpenAI billing instead of claiming the ba
   await setLanguage(page, "zh-CN");
   await expect(page.getByRole("alert")).toContainText("AI 服务额度已耗尽");
 });
+
+function gate() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+// Hold the first loader response after started. Newer reads can finish independently.
+for (const outcome of [
+  "complete",
+  "switch",
+  "retry",
+  "refresh failure",
+] as const) {
+  test(`stream stays live during history refresh (${outcome})`, async ({
+    page,
+  }) => {
+    await page
+      .getByRole("button", { name: "New chat", exact: true })
+      .first()
+      .click();
+    await rename(page, "New chat", "Stream origin");
+    const origin = page.url();
+    const snapshot = gate(),
+      release = gate(),
+      finished = gate();
+    if (outcome === "refresh failure")
+      await page.request.post(`${api}/__fault`, {
+        data: { method: "GET", path: "/messages/window", status: 503 },
+      });
+    await page.route(
+      /\.data(?:\?|$)/,
+      async (route) => {
+        const response = await route.fetch();
+        snapshot.release();
+        await release.promise;
+        try {
+          await route.fulfill({ response });
+        } finally {
+          finished.release();
+        }
+      },
+      { times: 1 },
+    );
+    try {
+      await input(page).fill("Keep my live reply");
+      await input(page).press("Enter");
+      await snapshot.promise;
+      await page.request.post(`${api}/__delta`);
+      const partial = page.getByRole("article", {
+        name: "Assistant is generating",
+        exact: true,
+      });
+      await expect(partial).toContainText("你好 🌙");
+      if (outcome === "refresh failure") {
+        release.release();
+        await finished.promise;
+        await expect(page.getByRole("alert")).toBeVisible();
+        await expect(partial).toContainText("你好 🌙");
+      }
+      if (outcome === "retry") {
+        await page
+          .getByRole("button", { name: "Stop generating", exact: true })
+          .click();
+        await page
+          .getByRole("button", { name: "Retry response", exact: true })
+          .click();
+        await page.request.post(`${api}/__delta`);
+        await expect(partial).toContainText("你好 🌙");
+      }
+      if (outcome === "switch") {
+        await page
+          .getByRole("button", { name: "New chat", exact: true })
+          .first()
+          .click();
+        await expect(page).not.toHaveURL(origin);
+        await expect(partial).toHaveCount(0);
+      }
+      await finishReply(page);
+      if (outcome !== "switch")
+        await expect(assistantMessages(page)).toHaveCount(1);
+      release.release();
+      await finished.promise;
+      if (outcome === "switch") {
+        await expect(page).not.toHaveURL(origin);
+        await expect(assistantMessages(page)).toHaveCount(0);
+        await conversation(page, "Stream origin").click();
+      }
+      await expect(userMessages(page)).toHaveCount(1);
+      await expect(assistantMessages(page)).toHaveCount(1);
+    } finally {
+      release.release();
+    }
+  });
+}

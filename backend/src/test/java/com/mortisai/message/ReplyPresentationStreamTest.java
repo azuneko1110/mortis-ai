@@ -18,6 +18,16 @@ class ReplyPresentationStreamTest {
                 new ReplyPresentation.Span(s.kind().name().toLowerCase(Locale.ROOT),s.start(),s.end())).toList();
         check(raw, List.of(raw), gold);
         check(raw, fixture.utf16Chunks(), gold);
+        var random = new Random(fixture.id().hashCode());
+        for (int attempt = 0; attempt < 8; attempt++) {
+            var chunks = new ArrayList<String>();
+            for (int start = 0; start < raw.length();) {
+                int end = Math.min(raw.length(), start + 1 + random.nextInt(7));
+                chunks.add(raw.substring(start, end));
+                start = end;
+            }
+            check(raw, chunks, gold);
+        }
         for (int i = 0; i <= raw.length(); i++) check(raw, List.of(raw.substring(0,i),raw.substring(i)), gold);
     }
 
@@ -44,6 +54,23 @@ class ReplyPresentationStreamTest {
         assertThat(ReplyPresentation.from(stream.finish(source),true).segments()).isEqualTo(gold);
     }
 
+    @ParameterizedTest
+    @MethodSource("com.mortisai.ResponseSourceFixture#genericCases")
+    void genericOptInMatchesTheDeployedReader(ResponseSourceFixture.GenericCase fixture) {
+        String source = fixture.source();
+        var stream = new ReplyPresentationStream(false);
+        var live = new ArrayList<ReplyPresentation.Span>();
+        for (int i = 0; i < source.length(); i++) {
+            var patch = stream.push(source.substring(i, i + 1));
+            live.subList(patch.from(), live.size()).clear();
+            live.addAll(patch.segments());
+            assertThat(live.subList(0, patch.stable())).isEqualTo(fixture.segments().subList(0, patch.stable()));
+        }
+        if (source.startsWith(" ") || source.contains("\r")) assertThat(live).isEqualTo(fixture.segments());
+        assertThat(ReplyPresentation.from(stream.finish(source), false).segments()).isEqualTo(fixture.segments());
+        assertThat(ReplyPresentation.read(source, false, true).segments()).isEqualTo(fixture.segments());
+    }
+
     @Test void streamsOpenQuotedBodyAndHoldsOnlyUnsettledTokenOrUnicodeSuffix() {
         var stream = new ReplyPresentationStream(true);
         assertThat(stream.push(" \r\n[[mortis-").segments()).isEmpty();
@@ -63,7 +90,7 @@ class ReplyPresentationStreamTest {
         String labels = "[narration]Rain.\n[dialogue]Hello.";
         assertThat(ReplyPresentation.read(labels, false, false).mode()).isEqualTo("character");
         assertThat(ReplyPresentation.read(H + "[action]hi[/action]", false, false).mode()).isEqualTo("character");
-        for (String ambiguous : List.of("*emphasis*", "plain]", "[action]one line"))
+        for (String ambiguous : List.of("*emphasis*", "plain]", "[action]one line", H.strip()))
             assertThat(ReplyPresentation.read(ambiguous, false, false).segments())
                     .containsExactly(new ReplyPresentation.Span("dialogue", 0, ambiguous.length()));
         assertThat(ReplyPresentation.read(labels, false, true).mode()).isEqualTo("generic");

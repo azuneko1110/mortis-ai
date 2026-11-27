@@ -33,7 +33,7 @@ public final class ReplyPresentationStream {
         int end = raw.length();
         if (end > 0 && Character.isHighSurrogate(raw.charAt(end - 1))) end--;
         if (headerEnd == Header.PENDING) {
-            headerEnd = header.read(raw, end, false);
+            headerEnd = characterPrompt ? header.read(raw, end, false) : Header.readGeneric(raw, end);
             if (headerEnd >= 0) scanner = new CharacterResponseParser.Versioned(headerEnd);
         }
         if (scanner == null) {
@@ -46,8 +46,8 @@ public final class ReplyPresentationStream {
         var spans = new ArrayList<ReplyPresentation.Span>();
         int from = sentStable;
         while (sentStable < scanner.committed.size())
-            spans.add(ReplyPresentation.Span.from(scanner.committed.get(sentStable++)));
-        for (var segment : scanner.tail(false)) spans.add(ReplyPresentation.Span.from(segment));
+            spans.add(ReplyPresentation.Span.completed(scanner.committed.get(sentStable++), characterPrompt));
+        for (var segment : scanner.tail(false)) spans.add(ReplyPresentation.Span.body(segment));
         return new Patch(from, sentStable, spans);
     }
 }

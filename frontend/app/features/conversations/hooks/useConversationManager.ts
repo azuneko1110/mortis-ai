@@ -325,6 +325,18 @@ export function useConversationManager(
         },
       }));
     };
+    // The router owns loader ordering. Late reads never write to the stream and a
+    // failed read leaves the confirmed DTOs available until the next reconciliation.
+    const refreshHistory = async (open = false) => {
+      try {
+        if (open) {
+          await navigate(`/?conversation=${target}`);
+          if (isLive() && welcome.current === target) welcome.current = null;
+        } else await revalidator.revalidate();
+      } catch {
+        // A route error is independent of the generation outcome.
+      }
+    };
     return new Promise<boolean>((resolve) => {
       let saved = false,
         settled = false;
@@ -364,14 +376,12 @@ export function useConversationManager(
                   },
                 }));
                 acknowledge(true);
-                if (
+                const open =
                   origin === null &&
                   selected.current === null &&
-                  currentPath.current === "/"
-                )
-                  await navigate(`/?conversation=${target}`);
-                else await revalidator.revalidate();
-                welcome.current = null;
+                  currentPath.current === "/";
+                if (!open && welcome.current === target) welcome.current = null;
+                void refreshHistory(open);
               } else if (event.event === "delta") {
                 raw += event.text;
                 if (event.patch) {
@@ -409,7 +419,7 @@ export function useConversationManager(
                 setRetryable((items) =>
                   items.filter((item) => item !== target),
                 );
-                await revalidator.revalidate();
+                await refreshHistory();
               } else {
                 if (
                   [
@@ -426,7 +436,7 @@ export function useConversationManager(
                   ...items,
                   [saved ? target : key]: { kind: event.code },
                 }));
-                await revalidator.revalidate();
+                await refreshHistory();
               }
             },
             csrfToken,
@@ -448,7 +458,7 @@ export function useConversationManager(
             if (isLive())
               setRetryable((items) => items.filter((item) => item !== target));
           }
-          if (isLive() && !signal.aborted) await revalidator.revalidate();
+          if (isLive() && !signal.aborted) await refreshHistory();
         } finally {
           if (frame !== undefined) cancelAnimationFrame(frame);
           acknowledge(saved && isLive());
