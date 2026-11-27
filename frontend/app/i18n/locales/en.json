@@ -59,6 +59,7 @@
     "composer": "Message composer",
     "empty": "Empty conversation",
     "typing": "Assistant is typing…",
+    "characterTyping": "{{name}} is typing…",
     "history": "Conversation history",
     "messages": "Messages",
     "userMessage": "Your message",

@@ -17,6 +17,7 @@ interface ChatMessageListProps {
   streamingText: string;
   streamingCharacter?: boolean;
   streamingSegments: readonly DisplaySegment[];
+  characterName?: string;
   avatar?: AvatarPreset | null;
   portrait?: PortraitAvatar;
   characterResponse?: boolean;
@@ -27,6 +28,7 @@ export function ChatMessageList({
   targetMessage,
   browsing,
   isResponding,
+  characterName,
   avatar,
   portrait,
   streamingText,
@@ -133,7 +135,11 @@ export function ChatMessageList({
           )}
         </ol>
         {isResponding && (
-          <TypingIndicator avatar={avatar} portrait={portrait} />
+          <TypingIndicator
+            characterName={characterName}
+            avatar={avatar}
+            portrait={portrait}
+          />
         )}
       </div>
     </div>

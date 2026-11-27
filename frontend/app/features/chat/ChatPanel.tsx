@@ -78,6 +78,7 @@ export function ChatPanel() {
           targetMessage={targetMessage}
           browsing={browsing}
           isResponding={isGenerating}
+          characterName={character?.name}
           avatar={character?.avatar}
           portrait={portrait}
           characterResponse={attached}

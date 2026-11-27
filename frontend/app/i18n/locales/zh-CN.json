@@ -59,6 +59,7 @@
     "composer": "消息输入区",
     "empty": "暂无对话",
     "typing": "助手正在输入…",
+    "characterTyping": "{{name}}正在输入…",
     "history": "对话记录",
     "messages": "消息列表",
     "userMessage": "你的消息",

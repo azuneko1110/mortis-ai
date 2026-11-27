@@ -1,6 +1,7 @@
 import {
   test,
   expect,
+  input,
   userMessages,
   setLanguage,
   expectVisibleFocus,
@@ -36,6 +37,60 @@ async function seedConversation(
 async function saved(page: Page) {
   return (await page.request.get(`${api}/conversations`)).json();
 }
+
+test("typing indicator follows the active character and language while replies are pending", async ({
+  page,
+}) => {
+  const kanade = await seedCharacter(page, "Kanade");
+  const sou = await seedCharacter(page, "奏");
+  const first = await seedConversation(page, kanade.id, "First chat");
+  const second = await seedConversation(page, sou.id, "Second chat");
+  await page.goto(`/?conversation=${first.id}`);
+  const status = page.getByRole("status");
+  await input(page).fill("Hello");
+  await input(page).press("Enter");
+  await expect(status).toHaveText("Kanade is typing…");
+
+  await button(page, second.title).click();
+  await expect(status).toHaveCount(0);
+  await setLanguage(page, "zh-CN");
+  const composer = page.getByRole("textbox", { name: "你的消息", exact: true });
+  await composer.fill("你好");
+  await composer.press("Enter");
+  await expect(status).toHaveText("奏正在输入…");
+
+  await button(page, first.title).click();
+  await expect(status).toHaveText("Kanade正在输入…");
+});
+
+test("typing indicator uses the assistant label when the associated character is unavailable", async ({
+  page,
+}) => {
+  const chat = await seedConversation(page, crypto.randomUUID(), "Old chat");
+  await page.goto(`/?conversation=${chat.id}`);
+  await setLanguage(page, "zh-CN");
+  const composer = page.getByRole("textbox", { name: "你的消息", exact: true });
+  await composer.fill("你好");
+  await composer.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("助手正在输入…");
+});
+
+test("a long character name fits the typing indicator at mobile width", async ({
+  page,
+}) => {
+  const name = "K".repeat(80);
+  const character = await seedCharacter(page, name);
+  const chat = await seedConversation(page, character.id, "Mobile chat");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(`/?conversation=${chat.id}`);
+  await input(page).fill("Hello");
+  await input(page).press("Enter");
+  const status = page.getByRole("status");
+  await expect(status).toHaveText(`${name} is typing…`);
+  expect(await status.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+});
 
 for (const width of [1440, 320]) {
   for (const surface of ["library", "detail"]) {
