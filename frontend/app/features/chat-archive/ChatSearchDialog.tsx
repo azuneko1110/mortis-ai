@@ -14,6 +14,20 @@ import {
   type SearchPage,
   type SearchScope,
 } from "./model";
+function highlightedPreview(text: string, query: string) {
+  const literal = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!literal) return text;
+  return text.split(new RegExp(`(${literal})`, "iu")).map((part, index) =>
+    index % 2 ? (
+      <mark key={index} className="rounded-sm bg-brand-soft/25 text-inherit">
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  );
+}
+
 export function ChatSearchDialog({
   conversationId,
   onNavigate,
@@ -102,12 +116,15 @@ export function ChatSearchDialog({
           pending.current?.abort();
           opener.current?.focus();
         }}
-        className="chat-search-dialog m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-[520px] overflow-y-auto rounded-[18px] border border-line bg-surface-raised p-5 text-ink backdrop:bg-overlay/50 sm:p-6"
+        className="chat-search-dialog m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-[520px] overflow-y-auto rounded-panel border border-border-subtle bg-card p-5 text-text-primary shadow-soft backdrop:bg-overlay/50 sm:p-6"
       >
         <header className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold">{t("archive.search")}</h2>
-            <p id={descriptionId} className="mt-2 text-sm text-muted">
+            <p
+              id={descriptionId}
+              className="mt-2 text-sm leading-6 text-text-secondary"
+            >
               {t("archive.description")}
             </p>
           </div>
@@ -135,7 +152,7 @@ export function ChatSearchDialog({
                   <Search
                     size={18}
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-secondary"
                   />
                   <input
                     autoFocus
@@ -147,11 +164,11 @@ export function ChatSearchDialog({
                       reset();
                       setQuery(event.target.value);
                     }}
-                    className="search-field pl-11 pr-3 font-normal"
+                    className="search-field font-normal placeholder:text-field-placeholder"
                   />
                 </span>
               </label>
-              <p id={hintId} className="mt-2 text-xs text-muted">
+              <p id={hintId} className="mt-2 text-xs text-text-secondary">
                 {t("archive.hint")}
               </p>
             </div>
@@ -172,17 +189,17 @@ export function ChatSearchDialog({
               </Select>
             </label>
           </div>
-          <div className="mt-6 flex justify-end gap-2">
+          <div className="mt-6 flex justify-end gap-3">
             <button
               type="button"
-              className="h-11 rounded-button-md px-4 text-sm text-muted hover:bg-hover hover:text-ink"
+              className="secondary-button min-h-11"
               onClick={() => dialog.current?.close()}
             >
               {t("archive.cancel")}
             </button>
             <button
               type="submit"
-              className="primary-button h-11 rounded-button-md px-4 text-sm disabled:opacity-50"
+              className="primary-button brand-button min-h-11 px-4 text-sm"
               disabled={busy || !query.trim()}
             >
               {t("archive.submit")}
@@ -190,13 +207,13 @@ export function ChatSearchDialog({
           </div>
         </form>
         {busy && (
-          <p role="status" className="mt-4 text-sm text-muted">
+          <p role="status" className="mt-4 text-sm text-text-secondary">
             {t("archive.searching")}
           </p>
         )}
         <ApiFeedback error={error} />
         {page && page.results.length === 0 && (
-          <p role="status" className="mt-4">
+          <p role="status" className="mt-4 text-sm text-text-secondary">
             {t("archive.empty")}
           </p>
         )}
@@ -212,19 +229,22 @@ export function ChatSearchDialog({
                   dialog.current?.close();
                   onNavigate?.();
                 }}
-                className="block rounded-control border border-line p-3 text-sm hover:bg-hover [overflow-wrap:anywhere]"
+                className="block rounded-control border border-border-subtle p-3 text-sm hover:border-brand-soft hover:bg-brand-soft/5 [overflow-wrap:anywhere]"
               >
                 <span className="block font-medium">
                   {hit.conversationTitle} ·{" "}
                   {hit.characterName ?? t("archive.noCharacter")}
                 </span>
-                <time className="text-xs text-muted" dateTime={hit.createdAt}>
+                <time
+                  className="text-xs text-text-secondary"
+                  dateTime={hit.createdAt}
+                >
                   {new Date(hit.createdAt).toLocaleString(
                     i18n.resolvedLanguage,
                   )}
                 </time>
                 <span className="mt-2 block whitespace-pre-wrap">
-                  {hit.previewText}
+                  {highlightedPreview(hit.previewText, query)}
                 </span>
               </Link>
             </li>
@@ -234,7 +254,7 @@ export function ChatSearchDialog({
           <button
             type="button"
             disabled={busy}
-            className="secondary-button mt-3"
+            className="secondary-button mt-3 min-h-11"
             onClick={() => void search(true)}
           >
             {t("archive.more")}

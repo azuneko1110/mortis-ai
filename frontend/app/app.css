@@ -378,38 +378,6 @@ textarea:focus-visible {
   border-color: var(--color-focus);
 }
 
-.chat-search-dialog {
-  --search-field-line: #e5e5e5;
-  --search-field-focus: #737373;
-}
-
-@media (prefers-color-scheme: dark) {
-  .chat-search-dialog {
-    --search-field-line: #404040;
-    --search-field-focus: #a3a3a3;
-  }
-}
-
-.chat-search-dialog .search-field,
-.chat-search-dialog .select-control select {
-  @apply h-12 w-full min-w-0 rounded-xl border bg-canvas text-sm text-ink shadow-none;
-  border-color: var(--search-field-line);
-}
-
-/* These fields own their focus boundary through a single border color change,
-   replacing the global offset outline and the shared Select's focus outline. */
-.chat-search-dialog .search-field:focus,
-.chat-search-dialog .select-control select:focus {
-  border-color: var(--search-field-focus);
-  outline: none;
-}
-
-.chat-search-dialog button:focus-visible,
-.chat-search-dialog a:focus-visible {
-  outline: 1px solid var(--search-field-focus);
-  outline-offset: 2px;
-}
-
 /* Login layout uses the central theme; fields and CTAs are reusable variants. */
 .login-page {
   background: var(--color-page);
@@ -757,7 +725,9 @@ textarea:focus-visible {
   }
 }
 
-/* Shared character management fields retain native input/select semantics. */
+/* Shared form fields retain native input/select semantics. */
+.chat-search-dialog .search-field,
+.chat-search-dialog .select-control select,
 .lore-workspace .lore-field,
 .memory-workspace .memory-field,
 .lore-workspace .select-control select,
@@ -775,6 +745,7 @@ textarea:focus-visible {
   font-size: 16px;
   line-height: 1.75;
 }
+.chat-search-dialog .select-control select,
 .lore-workspace .select-control select,
 .memory-workspace .select-control select,
 .character-editor .select-control select,
@@ -782,9 +753,27 @@ textarea:focus-visible {
   height: 48px;
   padding: 8px 44px 8px 16px;
 }
+.chat-search-dialog [role="alert"] {
+  border-color: var(--color-danger-line);
+  color: var(--color-danger);
+}
+.chat-search-dialog option:enabled:is(:checked, :hover) {
+  background-color: color-mix(
+    in srgb,
+    var(--color-brand-soft) 16%,
+    var(--color-card)
+  );
+  color: var(--color-field-text);
+}
+.chat-search-dialog .search-field {
+  height: 48px;
+  padding-inline-start: 2.75rem;
+}
 .character-editor textarea {
   resize: vertical;
 }
+.chat-search-dialog .search-field:focus,
+.chat-search-dialog .select-control select:focus,
 .lore-workspace .lore-field:focus,
 .lore-workspace .select-control select:focus,
 .memory-workspace .memory-field:focus,
@@ -797,6 +786,7 @@ textarea:focus-visible {
   outline: none;
   box-shadow: var(--shadow-field-focus);
 }
+.chat-search-dialog :is(.icon-button, .secondary-button, a):focus-visible,
 .lore-workspace :is(button, a, summary):focus-visible,
 .memory-workspace :is(button, a, summary):focus-visible,
 .character-editor :is(button, a, input[type="checkbox"]):focus-visible {
