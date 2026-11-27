@@ -6,7 +6,13 @@ Backend CI runs Java 25 Maven verification, including disposable PostgreSQL inte
 
 The release tool supports application-only changes against the reviewed V19 installation on mortis-ai-prod-01. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
 
-For the first authorized VPS use, follow the [guarded baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md). It includes the pinned publisher artifact, versioned tool installation and independent before/after checks.
+For the first authorized tool check on the original V19 image pair, follow the [guarded baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md). For a fresh installation, start with the [production setup guide](README.md).
+
+A routine manual update has three stages.
+
+1. **Publish and verify.** Confirm both CI checks passed for the release commit. Publish the image pair and verify its digests so you know exactly which images the manifest identifies.
+2. **Preflight on the VPS.** Use the reviewed tool to check the selected images against the running services and database before changing the application.
+3. **Apply and check.** After operator approval, Apply repeats the checks, activates the changed services and records the result. Check the application in a browser and retain the release record ID for a possible rollback.
 
 ## Operator prerequisites
 
@@ -76,10 +82,9 @@ On failure, inspect the stage in the summary. Check the original run, CI conclus
 
 ## Automated deployment design status
 
-Actions publishes and verifies images. An independent operator approves and invokes production
-releases on the host. Automation is deferred pending an approved identity, transport,
-trust policy, approval gate and disposable rehearsal. Keep execution credentials
-off Actions until those controls exist.
+Automatic deployment experiments are paused. Actions publishes and verifies images.
+An independent operator approves and runs production releases on the host. The design notes
+below describe requirements for any future automation. Keep execution credentials off Actions.
 
 - **Approval.** The recorded November 2026 review found a private personal Free
   repository and no configured environments. That review found that private required

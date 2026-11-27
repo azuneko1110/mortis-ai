@@ -4,6 +4,8 @@ This is the manual no-op rehearsal for the operator. **Obtain explicit approval 
 
 ## What the tool does
 
+This procedure checks the original V19 image pair. For subsequent application releases, follow the [routine manual update procedure](PRODUCTION_UPDATE.md).
+
 | Step                   | Evidence or side effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Select                 | One of `--manifest PATH` or `--rollback RECORD_ID` is required. Ordinary manifest preflight supports `--only backend/frontend`. For this rehearsal use only `--manifest PATH --expect-noop`. That guard requires both running revisions and digests to equal the manifest before the HTTPS, SQL and one-off installer checks.                                                                                                                                                                                                                                                            |
@@ -22,7 +24,7 @@ Open Terminal in the repository root and run `/bin/bash`. Keep this interactive 
 
 ```bash
 uname -m
-for cmd in gh jq ssh scp shasum unzip cmp cut; do
+for cmd in git mktemp gh jq ssh scp shasum unzip cmp cut; do
   command -v "$cmd" || printf 'Missing: %s\n' "$cmd"
 done
 ```
@@ -45,7 +47,9 @@ test "$(gh api --hostname github.com repos/azuneko1110/mortis-ai --jq .full_name
 
 ## 1. Authenticate the baseline on the workstation
 
-Use Bash in the repository root. This stage uses GitHub and local files only. The retained archive and extracted manifest matched each other locally. The release is separate from the deployment tool version. A SHA-256 comparison with this document alone does not establish publisher provenance.
+Use Bash in the repository root. `rev` identifies the published application images. `tool_rev` identifies the script reviewed for this check. The current checkout has a different script. Extract the reviewed bytes from local Git history into a private temporary directory and check their historical SHA-256 before transfer. Step 2 installs and verifies that copy on the VPS.
+
+The retained archive and extracted manifest matched each other locally. The GitHub checks below authenticate their publisher and tie both image references to the selected run.
 
 ```bash
 set -euo pipefail
@@ -57,7 +61,10 @@ artifact="images-$rev-$run-$attempt"
 archive="$HOME/Downloads/$artifact.zip"
 manifest="$HOME/Downloads/$artifact/release.json"
 manifest_sha=388d86394b25c4311178f762e302ab7a81b1e8cbed70075a7327ce94dc79d71f
-tool=deploy/scripts/deploy-release.py
+tool_rev=c07efeea0f6eacba1f1dfc23217345acfa92ffd1
+tool_dir=$(mktemp -d "${TMPDIR:-/tmp}/mortis-preflight.XXXXXXXX")
+tool="$tool_dir/deploy-release.py"
+git show "${tool_rev}:deploy/scripts/deploy-release.py" > "$tool"
 tool_sha=2c87b7f99142917bce50bcb66a5f6687b4304383a65063c0d81378a1aa41c16f
 test "$(shasum -a 256 "$tool" | cut -d' ' -f1)" = "$tool_sha"
 test "$(shasum -a 256 "$manifest" | cut -d' ' -f1)" = "$manifest_sha"
@@ -210,9 +217,7 @@ Acceptance requires **Verified application changes: none**, exit zero, matching 
 - [ ] On the VPS, both transferred hashes match and step 3 confirms the expected live baseline.
 - [ ] Step 4 reports zero changes, exits successfully, matches the before/after snapshots and finds no remaining verifier.
 
-## Before GitHub Actions can deploy
+## Keep the preflight result
 
 The no-op preflight creates no durable release record. The operator can retain the
-run URL, hashes, time and sanitized acceptance line. See the [automated deployment
-design status](PRODUCTION_UPDATE.md#automated-deployment-design-status) for the
-approval, host-access and rollback requirements before enabling automation.
+run URL, hashes, time and sanitized acceptance line with the baseline evidence.

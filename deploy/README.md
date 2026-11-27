@@ -7,7 +7,11 @@ been verified locally, including isolated HTTPS, authentication and SSE; this is
 acceptance still require verification.
 The root `compose.yaml` remains development-only.
 
-For digest-pinned application-only updates on the existing V19 VPS, see the [operator release procedure](PRODUCTION_UPDATE.md).
+Manual deployment is the supported production workflow. Automatic deployment experiments are paused.
+
+- **Setting up a fresh server?** Configure the production environment, initialize the empty database, then start the services and check HTTPS. Start with [Architecture and configuration](#architecture-and-configuration) and [Explicit fresh-database installation](#explicit-fresh-database-installation).
+- **Updating the running V19 application?** Publish and verify the image pair, then use the reviewed release tool on the VPS to check and apply the approved change. Follow [Application releases on the production VPS](PRODUCTION_UPDATE.md).
+- **Checking the original V19 installation for the first time?** The [historical baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md) uses one specific release and tool version to verify the running pair without replacing it.
 
 ## Architecture and configuration
 
@@ -193,8 +197,10 @@ docker buildx imagetools inspect 'ghcr.io/azuneko1110/mortis-ai-backend:sha-<SHA
 
 Use the top-level `Digest:` value (the image index may also contain provenance),
 not an arbitrary child manifest digest. Compare it with the run's captured output.
-Privately edit only the two image entries in `deploy/.env`, replacing placeholders
-with the full values from **one successful run**:
+For initial setup, fill the two image placeholders in the private `deploy/.env`
+with the full values from **one successful run**. For routine updates, give the
+verified `release.json` to the release tool so it can compare the current pair
+before changing these entries.
 
 ```dotenv
 FRONTEND_IMAGE=ghcr.io/azuneko1110/mortis-ai-frontend@sha256:<frontend-64-hex-digest>
@@ -295,7 +301,9 @@ server. Allow inbound TCP 80/443 for Caddy's automatic HTTPS and redirects. Cadd
 requires outbound certificate/DNS connectivity. Keep SSH restricted separately.
 Do not run production behind plain HTTP or change session-cookie security.
 
-After installation verification and HTTPS/security acceptance:
+After installation verification and HTTPS/security acceptance, use the first two
+commands to start the stack and inspect its status. The last two are for a later
+maintenance shutdown.
 
 ```sh
 # From deploy/. The default profile never runs the installer.
