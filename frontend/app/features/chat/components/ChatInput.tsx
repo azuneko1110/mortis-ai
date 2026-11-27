@@ -3,7 +3,7 @@ import { ArrowUp, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 interface ChatInputProps {
-  conversationId: string | null;
+  conversationId: string;
   characterName?: string;
   isResponding: boolean;
   loading: boolean;
@@ -25,8 +25,7 @@ export function ChatInput({
 }: ChatInputProps) {
   const { t } = useTranslation();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const key = conversationId ?? "welcome";
-  const value = drafts[key] ?? "";
+  const value = drafts[conversationId] ?? "";
   const textarea = useRef<HTMLTextAreaElement>(null);
   const submitting = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -59,7 +58,9 @@ export function ChatInput({
     try {
       if (await onSend(value)) {
         setDrafts((current) =>
-          current[key] === value ? { ...current, [key]: "" } : current,
+          current[conversationId] === value
+            ? { ...current, [conversationId]: "" }
+            : current,
         );
         if (textarea.current?.form?.contains(document.activeElement))
           textarea.current.focus();
@@ -88,7 +89,7 @@ export function ChatInput({
           id="chat-message"
           value={value}
           onChange={(event) =>
-            setDrafts({ ...drafts, [key]: event.target.value })
+            setDrafts({ ...drafts, [conversationId]: event.target.value })
           }
           onKeyDown={(event) => {
             if (

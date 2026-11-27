@@ -219,45 +219,180 @@ SHORT/DETAILED. Omitted/null preference fields preserve values on PUT; original
 text fields retain replacement semantics. Personality and current user boundaries
 remain authoritative; these are model instructions, not deterministic behavior.
 
-Visible structured assistant text starts with `[[mortis-expression:v1]]` plus LF,
-then flat `[dialogue]`, `[action]`, `[thought]`, or `[narration]` blocks and matching
-closing tags. Guidance now requires this existing syntax for every newly generated
-character reply, including DIALOGUE and dialogue-only requests. Prose belongs inside
-segments: speech in dialogue, physical actions in action, descriptive prose in
-narration. Plain text, standalone asterisk narration and bare labels are not offered
-as alternative generation formats. Output syntax is an application constraint;
-character-authored guidance and examples still govern content and tone.
+Every character reply starts with `[[mortis-expression:v1]]` on its own line.
+All prose goes inside flat, paired dialogue, action, narration or enabled fictional
+thought tags. The system prompt gives one short inline template per allowed type.
+Dialogue, narration or action can each stand alone, even in a one-word reply.
+DIALOGUE favors speech, ROLEPLAY allows concise action and scene detail, and
+LIGHT_NOVEL develops atmosphere and interactions when appropriate. The length
+setting adjusts detail. Character-authored voice, the current request, boundaries,
+initiative and portrayal state continue to guide the writing. Monologue OFF
+omits fictional thoughts. Private model reasoning has no presentation type.
 
-DIALOGUE prioritizes natural speech with narration only for relevant context.
-ROLEPLAY encourages speech mixed with concise scene-grounded physical actions,
-avoiding repetitive gestures and formulaic action/speech patterns. LIGHT_NOVEL
-encourages coherent descriptions of actions, environment, atmosphere and interactions,
-with a more narrative reading experience when supported by the scene. Response
-length controls overall detail, not whether narration exists. Personality remains
-more important than verbosity; simple replies may stay short, and narration is not
-required in every reply. None of these preferences overrides user boundaries or
-relationship-state semantics. Structured segment bodies remain bounded to 2048 UTF-16
-units. Optional thought segments are fictional character monologue, never provider
-reasoning; OFF still instructs the model to omit them, including in LIGHT_NOVEL.
+The previous prompt explained tag closure several times, asked the model to count
+UTF-16 units, and ended with a hallway scene containing three different segment
+types. The parser already implements the 2,048-unit recognition boundary and the
+transport enforces the 16,000-unit message limit. Across all 18 combinations of
+style, length and monologue, the expression instructions at revision `9821f1c`
+occupied 2,560–3,078 characters. The revised instructions occupy 930–1,039.
+The separate system, persona, authored example and enrichment blocks have their
+own budgets and precedence. These counts measure the expression block alone.
 
-Raw text is still streamed and persisted unchanged. The frontend parses incrementally
-and escapes content. See the final-segment display exception below. Historical
-canonical messages, plain dialogue and standalone `*narration*` paragraphs retain
-their existing rendering; inline emphasis stays literal. No records are rewritten,
-and generic assistant chats without a character do not receive this character-only
-format requirement.
+The provider streams the original text. The generation service sends that text and
+its display ranges together. PostgreSQL stores the exact accepted source. The message
+window, chronological list, completion and completed-receipt replay return the same
+assistant message contract. The browser renders text nodes, groups paragraphs and
+bubbles, and labels fictional thoughts for assistive technology.
 
-Bare `[narration]`, `[dialogue]`, and `[action]` line labels without the version
-header and closing tags are model format drift, not another supported authoring
-contract. The system guidance explicitly rejects that syntax, including when
-character instructions or examples suggest it. Character presentation defensively
-recovers a response that begins with one of those exact labels, interpreting only
-labels at the start of a line outside fenced code. It maps them to the existing
-expression segments: narration/actions outside bubbles, speech inside bubbles.
-Streaming holds possible partial line labels until they resolve; completion and
-reload use the same recovery. Unknown/incomplete final labels, inline/quoted
-brackets, user messages and unversioned paired legacy text remain literal. Recovery
-never updates stored messages, API responses, exports, or provider history.
+### Completed character responses
+
+Inside the completion transaction, the backend checks ownership, the running receipt
+and the latest user message before interpreting the character reply. A reply with
+only structural syntax, whitespace, layout controls or default-ignorable Unicode
+code points uses the existing retryable generation error. The saved user message and request ID
+can be reused. A period, a Chinese character or an emoji is sufficient to complete.
+A variation selector or grapheme joiner alone cannot qualify. Visible bases with
+accents, emoji sequences and potentially visible format marks retain their exact source.
+[Unicode 16 default-ignorable property](https://www.unicode.org/Public/16.0.0/ucd/DerivedCoreProperties.txt)
+Previously completed receipts replay their stored assistant even when its body looks empty.
+
+The Java parser returns the exact source, its format, the header extent and an ordered
+list of segments. Each segment has a kind, a reading and half-open UTF-16 source and
+body spans. The source between successive body spans identifies the delimiters.
+`visibleText()` copies body slices in order. `participationText()` separates adjacent
+nonempty slices with a newline when neither edge already has whitespace. The existing
+progression policy assesses that projection across all visible segment types. Summary evidence,
+memory, state evidence, search and exports continue to read the stored source.
+[Parser](src/main/java/com/mortisai/message/CharacterResponseParser.java) · [Response contract](src/main/java/com/mortisai/message/CharacterResponse.java)
+
+| Source case | Completed backend interpretation |
+| --- | --- |
+| v1 marker on its own line | Accept LF, CRLF, leading whitespace and spaces or tabs following the marker. A marker alone at EOF also establishes the header. A marker followed by prose on the same line is literal. Body whitespace is exact. |
+| Flat paired tags | Keep each authored boundary, including adjacent segments of the same kind. A clearly paired body over 2,048 UTF-16 units is classified as recovered. The whole reply is limited to 16,000 units. |
+| Final opener with a missing closer | Recover one unambiguous final body of at most 2,048 units. Ordinary brackets such as `[A]` and `[甲]` survive. Nested, mismatched, partially closed or uncertain spans stay literal. Previously recognized bodies keep their types. |
+| Quotations, escapes and suffixes | Tokens inside paired straight, curly, Chinese or angle quotes and matching runs of backticks are body text. Straight quotes can directly follow a Chinese word. A backslash protects the following character during recognition. An unresolved quote can leave its span literal. A final `]` inside dialogue is dialogue punctuation. The same character after a closer is a separate literal segment. |
+| Historical bare labels | Recognize line-leading dialogue, action and narration labels from the first line, outside quotations and code fences. A single label needs an attached body. A single spaced label or a region with an unquoted closing tag stays literal. A later ambiguous region preserves earlier established labels. |
+| Historical asterisks | A whole single-asterisk paragraph can mark narration. Preserve its outer spacing and paragraph separators. Inline or repeated asterisks, stars inside quotations, fenced or indented code, escaped stars and ambiguous paragraphs stay literal. |
+
+### Historical assistant text in provider requests
+
+The stored transcript supplies the exact API `content` and the source addressed
+by presentation ranges. `visibleText()` joins visible segment bodies.
+`participationText()` separates adjacent bodies for relationship eligibility.
+Ordinary character generation has a separate, context-only projection that keeps
+the types and authored boundaries in the history sent to the model.
+
+| Source in an attached character chat | Assistant history sent on the next turn |
+| --- | --- |
+| Paired v1, including padded/CRLF headers, quoted tokens, over-length paired bodies and literal punctuation | Exact source. |
+| A confidently recovered final v1 opener | Append its matching closer when the completed candidate passes the check below. Keep the header, all body text, and whitespace exactly as written. |
+| Recognized bare labels or whole-asterisk narration | Wrap each canonically recognized body in a matching v1 pair under a single header. Preserve dialogue, separators, punctuation, authorship order and adjacent same-type boundaries. |
+| Plain text, empty-looking rows, ambiguous or mixed literal markup, unsafe or over-limit conversions | Exact source. |
+
+Before accepting a conversion, `CharacterHistoryText` runs the candidate through
+the same Java parser. Each semantic body must be paired, with the original kind
+and exact text at the same position in the segment sequence. Inter-segment
+whitespace is compared too. This catches, for example, a final backslash that
+would escape a newly inserted closing tag. A bracket inside speech survives.
+In the example below, the only addition to the provider history is the final
+closing tag.
+
+```text
+[[mortis-expression:v1]]
+[action]点头。[/action][dialogue]Type “[/dialogue]” 🌙]
+```
+
+```text
+[[mortis-expression:v1]]
+[action]点头。[/action][dialogue]Type “[/dialogue]” 🌙][/dialogue]
+```
+
+The active character prompt selects this policy. Attached imports and manual
+assistant rows receive the same conservative reading when selected. The summary
+route selects only receipted completed turns. Generic and detached chats
+forward the original history, including messages whose presentation can still
+use evidence of a former character. User messages and authored character examples
+always retain their original content in their existing roles.
+
+Both history builders charge the resulting UTF-16 length against the configured
+recent-history budget. Ordinary history selects whole messages newest first.
+Summary-enabled generation reserves the current user turn and selects whole
+completed pairs after the coverage cursor. When the next selection would exceed
+the budget, selection stops. Neither path clips tags or bodies. The summary,
+memory and state generation paths continue to use their own source and evidence
+rules. OpenAI preserves the application and developer roles. xAI combines their
+labelled sections in its system message. Both receive identical historical roles
+and bodies. [Bilingual quality review](EXPRESSION_EVALUATION.md#bilingual-character-writing-review)
+
+### Message presentation and streaming
+
+Assistant DTOs include `presentation.mode` (`character` or `generic`) and ordered
+`segments`. Each tuple contains a kind followed by start and exclusive end in
+UTF-16 code units of `content`. Java and JavaScript use the same indices. Kinds are
+`dialogue`, `narration`, `action`, `thought` and `literal`. Adjacent authored
+segments keep separate entries. For example, the following fields describe a
+dialogue body ending in a bracket, followed by a second bracket outside the tag.
+
+```json
+{
+  "content": "[[mortis-expression:v1]]\n[dialogue]Hi][/dialogue]]",
+  "presentation": {"mode":"character","segments":[["dialogue",35,38],["literal",49,50]]}
+}
+```
+
+The `started` event supplies `presentationMode`. Each `delta` appends its exact
+`text` and supplies a `presentation` patch. Keep the existing entries before
+`from`, replace the remaining entries with `segments`, and record `stable` as
+the number of immutable entries. The next patch starts at that count. After
+receiving the header and opener from the example above, two successive payloads
+can contain the following fields.
+
+```json
+{"text":"Hi]","presentation":{"from":0,"stable":0,"segments":[["dialogue",35,38]]}}
+```
+
+```json
+{"text":"[/dialogue]]","presentation":{"from":0,"stable":1,"segments":[["dialogue",35,38],["literal",49,50]]}}
+```
+
+The Java scanner retains its cursor, quote state and committed boundaries. It
+withholds partial delimiters and incomplete surrogate pairs while displaying the
+body of an open segment. Malformed tails can revert to visible literal text.
+Unversioned source streams provisionally as plain text. At EOF the historical
+reader can classify bare labels and standalone asterisk paragraphs using full
+line and quotation context. The completed event supplies the full canonical DTO,
+including on replay when there are zero deltas. New character turns with empty
+visible output follow the retryable failure path. Existing empty-looking rows
+retain their IDs, timestamps and raw content.
+
+The read query joins each message to its conversation and completed generation
+receipt. A current attachment or a recorded character scope selects character
+layout, including after deletion during an in-flight character call. A new
+generic turn in a detached chat uses generic layout. If a failed character turn
+is retried with a generic prompt after deletion, successful completion releases
+its orphaned progression capture in the same transaction so future reads identify
+the successful attempt. A deleted character cannot receive progression work.
+A pre-V18 receipt retried under an attached character records that observed
+attachment in a disabled progression tuple. The retry cannot establish progression
+consent. Already completed historical receipts can only use surviving evidence.
+
+For manual or imported history with neither an attachment nor a receipt, an
+explicit v1 header with body segments or at least two canonically recognized bare labels supplies
+evidence for character layout. Plain text, a lone label and asterisk-only
+ambiguity keep their authored text in the generic bubble. Known generic turns
+opt in to inline v1 only with the exact marker at offset zero followed immediately
+by LF. A lone marker, padded marker or CRLF header is literal. A missing final
+closer in generic history retains its opening tag. Historical rows
+exceeding the 16,000 UTF-16-unit generation limit display the full source literally.
+
+React consumes the supplied ranges, coalesces live changes per animation frame
+and reuses committed text slices. An older server can omit both presentation
+fields. Only that protocol uses the TypeScript expression and recovery reader.
+Its historical header and quotation rules can differ. Remove the compatibility
+entry points and their tests when all supported servers supply presentation for
+both history and generation. The shared corpus retains the old browser observations
+as a record of the transition. Its canonical visible ranges drive current tests.
+[Shared fixtures](src/test/resources/expression/response-source-v1.json)
 
 ### Expression validation follow-up
 
@@ -271,19 +406,9 @@ Evaluate character expression on four independent criteria:
 - **Rendering correctness:** whether streaming and saved messages present those types
   consistently without losing or duplicating text.
 
-The TypeScript `ExpressionParser` previews an open segment while streaming. On
-completion or reload, [character display recovery](../frontend/app/features/chat/expression/recovery.ts)
-can retain that segment’s type and hide its opening tag when the reply starts
-with the exact v1 header and newline, any earlier segments are properly paired,
-and only the final recognized segment lacks its closing tag at end of input.
-Segment bodies must fit the 2048 UTF-16 unit limit and contain no ambiguous
-tag-like bracket syntax. Multiple unclosed or nested tags fall outside this
-recovery. The raw reply still fails [canonical scoring](EXPRESSION_EVALUATION.md#syntax-and-semantic-scoring).
-
-Chat streams provider deltas as they arrive and persists the raw response. Runtime
-generation does not reject or repair a reply after streaming. The offline scorer
-checks the original text for canonical syntax; deterministic fixtures verify prompt
-assembly and rendering, while prose quality requires reviewing generated replies.
+Completion validates visible character content and stores the accepted raw response.
+The offline scorer separately checks the original syntax. Deterministic fixtures verify
+prompt assembly and rendering, while prose quality requires reviewing generated replies.
 
 ### Relationship and mood
 
@@ -339,8 +464,8 @@ only for a valid completed provider response. No partial assistant is persisted.
 
 | SSE event   | Fields beyond `conversationId`, `requestId`                       |
 | ----------- | ----------------------------------------------------------------- |
-| `started`   | `userMessageId`, saved `userMessage` DTO                          |
-| `delta`     | provisional `text`                                                |
+| `started`   | `userMessageId`, saved `userMessage` DTO, `presentationMode`       |
+| `delta`     | original incremental `text`, `presentation` range patch           |
 | `completed` | `assistantMessageId`, saved `assistantMessage` DTO                |
 | `error`     | safe `code`, `message`, `userPersisted`, nullable `userMessageId` |
 
@@ -363,7 +488,7 @@ remain unchanged. Restart marks orphan running receipts failed, without paid rep
 Coordination is single-instance; in-flight context can retain an earlier snapshot.
 
 Both providers use Responses HTTP/SSE, `store:false`, and visible output-text events
-only. Reasoning events/encrypted content are excluded. A valid provider completion
+only. Malformed UTF-8 fails generation. A correctly encoded U+FFFD is ordinary text. Reasoning events/encrypted content are excluded. A valid provider completion
 and nonblank output are required; refusal, truncation or EOF alone cannot commit.
 Visible output is capped at 16000 characters to fit the persisted message contract.
 Context combines application rules, subordinate character guidance/state/initiative/

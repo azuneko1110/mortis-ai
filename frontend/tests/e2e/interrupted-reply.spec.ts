@@ -1,5 +1,5 @@
 import {
-  test,
+  chatTest as test,
   expect,
   input,
   userMessages,
@@ -232,4 +232,34 @@ test("an interruption before a saved turn keeps the draft without enabling retry
   expect(
     (await (await page.request.get(`${api}/__generation-stats`)).json()).starts,
   ).toBe(0);
+});
+
+test("authoritative deletion retires an interrupted turn and its retry token", async ({
+  page,
+}) => {
+  const { conversationId } = await interrupt(page);
+  const retry = page.getByRole("button", { name: "Retry response" });
+  await expect(retry).toBeEnabled();
+  const path = `/api/v1/conversations/${conversationId}`;
+  expect((await page.request.delete(`${api}/__seed${path}`)).ok()).toBe(true);
+  const focus = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await focus();
+  await expect(page.getByRole("alert").first()).toContainText(
+    "no longer exists",
+  );
+  await expect(retry).toHaveCount(0);
+
+  // Neither read can establish deletion this time. The retired local turn must stay gone.
+  for (const read of [path, path + "/messages/window"]) {
+    await page.request.post(`${api}/__fault`, {
+      data: { path: read, method: "GET", status: 503 },
+    });
+  }
+  await focus();
+  await expect(page.getByRole("alert").first()).toContainText(
+    "backend is unavailable",
+  );
+  await expect(userMessages(page)).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
 });

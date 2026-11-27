@@ -2,7 +2,7 @@ import { protectedLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { conversationsApi } from "~/lib/api/conversations.server";
 import { optionalPortraits } from "~/lib/api/portraits.server";
-import type { PortraitView } from "~/features/portraits/model";
+import { redirect } from "react-router";
 import type { Route } from "./+types/home";
 import { ChatPanel } from "~/features/chat/ChatPanel";
 import { archiveApi } from "~/lib/api/chat-archive.server";
@@ -15,6 +15,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   return protectedLoader(request, async (client) => {
     const params = new URL(request.url).searchParams;
     const id = params.get("conversation");
+    if (!id) throw redirect("/characters");
     const target = params.get("message");
     const windowParams = new URLSearchParams();
     for (const [key, value] of [
@@ -23,28 +24,30 @@ export async function loader({ request }: Route.LoaderArgs) {
       ["after", params.get("after")],
     ])
       if (value) windowParams.set(key!, value);
-    if (!id)
-      return {
-        conversationId: null,
-        target: null,
-        hasOlder: false,
-        hasNewer: false,
-        browsing: false,
-        portraits: null as PortraitView | null,
-        messages: [] as ChatMessage[],
-        error: null as UiError | null,
-      };
+    let conversationMissing = false;
     try {
       if (!isId(id)) throw new ApiError("notFound", 404);
-      const [window, conversation] = await Promise.all([
+      const [history, detail] = await Promise.allSettled([
         archiveApi.window(id, windowParams, request.signal, client),
-        conversationsApi.get(id, request.signal, client).catch((error) => {
-          if (error instanceof ApiAuthError) throw error;
-          return null;
-        }),
+        conversationsApi.get(id, request.signal, client),
       ]);
+      // An anchored history request can also return 404 for a missing message.
+      // Only the conversation read or an unanchored window establishes deletion.
+      conversationMissing =
+        (detail.status === "rejected" &&
+          safeError(detail.reason).kind === "notFound") ||
+        (!windowParams.size &&
+          history.status === "rejected" &&
+          safeError(history.reason).kind === "notFound");
+      if (conversationMissing) throw new ApiError("notFound", 404);
+      if (history.status === "rejected") throw history.reason;
+      if (detail.status === "rejected" && detail.reason instanceof ApiAuthError)
+        throw detail.reason;
+      const conversation = detail.status === "fulfilled" ? detail.value : null;
       return {
+        conversationMissing,
         conversationId: id,
+        characterId: conversation?.characterId,
         portraits: conversation?.characterId
           ? await optionalPortraits(
               conversation.characterId,
@@ -52,20 +55,22 @@ export async function loader({ request }: Route.LoaderArgs) {
               client,
             )
           : null,
-        ...window,
+        ...history.value,
         target,
         browsing: windowParams.size > 0,
         error: null as UiError | null,
       };
     } catch (error) {
       return {
+        conversationMissing,
         conversationId: id,
+        characterId: undefined,
         target,
         hasOlder: false,
         hasNewer: false,
         browsing: false,
         messages: [] as ChatMessage[],
-        portraits: null as PortraitView | null,
+        portraits: null,
         error: safeError(error),
       };
     }

@@ -13,11 +13,24 @@ public class ProgressionScope {
     private final java.time.Clock clock;
     private final SecureRandom random=new SecureRandom();
     public ProgressionScope(JdbcTemplate jdbc,java.time.Clock clock){this.jdbc=jdbc;this.clock=clock;}
-    public Capture capture(UUID character,UUID owner) {
+    private Capture read(UUID character,UUID owner) {
         if(character==null)return null;
         var rows=jdbc.query("SELECT c.id,COALESCE(e.revision,0),COALESCE(p.revision,0),COALESCE(p.basic_enabled,FALSE) AND COALESCE(s.mode,'MANUAL')<>'OFF',p.fingerprint_key FROM characters c LEFT JOIN character_event_epochs e ON e.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id WHERE c.id=? AND c.owner_id=?",(rs,n)->new Capture(character,owner,rs.getLong(2),rs.getLong(3),rs.getBoolean(4),ConversationProgressionPolicy.VERSION,rs.getBytes(5)),character,owner);
-        if(rows.isEmpty())return null;
-        var scope=rows.getFirst();
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+    /** A pre-V18 receipt had no consent. Its retry can record the observed attachment
+     * in a disabled tuple without initializing a key or granting progression work. */
+    public void recordDisabledRetryScope(UUID generation, UUID character, UUID owner) {
+        var scope = read(character, owner);
+        if (scope != null)
+            jdbc.update("UPDATE chat_generations SET progression_character_id=?,progression_owner_id=?,"
+                    + "progression_epoch=?,progression_revision=?,progression_policy=? "
+                    + "WHERE request_id=? AND progression_character_id IS NULL AND NOT progression_enabled",
+                    character, owner, scope.epoch(), scope.revision(), scope.policy(), generation);
+    }
+    public Capture capture(UUID character,UUID owner) {
+        var scope=read(character,owner);
+        if(scope==null)return null;
         if(scope.enabled() && scope.key()==null) {
             byte[] key=new byte[32];random.nextBytes(key);
             jdbc.update("UPDATE character_progression_controls SET fingerprint_key=? WHERE character_id=? AND fingerprint_key IS NULL",key,character);

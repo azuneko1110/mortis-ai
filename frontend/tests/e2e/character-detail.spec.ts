@@ -264,6 +264,13 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
       await page.keyboard.press("Tab");
+      await expect(
+        menu.getByRole("button", {
+          name: "Completely reset character",
+          exact: true,
+        }),
+      ).toBeFocused();
+      await page.keyboard.press("Tab");
       const remove = page.getByRole("button", {
         name: "Delete Character",
         exact: true,

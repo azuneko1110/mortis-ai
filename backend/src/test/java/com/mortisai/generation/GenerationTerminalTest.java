@@ -3,6 +3,7 @@ package com.mortisai.generation;
 import com.mortisai.conversation.ConversationRepository;
 import com.mortisai.message.MessageRole;
 import com.mortisai.message.dto.MessageResponse;
+import com.mortisai.message.ReplyPresentationStream;
 import com.mortisai.security.CurrentUser;
 import java.time.Instant;
 import java.util.Map;
@@ -55,20 +56,21 @@ class GenerationTerminalTest {
             fixture.stop("cancelled");
             fixture.stop("timeout");
             fixture.assertError("cancelled", true);
-            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(fixture.session, "complete", "late"))
+            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(fixture.session, "complete", "late", new ReplyPresentationStream(false)))
                 .isInstanceOf(GenerationFailure.class);
-            verify(fixture.store, never()).complete(any(), any(), any());
+            verify(fixture.store, never()).complete(any(), any(), any(), any());
         }
     }
 
     @Test void persistedCompletionWinsOverLateStop() throws Exception {
         try (var fixture = new Fixture()) {
+            var stream = new ReplyPresentationStream(false);
             var assistant = new MessageResponse(UUID.randomUUID(), fixture.conversation, MessageRole.ASSISTANT, "reply", Instant.now());
-            when(fixture.store.complete(fixture.conversation, fixture.request, "reply")).thenReturn(assistant);
-            ReflectionTestUtils.invokeMethod(fixture.session, "complete", "reply");
+            when(fixture.store.complete(fixture.conversation, fixture.request, "reply", stream)).thenReturn(assistant);
+            ReflectionTestUtils.invokeMethod(fixture.session, "complete", "reply", stream);
             fixture.stop("timeout");
             fixture.stop("cancelled");
-            verify(fixture.store).complete(fixture.conversation, fixture.request, "reply");
+            verify(fixture.store).complete(fixture.conversation, fixture.request, "reply", stream);
             verify(fixture.store, never()).fail(any(), any(), anyBoolean());
             verify(fixture.emitter).send(any(SseEmitter.SseEventBuilder.class));
         }

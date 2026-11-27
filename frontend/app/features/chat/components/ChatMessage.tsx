@@ -1,7 +1,8 @@
 import type { PortraitAvatar } from "../../portraits/model";
 import { useMemo, useSyncExternalStore } from "react";
 import { ExpressionRenderer } from "../expression/ExpressionRenderer";
-import { parseExpression } from "../expression/parser";
+import { displaySegments } from "../expression/presentation";
+import { readLegacyMessage } from "../expression/blocks";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage as Message } from "../types/chat";
 import { ChatAvatar } from "./ChatAvatar";
@@ -32,10 +33,15 @@ export function ChatMessage({
     serverSnapshot,
   );
   const isUser = message.role === "user";
-  const segments = useMemo(
-    () => (isUser ? [] : parseExpression(message.content)),
-    [isUser, message.content],
-  );
+  const characterLayout = message.presentation
+    ? message.presentation.mode === "character"
+    : characterResponse;
+  const segments = useMemo(() => {
+    if (isUser) return [];
+    if (message.presentation)
+      return displaySegments(message.content, message.presentation.segments);
+    return readLegacyMessage(message.content, !!characterLayout);
+  }, [isUser, message.content, message.presentation, characterLayout]);
   const time = new Intl.DateTimeFormat(i18n.resolvedLanguage ?? "en", {
     hour: "2-digit",
     minute: "2-digit",
@@ -55,11 +61,18 @@ export function ChatMessage({
         aria-label={t(isUser ? "chat.userMessage" : "chat.assistantMessage")}
         className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${isUser ? "text-right" : "text-left"}`}
       >
+        {/* HTML parsing normalizes CR and CRLF in server-rendered text. Restore
+            authored line endings when hydrating a message containing CR. */}
         <div
+          key={
+            hydrated && message.content.includes("\r")
+              ? "original-line-endings"
+              : "message"
+          }
           className={
             isUser
               ? "message-bubble rounded-field bg-user-bubble text-message text-user-dialogue"
-              : characterResponse
+              : characterLayout
                 ? undefined
                 : "message-bubble bg-assistant-bubble"
           }
@@ -69,8 +82,7 @@ export function ChatMessage({
           ) : (
             <ExpressionRenderer
               segments={segments}
-              characterResponse={characterResponse}
-              content={message.content}
+              characterResponse={characterLayout}
             />
           )}
         </div>

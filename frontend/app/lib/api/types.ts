@@ -1,3 +1,4 @@
+import type { Versions } from "../../features/character-state/model";
 import type { LegacySnapshot } from "../../features/legacy-import/snapshot";
 import type { CharacterInput } from "../../features/characters/types/character";
 
@@ -48,6 +49,7 @@ export type Mutation =
   | { operation: "legacy.import"; snapshot: LegacySnapshot }
   | { operation: "character.create"; input: CharacterInput }
   | { operation: "character.update"; id: string; input: CharacterInput }
+  | { operation: "character.reset"; id: string; versions: Versions }
   | { operation: "character.delete"; id: string }
   | {
       operation: "conversation.create";

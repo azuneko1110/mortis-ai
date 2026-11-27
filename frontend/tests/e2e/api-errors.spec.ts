@@ -1,5 +1,6 @@
 import {
-  test,
+  chatTest as test,
+  switchToGeneric,
   expect,
   input,
   send,
@@ -28,12 +29,10 @@ test("backend unavailable is translated, preserves legacy data, and safe retry r
   await fault(page, { method: "GET", path: "/characters", status: 503 });
   await page.reload();
   await expect(page.getByRole("alert")).toContainText("backend is unavailable");
-  await expect(
-    page.getByRole("button", { name: "New chat", exact: true }).first(),
-  ).toBeDisabled();
+
   await setLanguage(page, "zh-CN");
   // Finish any language/navigation revalidation before arming a one-shot fault.
-  await page.goto("/");
+  await page.reload();
   await expect(
     page.getByRole("region", { name: "暂无对话", exact: true }),
   ).toBeVisible();
@@ -120,10 +119,6 @@ test("rapid message submissions create one USER and one ASSISTANT record", async
 test("switching while USER persistence is pending keeps both records in the origin", async ({
   page,
 }) => {
-  await page
-    .getByRole("button", { name: "New chat", exact: true })
-    .first()
-    .click();
   await rename(page, "New chat", "Origin");
   const origin = new URL(page.url()).searchParams.get("conversation")!;
   await fault(page, {
@@ -135,10 +130,7 @@ test("switching while USER persistence is pending keeps both records in the orig
   await input(page).fill("Origin only");
   await input(page).press("Enter");
   await expect(input(page)).toHaveAttribute("readonly", "");
-  await page
-    .getByRole("button", { name: "New chat", exact: true })
-    .first()
-    .click();
+  await switchToGeneric(page);
   await expect(page).not.toHaveURL(new RegExp(origin));
   await expect
     .poll(async () => {
@@ -282,10 +274,6 @@ test("deleting a conversation during a mock wait prevents a late assistant appen
 test("a failed USER save retains its originating draft after switching conversations", async ({
   page,
 }) => {
-  await page
-    .getByRole("button", { name: "New chat", exact: true })
-    .first()
-    .click();
   await rename(page, "New chat", "Draft origin");
   await fault(page, {
     method: "POST",
@@ -302,10 +290,7 @@ test("a failed USER save retains its originating draft after switching conversat
   await input(page).fill("Unsent origin draft");
   await input(page).press("Enter");
   await expect(input(page)).toHaveAttribute("readonly", "");
-  await page
-    .getByRole("button", { name: "New chat", exact: true })
-    .first()
-    .click();
+  await switchToGeneric(page);
   await failure;
   await expect(input(page)).not.toHaveAttribute("readonly", "");
   await expect(input(page)).toHaveValue("");

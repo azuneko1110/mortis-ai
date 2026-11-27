@@ -37,19 +37,13 @@
   },
   "sidebar": {
     "navigation": "Main navigation",
-    "newChat": "New chat",
     "recent": "Recent conversations",
     "profile": "Your profile",
     "guest": "Guest workspace",
     "profileHint": "Profile — coming soon",
     "footer": "A space to be yourself",
-    "settings": "Settings"
-  },
-  "welcome": {
-    "characterLabel": "Find your companion",
-    "characterDescription": "Choose a character to start chatting.",
-    "chooseCharacter": "Choose a companion",
-    "comingSoon": "Coming soon"
+    "settings": "Settings",
+    "createCharacter": "Create Character"
   },
   "chat": {
     "label": "Your message",
@@ -59,6 +53,7 @@
     "composer": "Message composer",
     "empty": "Empty conversation",
     "typing": "Assistant is typing…",
+    "characterTyping": "{{name}} is typing…",
     "history": "Conversation history",
     "messages": "Messages",
     "userMessage": "Your message",
@@ -87,8 +82,7 @@
     "home": "Back to home"
   },
   "conversations": {
-    "defaultTitle": "New chat",
-    "empty": "No conversations yet. Start a new chat to begin.",
+    "empty": "No conversations yet.",
     "loading": "Loading conversations…",
     "actions": "Actions for {{title}}",
     "rename": "Rename",
@@ -123,6 +117,10 @@
     "notSet": "Not set",
     "notFound": "Character Not Found",
     "notFoundDescription": "This character does not exist or has been deleted.",
+    "completeReset": "Completely reset character",
+    "completeResetHelp": "Permanently delete all conversations attached to {{name}} and clear saved memories, relationship and mood, event progress, progression history and invitation cooldowns? The character card, avatar, personality, prompts, lore and authored settings will be preserved. Export any conversations you wish to keep before confirming.",
+    "resetCounts": "When this dialog opened — Conversations: {{conversations}}. Saved memories: {{memories}}. All attached conversations and memories at confirmation will be removed.",
+    "resetSuccess": "Character reset successfully. Your character settings have been preserved, and you can start a fresh conversation.",
     "deleteTitle": "Delete character?",
     "deleteDescription": "Delete “{{name}}”? Its conversations and messages will be kept as generic chats. Their titles will not change.",
     "formLabel": "Character information",
@@ -131,7 +129,6 @@
     "loading": "Loading characters…",
     "chatHeader": "Chat character",
     "conversationTitle": "Chat with {{name}}",
-    "localOnly": "AI companion",
     "demoNotice": "Personality and system prompts guide generated replies. AI responses may be inaccurate.",
     "validation": {
       "required": "This field is required.",

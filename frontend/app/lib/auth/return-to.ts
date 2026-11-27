@@ -6,7 +6,7 @@ const unsafe = (value: string) =>
   );
 export function safeReturnTo(value: string | null | undefined): string {
   if (!value?.startsWith("/") || value.startsWith("//") || unsafe(value))
-    return "/";
+    return "/characters";
   try {
     const origin = "https://mortis.invalid";
     const url = new URL(value, origin);
@@ -16,16 +16,19 @@ export function safeReturnTo(value: string | null | undefined): string {
       if (decoded === path) break;
       path = decoded;
     }
-    if (unsafe(path) || path.includes("%") || path.startsWith("//")) return "/";
+    if (unsafe(path) || path.includes("%") || path.startsWith("//"))
+      return "/characters";
     const normalized = new URL(path, origin);
     if (
       url.origin !== origin ||
       normalized.origin !== origin ||
       /^\/(login|auth|resources)(\/|$)/i.test(normalized.pathname)
     )
-      return "/";
+      return "/characters";
+    if (url.pathname === "/" && !url.searchParams.get("conversation"))
+      return "/characters";
     return url.pathname + url.search + url.hash;
   } catch {
-    return "/";
+    return "/characters";
   }
 }

@@ -4,17 +4,22 @@ import { ChatAvatar } from "./ChatAvatar";
 import type { AvatarPreset } from "../../characters/types/character";
 
 export function TypingIndicator({
+  characterName,
   avatar,
   portrait,
 }: {
+  characterName?: string;
   avatar?: AvatarPreset | null;
   portrait?: PortraitAvatar;
 }) {
   const { t } = useTranslation();
+  const name = characterName?.trim();
   return (
     <div role="status" className="flex items-center gap-2.5 text-sm text-muted">
       <ChatAvatar avatar={avatar} portrait={portrait} />
-      <span className="px-4 py-3">{t("chat.typing")}</span>
+      <span className="min-w-0 px-4 py-3 [overflow-wrap:anywhere]">
+        {name ? t("chat.characterTyping", { name }) : t("chat.typing")}
+      </span>
     </div>
   );
 }

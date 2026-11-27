@@ -1,4 +1,11 @@
-import { test, expect, input, finishReply } from "./fixtures";
+import {
+  openGeneric,
+  openCharacter,
+  chatTest as test,
+  expect,
+  input,
+  finishReply,
+} from "./fixtures";
 import type { Page } from "@playwright/test";
 const fixture = "http://127.0.0.1:4199";
 const logout = (page: Page) =>
@@ -150,7 +157,7 @@ test("independently confirmed expiration clears UI even when logout fails", asyn
     data: { reason: "expired" },
   });
   await logout(page).click();
-  await expect(page).toHaveURL(/\/login\?returnTo=%2F$/);
+  await expect(page).toHaveURL(/\/login\?returnTo=%2F%3Fconversation/);
   await expect(page.getByText("Fixture Member")).toHaveCount(0);
   await login(page);
   await expect(input(page)).toHaveValue("");
@@ -158,6 +165,7 @@ test("independently confirmed expiration clears UI even when logout fails", asyn
 test("logout cancels pending protected UI work without a stale navigation", async ({
   page,
 }) => {
+  await openCharacter(page);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -168,7 +176,7 @@ test("logout cancels pending protected UI work without a stale navigation", asyn
     await gate;
     await route.continue().catch(() => {});
   });
-  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await page.getByRole("button", { name: "Start Chat", exact: true }).click();
   await expect.poll(() => requested).toBe(true);
   await logout(page).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -187,7 +195,7 @@ test("account switching clears chat drafts and private character form state", as
   await expect(page.getByLabel("Signed-in account").first()).toContainText(
     "Fixture Friend",
   );
-  await expect(input(page)).toHaveValue("");
+  await expect(input(page)).toHaveCount(0);
   await page.goto("/characters/new");
   await page
     .locator('input[name="name"]')
@@ -229,7 +237,7 @@ test("back navigation after logout cannot restore protected page state", async (
   page,
 }) => {
   await page.goto("/settings");
-  await page.goto("/");
+  await openGeneric(page);
   await input(page).fill("Do not restore this draft");
   await logout(page).click();
   await expect(page).toHaveURL(/\/login$/);

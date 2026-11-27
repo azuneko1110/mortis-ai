@@ -210,6 +210,22 @@ class ConversationProgressionIT {
         UUID c=character();enabled(c,true);for(String text:List.of("hello","thank you very much","你好你好你好你好你好你好","abcdefghijklabcdefghijkl")){UUID conv=conversation(c),id=begin(conv,text);generations.complete(conv,id,ASSISTANT);drain();assertThat(row(id).get("reason")).isEqualTo("CONTENT");assertThat(row(id).get("fingerprint")).isNull();}
         UUID id=turn(c,0);drain();assertThat(row(id).toString()).doesNotContain(TEXTS.get(0),ASSISTANT);
     }
+    @Test void plainAndWrappedBodiesHaveIdenticalParticipationWithFreshCreditAvailable() {
+        for (String body : List.of("ok", ASSISTANT)) {
+            for (String tag : List.of("", "dialogue", "narration", "action", "thought")) {
+                UUID character = character(), conversation = conversation(character);
+                enabled(character, true);
+                UUID request = begin(conversation, TEXTS.getFirst());
+                String source = tag.isEmpty() ? body : "[[mortis-expression:v1]]\n[" + tag + "]" + body + "[/" + tag + "]";
+                assertThat(generations.complete(conversation, request, source).content()).isEqualTo(source);
+                drain();
+                boolean qualifies = body.equals(ASSISTANT);
+                assertThat(row(request)).containsEntry("reason", qualifies ? "CREDITED" : "CONTENT")
+                        .containsEntry("credited", qualifies);
+                assertThat(states.get(character).relationship().familiarity()).isEqualTo(qualifies ? 1 : 0);
+            }
+        }
+    }
     @Test void twelveCreditsCapBothDimensionsAcrossConversationsAndResetDoesNotRefillTheBudget() {
         UUID c=character();enabled(c,true);for(int i=0;i<12;i++){turn(c,i);drain();later();}
         assertThat(states.get(c).relationship().familiarity()).isEqualTo(12);assertThat(states.get(c).relationship().trust()).isEqualTo(6);
@@ -351,4 +367,113 @@ class ConversationProgressionIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression WHERE reason='ROLLING_LIMIT'",Integer.class)).isEqualTo(8);
     }
 
+    @Autowired com.mortisai.character.CompleteCharacterReset completeReset;
+
+    @Test void completeResetPreservesCardAndIsolatesChatsAndRejectsOldWork() {
+        UUID c = character(), unrelated = conversation(character()), generic = conversation(null);
+        var card = characters.update(c,new CharacterRequest("Progression fixture","Authored background","moon",
+                "Stable personality","Stable guidance",com.mortisai.character.InitiativeLevel.HIGH,
+                com.mortisai.character.ExpressionStyle.ROLEPLAY,com.mortisai.character.ResponseLength.DETAILED,
+                true,List.of(new com.mortisai.character.ExampleDialogue("Example question","Example reply"))));
+        UUID lore=UUID.randomUUID(), portrait=UUID.randomUUID();
+        jdbc.update("INSERT INTO character_lore_entries(id,character_id,name,content,activation_mode) VALUES (?,?,'Home','Authored lore','ALWAYS')",lore,c);
+        jdbc.update("INSERT INTO character_portraits(id,character_id,expression,storage_key,original_filename,content_type,file_size,width,height) VALUES (?,?,'DEFAULT',?,'avatar.png','image/png',100,10,10)",portrait,c,portrait.toString());
+
+        scores(c,10,10,Mode.MANUAL);
+        var attempt = events.start(c,"basic-threshold",0,UUID.randomUUID());
+        events.complete(c,"basic-threshold",0,attempt.attemptId(),"done");
+        enabled(c,true);
+        UUID credited = turn(c,0);
+        drain();
+        for (int i=1; i<12; i++) { later(); turn(c,i); drain(); }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression WHERE character_id=? AND credited",Integer.class,c)).isEqualTo(12);
+        turn(c,12);
+        var claim = store.claimNext();
+        UUID old = conversation(c), inFlight = begin(old,"Old history marker");
+        jdbc.update("INSERT INTO conversation_summaries(conversation_id,summary_text) VALUES (?,?)",old,"Old summary marker");
+        var expected = versions(states.get(c));
+        var path = "/api/v1/characters/"+c+"/reset";
+        assertThat(http.postForEntity(path,expected,String.class).getStatusCode().value()).isEqualTo(200);
+        assertThat(characters.get(c)).isEqualTo(card);
+        assertThat(jdbc.queryForObject("SELECT content FROM character_lore_entries WHERE id=?",String.class,lore)).isEqualTo("Authored lore");
+        assertThat(jdbc.queryForObject("SELECT storage_key FROM character_portraits WHERE id=?",String.class,portrait)).isEqualTo(portrait.toString());
+        assertThat(conversations.list()).extracting(chat -> chat.id()).containsExactlyInAnyOrder(unrelated,generic);
+        assertThat(store.process(claim)).isFalse();
+        assertThatThrownBy(() -> generations.complete(old,inFlight,ASSISTANT)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> events.complete(c,"basic-threshold",0,attempt.attemptId(),"done")).isInstanceOf(EventConflict.class);
+        UUID fresh = conversation(c);
+        assertThat(http.postForEntity(path,expected,String.class).getStatusCode().value()).isEqualTo(409);
+        assertThatThrownBy(() -> generations.begin(fresh,credited,TEXTS.getFirst())).isInstanceOf(GenerationFailure.class);
+        calls.allowGeneration=true; expectedCalls=1;
+        var reply=http.postForEntity("/api/v1/conversations/"+fresh+"/generate",
+            Map.of("requestId",UUID.randomUUID(),"content","Fresh encounter"),String.class);
+        assertThat(reply.getBody()).contains("event:completed");
+        assertThat(calls.lastContext.input().toString()).contains("Stable personality","Stable guidance","STRANGER","NEUTRAL","Fresh encounter")
+            .doesNotContain("Old history marker","Old summary marker",TEXTS.getFirst());
+        enabled(c,true);
+        UUID newCredit = turn(c,0);
+        await().untilAsserted(() -> { drain(); assertThat(row(newCredit).get("credited")).isEqualTo(true); });
+    }
+
+    @Test void rollbackAndConcurrentCreationRespectTheCharacterLock() throws Exception {
+        UUID c = character(), old = conversation(c);
+        var expected = versions(states.get(c));
+        var tx = new TransactionTemplate(transactions);
+        // This table exists only in the disposable test container. Force an error
+        // after state.reset has written its defaults, inside the service transaction.
+        jdbc.execute("CREATE TABLE reset_test_reference(chat UUID REFERENCES conversations(id) ON DELETE RESTRICT)");
+        try {
+            jdbc.update("INSERT INTO reset_test_reference VALUES (?)",old);
+            assertThatThrownBy(() -> completeReset.reset(c,expected))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        } finally {
+            jdbc.execute("DROP TABLE reset_test_reference");
+        }
+        assertThat(conversations.get(old).characterId()).isEqualTo(c);
+        assertThat(versions(states.get(c))).isEqualTo(expected);
+        var locked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var reset = pool.submit(CurrentUser.callable(() -> tx.execute(status -> {
+                var removed = completeReset.reset(c,expected);
+                locked.countDown();
+                try { if (!release.await(5,TimeUnit.SECONDS)) throw new AssertionError("timed out"); }
+                catch (InterruptedException e) { throw new AssertionError(e); }
+                return removed;
+            })));
+            assertThat(locked.await(5,TimeUnit.SECONDS)).isTrue();
+            var create = pool.submit(CurrentUser.callable(() -> conversation(c)));
+            try { assertThatThrownBy(() -> create.get(150,TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class); }
+            finally { release.countDown(); }
+            assertThat(reset.get(5,TimeUnit.SECONDS)).containsExactly(old);
+            assertThat(conversations.get(create.get(5,TimeUnit.SECONDS)).characterId()).isEqualTo(c);
+        }
+    }
+
+    @Test void completeResetRetiresCreditWhenAnotherCharacterOwnsTheInvitationCapture() {
+        UUID a = character(), b = character(), client = UUID.randomUUID();
+        UUID first = conversation(a), key = generations.key(first, client);
+        generations.begin(first, key, TEXTS.get(0));
+        generations.complete(first, key, ASSISTANT);
+        conversations.delete(first);
+        var originalCapture = jdbc.queryForMap("SELECT * FROM character_event_invitation_turns WHERE generation_id=?",key);
+
+        enabled(b,true);
+        UUID second = conversation(b);
+        assertThat(generations.key(second,client)).isEqualTo(key);
+        generations.begin(second,key,TEXTS.get(1));
+        generations.complete(second,key,ASSISTANT);
+        drain();
+        assertThat(row(key).get("credited")).isEqualTo(true);
+        completeReset.reset(b,versions(states.get(b)));
+        assertThat(jdbc.queryForMap("SELECT * FROM character_event_invitation_turns WHERE generation_id=?",key)).isEqualTo(originalCapture);
+        enabled(b,true);
+        UUID fresh = conversation(b);
+        assertThatThrownBy(() -> generations.begin(fresh,generations.key(fresh,client),TEXTS.get(1)))
+                .isInstanceOf(GenerationFailure.class).extracting("code").isEqualTo("stale");
+        UUID newKey = turn(b,1);
+        drain();
+        assertThat(row(newKey).get("credited")).isEqualTo(true);
+        assertThat(states.get(b).relationship().familiarity()).isEqualTo(1);
+    }
 }

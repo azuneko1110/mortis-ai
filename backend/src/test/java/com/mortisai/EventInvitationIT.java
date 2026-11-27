@@ -151,4 +151,17 @@ class EventInvitationIT {
         var original=SecurityContextHolder.getContext();try{var foreign=SecurityContextHolder.createEmptyContext();foreign.setAuthentication(CurrentUser.authentication(new CurrentUser.Identity(UUID.randomUUID(),"MEMBER",0,"other")));SecurityContextHolder.setContext(foreign);assertThatThrownBy(()->invitations.pending(CHARACTER)).isInstanceOf(ResourceNotFoundException.class);assertThatThrownBy(()->invitations.accept(CHARACTER,offer.id())).isInstanceOf(ResourceNotFoundException.class);}finally{SecurityContextHolder.setContext(original);}
         assertThat(gameplay.get(CHARACTER,offer.eventId()).event().status()).isEqualTo(CharacterEvent.Status.AVAILABLE);
     }
+    @Autowired com.mortisai.character.CompleteCharacterReset completeReset;
+
+    @Test void completeResetClearsDismissalCooldownAndPendingInvitationWork() {
+        var dismissed = offer();
+        invitations.dismiss(CHARACTER,dismissed.id());
+        turn(TEXT);
+        var before = states.get(CHARACTER);
+        completeReset.reset(CHARACTER,new Versions(before.relationship().version(),before.emotion().version(),before.settings().version()));
+        drain();
+        assertThat(invitations.pending(CHARACTER)).isNull();
+        assertThat(offer().id()).isNotEqualTo(dismissed.id());
+    }
+
 }

@@ -37,19 +37,13 @@
   },
   "sidebar": {
     "navigation": "主导航",
-    "newChat": "新建对话",
     "recent": "最近对话",
     "profile": "个人资料",
     "guest": "访客空间",
     "profileHint": "个人资料 — 即将推出",
     "footer": "在这里，做真实的自己",
-    "settings": "设置"
-  },
-  "welcome": {
-    "characterLabel": "寻找你的伙伴",
-    "characterDescription": "选择一个角色开始聊天。",
-    "chooseCharacter": "选择伙伴",
-    "comingSoon": "即将推出"
+    "settings": "设置",
+    "createCharacter": "新建角色"
   },
   "chat": {
     "label": "你的消息",
@@ -59,6 +53,7 @@
     "composer": "消息输入区",
     "empty": "暂无对话",
     "typing": "助手正在输入…",
+    "characterTyping": "{{name}}正在输入…",
     "history": "对话记录",
     "messages": "消息列表",
     "userMessage": "你的消息",
@@ -87,8 +82,7 @@
     "home": "返回首页"
   },
   "conversations": {
-    "defaultTitle": "新对话",
-    "empty": "暂无对话，点击新建对话开始吧。",
+    "empty": "暂无对话。",
     "loading": "正在加载对话…",
     "actions": "“{{title}}”的操作",
     "rename": "重命名",
@@ -123,6 +117,10 @@
     "notSet": "未设置",
     "notFound": "找不到角色",
     "notFoundDescription": "该角色不存在或已被删除。",
+    "completeReset": "彻底重置角色",
+    "completeResetHelp": "永久删除「{{name}}」的所有关联对话，并清除记忆、关系、心情、事件进度、成长记录和邀请冷却时间？角色卡、头像、性格、提示词、设定集及创作设置都将保留。请先导出希望保留的对话。",
+    "resetCounts": "打开时有 {{conversations}} 个对话、{{memories}} 条记忆。确认时的所有关联对话和记忆都将被删除。",
+    "resetSuccess": "角色已彻底重置。角色设定已保留，你可以重新开始对话。",
     "deleteTitle": "删除角色？",
     "deleteDescription": "确定删除“{{name}}”吗？相关对话和消息将保留为普通对话，对话标题不会改变。",
     "formLabel": "角色信息",
@@ -131,7 +129,6 @@
     "loading": "正在加载角色…",
     "chatHeader": "对话角色",
     "conversationTitle": "与 {{name}} 的对话",
-    "localOnly": "AI 伙伴",
     "demoNotice": "性格和系统提示词将引导生成的回复。AI 回复可能不准确。",
     "validation": {
       "required": "此项为必填项。",

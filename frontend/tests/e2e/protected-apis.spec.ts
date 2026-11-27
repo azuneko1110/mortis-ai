@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { openCharacter, test, expect } from "./fixtures";
 const fixture = "http://127.0.0.1:4199";
 const id = "12345678-1234-1234-1234-123456789012";
 const input = {
@@ -111,6 +111,7 @@ test("every non-streaming resource and page action denies anonymous requests as 
 test("mutation session expiration clears protected UI and does not retry the operation", async ({
   page,
 }) => {
+  await openCharacter(page);
   await page.request.post(`${fixture}/__auth/revoke`, {
     data: { reason: "expired" },
   });
@@ -118,14 +119,15 @@ test("mutation session expiration clears protected UI and does not retry the ope
   page.on("request", (r) => {
     if (r.url().endsWith("/resources/mutations")) calls++;
   });
-  await page.getByRole("button", { name: "New chat", exact: true }).click();
-  await expect(page).toHaveURL(/\/login\?returnTo=%2F$/);
+  await page.getByRole("button", { name: "Start Chat", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\?returnTo=%2Fcharacters%2F/);
   await expect(page.getByText("Fixture Member")).toHaveCount(0);
   expect(calls).toBe(1);
 });
 test("invalid CSRF invalidates the mounted token and requires an explicit reload", async ({
   page,
 }) => {
+  await openCharacter(page);
   await page.request.post(`${fixture}/__fault`, {
     data: {
       path: "/api/v1/conversations",
@@ -138,7 +140,7 @@ test("invalid CSRF invalidates the mounted token and requires an explicit reload
   page.on("request", (r) => {
     if (r.url().endsWith("/resources/mutations")) calls++;
   });
-  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await page.getByRole("button", { name: "Start Chat", exact: true }).click();
   await expect(
     page
       .getByText(
@@ -147,11 +149,11 @@ test("invalid CSRF invalidates the mounted token and requires an explicit reload
       .first(),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "New chat", exact: true }),
+    page.getByRole("button", { name: "Loading…", exact: true }),
   ).toBeDisabled();
   expect(calls).toBe(1);
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "New chat", exact: true }),
+    page.getByRole("button", { name: "Start Chat", exact: true }),
   ).toBeEnabled();
 });

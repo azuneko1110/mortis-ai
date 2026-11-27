@@ -16,9 +16,23 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GenerationStore {
+    // Both marker types reserve the same owner-scoped generation identity.
+    private static final String RETIRED_KEY = """
+            SELECT generation_id FROM character_event_invitation_turns
+                WHERE generation_id=? AND owner_id=? AND status='DONE' AND completed_sequence IS NULL
+            UNION ALL SELECT generation_id FROM character_turn_progression
+                WHERE generation_id=? AND owner_id=? AND reason='COMPLETE_RESET'
+            """;
     /** Preserve old owned receipt IDs; namespace new client keys across accounts. */
     public UUID key(UUID conversation,UUID clientKey) {
-        if(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM chat_generations g JOIN conversations c ON c.id=g.conversation_id WHERE g.request_id=? AND c.id=? AND c.owner_id=?)",Boolean.class,clientKey,conversation,com.mortisai.security.CurrentUser.id()))return clientKey;
+        UUID owner = com.mortisai.security.CurrentUser.id();
+        if (jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT g.request_id FROM chat_generations g JOIN conversations c ON c.id=g.conversation_id
+                        WHERE g.request_id=? AND c.id=? AND c.owner_id=?
+                    UNION ALL
+                """ + RETIRED_KEY + ")", Boolean.class, clientKey, conversation, owner, clientKey, owner, clientKey, owner))
+            return clientKey;
         try {
             byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest((com.mortisai.security.CurrentUser.id()+"\n"+clientKey).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             var bytes=java.nio.ByteBuffer.wrap(hash);return new UUID(bytes.getLong(),bytes.getLong());
@@ -55,7 +69,8 @@ public class GenerationStore {
             if ("completed".equals(row.get("status"))) {
                 UUID assistant=(UUID)row.get("assistant_message_id");
                 if (assistant==null) throw new GenerationFailure("stale");
-                return new Start(user,MessageResponse.from(messages.findById(assistant).orElseThrow(() -> new GenerationFailure("stale"))),null,null);
+                var saved = MessageResponse.from(messages.findById(assistant).orElseThrow(() -> new GenerationFailure("stale")));
+                return new Start(user, saved.present(conversation.getCharacterId() != null || row.get("progression_character_id") != null, true), null, null);
             }
             if ("running".equals(row.get("status"))) throw new GenerationFailure("busy");
             var latest=messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,1));
@@ -63,6 +78,9 @@ public class GenerationStore {
         }
         if (jdbc.queryForObject("SELECT count(*) FROM chat_generations WHERE conversation_id=? AND status='running'",Integer.class,conversationId)>0) throw new GenerationFailure("busy");
         if (user==null) {
+            UUID owner = com.mortisai.security.CurrentUser.id();
+            if (jdbc.queryForObject("SELECT EXISTS(" + RETIRED_KEY + ")", Boolean.class, requestId, owner, requestId, owner))
+                throw new GenerationFailure("stale");
             invitations.capture(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id(),requestId);
             var scope=progression.capture(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id());
             user=service.create(conversationId,new MessageRequest(MessageRole.USER,content));
@@ -72,6 +90,8 @@ public class GenerationStore {
         var recent=new ArrayList<>(messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,settings.historyLimit)));
         Collections.reverse(recent);
         var character=conversation.getCharacterId()==null?null:characters.findByIdAndOwnerId(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id()).orElse(null);
+        if (character != null && !previous.isEmpty() && previous.getFirst().get("progression_character_id") == null)
+            progression.recordDisabledRetryScope(requestId, character.getId(), com.mortisai.security.CurrentUser.id());
         var history = recent.stream().map(MessageResponse::from).toList();
         var context = character == null ? builder.build(null, history) : builder.build(character, history,
                 memories.context(character.getId()), CharacterState.context(states.get(character.getId())),
@@ -79,19 +99,35 @@ public class GenerationStore {
         return new Start(user,null,context,character==null?null:character.getId());
     }
     @Transactional public MessageResponse complete(UUID conversationId, UUID requestId, String content) {
+        return complete(conversationId, requestId, content, null);
+    }
+    @Transactional public MessageResponse complete(UUID conversationId, UUID requestId, String content, ReplyPresentationStream stream) {
         var conversation=lockConversation(conversationId);
         var rows=jdbc.queryForList("SELECT * FROM chat_generations WHERE request_id=? AND conversation_id=?",requestId,conversationId);
         if (rows.isEmpty() || !"running".equals(rows.getFirst().get("status"))) throw new GenerationFailure("cancelled");
         var latest=messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,1));
         if (latest.isEmpty() || !latest.getFirst().getId().equals(rows.getFirst().get("user_message_id"))) throw new GenerationFailure("stale");
-        var saved=service.create(conversationId,new MessageRequest(MessageRole.ASSISTANT,content));
+        var reply = stream == null ? CharacterResponseParser.parse(content) : stream.finish(content);
+        boolean characterReply = conversation.getCharacterId() != null || (stream != null && stream.characterPrompt());
+        // A character can be deleted while its provider call is in flight.
+        if (characterReply) {
+            if (!reply.hasVisibleContent()) throw new GenerationFailure("unexpected");
+        } else {
+            // A retry can run under a generic prompt after character deletion. The original
+            // scope is then orphaned and cannot authorize work. Record the successful origin.
+            if (rows.getFirst().get("progression_character_id") != null) {
+                jdbc.update("UPDATE chat_generations SET progression_character_id=NULL,progression_owner_id=NULL,"
+                        + "progression_epoch=NULL,progression_revision=NULL,progression_policy=NULL,progression_enabled=FALSE WHERE request_id=?", requestId);
+            }
+        }
+        var saved=service.createGeneratedAssistant(conversationId,content);
         messages.flush();
         jdbc.update("UPDATE chat_generations SET status='completed',assistant_message_id=?,completed_sequence=nextval('completed_turn_sequence') WHERE request_id=?",saved.id(),requestId);
         var user=messages.findById((UUID)rows.getFirst().get("user_message_id")).orElseThrow(() -> new GenerationFailure("stale"));
-        progressionStore.enqueue(requestId,conversation.getCharacterId(),rows.getFirst(),saved.createdAt(),user.getContent(),content);
+        progressionStore.enqueue(requestId,conversation.getCharacterId(),rows.getFirst(),saved.createdAt(),user.getContent(),characterReply ? reply.participationText() : content);
         long sequence=jdbc.queryForObject("SELECT completed_sequence FROM chat_generations WHERE request_id=?",Long.class,requestId);
         invitations.completed(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id(),requestId,sequence,saved.createdAt(),user.getContent());
-        return saved;
+        return saved.withPresentation(ReplyPresentation.from(reply, characterReply));
     }
     /** Discover without a conversation lock, then lock character -> conversation and recheck the association. */
     private com.mortisai.conversation.Conversation lockConversation(UUID conversationId) {

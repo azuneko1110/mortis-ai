@@ -178,21 +178,58 @@ const server = createServer(async (req, res) => {
         })),
     });
   }
-  const expression = !extraction && last.includes("[expression-check]");
+  if (!extraction && last.includes("[generic-marker]"))
+    text = "[[mortis-expression:v1]]";
+  if (!extraction && last.includes("[generic-padded]"))
+    text = "  [[mortis-expression:v1]]\n[action]wave[/action]";
+  if (!extraction && last.includes("[malformed-utf8]")) {
+    if (requests.filter((r) => r.input.at(-1)?.content === last).length === 1) {
+      res.write('data: {"type":"response.output_text.delta","delta":"');
+      res.write(Buffer.from([0xc3, 0x28]));
+      res.write('"}\n\n');
+      event({ type: "response.completed", response: { status: "completed" } });
+      res.end();
+      return;
+    }
+    text = "雨🌙�";
+  }
+  if (!extraction && last.includes("[history-expression]"))
+    text =
+      "[[mortis-expression:v1]]\r\n[action]点头。[/action][dialogue]Type “[/dialogue]” 🌙]";
+  if (!extraction && last.includes("[empty-expression]")) {
+    const attempts = requests.filter((r) => r.input.at(-1)?.content === last);
+    text =
+      attempts.length === 1
+        ? "[[mortis-expression:v1]]\n[action] \t [/action]"
+        : "[[mortis-expression:v1]]\n[narration]雨停了。[/narration]\r\n";
+  }
+  const longExpression = !extraction && last.includes("[long-expression]");
+  const expression =
+    longExpression || (!extraction && last.includes("[expression-check]"));
   const expressionTimers = [];
   if (expression) {
     const guidance = body.input.map((turn) => turn.content).join("\n");
     const thought = guidance.includes("fictional internal monologue=ON");
     text =
-      "[[mortis-expression:v1]]\n[dialogue]你好，欢迎回来。[/dialogue][action]轻轻放下吉他。[/action]" +
+      " \t[[mortis-expression:v1]] \r\n[dialogue]你好，欢迎回来。[/dialogue][action]轻轻放下吉他。[/action]" +
       (thought ? "[thought]有点高兴。[/thought]" : "") +
-      '[narration]灯光柔和。[/narration][dialogue]<img src=x onerror="alert(1)"> javascript:alert(1)[/dialogue]';
-    for (let offset = 0; offset < text.length; offset += 7) {
-      const delta = text.slice(offset, offset + 7);
+      '[narration]灯光柔和。[/narration][dialogue]<img src=x onerror="alert(1)"> javascript:alert(1) “[/dialogue]”[/dialogue][dialogue]🌙][/dialogue]]\r\n\t ';
+    if (longExpression) {
+      const prefix =
+        "[[mortis-expression:v1]]\n[narration]雨🌙[/narration]" +
+        "[dialogue]好[/dialogue]".repeat(500) +
+        "[action]";
+      const closer = "[/action]";
+      text =
+        prefix + "界".repeat(16000 - prefix.length - closer.length) + closer;
+    }
+    const size = longExpression ? 8 : 7;
+    for (let offset = 0; offset < text.length; offset += size) {
+      const delta = text.slice(offset, offset + size);
       expressionTimers.push(
         setTimeout(
           () => event({ type: "response.output_text.delta", delta }),
-          80 + offset * 4,
+          longExpression ? 80 + Math.floor(offset / 80) * 10 : 80 + offset * 4,
         ),
       );
     }
@@ -245,7 +282,9 @@ const server = createServer(async (req, res) => {
         : last.includes("[security-slow]")
           ? 6000
           : expression
-            ? 1600
+            ? longExpression
+              ? 2600
+              : 1600
             : (evaluation && last.includes("[state-delay]")) ||
                 last.includes("[summary-delay]")
               ? 2000

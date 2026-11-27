@@ -16,7 +16,7 @@ export const test = base.extend({
     await expect(
       page
         .getByRole("button", {
-          name: "New chat",
+          name: "Log out",
           exact: true,
           includeHidden: true,
         })
@@ -29,6 +29,34 @@ export const test = base.extend({
   },
 });
 export { expect };
+
+async function seedGeneric(page: Page) {
+  const response = await page.request.post(
+    "http://127.0.0.1:4199/__seed/api/v1/conversations",
+    { data: { title: "New chat", characterId: null } },
+  );
+  expect(response.ok()).toBe(true);
+  return (await response.json()).id as string;
+}
+
+export async function openGeneric(page: Page) {
+  await page.goto(`/?conversation=${await seedGeneric(page)}`);
+}
+
+export const chatTest = test.extend({
+  page: async ({ page }, use) => {
+    await openGeneric(page);
+    await use(page);
+  },
+});
+
+// Navigate through the sidebar so an in-flight reply stays mounted.
+export async function switchToGeneric(page: Page) {
+  const id = await seedGeneric(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await conversation(page, "New chat").click();
+  await expect(page).toHaveURL(`/?conversation=${id}`);
+}
 
 // Check the browser's actual keyboard-focus indicator without fixing its color,
 // radius, or the choice between an outline and a focus ring.
@@ -157,4 +185,12 @@ export async function editorSection(
   name: "basic" | "appearance" | "behavior" | "examples" | "system",
 ) {
   await page.locator(`[role="tab"][id$="-tab-${name}"]`).click();
+}
+
+export async function openCharacter(page: Page) {
+  const response = await page.request.post(
+    "http://127.0.0.1:4199/__seed/api/v1/characters",
+    { data: { name: "Luna", avatar: "moon" } },
+  );
+  await page.goto(`/characters/${(await response.json()).id}`);
 }

@@ -254,4 +254,14 @@ class SecurityIT {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/auth/csrf")).header("Origin","https://untrusted.example").header("Access-Control-Request-Method","POST").method("OPTIONS",HttpRequest.BodyPublishers.noBody()).build();
         var response=HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofString());assertThat(response.statusCode()).isEqualTo(403);assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).isEmpty();
     }
+    @Test void completeResetRequiresOwnerAndCsrfAndPreservesOtherAccountsChat() throws Exception {
+        var memberClient=member(); var adminClient=admin();
+        var expected=Map.of("relationshipVersion",0,"emotionVersion",0,"settingsVersion",0);
+        var path="/api/v1/characters/"+adminCharacter+"/reset";
+        assertThat(memberClient.call("POST",path,expected,true).statusCode()).isEqualTo(404);
+        assertThat(adminClient.call("POST",path,expected,false).statusCode()).isEqualTo(403);
+        assertThat(adminClient.call("POST",path,expected,true).statusCode()).isEqualTo(200);
+        assertThat(adminClient.call("GET","/api/v1/conversations/"+adminConversation,null,false).statusCode()).isEqualTo(404);
+        assertThat(memberClient.call("GET","/api/v1/conversations/"+memberConversation+"/messages",null,false).body()).contains("needle fixture");
+    }
 }

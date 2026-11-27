@@ -13,7 +13,7 @@ import type { Character } from "../types/character";
 import type { PortraitAvatar } from "../../portraits/model";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { StartCharacterChat } from "./StartCharacterChat";
-import { DeleteCharacterDialog } from "./DeleteCharacterDialog";
+import { CharacterDestructiveDialog } from "./CharacterDestructiveDialog";
 import { CharacterDocument } from "../document/CharacterDocument";
 
 const tabs = ["profile", "examples", "rules"] as const;
@@ -141,7 +141,8 @@ export function CharacterDetailView({
                   </span>
                 </summary>
                 <div className="character-profile-more-content">
-                  <DeleteCharacterDialog character={character} />
+                  <CharacterDestructiveDialog character={character} reset />
+                  <CharacterDestructiveDialog character={character} />
                 </div>
               </details>
             </aside>

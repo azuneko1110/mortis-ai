@@ -174,3 +174,81 @@ test("OpenAI quota failure stays distinct from backend unavailable without leaki
       assert.deepEqual(events, [{ event: "error", code: "quotaExceeded" }]);
     },
   ));
+
+test("canonical SSE validates the patch against its stream before applying it", async () => {
+  const start = frame("started", {
+    userMessage: message("USER", requestId),
+    presentationMode: "character",
+  });
+  const span = ["narration", 0, 3];
+  const decoded = [{ type: "narration", start: 0, end: 3 }];
+  const patch = { from: 0, stable: 1, segments: [span] };
+  const body = frame("delta", { text: "雨🌙", presentation: patch });
+  const view = { mode: "character", segments: [span] };
+  const done = frame("completed", {
+    assistantMessage: {
+      ...message("ASSISTANT", conversationId),
+      content: "雨🌙",
+      presentation: view,
+    },
+  });
+  const events = [];
+  await withStream(start + body + done, () =>
+    generate(
+      conversationId,
+      requestId,
+      "Hi",
+      new AbortController().signal,
+      (e) => events.push(e),
+    ),
+  );
+  assert.deepEqual(events[1], {
+    event: "delta",
+    text: "雨🌙",
+    patch: { ...patch, segments: decoded },
+  });
+  assert.deepEqual(events[2].assistant.presentation, {
+    ...view,
+    segments: decoded,
+  });
+  await withStream(
+    frame("started", { userMessage: message("USER", requestId) }) + body,
+    async () =>
+      assert.rejects(
+        generate(
+          conversationId,
+          requestId,
+          "Hi",
+          new AbortController().signal,
+          () => {},
+        ),
+        (error) => error.kind === "unexpected",
+      ),
+  );
+  for (const invalid of [
+    frame("delta", {
+      text: "x",
+      requestId: conversationId,
+      presentation: patch,
+    }),
+    frame("delta", { text: "x", presentation: patch }),
+    frame("delta", { text: "x" }),
+    frame("completed", {
+      assistantMessage: message("ASSISTANT", conversationId),
+    }),
+  ])
+    await withStream(start + body + invalid, async () => {
+      const accepted = [];
+      await assert.rejects(
+        generate(
+          conversationId,
+          requestId,
+          "Hi",
+          new AbortController().signal,
+          (e) => accepted.push(e),
+        ),
+        (e) => e.kind === "unexpected",
+      );
+      assert.equal(accepted.length, 2);
+    });
+});

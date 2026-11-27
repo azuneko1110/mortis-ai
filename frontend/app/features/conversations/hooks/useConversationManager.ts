@@ -1,21 +1,24 @@
+import { isId } from "~/lib/api/models";
+import type { Versions } from "../../character-state/model";
+import {
+  displaySegments,
+  type BodySpan,
+  type PresentationMode,
+  type DisplaySegment,
+} from "../../chat/expression/presentation";
+import { LegacyReplyStream } from "../../chat/expression/blocks";
 import { notifyCompletedTurn } from "~/features/character-state/progressionRefresh";
 import { useCsrf } from "~/lib/auth/CsrfForm";
 import { useProtectedSession } from "~/lib/auth/ProtectedSession";
 import { useLogout } from "~/lib/auth/LogoutProvider";
-import {
-  ExpressionParser,
-  appendSegments,
-  type ExpressionSegment,
-} from "../../chat/expression/parser";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   useNavigate,
+  useNavigation,
   useRevalidator,
   useSearchParams,
-  useLocation,
 } from "react-router";
 import { useActionMutation } from "~/lib/api/useActionMutation";
-import { mutate } from "~/lib/api/mutation.client";
 import type { UiError } from "~/lib/api/types";
 import {
   generate,
@@ -26,10 +29,18 @@ import type { Conversation } from "../types/conversation";
 import type { ChatMessage } from "../../chat/types/chat";
 
 export function useConversationManager(
-  conversations: Conversation[],
+  ownerId: string,
+  loadedConversations: Conversation[],
   ready: boolean,
   availabilityError: UiError | null = null,
 ) {
+  const [removedIds, setRemovedIds] = useState(() => new Set<string>());
+  const retired = useRef(removedIds);
+  const conversations = useMemo(
+    () => loadedConversations.filter((chat) => !removedIds.has(chat.id)),
+    [loadedConversations, removedIds],
+  );
+  const navigation = useNavigation();
   const latestByCharacter = useMemo(() => {
     const latest = new Map<string, Conversation>();
     // The owner-scoped API returns every eligible conversation ordered by
@@ -53,11 +64,6 @@ export function useConversationManager(
   const [cancellations, setCancellations] = useState<
     Record<string, "pending" | "acknowledged" | "failed">
   >({});
-  const location = useLocation();
-  const currentPath = useRef(location.pathname);
-  useEffect(() => {
-    currentPath.current = location.pathname;
-  }, [location.pathname]);
   const [search] = useSearchParams();
   const activeConversationId = search.get("conversation");
   const selected = useRef(activeConversationId);
@@ -75,7 +81,8 @@ export function useConversationManager(
       {
         requestId: string;
         text: string;
-        segments?: ExpressionSegment[];
+        segments?: readonly DisplaySegment[];
+        mode?: PresentationMode;
         user?: ChatMessage;
         assistant?: ChatMessage;
       }
@@ -87,7 +94,6 @@ export function useConversationManager(
   const pending = useRef(new Map<string, AbortController>());
   const creating = useRef(false);
   const [creatingConversation, setCreatingConversation] = useState(false);
-  const welcome = useRef<string | null>(null);
   useEffect(() => {
     alive.current = true;
     const requests = pending.current;
@@ -99,7 +105,6 @@ export function useConversationManager(
       requests.clear();
       retryTokens.clear();
       stops.clear();
-      welcome.current = null;
     };
     const unregister = registerCleanup?.(cleanup);
     const unregisterStream = registerStreamCleanup?.(() => {
@@ -125,7 +130,7 @@ export function useConversationManager(
 
   async function createConversation(
     title: string,
-    characterId: string | null = null,
+    characterId: string,
   ): Promise<string | null> {
     if (!ready || creating.current) return null;
     creating.current = true;
@@ -136,7 +141,7 @@ export function useConversationManager(
         title,
         characterId,
       });
-      if (!result.ok) return null;
+      if (!result.ok || retired.current.has(result.value.id)) return null;
       await navigate(`/?conversation=${result.value.id}`);
       return result.value.id;
     } finally {
@@ -144,7 +149,78 @@ export function useConversationManager(
       setCreatingConversation(false);
     }
   }
+  const resetChannel = useRef<BroadcastChannel | null>(null);
+  async function resetCharacter(id: string, versions: Versions) {
+    const result = await mutation.submit<string[]>({
+      operation: "character.reset",
+      id,
+      versions,
+    });
+    if (!result.ok) return result;
+    discardResetChats(id, result.value);
+    resetChannel.current?.postMessage({
+      characterId: id,
+      removed: result.value,
+    });
+    return result;
+  }
+  function discardConversations(ids: string[]) {
+    const removed = new Set(ids.filter((id) => !retired.current.has(id)));
+    if (!removed.size) return;
+    retired.current = new Set([...retired.current, ...removed]);
+    setRemovedIds(retired.current);
+    for (const chat of removed) {
+      pending.current.get(chat)?.abort();
+      pending.current.delete(chat);
+      stopping.current.delete(chat);
+      tokens.current.delete(chat);
+    }
+    const retain = <T>(items: Record<string, T>) =>
+      Object.fromEntries(
+        Object.entries(items).filter(([chat]) => !removed.has(chat)),
+      );
+    setStreams(retain);
+    setErrors(retain);
+    setCancellations(retain);
+    setRetryable((items) => items.filter((chat) => !removed.has(chat)));
+    setResponding((items) => items.filter((chat) => !removed.has(chat)));
+  }
+  function discardResetChats(characterId: string, ids: string[]) {
+    discardConversations(ids);
+    const destination = new URLSearchParams(navigation.location?.search).get(
+      "conversation",
+    );
+    if (
+      (selected.current && ids.includes(selected.current)) ||
+      (destination && ids.includes(destination))
+    )
+      void navigate(`/characters/${characterId}`, { replace: true });
+  }
+  const onRemoteReset = useEffectEvent((event: MessageEvent) => {
+    if (!isLive()) return;
+    const info = event.data;
+    if (
+      !info ||
+      !isId(info.characterId) ||
+      !Array.isArray(info.removed) ||
+      !info.removed.every(isId)
+    )
+      return;
+    discardResetChats(info.characterId, info.removed);
+    void revalidator.revalidate();
+  });
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(`mortis:character-reset:${ownerId}`);
+    resetChannel.current = channel;
+    channel.onmessage = onRemoteReset;
+    return () => {
+      resetChannel.current = null;
+      channel.close();
+    };
+  }, [ownerId]);
   function selectConversation(id: string) {
+    if (retired.current.has(id)) return Promise.resolve();
     return navigate(`/?conversation=${encodeURIComponent(id)}`);
   }
   async function renameConversation(id: string, title: string) {
@@ -173,7 +249,7 @@ export function useConversationManager(
     setResponding((items) => items.filter((item) => item !== id));
     if (selected.current === id) {
       const next = conversations.find((item) => item.id !== id);
-      await navigate(next ? `/?conversation=${next.id}` : "/");
+      await navigate(next ? `/?conversation=${next.id}` : "/characters");
     }
     return true;
   }
@@ -198,11 +274,11 @@ export function useConversationManager(
       accountSignal,
     )
       .then(() => {
-        if (isLive())
+        if (isLive() && !retired.current.has(id))
           setCancellations((items) => ({ ...items, [id]: "acknowledged" }));
       })
       .catch((error) => {
-        if (!isLive()) return;
+        if (!isLive() || retired.current.has(id)) return;
         setCancellations((items) => ({ ...items, [id]: "failed" }));
         setErrors((items) => ({
           ...items,
@@ -217,66 +293,47 @@ export function useConversationManager(
   }
   async function sendMessage(
     content: string,
-    defaultTitle: string,
-    forcedId?: string,
+    target: string,
   ): Promise<boolean> {
-    const origin = forcedId ?? activeConversationId;
-    const key = origin ?? "welcome";
     if (
       !isLive() ||
       logout?.busy ||
       !ready ||
       !content.trim() ||
-      pending.current.has(key) ||
-      (origin && stopping.current.has(origin))
+      retired.current.has(target) ||
+      pending.current.has(target) ||
+      stopping.current.has(target)
     )
       return false;
     if (!csrfToken) {
-      setErrors((items) => ({ ...items, [key]: { kind: "csrfInvalid" } }));
+      setErrors((items) => ({ ...items, [target]: { kind: "csrfInvalid" } }));
       return false;
     }
     const controller = new AbortController();
     const signal = accountSignal
       ? AbortSignal.any([controller.signal, accountSignal])
       : controller.signal;
-    pending.current.set(key, controller);
+    pending.current.set(target, controller);
     setCancellations((items) => {
       const next = { ...items };
-      delete next[key];
+      delete next[target];
       return next;
     });
     setErrors((items) => {
       const next = { ...items };
-      delete next[key];
+      delete next[target];
       return next;
     });
-    let id = origin ?? welcome.current;
-    if (!id) {
-      const result = await mutate<Conversation>(
-        {
-          operation: "conversation.create",
-          title: defaultTitle,
-          characterId: null,
-        },
-        signal,
-        csrfToken,
-      );
-      if (!isLive() || signal.aborted) return false;
-      if (!result.ok) {
-        pending.current.delete(key);
-        setErrors((items) => ({ ...items, [key]: result.error }));
-        return false;
-      }
-      id = result.value.id;
-      welcome.current = id;
-    }
-    const parser = new ExpressionParser();
-    let committedSegments: ExpressionSegment[] = [];
-    const target = id;
+    let compatibilityParser: LegacyReplyStream | undefined;
+    let mode: PresentationMode | undefined;
+    const spans: BodySpan[] = [];
+    const committed: DisplaySegment[] = [];
+    let stable = 0;
+    let raw = "";
+    let frame: number | undefined;
     const targetCharacter = conversations.find(
       (item) => item.id === target,
     )?.characterId;
-    pending.current.set(target, controller);
     const previous = tokens.current.get(target);
     const token =
       previous?.content === content.trim()
@@ -288,6 +345,44 @@ export function useConversationManager(
       ...items,
       [target]: { requestId: token.requestId, text: "" },
     }));
+    const publish = () => {
+      frame = undefined;
+      if (
+        !isLive() ||
+        signal.aborted ||
+        pending.current.get(target) !== controller
+      )
+        return;
+      const text = raw;
+      let segments: readonly DisplaySegment[];
+      if (mode) {
+        committed.push(
+          ...displaySegments(text, spans.slice(committed.length, stable)),
+        );
+        segments = committed.concat(displaySegments(text, spans.slice(stable)));
+      } else {
+        segments = compatibilityParser!.preview(text, !!targetCharacter);
+      }
+      setStreams((items) => ({
+        ...items,
+        [target]: {
+          ...items[target],
+          requestId: token.requestId,
+          text,
+          segments,
+          mode,
+        },
+      }));
+    };
+    // The router owns loader ordering. Late reads never write to the stream and a
+    // failed read leaves the confirmed DTOs available until the next reconciliation.
+    const refreshHistory = async () => {
+      try {
+        await revalidator.revalidate();
+      } catch {
+        // A route error is independent of the generation outcome.
+      }
+    };
     return new Promise<boolean>((resolve) => {
       let saved = false,
         settled = false;
@@ -305,9 +400,16 @@ export function useConversationManager(
             token.content,
             signal,
             async (event) => {
-              if (!isLive() || signal.aborted) return;
+              if (
+                !isLive() ||
+                signal.aborted ||
+                pending.current.get(target) !== controller
+              )
+                return;
               if (event.event === "started") {
                 saved = true;
+                mode = event.mode;
+                if (!mode) compatibilityParser = new LegacyReplyStream();
                 setRetryable((items) => [...new Set([...items, target])]);
                 setStreams((items) => ({
                   ...items,
@@ -316,36 +418,29 @@ export function useConversationManager(
                     requestId: token.requestId,
                     text: items[target]?.text ?? "",
                     user: event.user,
+                    mode,
                   },
                 }));
                 acknowledge(true);
-                if (
-                  origin === null &&
-                  selected.current === null &&
-                  currentPath.current === "/"
-                )
-                  await navigate(`/?conversation=${target}`);
-                else await revalidator.revalidate();
-                welcome.current = null;
+                void refreshHistory();
               } else if (event.event === "delta") {
-                committedSegments = appendSegments(
-                  committedSegments,
-                  parser.push(event.text),
-                );
-                const segments = appendSegments(
-                  committedSegments,
-                  parser.preview(),
-                );
-                setStreams((items) => ({
-                  ...items,
-                  [target]: {
-                    ...items[target],
-                    requestId: token.requestId,
-                    text: (items[target]?.text ?? "") + event.text,
-                    segments,
-                  },
-                }));
+                raw += event.text;
+                if (event.patch) {
+                  stable = event.patch.stable;
+                  spans.splice(
+                    event.patch.from,
+                    spans.length - event.patch.from,
+                    ...event.patch.segments,
+                  );
+                } else if (compatibilityParser) {
+                  compatibilityParser.push(event.text);
+                }
+                if (!mode) publish();
+                else if (frame === undefined)
+                  frame = requestAnimationFrame(publish);
               } else if (event.event === "completed") {
+                if (frame !== undefined) cancelAnimationFrame(frame);
+                frame = undefined;
                 if (targetCharacter)
                   notifyCompletedTurn({
                     characterId: targetCharacter,
@@ -365,7 +460,7 @@ export function useConversationManager(
                 setRetryable((items) =>
                   items.filter((item) => item !== target),
                 );
-                await revalidator.revalidate();
+                await refreshHistory();
               } else {
                 if (
                   [
@@ -380,9 +475,9 @@ export function useConversationManager(
                   );
                 setErrors((items) => ({
                   ...items,
-                  [saved ? target : key]: { kind: event.code },
+                  [target]: { kind: event.code },
                 }));
-                await revalidator.revalidate();
+                await refreshHistory();
               }
             },
             csrfToken,
@@ -391,7 +486,7 @@ export function useConversationManager(
           if (isLive() && !signal.aborted)
             setErrors((items) => ({
               ...items,
-              [saved ? target : key]: {
+              [target]: {
                 kind:
                   error instanceof GenerationError ? error.kind : "interrupted",
               },
@@ -404,11 +499,10 @@ export function useConversationManager(
             if (isLive())
               setRetryable((items) => items.filter((item) => item !== target));
           }
-          if (isLive() && !signal.aborted) await revalidator.revalidate();
+          if (isLive() && !signal.aborted) await refreshHistory();
         } finally {
+          if (frame !== undefined) cancelAnimationFrame(frame);
           acknowledge(saved && isLive());
-          if (pending.current.get(key) === controller)
-            pending.current.delete(key);
           if (pending.current.get(target) === controller)
             pending.current.delete(target);
           if (isLive() && !pending.current.has(target)) {
@@ -427,7 +521,7 @@ export function useConversationManager(
   function retryGeneration(id: string) {
     const token = tokens.current.get(id);
     if (token && isLive() && !stopping.current.has(id))
-      void sendMessage(token.content, "", id);
+      void sendMessage(token.content, id);
   }
   return {
     conversations,
@@ -446,6 +540,8 @@ export function useConversationManager(
     busy: mutation.busy || creatingConversation || !!logout?.busy,
     createConversation,
     selectConversation,
+    discardConversations,
+    resetCharacter,
     renameConversation,
     deleteConversation,
     sendMessage,

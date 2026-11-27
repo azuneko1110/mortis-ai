@@ -126,10 +126,10 @@ test("a stalled CSRF request reaches a visible deadline and explicit reload reco
   await authenticate(page);
   // Leave initialization pending. Use the browser's real AbortSignal deadline.
   await page.route("**/auth/csrf", () => {});
-  await page.goto("/");
+  await page.goto("/characters/new");
   await expect(page.getByText("Preparing secure controls…")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "New chat", exact: true }).first(),
+    page.getByRole("button", { name: "Save", exact: true }).first(),
   ).toBeDisabled();
   // Both the provider and the sidebar mutation feedback report this failure.
   await expect(page.getByRole("alert").first()).toContainText(
@@ -141,8 +141,8 @@ test("a stalled CSRF request reaches a visible deadline and explicit reload reco
     .getByRole("button", { name: "Reload to restore secure controls" })
     .click();
   await expect(
-    page.getByRole("textbox", { name: "Your message", exact: true }),
-  ).toBeEditable();
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 test("development SSR login, hydration, refresh and logout leave controls usable", async ({
@@ -157,19 +157,17 @@ test("development SSR login, hydration, refresh and logout leave controls usable
   await page.getByLabel("Email", { exact: true }).fill("member@example.test");
   await page.getByLabel("Password", { exact: true }).fill("fixture-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL("/characters");
   for (const refresh of [false, true]) {
     if (refresh) await page.reload();
-    const input = page.getByRole("textbox", {
-      name: "Your message",
-      exact: true,
-    });
-    await expect(input).toBeEditable();
-    await input.fill("Unsaved development draft");
-    await expect(input).toHaveValue("Unsaved development draft");
     await expect(
-      page.getByRole("button", { name: "New chat", exact: true }).first(),
-    ).toBeEnabled();
+      page.getByRole("heading", { name: "Character Library", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("navigation")
+        .getByRole("link", { name: "Create Character", exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Log out", exact: true }).first(),
     ).toBeEnabled();
@@ -179,10 +177,14 @@ test("development SSR login, hydration, refresh and logout leave controls usable
     .first()
     .click();
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByText("Unsaved development draft")).toHaveCount(0);
-  await authenticate(page);
-  await page.goto("/");
   await expect(
-    page.getByRole("textbox", { name: "Your message", exact: true }),
-  ).toBeEditable();
+    page.getByRole("heading", { name: "Character Library" }),
+  ).toHaveCount(0);
+  await page.getByLabel("Email", { exact: true }).fill("member@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("/characters");
+  await expect(
+    page.getByRole("heading", { name: "Character Library", exact: true }),
+  ).toBeVisible();
 });

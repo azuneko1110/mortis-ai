@@ -7,16 +7,18 @@ const ConversationContext = createContext<ReturnType<
 > | null>(null);
 export function ConversationProvider({
   children,
+  ownerId,
   conversations,
   ready,
   error = null,
 }: {
   children: ReactNode;
+  ownerId: string;
   conversations: Conversation[];
   ready: boolean;
   error?: UiError | null;
 }) {
-  const manager = useConversationManager(conversations, ready, error);
+  const manager = useConversationManager(ownerId, conversations, ready, error);
   return (
     <ConversationContext.Provider value={manager}>
       {children}

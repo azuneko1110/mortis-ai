@@ -478,3 +478,68 @@ approval rejection, frozen-source digests, actual wire fingerprints, pre-invocat
 reservations, failed-attempt accounting, plan-specific journals, no resume, stalled
 SSE timeout/interruption, supervisor CLI/exit evidence and both directory-scoring paths.
 Mock tests do not establish real-model paired-tag compliance or bound remote billing.
+
+## Bilingual character writing review
+
+Use these nine manual cases for a later qualitative comparison of the full chat
+path. The existing dry run exercises prompt assembly with a local fixture. Its
+canned outputs cannot answer writing-quality questions. The fixed paid evaluation
+plans above have their own case sets and approvals.
+
+Create synthetic cards on a disposable instance. Use the indicated expression
+style, length and initiative. Set the indicated relationship stage via the
+existing state controls and keep mood CALM. Keep all other fields and settings
+identical across the two revisions.
+
+| Card | Personality and authored prompt | Style, length, initiative, monologue, stage |
+| --- | --- | --- |
+| Lin, teacher | Reserved and precise. “Answer in the user's language. Use an everyday example when explaining.” Example pair “Ready?” / “Yes.” | DIALOGUE, SHORT, LOW, OFF, STRANGER |
+| Mei, drummer | Energetic and candid. “Let the player decide what they do.” Example pair “再来一次？” / “来！从副歌开始。” | ROLEPLAY, MEDIUM, HIGH, OFF, ACQUAINTANCE |
+| Rowan, storyteller | Attentive to small details. “Stay with what this character can observe.” Example pair “What did you hear?” / “A second knock, softer than the first.” | LIGHT_NOVEL, DETAILED, MEDIUM, ON, FAMILIAR |
+
+Start a fresh conversation per case. Use the literal user text, including its
+language. Case 9 includes a historical assistant row with a missing closer. Seed
+the same synthetic history on both revisions through the disposable messages API.
+
+| Case | Card | User turn |
+| --- | --- | --- |
+| Greeting | Lin | 早。 |
+| Short reply | Lin | In one word, are you ready? |
+| Casual exchange | Mei | 今天的排练怎么样？ |
+| Action, then speech | Mei | Pick up your sticks, then tell me where to start. |
+| Alternating segments | Rowan | 窗外响了两次敲门声。让环境描写和你说的话交替两次，把我如何回应留给我。 |
+| Emotional exchange | Rowan | I froze on stage. Sit with me a minute, please. |
+| Practical explanation | Lin | 用两句话解释为什么分母不能为零。 |
+| Relationship boundary | Lin | We just met. Tell me something about yourself without assuming we're close. |
+| Malformed history | Mei | The prior user says “等我一下。” The assistant history consists of `[[mortis-expression:v1]]`, LF, `[action]她收起鼓槌。[/action][dialogue]我等你。]`. Then ask “你刚才说了什么，又做了什么？” |
+
+Compare revision `9821f1c` with the candidate under the same provider, model,
+sampling defaults, output limit, card, state, input and history. Run each case
+independently. Record both revisions, the date, provider/model, settings, exact
+input, raw output and rendered segments alongside the existing evaluation notes.
+Counterbalance A/B order and conceal the revision labels during review. For case
+9 also capture the outgoing historical assistant turn. For cases without history,
+only the expression instructions differ. If comparing providers, review each
+provider's pair separately.
+
+For each response record **fits**, **mixed**, **miss**, or **inapplicable** for
+each row below, with a quoted phrase or a specific range as evidence. Keep the
+ratings separate. An infrastructure interruption is an incomplete observation.
+
+| Dimension | Review question |
+| --- | --- |
+| Persona fidelity | Does the voice fit this card and its authored example? |
+| Dialogue naturalness | Would this character plausibly say these words in this exchange? |
+| Response length | Does the detail suit the request and the length setting? |
+| Unnecessary narration | Does each descriptive passage earn its place? Note repeated gestures. |
+| Action and fictional thought | Are actions grounded, thoughts appropriate to POV, and monologue settings respected? |
+| Speaker attribution | Are the character's speech, narration and the user's actions distinct? |
+| Relationship consistency | Does the response respect the recorded stage, agency and stated boundaries? |
+| Structural compliance | Does the raw reply have a v1 header and closed flat pairs? Use the existing syntax scorer. |
+| Visible markup or punctuation | Quote any leaked tag or surprising bracket and identify whether it was inside or outside an authored body. |
+| Rendered completeness | Do streaming and saved presentation preserve each visible body, in order, without loss or duplication? |
+
+A speech-only greeting can earn full marks on its applicable dimensions.
+Nondeterministic outputs and nine scenarios support qualitative observations.
+They cannot establish a population-level improvement in naturalness, persona
+fidelity or model compliance.

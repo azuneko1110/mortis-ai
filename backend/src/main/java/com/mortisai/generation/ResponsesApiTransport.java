@@ -101,11 +101,12 @@ final class ResponsesApiTransport {
         catch (TimeoutException | HttpTimeoutException e) { future.cancel(true); throw new GenerationFailure("timeout"); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new GenerationFailure("cancelled"); }
         catch (CancellationException e) { throw new GenerationFailure("cancelled"); }
+        catch (java.nio.charset.CharacterCodingException e) { throw new GenerationFailure(cancellation.isCancelled() ? "cancelled" : "unexpected"); }
         catch (ExecutionException | IOException e) { throw new GenerationFailure(cancellation.isCancelled() ? "cancelled" : e.getCause() instanceof HttpTimeoutException ? "timeout" : "providerUnavailable"); }
         catch (RuntimeException e) { throw new GenerationFailure("unexpected"); }
     }
     static void readEvents(InputStream input, Consumer<String> consumer, BooleanSupplier done) throws IOException {
-        var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
+        var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()));
         StringBuilder line = new StringBuilder(), data = new StringBuilder(); boolean cr = false;
         int ch;
         while (!done.getAsBoolean() && (ch = reader.read()) != -1) {

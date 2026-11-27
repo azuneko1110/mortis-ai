@@ -2,10 +2,10 @@ import type { AuthUser } from "~/lib/auth/resources.server";
 import { ChatSearchDialog } from "~/features/chat-archive/ChatSearchDialog";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useRef } from "react";
-import { NavLink } from "react-router";
+import { Link, NavLink } from "react-router";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { ConversationList } from "~/features/conversations/components/ConversationList";
-import { SquarePen, Settings, UserRound, UsersRound } from "lucide-react";
+import { UserRoundPlus, Settings, UserRound, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLogout } from "~/lib/auth/LogoutProvider";
 import { LogOut } from "lucide-react";
@@ -20,28 +20,21 @@ export function AppSidebar({
   const { t } = useTranslation();
   const manager = useConversations();
   const logout = useLogout();
-  const newChatButton = useRef<HTMLButtonElement>(null);
+  const createCharacterLink = useRef<HTMLAnchorElement>(null);
   return (
     <nav
       aria-label={t("sidebar.navigation")}
       className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-6"
     >
-      <button
-        type="button"
-        ref={newChatButton}
-        disabled={!manager.isReady || manager.busy}
-        onClick={async () => {
-          if (
-            await manager.createConversation(t("conversations.defaultTitle"))
-          ) {
-            onNavigate?.();
-          }
-        }}
+      <Link
+        to="/characters/new"
+        ref={createCharacterLink}
+        onClick={onNavigate}
         className="sidebar-action font-medium"
       >
-        <SquarePen size={17} aria-hidden="true" />
-        {t("sidebar.newChat")}
-      </button>
+        <UserRoundPlus size={17} aria-hidden="true" />
+        {t("sidebar.createCharacter")}
+      </Link>
       <ApiFeedback error={manager.error} />
       <ChatSearchDialog
         conversationId={manager.activeConversationId}
@@ -61,7 +54,7 @@ export function AppSidebar({
         </h2>
         <ConversationList
           onNavigate={onNavigate}
-          onFallbackFocus={() => newChatButton.current?.focus()}
+          onFallbackFocus={() => createCharacterLink.current?.focus()}
         />
       </div>
       <div className="mt-6 shrink-0">

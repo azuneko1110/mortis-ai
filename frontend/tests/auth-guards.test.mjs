@@ -58,7 +58,7 @@ test("returnTo keeps local paths and rejects external, encoded and loop destinat
     "/\tevil",
     "/%zz",
   ])
-    assert.equal(safeReturnTo(path), "/", String(path));
+    assert.equal(safeReturnTo(path), "/characters", String(path));
 });
 test("SSR deep-link 401 redirects with safe returnTo and deletion cookies before protected reads", async () => {
   await withFetch(

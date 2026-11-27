@@ -1,0 +1,1243 @@
+{
+  "description": "The exact source is the transcript. Canonical segment bodies include half-open UTF-16 display offsets. Legacy browser observations document the pre-Step 3 reader. Normal chat consumes the canonical spans.",
+  "cases": [
+    {
+      "id": "closed-dialogue-control",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。"
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "有空就来敲门。",
+            "start": 35,
+            "end": 42
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "extra-bracket-in-dialogue",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。][/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。][/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。]"
+        }
+      ],
+      "knownLimitation": "A bracket inside a closed body is indistinguishable from authored punctuation.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "有空就来敲门。]",
+            "start": 35,
+            "end": 43
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "extra-bracket-after-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。]"
+        }
+      ],
+      "knownLimitation": "Pre-Step 3 observation: the literal suffix is merged into the speech block.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "有空就来敲门。",
+            "start": 35,
+            "end": 42
+          },
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "]",
+            "start": 53,
+            "end": 54
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "extra-bracket-in-unclosed-dialogue",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。][/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。]"
+        }
+      ],
+      "knownLimitation": "The body is recovered for display. The missing closer stays missing in the source.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "RECOVERED",
+            "text": "有空就来敲门。]",
+            "start": 35,
+            "end": 43
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "extra-bracket-in-plain-dialogue",
+      "characterHistory": "有空就来敲门。]",
+      "source": "有空就来敲门。]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "有空就来敲门。]"
+        }
+      ],
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PLAIN",
+            "text": "有空就来敲门。]",
+            "start": 0,
+            "end": 8
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "extra-bracket-after-narration-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]门开了。[/narration]]",
+      "source": "[[mortis-expression:v1]]\n[narration]门开了。[/narration]]",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "门开了。"
+        },
+        {
+          "type": "dialogue",
+          "text": "]"
+        }
+      ],
+      "knownLimitation": "Pre-Step 3 observation: the older reader creates a separate speech bubble for the literal suffix.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "NARRATION",
+            "reading": "PAIRED",
+            "text": "门开了。",
+            "start": 36,
+            "end": 40
+          },
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "]",
+            "start": 52,
+            "end": 53
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "indented-plain-paragraphs",
+      "characterHistory": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   ",
+      "source": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   ",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   "
+        }
+      ],
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PLAIN",
+            "text": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   ",
+            "start": 0,
+            "end": 42
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "padded-v1-header",
+      "characterHistory": "\n [[mortis-expression:v1]]\n[narration]门开了。[/narration][dialogue]Hello.[/dialogue]\t\r\n",
+      "source": "\n [[mortis-expression:v1]]\n[narration]门开了。[/narration][dialogue]Hello.[/dialogue]\t\r\n",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "\n [[mortis-expression:v1]]\n[narration]门开了。[/narration][dialogue]Hello.[/dialogue]\t\r\n"
+        }
+      ],
+      "knownLimitation": "Pre-Step 3 observation: the older reader treats a padded header as literal. Saving the source must not change its interpretation.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "NARRATION",
+            "reading": "PAIRED",
+            "text": "门开了。",
+            "start": 38,
+            "end": 42
+          },
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "Hello.",
+            "start": 64,
+            "end": 70
+          },
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "\t\r\n",
+            "start": 81,
+            "end": 84
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "crlf-header",
+      "characterHistory": "[[mortis-expression:v1]]\r\n[dialogue]“Hello.”[/dialogue]",
+      "source": "[[mortis-expression:v1]]\r\n[dialogue]“Hello.”[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[[mortis-expression:v1]]\r\n[dialogue]“Hello.”[/dialogue]"
+        }
+      ],
+      "knownLimitation": "Pre-Step 3 observation: the v1 reader recognizes only LF after the marker.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "“Hello.”",
+            "start": 36,
+            "end": 44
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "multiline-unicode-dialogue",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n"
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n",
+            "start": 35,
+            "end": 80
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "narration-only",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]窗外很安静。[/narration]",
+      "source": "[[mortis-expression:v1]]\n[narration]窗外很安静。[/narration]",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "窗外很安静。"
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "NARRATION",
+            "reading": "PAIRED",
+            "text": "窗外很安静。",
+            "start": 36,
+            "end": 42
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "alternating-types",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]Dusk.[/narration][dialogue]谁？[/dialogue][action]敲门。[/action][thought]Maybe…[/thought][dialogue]Come in.[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[narration]Dusk.[/narration][dialogue]谁？[/dialogue][action]敲门。[/action][thought]Maybe…[/thought][dialogue]Come in.[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "Dusk."
+        },
+        {
+          "type": "dialogue",
+          "text": "谁？"
+        },
+        {
+          "type": "narration",
+          "text": "敲门。"
+        },
+        {
+          "type": "narration",
+          "text": "Maybe…"
+        },
+        {
+          "type": "dialogue",
+          "text": "Come in."
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "NARRATION",
+            "reading": "PAIRED",
+            "text": "Dusk.",
+            "start": 36,
+            "end": 41
+          },
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "谁？",
+            "start": 63,
+            "end": 65
+          },
+          {
+            "kind": "ACTION",
+            "reading": "PAIRED",
+            "text": "敲门。",
+            "start": 84,
+            "end": 87
+          },
+          {
+            "kind": "THOUGHT",
+            "reading": "PAIRED",
+            "text": "Maybe…",
+            "start": 105,
+            "end": 111
+          },
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "Come in.",
+            "start": 131,
+            "end": 139
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "header-only",
+      "characterHistory": "[[mortis-expression:v1]]\n",
+      "source": "[[mortis-expression:v1]]\n",
+      "observedBlocks": [],
+      "knownLimitation": "Pre-Step 3 observation: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
+      "canonical": {
+        "format": "V1",
+        "segments": [],
+        "hasVisibleContent": false
+      }
+    },
+    {
+      "id": "empty-structured-body",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue][/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue][/dialogue]",
+      "observedBlocks": [],
+      "knownLimitation": "Pre-Step 3 observation: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "",
+            "start": 35,
+            "end": 35
+          }
+        ],
+        "hasVisibleContent": false
+      }
+    },
+    {
+      "id": "whitespace-only-structured-body",
+      "characterHistory": "[[mortis-expression:v1]]\n[action] \t\r\n [/action]",
+      "source": "[[mortis-expression:v1]]\n[action] \t\r\n [/action]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": " \t\r\n "
+        }
+      ],
+      "knownLimitation": "Pre-Step 3 observation: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "ACTION",
+            "reading": "PAIRED",
+            "text": " \t\r\n ",
+            "start": 33,
+            "end": 38
+          }
+        ],
+        "hasVisibleContent": false
+      }
+    },
+    {
+      "id": "short-plain-reply",
+      "characterHistory": "ok",
+      "source": "ok",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "ok"
+        }
+      ],
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PLAIN",
+            "text": "ok",
+            "start": 0,
+            "end": 2
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "short-wrapped-reply",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]ok[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]ok[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "ok"
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "ok",
+            "start": 35,
+            "end": 37
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "legacy-bare-labels",
+      "characterHistory": "[[mortis-expression:v1]]\n[action]她抬头。\n[/action][dialogue]Hello.[/dialogue]",
+      "source": "[action]她抬头。\n[dialogue]Hello.",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "她抬头。\n"
+        },
+        {
+          "type": "dialogue",
+          "text": "Hello."
+        }
+      ],
+      "canonical": {
+        "format": "LABELS",
+        "segments": [
+          {
+            "kind": "ACTION",
+            "reading": "LEGACY",
+            "text": "她抬头。\n",
+            "start": 8,
+            "end": 13
+          },
+          {
+            "kind": "DIALOGUE",
+            "reading": "LEGACY",
+            "text": "Hello.",
+            "start": 23,
+            "end": 29
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "legacy-paired-tags",
+      "characterHistory": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]",
+      "source": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]"
+        }
+      ],
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]",
+            "start": 0,
+            "end": 55
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "legacy-asterisk-paragraph",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]她抬头。[/narration][dialogue]\n\n“Hello, *friend*.”[/dialogue]",
+      "source": "*她抬头。*\n\n“Hello, *friend*.”",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "她抬头。\n\n"
+        },
+        {
+          "type": "dialogue",
+          "text": "“Hello, *friend*.”"
+        }
+      ],
+      "canonical": {
+        "format": "ASTERISKS",
+        "segments": [
+          {
+            "kind": "NARRATION",
+            "reading": "LEGACY",
+            "text": "她抬头。",
+            "start": 1,
+            "end": 5
+          },
+          {
+            "kind": "DIALOGUE",
+            "reading": "PLAIN",
+            "text": "\n\n“Hello, *friend*.”",
+            "start": 6,
+            "end": 26
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "unclosed-final-narration-with-ascii-brackets",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]Look at [A].[/narration]",
+      "source": "[[mortis-expression:v1]]\n[narration]Look at [A].",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[narration]Look at [A]."
+        }
+      ],
+      "observedPreviewBlocks": [
+        {
+          "type": "narration",
+          "text": "Look at [A]."
+        }
+      ],
+      "knownLimitation": "Pre-Step 3 observation: the live narration becomes literal dialogue when completed recovery encounters the ASCII bracket word.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "NARRATION",
+            "reading": "RECOVERED",
+            "text": "Look at [A].",
+            "start": 36,
+            "end": 48
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "quoted-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]Type “[/dialogue]” here.[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]Type “[/dialogue]” here.[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "Type “” here.[/dialogue]"
+        }
+      ],
+      "knownLimitation": "Pre-Step 3 observation: the quoted closing token is consumed as structure and the actual closer becomes visible.",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "Type “[/dialogue]” here.",
+            "start": 35,
+            "end": 59
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "multiple-empty-segments",
+      "characterHistory": "[[mortis-expression:v1]]\n[action][/action]\r\n[thought]\t[/thought]",
+      "source": "[[mortis-expression:v1]]\n[action][/action]\r\n[thought]\t[/thought]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "\r\n\t"
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "ACTION",
+            "reading": "PAIRED",
+            "text": "",
+            "start": 33,
+            "end": 33
+          },
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "\r\n",
+            "start": 42,
+            "end": 44
+          },
+          {
+            "kind": "THOUGHT",
+            "reading": "PAIRED",
+            "text": "\t",
+            "start": 53,
+            "end": 54
+          }
+        ],
+        "hasVisibleContent": false
+      }
+    },
+    {
+      "id": "adjacent-dialogue-bodies",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]One[/dialogue][dialogue]Two[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]One[/dialogue][dialogue]Two[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "OneTwo"
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "One",
+            "start": 35,
+            "end": 38
+          },
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "Two",
+            "start": 59,
+            "end": 62
+          }
+        ],
+        "hasVisibleContent": true
+      },
+      "knownLimitation": "Pre-Step 3 observation: retain both authored boundaries when grouping these segments for display."
+    },
+    {
+      "id": "wrong-closer-after-valid",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]Rain.[/narration][action]Oops[/thought][dialogue]Next.[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[narration]Rain.[/narration][action]Oops[/thought][dialogue]Next.[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "Rain."
+        },
+        {
+          "type": "dialogue",
+          "text": "[action]Oops[/thought]Next."
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "NARRATION",
+            "reading": "PAIRED",
+            "text": "Rain.",
+            "start": 36,
+            "end": 41
+          },
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "[action]Oops[/thought]",
+            "start": 53,
+            "end": 75
+          },
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "Next.",
+            "start": 85,
+            "end": 90
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "nested-between-valid",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]First.[/dialogue][action]A[thought]B[/thought]C[/action][narration]Last.[/narration]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]First.[/dialogue][action]A[thought]B[/thought]C[/action][narration]Last.[/narration]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "First.[action]A[thought]B[/thought]C[/action]"
+        },
+        {
+          "type": "narration",
+          "text": "Last."
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "First.",
+            "start": 35,
+            "end": 41
+          },
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "[action]A[thought]B[/thought]C[/action]",
+            "start": 52,
+            "end": 91
+          },
+          {
+            "kind": "NARRATION",
+            "reading": "PAIRED",
+            "text": "Last.",
+            "start": 102,
+            "end": 107
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "partial-final-close",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]Look at [draft].[/narration][action]Turn[/act",
+      "source": "[[mortis-expression:v1]]\n[narration]Look at [draft].[/narration][action]Turn[/act",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "Look at [draft]."
+        },
+        {
+          "type": "dialogue",
+          "text": "[action]Turn[/act"
+        }
+      ],
+      "observedPreviewBlocks": [
+        {
+          "type": "narration",
+          "text": "Look at [draft]."
+        },
+        {
+          "type": "narration",
+          "text": "Turn"
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "NARRATION",
+            "reading": "PAIRED",
+            "text": "Look at [draft].",
+            "start": 36,
+            "end": 52
+          },
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "[action]Turn[/act",
+            "start": 64,
+            "end": 81
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "legacy-label-literal",
+      "characterHistory": "[action] is the literal label to type.",
+      "source": "[action] is the literal label to type.",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": " is the literal label to type."
+        }
+      ],
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "[action] is the literal label to type.",
+            "start": 0,
+            "end": 38
+          }
+        ],
+        "hasVisibleContent": true
+      },
+      "knownLimitation": "Pre-Step 3 observation: a single spaced label is ambiguous. The legacy reader hides the label."
+    },
+    {
+      "id": "legacy-mixed-pairs",
+      "characterHistory": "[action]Wave.\n[dialogue]Wait.[/dialogue]",
+      "source": "[action]Wave.\n[dialogue]Wait.[/dialogue]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[action]Wave.\n[dialogue]Wait.[/dialogue]"
+        }
+      ],
+      "canonical": {
+        "format": "LABELS",
+        "segments": [
+          {
+            "kind": "ACTION",
+            "reading": "LEGACY",
+            "text": "Wave.\n",
+            "start": 8,
+            "end": 14
+          },
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "[dialogue]Wait.[/dialogue]",
+            "start": 14,
+            "end": 40
+          }
+        ],
+        "hasVisibleContent": true
+      },
+      "knownLimitation": "Pre-Step 3 observation: a late closer disables all labels in the legacy reader."
+    },
+    {
+      "id": "legacy-fenced-label",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]One.\n```text\n[action]example\n```\n[/dialogue][action]Wave.[/action]",
+      "source": "[dialogue]One.\n```text\n[action]example\n```\n[action]Wave.",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "One.\n```text\n[action]example\n```\n"
+        },
+        {
+          "type": "narration",
+          "text": "Wave."
+        }
+      ],
+      "canonical": {
+        "format": "LABELS",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "LEGACY",
+            "text": "One.\n```text\n[action]example\n```\n",
+            "start": 10,
+            "end": 43
+          },
+          {
+            "kind": "ACTION",
+            "reading": "LEGACY",
+            "text": "Wave.",
+            "start": 51,
+            "end": 56
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "header-inline-literal",
+      "characterHistory": "[[mortis-expression:v1]] is the header.",
+      "source": "[[mortis-expression:v1]] is the header.",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[[mortis-expression:v1]] is the header."
+        }
+      ],
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PLAIN",
+            "text": "[[mortis-expression:v1]] is the header.",
+            "start": 0,
+            "end": 39
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "punctuation-emoji-action",
+      "characterHistory": "[[mortis-expression:v1]]\n[action]……🌙！[/action]",
+      "source": "[[mortis-expression:v1]]\n[action]……🌙！[/action]",
+      "observedBlocks": [
+        {
+          "type": "narration",
+          "text": "……🌙！"
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "ACTION",
+            "reading": "PAIRED",
+            "text": "……🌙！",
+            "start": 33,
+            "end": 38
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "unmatched-top-level-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[/action][thought]Still here.[/thought]",
+      "source": "[[mortis-expression:v1]]\n[/action][thought]Still here.[/thought]",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[/action]"
+        },
+        {
+          "type": "narration",
+          "text": "Still here."
+        }
+      ],
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "LITERAL",
+            "reading": "LITERAL",
+            "text": "[/action]",
+            "start": 25,
+            "end": 34
+          },
+          {
+            "kind": "THOUGHT",
+            "reading": "PAIRED",
+            "text": "Still here.",
+            "start": 43,
+            "end": 54
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "legacy-quoted-line-label",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]她照着念：“\n[action]英文标签\n”。\n[/dialogue][action]点头。[/action]",
+      "source": "[dialogue]她照着念：“\n[action]英文标签\n”。\n[action]点头。",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "她照着念：“\n"
+        },
+        {
+          "type": "narration",
+          "text": "英文标签\n”。\n点头。"
+        }
+      ],
+      "canonical": {
+        "format": "LABELS",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "LEGACY",
+            "text": "她照着念：“\n[action]英文标签\n”。\n",
+            "start": 10,
+            "end": 33
+          },
+          {
+            "kind": "ACTION",
+            "reading": "LEGACY",
+            "text": "点头。",
+            "start": 41,
+            "end": 44
+          }
+        ],
+        "hasVisibleContent": true
+      },
+      "knownLimitation": "Pre-Step 3 observation: the legacy frontend consumes a line-leading label inside the multiline quotation."
+    },
+    {
+      "id": "legacy-quoted-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]Type “[/dialogue]” here.[/dialogue]",
+      "source": "[dialogue]Type “[/dialogue]” here.",
+      "observedBlocks": [
+        {
+          "type": "dialogue",
+          "text": "[dialogue]Type “[/dialogue]” here."
+        }
+      ],
+      "canonical": {
+        "format": "LABELS",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "LEGACY",
+            "text": "Type “[/dialogue]” here.",
+            "start": 10,
+            "end": 34
+          }
+        ],
+        "hasVisibleContent": true
+      },
+      "knownLimitation": "Pre-Step 3 observation: the legacy frontend treats even a quoted closer as evidence against a bare section label."
+    },
+    {
+      "id": "selector-only",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]️[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]️[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "️",
+            "start": 35,
+            "end": 36
+          }
+        ],
+        "hasVisibleContent": false
+      }
+    },
+    {
+      "id": "grapheme-joiner-only",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]͏[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]͏[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "͏",
+            "start": 35,
+            "end": 36
+          }
+        ],
+        "hasVisibleContent": false
+      }
+    },
+    {
+      "id": "multilingual-visible",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]❤️ 👩‍💻 é 雨。[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]❤️ 👩‍💻 é 雨。[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "❤️ 👩‍💻 é 雨。",
+            "start": 35,
+            "end": 49
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "straight-quoted-cjk-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]请键入'[/dialogue]'。[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]请键入'[/dialogue]'。[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "请键入'[/dialogue]'。",
+            "start": 35,
+            "end": 52
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "quoted-legacy-paragraph",
+      "characterHistory": "她念道'按照下面的原文：\n\n*例子*\n\n到此结束'。",
+      "source": "她念道'按照下面的原文：\n\n*例子*\n\n到此结束'。",
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PLAIN",
+            "text": "她念道'按照下面的原文：\n\n*例子*\n\n到此结束'。",
+            "start": 0,
+            "end": 26
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "guillemet-legacy-paragraph",
+      "characterHistory": "She read «\n\n*example*\n\n» aloud.",
+      "source": "She read «\n\n*example*\n\n» aloud.",
+      "canonical": {
+        "format": "PLAIN",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PLAIN",
+            "text": "She read «\n\n*example*\n\n» aloud.",
+            "start": 0,
+            "end": 31
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    },
+    {
+      "id": "backtick-run-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]Type ``[/dialogue]`` here.[/dialogue]",
+      "source": "[[mortis-expression:v1]]\n[dialogue]Type ``[/dialogue]`` here.[/dialogue]",
+      "canonical": {
+        "format": "V1",
+        "segments": [
+          {
+            "kind": "DIALOGUE",
+            "reading": "PAIRED",
+            "text": "Type ``[/dialogue]`` here.",
+            "start": 35,
+            "end": 61
+          }
+        ],
+        "hasVisibleContent": true
+      }
+    }
+  ],
+  "genericCases": [
+    {
+      "source": "[[mortis-expression:v1]]",
+      "segments": [
+        [
+          "dialogue",
+          0,
+          24
+        ]
+      ]
+    },
+    {
+      "source": " [[mortis-expression:v1]]\n[action]wave[/action]",
+      "segments": [
+        [
+          "dialogue",
+          0,
+          47
+        ]
+      ]
+    },
+    {
+      "source": "[[mortis-expression:v1]]\r\n[action]wave[/action]",
+      "segments": [
+        [
+          "dialogue",
+          0,
+          47
+        ]
+      ]
+    },
+    {
+      "source": "[[mortis-expression:v1]]\n[action]wave[/action]",
+      "segments": [
+        [
+          "action",
+          33,
+          37
+        ]
+      ]
+    },
+    {
+      "source": "[[mortis-expression:v1]]\n[dialogue]example",
+      "segments": [
+        [
+          "dialogue",
+          25,
+          42
+        ]
+      ]
+    }
+  ]
+}

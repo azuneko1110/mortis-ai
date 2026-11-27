@@ -82,10 +82,13 @@ test("all-conversation search supports literal matching, pagination, empty and e
   await expect(dialog.getByRole("link")).toHaveCount(20);
   await dialog.getByRole("button", { name: "Load more results" }).click();
   await expect(dialog.getByRole("link")).toHaveCount(25);
-  for (const q of ["中文", "日本語", "%", "_"]) {
+  for (const q of ["中文", "日本語", "%", "_", "<action>"]) {
     await dialog.getByLabel("Search messages").fill(q);
     await dialog.getByRole("button", { name: "Search", exact: true }).click();
     await expect(dialog.getByRole("link")).toHaveCount(2);
+    await expect(dialog.getByRole("link").first().locator("mark")).toHaveText(
+      q,
+    );
   }
   await dialog.getByLabel("Search messages").fill("absent");
   await dialog.getByRole("button", { name: "Search", exact: true }).click();

@@ -304,4 +304,27 @@ class FirstPracticeCharacterEventIT {
         save(10,5,Stage.ACQUAINTANCE,false);assertThat(states.get(CHARACTER).relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);
     }
 
+    @Test void firstGenerationAfterCompleteResetContainsOnlyFreshContextAndOriginalCharacter() {
+        save(10,5,Stage.STRANGER,false);
+        UUID attempt=UUID.randomUUID();
+        gameplay.start(CHARACTER,EVENT,start(attempt,0));
+        gameplay.choose(CHARACTER,EVENT,choice(attempt,0,"encourage"));
+        assertThat(eventMemories.context(CHARACTER)).contains("encouraged");
+        UUID old=conversation();
+        chatTurn(old,"PRIVATE OLD HISTORY");
+        jdbc.update("INSERT INTO conversation_summaries(conversation_id,summary_text) VALUES (?,?)",old,"PRIVATE OLD SUMMARY");
+        editableMemories.create(CHARACTER,new com.mortisai.memory.MemoryService.Input(
+                com.mortisai.memory.MemoryService.Category.OTHER,"PRIVATE OLD MEMORY",null));
+        var s=states.get(CHARACTER);
+        var versions=new Versions(s.relationship().version(),s.emotion().version(),s.settings().version());
+        assertThat(http.postForEntity("/api/v1/characters/"+CHARACTER+"/reset",versions,String.class).getStatusCode().value()).isEqualTo(200);
+        assertThat(eventMemories.context(CHARACTER)).isEmpty();
+        calls.allowGeneration=true; expectedProviderCalls=1;
+        var response=http.postForEntity("/api/v1/conversations/"+conversation()+"/generate",
+                Map.of("requestId",UUID.randomUUID(),"content","First meeting"),String.class);
+        assertThat(response.getBody()).contains("event:completed");
+        assertThat(calls.lastContext.input().toString()).contains("Practice companion","Enjoys patient guitar practice",
+                "Keep a grounded speaking style","STRANGER","NEUTRAL","First meeting")
+                .doesNotContain("PRIVATE OLD","encouraged the character");
+    }
 }

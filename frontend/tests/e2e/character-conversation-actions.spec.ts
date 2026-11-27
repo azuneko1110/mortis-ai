@@ -1,7 +1,10 @@
 import {
   test,
   expect,
+  input,
   userMessages,
+  assistantMessages,
+  send,
   setLanguage,
   expectVisibleFocus,
 } from "./fixtures";
@@ -36,6 +39,60 @@ async function seedConversation(
 async function saved(page: Page) {
   return (await page.request.get(`${api}/conversations`)).json();
 }
+
+test("typing indicator follows the active character and language while replies are pending", async ({
+  page,
+}) => {
+  const kanade = await seedCharacter(page, "Kanade");
+  const sou = await seedCharacter(page, "奏");
+  const first = await seedConversation(page, kanade.id, "First chat");
+  const second = await seedConversation(page, sou.id, "Second chat");
+  await page.goto(`/?conversation=${first.id}`);
+  const status = page.getByRole("status");
+  await input(page).fill("Hello");
+  await input(page).press("Enter");
+  await expect(status).toHaveText("Kanade is typing…");
+
+  await button(page, second.title).click();
+  await expect(status).toHaveCount(0);
+  await setLanguage(page, "zh-CN");
+  const composer = page.getByRole("textbox", { name: "你的消息", exact: true });
+  await composer.fill("你好");
+  await composer.press("Enter");
+  await expect(status).toHaveText("奏正在输入…");
+
+  await button(page, first.title).click();
+  await expect(status).toHaveText("Kanade正在输入…");
+});
+
+test("typing indicator uses the assistant label when the associated character is unavailable", async ({
+  page,
+}) => {
+  const chat = await seedConversation(page, crypto.randomUUID(), "Old chat");
+  await page.goto(`/?conversation=${chat.id}`);
+  await setLanguage(page, "zh-CN");
+  const composer = page.getByRole("textbox", { name: "你的消息", exact: true });
+  await composer.fill("你好");
+  await composer.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("助手正在输入…");
+});
+
+test("a long character name fits the typing indicator at mobile width", async ({
+  page,
+}) => {
+  const name = "K".repeat(80);
+  const character = await seedCharacter(page, name);
+  const chat = await seedConversation(page, character.id, "Mobile chat");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(`/?conversation=${chat.id}`);
+  await input(page).fill("Hello");
+  await input(page).press("Enter");
+  const status = page.getByRole("status");
+  await expect(status).toHaveText(`${name} is typing…`);
+  expect(await status.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+});
 
 for (const width of [1440, 320]) {
   for (const surface of ["library", "detail"]) {
@@ -279,4 +336,161 @@ test("failed New preserves existing history and retry creates one separate chat"
   const result = await saved(page);
   expect(result).toHaveLength(2);
   expect(result).toContainEqual(existing);
+});
+
+for (const language of ["en", "zh-CN"] as const) {
+  test(`complete reset requires confirmation and reconciles a pending chat in ${language}`, async ({
+    page,
+  }) => {
+    const character = await seedCharacter(page);
+    const old = await seedConversation(page, character.id, "Old conversation");
+    await page.goto(`/?conversation=${old.id}`);
+    await input(page).fill("Waiting for the old response");
+    await input(page).press("Enter");
+    await expect(page.getByRole("status")).toHaveText("Luna is typing…");
+    // Keep the same provider mounted while navigating away from the pending stream.
+    await page
+      .getByRole("link", { name: "Characters", exact: true })
+      .first()
+      .click();
+    await page.getByRole("link", { name: "Luna", exact: true }).click();
+    await expect(page).toHaveURL(`/characters/${character.id}`);
+    if (language === "zh-CN") await setLanguage(page, language);
+    const cn = language === "zh-CN";
+    await page
+      .locator(
+        cn
+          ? 'summary[aria-label="更多角色操作"]'
+          : 'summary[aria-label="More character actions"]',
+      )
+      .click();
+    const otherTab = await page.context().newPage();
+    await otherTab.goto(`/?conversation=${old.id}`);
+    await expect(
+      otherTab.getByText("Waiting for the old response", { exact: true }),
+    ).toBeVisible();
+    const label = cn ? "彻底重置角色" : "Completely reset character";
+    const trigger = button(page, label);
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: label });
+    await expect(dialog).toContainText("Luna");
+    await expect(dialog).toContainText(cn ? "1 个对话" : "Conversations: 1");
+    await dialog.getByRole("button", { name: cn ? "取消" : "Cancel" }).click();
+    expect(await saved(page)).toHaveLength(1);
+    await trigger.click();
+    const confirm = dialog.getByRole("button", { name: label });
+    await page.request.post(`${fixture}/__fault`, {
+      data: {
+        path: `/api/v1/characters/${character.id}/reset`,
+        method: "POST",
+        status: 503,
+      },
+    });
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    expect(await saved(page)).toHaveLength(1);
+    let submissions = 0;
+    page.on("request", (request) => {
+      if (
+        request.url().endsWith("/resources/mutations") &&
+        request.postDataJSON()?.operation === "character.reset"
+      )
+        submissions++;
+    });
+    await confirm.evaluate((el: HTMLButtonElement) => {
+      el.click();
+      el.click();
+    });
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("status")).toContainText(
+      cn ? "角色已彻底重置" : "Character reset successfully",
+    );
+    await expect(otherTab).toHaveURL(`/characters/${character.id}`);
+    await expect(
+      otherTab.getByText("Waiting for the old response", { exact: true }),
+    ).toHaveCount(0);
+    await otherTab.close();
+    expect(submissions).toBe(1);
+    await expect(button(page, old.title)).toHaveCount(0);
+    expect(await saved(page)).toHaveLength(0);
+    await page.request.post(`${fixture}/__advance`);
+    await button(page, cn ? "开始对话" : "Start Chat").click();
+    await expect(page).toHaveURL(/conversation=/);
+    await expect(page.getByRole("article")).toHaveCount(0);
+  });
+}
+
+test("focus revalidation after a missed reset broadcast discards only the missing chat", async ({
+  page,
+}) => {
+  await page.context().addInitScript(() => {
+    Object.defineProperty(window, "BroadcastChannel", {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  const character = await seedCharacter(page);
+  const other = await seedCharacter(page, "Kanade");
+  const chat = await seedConversation(page, character.id, "Reset this chat");
+  const keep = await seedConversation(page, other.id, "Keep this chat");
+  await page.request.post(`${api}/conversations/${keep.id}/messages`, {
+    data: { role: "USER", content: "Unaffected history" },
+  });
+  await page.goto(`/?conversation=${chat.id}`);
+  await send(page, "A completed turn");
+  const focus = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const alert = page.getByRole("alert").first();
+  await page.request.post(`${fixture}/__fault`, {
+    data: {
+      path: `/api/v1/conversations/${chat.id}/messages/window`,
+      method: "GET",
+      status: 503,
+    },
+  });
+  await focus();
+  await expect(alert).toBeVisible();
+  await expect(userMessages(page)).toContainText("A completed turn");
+  await expect(assistantMessages(page)).toHaveCount(1);
+  await focus();
+  await expect(alert).toHaveCount(0);
+
+  const reset = await page.context().newPage();
+  await reset.goto(`/characters/${character.id}`);
+  await reset.locator('summary[aria-label="More character actions"]').click();
+  const label = "Completely reset character";
+  await button(reset, label).click();
+  await reset.getByRole("dialog").getByRole("button", { name: label }).click();
+  await expect(reset.getByRole("status")).toContainText(
+    "Character reset successfully",
+  );
+  await focus();
+  await expect(alert).toContainText("no longer exists");
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(button(page, "Retry response")).toHaveCount(0);
+  await expect(button(page, "Send message")).toBeDisabled();
+  await button(page, keep.title).click();
+  await expect(userMessages(page)).toContainText("Unaffected history");
+});
+
+test("late stream completion cannot restore a conversation retired during generation", async ({
+  page,
+}) => {
+  const character = await seedCharacter(page);
+  const chat = await seedConversation(page, character.id, "Pending chat");
+  await page.goto(`/?conversation=${chat.id}`);
+  await input(page).fill("Pending deleted turn");
+  await input(page).press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Luna is typing…");
+  await expect(userMessages(page)).toContainText("Pending deleted turn");
+  await page.request.delete(`${api}/conversations/${chat.id}`);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("alert").first()).toContainText(
+    "no longer exists",
+  );
+  await page.request.post(`${fixture}/__advance`);
+  await page.clock.runFor(1100);
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(button(page, "Retry response")).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveCount(0);
 });
