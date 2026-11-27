@@ -1,5 +1,6 @@
 import {
-  test,
+  chatTest as test,
+  switchToGeneric,
   expect,
   input,
   userMessages,
@@ -96,10 +97,6 @@ test("failed provider generation can retry without duplicating a saved user mess
 test("partial responses stay in their original conversation across navigation", async ({
   page,
 }) => {
-  await page
-    .getByRole("button", { name: "New chat", exact: true })
-    .first()
-    .click();
   await rename(page, "New chat", "Stream origin");
   await input(page).fill("Origin");
   await input(page).press("Enter");
@@ -108,10 +105,7 @@ test("partial responses stay in their original conversation across navigation", 
   await expect(
     page.getByRole("article", { name: "Assistant is generating", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "New chat", exact: true })
-    .first()
-    .click();
+  await switchToGeneric(page);
   await expect(userMessages(page)).toHaveCount(0);
   await expect(
     page.getByRole("article", { name: "Assistant is generating", exact: true }),
@@ -199,12 +193,13 @@ for (const outcome of [
   test(`stream stays live during history refresh (${outcome})`, async ({
     page,
   }) => {
-    await page
-      .getByRole("button", { name: "New chat", exact: true })
-      .first()
-      .click();
     await rename(page, "New chat", "Stream origin");
     const origin = page.url();
+    if (outcome === "switch") {
+      await switchToGeneric(page);
+      await conversation(page, "Stream origin").click();
+      await expect(page).toHaveURL(origin);
+    }
     const snapshot = gate(),
       release = gate(),
       finished = gate();
@@ -253,10 +248,7 @@ for (const outcome of [
         await expect(partial).toContainText("你好 🌙");
       }
       if (outcome === "switch") {
-        await page
-          .getByRole("button", { name: "New chat", exact: true })
-          .first()
-          .click();
+        await conversation(page, "New chat").click();
         await expect(page).not.toHaveURL(origin);
         await expect(partial).toHaveCount(0);
       }

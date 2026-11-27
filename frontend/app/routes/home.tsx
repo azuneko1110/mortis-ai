@@ -2,7 +2,7 @@ import { protectedLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { conversationsApi } from "~/lib/api/conversations.server";
 import { optionalPortraits } from "~/lib/api/portraits.server";
-import type { PortraitView } from "~/features/portraits/model";
+import { redirect } from "react-router";
 import type { Route } from "./+types/home";
 import { ChatPanel } from "~/features/chat/ChatPanel";
 import { archiveApi } from "~/lib/api/chat-archive.server";
@@ -15,6 +15,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   return protectedLoader(request, async (client) => {
     const params = new URL(request.url).searchParams;
     const id = params.get("conversation");
+    if (!id) throw redirect("/characters");
     const target = params.get("message");
     const windowParams = new URLSearchParams();
     for (const [key, value] of [
@@ -24,19 +25,6 @@ export async function loader({ request }: Route.LoaderArgs) {
     ])
       if (value) windowParams.set(key!, value);
     let conversationMissing = false;
-    if (!id)
-      return {
-        conversationMissing,
-        conversationId: null,
-        characterId: undefined,
-        target: null,
-        hasOlder: false,
-        hasNewer: false,
-        browsing: false,
-        portraits: null as PortraitView | null,
-        messages: [] as ChatMessage[],
-        error: null as UiError | null,
-      };
     try {
       if (!isId(id)) throw new ApiError("notFound", 404);
       const [history, detail] = await Promise.allSettled([
@@ -82,7 +70,7 @@ export async function loader({ request }: Route.LoaderArgs) {
         hasNewer: false,
         browsing: false,
         messages: [] as ChatMessage[],
-        portraits: null as PortraitView | null,
+        portraits: null,
         error: safeError(error),
       };
     }

@@ -1,4 +1,10 @@
-import { test, expect, input, userMessages, finishReply } from "./fixtures";
+import {
+  chatTest as test,
+  expect,
+  input,
+  userMessages,
+  finishReply,
+} from "./fixtures";
 import type { Page } from "@playwright/test";
 const fixture = "http://127.0.0.1:4199";
 async function stats(page: Page) {

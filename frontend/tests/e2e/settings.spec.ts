@@ -1,3 +1,4 @@
+import { openGeneric } from "./fixtures";
 import { editorSection } from "./fixtures";
 import { test, expect, type Page } from "@playwright/test";
 import { authenticate, send, conversation, setLanguage } from "./fixtures";
@@ -140,14 +141,8 @@ test("manual Chinese overrides English without a reload, and Settings works on m
   }
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "寻找你的伙伴" }),
+    page.getByRole("heading", { name: "角色库", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("textbox", { name: "你的消息", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "发送消息", exact: true }),
-  ).toBeDisabled();
   await page.goto("/settings");
   await expect(page.getByRole("combobox")).toHaveValue("SIMPLIFIED_CHINESE");
   await page.getByRole("combobox").selectOption("AUTO");
@@ -258,7 +253,7 @@ test("language switches preserve saved messages character identity and snapshot 
 }) => {
   const errors = hydrationErrors(page);
   await page.clock.install({ time: new Date("2026-11-12T12:00:00Z") });
-  await page.goto("/");
+  await openGeneric(page);
   const genericContent = "My original message / 保持原文";
   await send(page, genericContent);
   const genericId = new URL(page.url()).searchParams.get("conversation")!;
@@ -309,7 +304,7 @@ test("language switches preserve saved messages character identity and snapshot 
   const response = await page.reload();
   expect(await response!.text()).toContain('lang="zh-CN"');
   await expect(
-    page.getByRole("button", { name: "新建对话", exact: true }).first(),
+    page.getByRole("link", { name: "新建角色", exact: true }).first(),
   ).toBeEnabled();
   await expect(
     page.getByRole("banner").getByText(name, { exact: true }),

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 import { portraitSources } from "../../portraits/model";
 import { useTranslation } from "react-i18next";
-import { useRouteLoaderData, useNavigation, useNavigate } from "react-router";
+import { useLoaderData, useNavigation, useNavigate } from "react-router";
 import type { loader } from "~/routes/home";
 import { useConversations } from "../../conversations/ConversationProvider";
 import { useCharacters } from "../../characters/CharacterProvider";
@@ -10,34 +10,34 @@ export function useChat() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const manager = useConversations();
-  const history = useRouteLoaderData<typeof loader>("routes/home");
-  const id = history?.conversationId ?? null;
-  const missing = history?.conversationMissing === true;
+  const history = useLoaderData<typeof loader>();
+  const id = history.conversationId;
+  const missing = history.conversationMissing;
   const discardMissing = useEffectEvent((missingId: string) =>
     manager.discardConversations([missingId]),
   );
   useEffect(() => {
-    if (missing && id) discardMissing(id);
+    if (missing) discardMissing(id);
   }, [missing, id]);
   const characters = useCharacters();
   const characterId =
-    history?.characterId !== undefined
+    history.characterId !== undefined
       ? history.characterId
       : manager.conversations.find((item) => item.id === id)?.characterId;
-  const stream = id && !missing ? manager.streams[id] : undefined;
-  const messages = [...(history?.messages ?? [])];
+  const stream = !missing ? manager.streams[id] : undefined;
+  const messages = [...history.messages];
   for (const confirmed of [stream?.user, stream?.assistant])
     if (confirmed && !messages.some((item) => item.id === confirmed.id))
       messages.push(confirmed);
   return {
     conversationId: id,
-    targetMessage: history?.target,
-    browsing: history?.browsing ?? false,
-    hasOlder: history?.hasOlder ?? false,
-    hasNewer: history?.hasNewer ?? false,
+    targetMessage: history.target,
+    browsing: history.browsing,
+    hasOlder: history.hasOlder,
+    hasNewer: history.hasNewer,
     character: characterId ? characters.getCharacter(characterId) : undefined,
     portrait: {
-      sources: portraitSources(history?.portraits),
+      sources: portraitSources(history.portraits),
       alt: t("portraits.avatarAlt", {
         name: characterId
           ? (characters.getCharacter(characterId)?.name ?? "")
@@ -45,10 +45,9 @@ export function useChat() {
       }),
     },
     messages,
-    isGenerating: Boolean(!missing && id && manager.responding.includes(id)),
-    cancellation: !missing && id ? manager.cancellations[id] : undefined,
+    isGenerating: !missing && manager.responding.includes(id),
+    cancellation: !missing ? manager.cancellations[id] : undefined,
     canRetry: Boolean(
-      id &&
       !missing &&
       manager.retryable.includes(id) &&
       manager.cancellations[id] !== "pending",
@@ -60,20 +59,19 @@ export function useChat() {
     streamingText: stream?.text ?? "",
     streamingSegments: stream?.segments ?? [],
     stopGeneration: () => {
-      if (id) manager.stopGeneration(id);
+      manager.stopGeneration(id);
     },
     retryGeneration: () => {
-      if (id) manager.retryGeneration(id);
+      manager.retryGeneration(id);
     },
-    isResponding:
-      !manager.isReady || (id !== null && manager.responding.includes(id)),
-    error: history?.error ?? manager.errors[id ?? "welcome"],
+    isResponding: !manager.isReady || manager.responding.includes(id),
+    error: history.error ?? manager.errors[id],
     loading: navigation.state !== "idle" || manager.busy,
-    historyError: history?.error,
+    historyError: history.error,
     sendMessage: async (content: string) => {
       if (missing) return false;
-      if (id && history?.browsing) await navigate(`/?conversation=${id}`);
-      return manager.sendMessage(content, t("conversations.defaultTitle"));
+      if (history.browsing) await navigate(`/?conversation=${id}`);
+      return manager.sendMessage(content, id);
     },
   };
 }

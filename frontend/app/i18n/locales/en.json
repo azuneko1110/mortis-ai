@@ -37,19 +37,13 @@
   },
   "sidebar": {
     "navigation": "Main navigation",
-    "newChat": "New chat",
     "recent": "Recent conversations",
     "profile": "Your profile",
     "guest": "Guest workspace",
     "profileHint": "Profile — coming soon",
     "footer": "A space to be yourself",
-    "settings": "Settings"
-  },
-  "welcome": {
-    "characterLabel": "Find your companion",
-    "characterDescription": "Choose a character to start chatting.",
-    "chooseCharacter": "Choose a companion",
-    "comingSoon": "Coming soon"
+    "settings": "Settings",
+    "createCharacter": "Create Character"
   },
   "chat": {
     "label": "Your message",
@@ -88,8 +82,7 @@
     "home": "Back to home"
   },
   "conversations": {
-    "defaultTitle": "New chat",
-    "empty": "No conversations yet. Start a new chat to begin.",
+    "empty": "No conversations yet.",
     "loading": "Loading conversations…",
     "actions": "Actions for {{title}}",
     "rename": "Rename",
@@ -136,7 +129,6 @@
     "loading": "Loading characters…",
     "chatHeader": "Chat character",
     "conversationTitle": "Chat with {{name}}",
-    "localOnly": "AI companion",
     "demoNotice": "Personality and system prompts guide generated replies. AI responses may be inaccurate.",
     "validation": {
       "required": "This field is required.",

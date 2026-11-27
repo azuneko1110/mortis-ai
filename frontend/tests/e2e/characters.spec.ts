@@ -13,6 +13,7 @@ import {
   userMessages,
   assistantMessages,
   conversation,
+  openGeneric,
   setLanguage,
 } from "./fixtures";
 
@@ -28,6 +29,7 @@ async function library(page: Page) {
 async function createCharacter(page: Page, name = "Luna") {
   await library(page);
   await page
+    .getByRole("main")
     .getByRole("link", { name: "Create Character", exact: true })
     .click();
   await page.getByRole("textbox", { name: /Character Name/ }).fill(name);
@@ -114,6 +116,7 @@ test("empty library, required validation, field limits, and duplicate submission
     page.getByRole("heading", { name: "No characters yet" }),
   ).toBeVisible();
   await page
+    .getByRole("main")
     .getByRole("link", { name: "Create Character", exact: true })
     .click();
   const name = page.getByRole("textbox", { name: /Character Name/ });
@@ -337,6 +340,7 @@ test("deleting the active character keeps all conversations, titles, messages, a
 test("generic chats keep null associations and never inherit a selected character", async ({
   page,
 }) => {
+  await openGeneric(page);
   await send(page, "Original generic history");
   const generic = (await savedConversations(page)).activeConversationId;
   const id = await createCharacter(page);
@@ -432,6 +436,7 @@ test("keyboard form navigation, validation focus, saving, and delete-dialog focu
 }) => {
   await library(page);
   await page
+    .getByRole("main")
     .getByRole("link", { name: "Create Character", exact: true })
     .focus();
   await page.keyboard.press("Enter");
@@ -530,6 +535,7 @@ test("corrupt or unavailable character storage does not break the app", async ({
     page.getByRole("heading", { name: "No characters yet" }),
   ).toBeVisible();
   await page
+    .getByRole("main")
     .getByRole("link", { name: "Create Character", exact: true })
     .click();
   await page
@@ -695,7 +701,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
     await expect(missing.getByRole("img")).toHaveCount(0);
     expect(imageRequests.some((url) => url.includes("/HAPPY"))).toBe(false);
-    const create = page.getByRole("link", {
+    const create = page.getByRole("main").getByRole("link", {
       name: "Create Character",
       exact: true,
     });
@@ -775,6 +781,7 @@ test.describe("mobile character library", () => {
       page.getByRole("heading", { name: "Character Library", exact: true }),
     ).toBeVisible();
     await page
+      .getByRole("main")
       .getByRole("link", { name: "Create Character", exact: true })
       .click();
     await page

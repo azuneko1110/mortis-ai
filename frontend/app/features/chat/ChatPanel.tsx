@@ -2,7 +2,6 @@ import { CharacterEventHint } from "~/features/character-events/CharacterEventHi
 import { Link } from "react-router";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useTranslation } from "react-i18next";
-import { WelcomeScreen } from "~/components/chat/WelcomeScreen";
 import { InterruptedReplyNotice } from "./components/InterruptedReplyNotice";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessageList } from "./components/ChatMessageList";
@@ -68,9 +67,7 @@ export function ChatPanel() {
           role="region"
           aria-label={t("chat.empty")}
           className="flex min-h-0 flex-1 flex-col overflow-y-auto"
-        >
-          {!historyError && <WelcomeScreen />}
-        </div>
+        />
       ) : (
         <ChatMessageList
           key={conversationId}

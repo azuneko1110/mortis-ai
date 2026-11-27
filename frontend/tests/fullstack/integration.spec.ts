@@ -71,10 +71,11 @@ test("character CRUD and independent chats persist through the BFF and PostgreSQ
   await expect(
     page.getByRole("dialog", { name: "Rename conversation", exact: true }),
   ).not.toBeVisible();
+  await page.goto(`/characters/${characterId}`);
   await page
-    .getByRole("button", { name: "New chat", exact: true })
-    .first()
+    .getByRole("button", { name: "New Conversation", exact: true })
     .click();
+  await expect(page).toHaveURL(/conversation=/);
   await expect(page).not.toHaveURL(new RegExp(first));
   await expect(page.getByRole("article")).toHaveCount(0);
   await input.fill("Independent Beta");

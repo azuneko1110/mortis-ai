@@ -17,10 +17,8 @@ import {
   useNavigation,
   useRevalidator,
   useSearchParams,
-  useLocation,
 } from "react-router";
 import { useActionMutation } from "~/lib/api/useActionMutation";
-import { mutate } from "~/lib/api/mutation.client";
 import type { UiError } from "~/lib/api/types";
 import {
   generate,
@@ -66,11 +64,6 @@ export function useConversationManager(
   const [cancellations, setCancellations] = useState<
     Record<string, "pending" | "acknowledged" | "failed">
   >({});
-  const location = useLocation();
-  const currentPath = useRef(location.pathname);
-  useEffect(() => {
-    currentPath.current = location.pathname;
-  }, [location.pathname]);
   const [search] = useSearchParams();
   const activeConversationId = search.get("conversation");
   const selected = useRef(activeConversationId);
@@ -101,7 +94,6 @@ export function useConversationManager(
   const pending = useRef(new Map<string, AbortController>());
   const creating = useRef(false);
   const [creatingConversation, setCreatingConversation] = useState(false);
-  const welcome = useRef<string | null>(null);
   useEffect(() => {
     alive.current = true;
     const requests = pending.current;
@@ -113,7 +105,6 @@ export function useConversationManager(
       requests.clear();
       retryTokens.clear();
       stops.clear();
-      welcome.current = null;
     };
     const unregister = registerCleanup?.(cleanup);
     const unregisterStream = registerStreamCleanup?.(() => {
@@ -139,7 +130,7 @@ export function useConversationManager(
 
   async function createConversation(
     title: string,
-    characterId: string | null = null,
+    characterId: string,
   ): Promise<string | null> {
     if (!ready || creating.current) return null;
     creating.current = true;
@@ -183,7 +174,6 @@ export function useConversationManager(
       pending.current.delete(chat);
       stopping.current.delete(chat);
       tokens.current.delete(chat);
-      if (welcome.current === chat) welcome.current = null;
     }
     const retain = <T>(items: Record<string, T>) =>
       Object.fromEntries(
@@ -259,7 +249,7 @@ export function useConversationManager(
     setResponding((items) => items.filter((item) => item !== id));
     if (selected.current === id) {
       const next = conversations.find((item) => item.id !== id);
-      await navigate(next ? `/?conversation=${next.id}` : "/");
+      await navigate(next ? `/?conversation=${next.id}` : "/characters");
     }
     return true;
   }
@@ -303,60 +293,37 @@ export function useConversationManager(
   }
   async function sendMessage(
     content: string,
-    defaultTitle: string,
-    forcedId?: string,
+    target: string,
   ): Promise<boolean> {
-    const origin = forcedId ?? activeConversationId;
-    const key = origin ?? "welcome";
     if (
       !isLive() ||
       logout?.busy ||
       !ready ||
       !content.trim() ||
-      retired.current.has(key) ||
-      pending.current.has(key) ||
-      (origin && stopping.current.has(origin))
+      retired.current.has(target) ||
+      pending.current.has(target) ||
+      stopping.current.has(target)
     )
       return false;
     if (!csrfToken) {
-      setErrors((items) => ({ ...items, [key]: { kind: "csrfInvalid" } }));
+      setErrors((items) => ({ ...items, [target]: { kind: "csrfInvalid" } }));
       return false;
     }
     const controller = new AbortController();
     const signal = accountSignal
       ? AbortSignal.any([controller.signal, accountSignal])
       : controller.signal;
-    pending.current.set(key, controller);
+    pending.current.set(target, controller);
     setCancellations((items) => {
       const next = { ...items };
-      delete next[key];
+      delete next[target];
       return next;
     });
     setErrors((items) => {
       const next = { ...items };
-      delete next[key];
+      delete next[target];
       return next;
     });
-    let id = origin ?? welcome.current;
-    if (!id) {
-      const result = await mutate<Conversation>(
-        {
-          operation: "conversation.create",
-          title: defaultTitle,
-          characterId: null,
-        },
-        signal,
-        csrfToken,
-      );
-      if (!isLive() || signal.aborted) return false;
-      if (!result.ok) {
-        pending.current.delete(key);
-        setErrors((items) => ({ ...items, [key]: result.error }));
-        return false;
-      }
-      id = result.value.id;
-      welcome.current = id;
-    }
     let compatibilityParser: LegacyReplyStream | undefined;
     let mode: PresentationMode | undefined;
     const spans: BodySpan[] = [];
@@ -364,11 +331,9 @@ export function useConversationManager(
     let stable = 0;
     let raw = "";
     let frame: number | undefined;
-    const target = id;
     const targetCharacter = conversations.find(
       (item) => item.id === target,
     )?.characterId;
-    pending.current.set(target, controller);
     const previous = tokens.current.get(target);
     const token =
       previous?.content === content.trim()
@@ -411,12 +376,9 @@ export function useConversationManager(
     };
     // The router owns loader ordering. Late reads never write to the stream and a
     // failed read leaves the confirmed DTOs available until the next reconciliation.
-    const refreshHistory = async (open = false) => {
+    const refreshHistory = async () => {
       try {
-        if (open) {
-          await navigate(`/?conversation=${target}`);
-          if (isLive() && welcome.current === target) welcome.current = null;
-        } else await revalidator.revalidate();
+        await revalidator.revalidate();
       } catch {
         // A route error is independent of the generation outcome.
       }
@@ -460,12 +422,7 @@ export function useConversationManager(
                   },
                 }));
                 acknowledge(true);
-                const open =
-                  origin === null &&
-                  selected.current === null &&
-                  currentPath.current === "/";
-                if (!open && welcome.current === target) welcome.current = null;
-                void refreshHistory(open);
+                void refreshHistory();
               } else if (event.event === "delta") {
                 raw += event.text;
                 if (event.patch) {
@@ -518,7 +475,7 @@ export function useConversationManager(
                   );
                 setErrors((items) => ({
                   ...items,
-                  [saved ? target : key]: { kind: event.code },
+                  [target]: { kind: event.code },
                 }));
                 await refreshHistory();
               }
@@ -529,7 +486,7 @@ export function useConversationManager(
           if (isLive() && !signal.aborted)
             setErrors((items) => ({
               ...items,
-              [saved ? target : key]: {
+              [target]: {
                 kind:
                   error instanceof GenerationError ? error.kind : "interrupted",
               },
@@ -546,8 +503,6 @@ export function useConversationManager(
         } finally {
           if (frame !== undefined) cancelAnimationFrame(frame);
           acknowledge(saved && isLive());
-          if (pending.current.get(key) === controller)
-            pending.current.delete(key);
           if (pending.current.get(target) === controller)
             pending.current.delete(target);
           if (isLive() && !pending.current.has(target)) {
@@ -566,7 +521,7 @@ export function useConversationManager(
   function retryGeneration(id: string) {
     const token = tokens.current.get(id);
     if (token && isLive() && !stopping.current.has(id))
-      void sendMessage(token.content, "", id);
+      void sendMessage(token.content, id);
   }
   return {
     conversations,

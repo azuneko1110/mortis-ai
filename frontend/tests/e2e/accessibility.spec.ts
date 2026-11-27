@@ -1,5 +1,5 @@
 import {
-  test,
+  chatTest as test,
   expect,
   input,
   send,
@@ -20,12 +20,6 @@ test("keyboard reaches the composer, sends, and retains a visible focus indicato
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
-  await page.keyboard.press("Tab");
-  // The welcome screen now has a real library link, so Chromium tabs directly
-  // into its content instead of focusing the otherwise empty scroll container.
-  await expect(
-    page.getByRole("link", { name: "Choose a companion" }),
-  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(input(page)).toBeFocused();
   expect(
@@ -168,8 +162,8 @@ test.describe("mobile navigation", () => {
       exact: true,
     });
     const close = drawer.getByRole("button", { name: "Close navigation" });
-    const newChat = drawer.getByRole("button", {
-      name: "New chat",
+    const createCharacter = drawer.getByRole("link", {
+      name: "Create Character",
       exact: true,
     });
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -184,7 +178,7 @@ test.describe("mobile navigation", () => {
     await page.keyboard.press("Tab");
     await expect(close).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(newChat).toBeFocused();
+    await expect(createCharacter).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(drawer).not.toBeVisible();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");

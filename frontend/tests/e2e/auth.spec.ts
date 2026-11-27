@@ -234,11 +234,19 @@ test("backend unavailable is shown on login and SSR guards without a redirect lo
     page.getByText("Unable to connect to Mortis AI. Please try again later."),
   ).toBeVisible();
 });
+test("login without a destination opens the character library", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await fill(page);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("/characters");
+});
 test("external returnTo cannot redirect away after login", async ({ page }) => {
   await page.goto("/login?returnTo=%2F%2Fevil.example%2Fsteal");
   await fill(page);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL("http://127.0.0.1:4173/");
+  await expect(page).toHaveURL("http://127.0.0.1:4173/characters");
 });
 for (const reason of ["expired", "disabled"]) {
   test(`${reason} session discards protected layout on refresh`, async ({

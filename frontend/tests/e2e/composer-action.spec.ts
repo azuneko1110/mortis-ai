@@ -1,5 +1,5 @@
 import {
-  test,
+  chatTest as test,
   expect,
   input,
   userMessages,

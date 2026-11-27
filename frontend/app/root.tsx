@@ -87,7 +87,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         )}
       </p>
       <Link
-        to="/"
+        to="/characters"
         className="mt-6 inline-block text-focus underline underline-offset-4"
       >
         {t("errors.home")}
