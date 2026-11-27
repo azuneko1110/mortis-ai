@@ -353,7 +353,7 @@ class PreflightTests(unittest.TestCase):
         self.s.clock.at("before.start", schedule)
         with self.assertRaisesRegex(Refused, "object_replaced"):
             self.s.execute(self.a)
-        self.assertEqual(self.counts(2), (1, 1, 0, 0))
+        self.assertEqual(self.counts(2), (1, 0, 0, 0))
         self.check_hold(1)
 
     def test_target_contention_does_not_prepare_a_second_launch(self):
@@ -518,7 +518,8 @@ class PreflightTests(unittest.TestCase):
         for i, verb in enumerate(c.VERBS, 1):
             self.assertEqual(log[f"spend{i}"]["image"], self.a.pair[1])
             self.assertEqual(log["journal"]["receipts"][i - 1], dict(
-                verb=verb, role="verifier", image=self.a.pair[1], object_id=object_id))
+                verb=verb, role="verifier", image=self.a.pair[1], object_id=object_id,
+                confinement=digest(c.plan_entry(i)["confinement"]), incarnation=c.PINNED_INCARNATION))
         # Present an internally rehashed success, including a matching closure. The
         # underlying start receipt still identifies an image outside the fixed plan.
         log["receipt2"]["image"] = digest("other")
@@ -535,7 +536,8 @@ class PreflightTests(unittest.TestCase):
         self.check_hold(3)
 
     def test_image_replacement_during_start_handoff_or_after_acceptance(self):
-        for barrier, counts in (("transport.last_byte", (1, 1, 0, 0)), ("daemon.accepted", (1, 1, 1, 0))):
+        for barrier, counts in (("transport.last_byte", (1, 0, 0, 0)), ("daemon.before_accept", (1, 1, 0, 0)),
+                                ("daemon.accepted", (1, 1, 1, 0))):
             with self.subTest(barrier=barrier):
                 self.reset()
                 def replace_image(_):
@@ -1037,3 +1039,191 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(self.counts(1), (1, 1, 1, 1))
         self.assertEqual(self.counts(2), (0, 0, 0, 0))
         self.check_hold(1)
+
+    def test_other_request_hold_fences_admission_claim_and_handoff(self):
+        from unittest.mock import patch
+        for phase, barrier, completed in (
+                (None, None, 0), (None, "supervisor.before_attach", 0),
+                (None, "before.claim", 0), ("before.claim", "ledger.pending.commit", 0),
+                (None, "before.start", 1), ("before.start", "transport.last_byte", 1)):
+            with self.subTest(phase=phase, barrier=barrier):
+                self.reset()
+                self.success()
+                row = self.s.reader.status(c.A)
+                del row["prepare"]
+                journal = self.s.journal.read(c.A)
+                def contradict(_):
+                    self.s.ledger.write(c.A, row, "fixture.contradiction")
+                if phase:
+                    self.s.clock.at(phase, lambda _: self.s.clock.at(barrier, contradict))
+                elif barrier:
+                    self.s.clock.at(barrier, contradict)
+                else:
+                    contradict(None)
+                with patch.object(c, "Mediator", wraps=c.Mediator) as constructor:
+                    with self.assertRaisesRegex(Refused, "target_blocked"):
+                        self.s.requests.execute(self.b)
+                    self.assertEqual(constructor.call_count, int(barrier not in (None, "supervisor.before_attach")))
+                if phase == "before.claim":
+                    self.assertEqual(self.s.reader.status(c.B)["state"], "approved")
+                self.assertEqual(self.s.daemon.operations, list(c.VERBS) + list(c.VERBS[:completed]))
+                for ordinal in range(1, 4):
+                    counts = self.s.daemon.counts[c.INSTALL, c.B, "submit", ordinal]
+                    self.assertEqual([counts[k] for k in ("handoff", "accepted", "effect")], [int(ordinal <= completed)] * 3)
+                self.s.restart()
+                self.assertEqual(self.s.requests.execute(self.a), "held")
+                self.assertEqual(self.s.reader.status(c.A), row)
+                self.assertEqual(self.s.journal.read(c.A), journal)
+                if barrier is None:
+                    with self.assertRaisesRegex(Refused, "target_blocked"):
+                        self.s.requests.execute(self.b)
+                else:
+                    self.assertIsNone(self.s.lifecycle.status(c.B)["closure"])
+
+    def test_verifier_network_drift_at_start_cutoffs(self):
+        for barrier, counts in (("before.start", (0, 0, 0, 0)),
+                                ("ipc.OBS_REPORT.committer", (0, 0, 0, 0)),
+                                ("transport.partial", (1, 0, 0, 0)),
+                                ("transport.last_byte", (1, 0, 0, 0)),
+                                ("daemon.before_accept", (1, 1, 0, 0)),
+                                ("daemon.accepted", (1, 1, 1, 0))):
+            with self.subTest(barrier=barrier):
+                self.reset()
+                def drift(_):
+                    self.s.daemon.network_peers += ("fixture-unapproved",)
+                if barrier == "before.start":
+                    self.s.clock.at(barrier, drift)
+                else:
+                    self.s.clock.at("before.start", lambda _: self.s.clock.at(barrier, drift))
+                with self.assertRaisesRegex(Refused, "fleet_changed"):
+                    self.s.requests.execute(self.a)
+                self.assertEqual(self.counts(2), counts)
+                self.assertEqual(self.counts(1), (1, 1, 1, 1))
+                if counts[0]:
+                    self.assertIn("spend2", self.s.journal.read(c.A))
+                self.check_hold(1)
+
+    def test_daemon_continuity_through_finish_and_closure_commit(self):
+        for barrier in ("before.finish", "ipc.OBS_REPORT.committer", "ledger.confirmed.commit",
+                        "actuator.agreement.dir_sync", "actuator.agreement.ack", "outside.close.commit"):
+            with self.subTest(barrier=barrier):
+                self.reset()
+                original = self.s.daemon
+                def swap(_):
+                    self.s.replace_daemon(original.identity)
+                if barrier == "before.finish":
+                    self.s.clock.at(barrier, swap)
+                else:
+                    self.s.clock.at("before.finish", lambda _: self.s.clock.at(barrier, swap))
+                with self.assertRaisesRegex(Refused, "daemon_replaced"):
+                    self.s.requests.execute(self.a)
+                self.assertEqual(original.operations, list(c.VERBS))
+                self.assertIsNone(self.s.lifecycle.status(c.A)["closure"])
+                self.assertEqual("agreement" in self.s.journal.read(c.A),
+                                 barrier in ("actuator.agreement.ack", "outside.close.commit"))
+                self.check_hold()
+
+    def test_new_outside_grant_cannot_override_persistent_target_hold(self):
+        from unittest.mock import patch
+        self.s = c.Simulation()
+        for decision in (self.a, self.b):
+            self.s.owner.publish(decision)
+            self.s.requests.prepare(decision)
+        self.s.authorize(self.a)
+        self.success()
+        row = self.s.reader.status(c.A)
+        del row["prepare"]
+        self.s.ledger.write(c.A, row, "fixture.contradiction")
+        self.assertEqual(self.s.requests.status(c.A), "held")
+        self.s.authorize(self.b)
+        with patch.object(c, "Mediator", wraps=c.Mediator) as constructor:
+            for _ in range(2):
+                with self.assertRaisesRegex(Refused, "target_blocked"):
+                    self.s.requests.execute(self.b)
+                self.assertEqual(self.s.requests.status(c.B), "approved")
+                self.assertIsNone(self.s.lifecycle.status(c.B))
+                self.assertEqual(self.s.reader.status(c.A), row)
+                self.assertEqual(self.s.daemon.operations, list(c.VERBS))
+                self.s.restart()
+            constructor.assert_not_called()
+
+    def test_coherent_completed_target_permits_next_valid_request(self):
+        self.success()
+        self.s.restart()
+        self.assertEqual(self.s.requests.execute(self.b), "completed")
+        self.assertEqual(self.s.requests.status(c.A), "completed")
+        self.assertEqual(self.s.daemon.operations, list(c.VERBS) * 2)
+
+    def test_signed_plan_confinement_applies_at_each_cutoff(self):
+        policy = dict(network_peers=("fixture-db",), mounts=(), db_grants=("select-schema",))
+        for ordinal, verb in enumerate(c.VERBS, 1):
+            entry = c.plan_entry(ordinal)
+            self.assertEqual(entry["confinement"], policy)
+            self.assertEqual(entry["incarnation"], c.PINNED_INCARNATION)
+            for field in policy:
+                with self.subTest(verb=verb, field=field):
+                    self.reset()
+                    def drift(_):
+                        setattr(self.s.daemon, field, ("fixture-unapproved",))
+                    self.s.clock.at("before." + verb, lambda _: self.s.clock.at("transport.last_byte", drift))
+                    with self.assertRaisesRegex(Refused, "fleet_changed"):
+                        self.s.requests.execute(self.a)
+                    self.assertIn(f"spend{ordinal}", self.s.journal.read(c.A))
+                    self.assertEqual(self.counts(ordinal), (1, 0, 0, 0))
+                    self.check_hold(ordinal - 1)
+
+    def test_drift_after_lawful_start_effect_blocks_remove(self):
+        def drift(_):
+            self.s.daemon.network_peers += ("fixture-unapproved",)
+        self.s.clock.at("before.start", lambda _: self.s.clock.at("daemon.completed", drift))
+        with self.assertRaisesRegex(Refused, "fleet_changed"):
+            self.s.requests.execute(self.a)
+        self.assertEqual(self.counts(2), (1, 1, 1, 1))
+        self.assertEqual(self.counts(3), (0, 0, 0, 0))
+        self.check_hold(2)
+
+    def test_new_prepare_requires_pinned_read_only_daemon(self):
+        from unittest.mock import patch
+        for barrier in (None, "before.prepare", "ipc.OBS_REPORT.committer", "actuator.prepare.dir_sync"):
+            with self.subTest(barrier=barrier):
+                s = c.Simulation()
+                s.owner.publish(self.a)
+                def swap(_):
+                    s.replace_daemon(s.daemon.identity)
+                if barrier:
+                    s.clock.at(barrier, swap)
+                else:
+                    swap(None)
+                with patch.object(c, "Mediator", wraps=c.Mediator) as constructor:
+                    with self.assertRaisesRegex(Refused, "daemon_replaced"):
+                        s.requests.prepare(self.a)
+                    constructor.assert_not_called()
+                s.restart()
+                self.assertNotEqual(s.requests.status(c.A), "approved")
+                self.assertNotIn("prepare", s.journal.read(c.A, {}))
+                self.assertIsNone(s.lifecycle.status(c.A))
+
+    def test_historical_status_requires_consistent_daemon_evidence(self):
+        for field in ("journal", "agreement", "receipt2", "continuity"):
+            with self.subTest(field=field):
+                self.reset()
+                self.success()
+                log = self.s.journal.read(c.A)
+                if field == "continuity":
+                    self.s.replace_daemon(self.s.daemon.identity)
+                else:
+                    if field == "journal":
+                        del log[field]["incarnation"]
+                    else:
+                        log[field]["incarnation"] = "different"
+                    self.s.journal.write(c.A, log, "fixture.contradiction")
+                    if field == "agreement":
+                        # Even a closure matching these bytes cannot authorize another incarnation.
+                        record = self.s.outside.read(c.A)
+                        record["admission"]["closure"] = digest(log["agreement"])
+                        self.s.outside.write(c.A, record, "fixture.contradiction")
+                self.s.restart()
+                self.assertEqual(self.s.requests.execute(self.a), "held")
+                with self.assertRaisesRegex(Refused, "target_blocked"):
+                    self.s.requests.execute(self.b)
+                self.assertIsNone(self.s.lifecycle.status(c.B))

@@ -257,11 +257,22 @@ def exchange(caller, recipient, gate, kind, body, reply_kind, dispatch):
     return caller.receive(reply, recipient, reply_kind, gate, challenge)
 
 
+PINNED_INCARNATION = "fixture-installation/daemon-generation-1"
+VERIFIER_PEERS = ("fixture-db",)
+VERIFIER_MOUNTS = ()
+VERIFIER_GRANTS = ("select-schema",)
+
+
+def confinement(peers, mounts, grants):
+    return dict(network_peers=peers, mounts=mounts, db_grants=grants)
+
+
 class Lifecycle:
     """Outside storage and non-copyable instance handle survive rollback of the guest."""
-    def __init__(self, store, utc):
+    def __init__(self, store, utc, daemon_continuous):
         self._store = store
         self._utc = utc
+        self._daemon_continuous = daemon_continuous
         self.handle = object()
         self.available = True
         self._registered = {}
@@ -269,6 +280,9 @@ class Lifecycle:
     def check(self, handle):
         require(self.available and handle is self.handle and not self._store.read("retired"),
                 "lineage_denied")
+
+    def check_daemon(self):
+        require(self._daemon_continuous(), "daemon_replaced")
 
     def record(self, rid):
         row = self._store.read(rid)
@@ -358,6 +372,7 @@ class Lifecycle:
 
     def _same_active_record(self, handle, rid, job, grant):
         self.admitted(handle, rid, job)
+        self.check_daemon()
         require(self.selected(rid) == grant, "grant_conflict")
 
     def retire(self):
@@ -385,9 +400,9 @@ class FakeDaemon:
         self.verifier_image = None
         self.verifier_role = None
         self.state = "absent"
-        self.db_grants = ("select-schema",)
-        self.network_peers = ("fixture-db",)
-        self.mounts = ()
+        self.db_grants = VERIFIER_GRANTS
+        self.network_peers = VERIFIER_PEERS
+        self.mounts = VERIFIER_MOUNTS
         self.candidate_claims_success = True
         self.schema_matches = True
         self.queue = {}
@@ -412,17 +427,29 @@ class FakeDaemon:
     def retire(self):
         self._retired = True
 
+    def pinned(self, expected):
+        return not self._retired and self._generation is expected
+
     def connect(self, current, expected):
-        require(current() is self and not self._retired and self.incarnation is expected, "fleet_changed")
+        require(current() is self and self.pinned(expected), "fleet_changed")
         generation = self._generation
 
         def live():
-            require(current() is self and not self._retired and self._generation is generation, "daemon_replaced")
+            require(current() is self and self.pinned(generation), "daemon_replaced")
 
-        def handoff(key, verb, operand, image, role):
-            # One transport action: no barrier or endpoint lookup between pin check and enqueue.
+        def handoff(key, entry, operand, fleet_digest):
+            # No scheduling point between authenticating this recipient, comparing
+            # the signed operands and challenged fleet, and enqueuing on this object.
             live()
-            self._handoff(generation, key, verb, operand, image, role)
+            verb, image, role = entry["verb"], entry["image"], entry["role"]
+            require(self.verifier == operand, "object_replaced")
+            if verb != "create":
+                require((self.verifier_image, self.verifier_role) == (image, role), "verifier_replaced")
+            policy = digest(entry["confinement"])
+            require(entry["incarnation"] == PINNED_INCARNATION and self.policy_digest() == policy
+                    and digest(self.inspect()) == fleet_digest, "fleet_changed")
+            self.counts[key]["handoff"] += 1
+            self.queue[key] = (generation, verb, operand, image, role, policy, False)
 
         def accept(key):
             live()
@@ -442,19 +469,17 @@ class FakeDaemon:
 
         return DaemonEndpoint(inspect, attempt, handoff, accept, complete)
 
+    def policy_digest(self):
+        return digest(confinement(self.network_peers, self.mounts, self.db_grants))
+
     def inspect(self):
-        safe = self.db_grants == ("select-schema",) and self.network_peers == ("fixture-db",) and not self.mounts
         return dict(configured=self.configured, running=self.running, daemon=self.identity,
                     object_id=self.verifier, image=self.verifier_image, role=self.verifier_role,
-                    state=self.state, safe_spec=safe,
+                    state=self.state, confinement=self.policy_digest(),
                     schema_matches=self.schema_matches and self.candidate_claims_success, idle=not self.queue)
 
-    def _handoff(self, generation, key, verb, operand, image, role):
-        self.counts[key]["handoff"] += 1
-        self.queue[key] = (generation, verb, operand, image, role, False)
-
     def accept(self, key):
-        generation, verb, operand, image, role, accepted = self.queue[key]
+        generation, verb, operand, image, role, policy, accepted = self.queue[key]
         require(not self._retired and self._generation is generation, "daemon_replaced")
         require(not accepted and verb in ("create", "start", "remove"), "daemon_rejected")
         if operand != self.verifier:
@@ -463,13 +488,15 @@ class FakeDaemon:
         if verb != "create" and (image, role) != (self.verifier_image, self.verifier_role):
             del self.queue[key]
             raise Refused("verifier_replaced")
-        self.queue[key] = (generation, verb, operand, image, role, True)
+        require(self.policy_digest() == policy, "fleet_changed")
+        self.queue[key] = (generation, verb, operand, image, role, policy, True)
         self.counts[key]["accepted"] += 1
 
     def complete(self, key):
-        generation, verb, operand, image, role, accepted = self.queue[key]
+        generation, verb, operand, image, role, policy, accepted = self.queue[key]
         require(self._generation == generation, "daemon_replaced")
         require(accepted and operand == self.verifier, "daemon_pending")
+        require(self.policy_digest() == policy, "fleet_changed")
         if verb != "create":
             require((image, role) == (self.verifier_image, self.verifier_role), "verifier_replaced")
         if verb == "create":
@@ -488,4 +515,5 @@ class FakeDaemon:
         del self.queue[key]
         self.counts[key]["effect"] += 1
         self.operations.append(verb)
-        return dict(verb=verb, object_id=self.verifier if verb == "create" else operand, image=image, role=role)
+        return dict(verb=verb, object_id=self.verifier if verb == "create" else operand, image=image,
+                    role=role, confinement=policy, incarnation=PINNED_INCARNATION)

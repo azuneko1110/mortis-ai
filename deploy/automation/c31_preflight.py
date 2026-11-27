@@ -2,8 +2,9 @@
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 
-from .c31_simulation import (FakeDaemon, Lifecycle, Ordering, Refused, Scheduler,
-                             Store, Switch, digest, exchange, frame_digest, handler, require)
+from .c31_simulation import (PINNED_INCARNATION, VERIFIER_GRANTS, VERIFIER_MOUNTS, VERIFIER_PEERS,
+                             FakeDaemon, Lifecycle, Ordering, Refused, Scheduler, Store, Switch,
+                             confinement, digest, exchange, frame_digest, handler, require)
 from .rehearsal_request import fingerprint
 
 
@@ -18,8 +19,10 @@ STATES = ("absent", "created", "exited", "absent")
 
 
 def plan_entry(ordinal):
+    policy = confinement(VERIFIER_PEERS, VERIFIER_MOUNTS, VERIFIER_GRANTS)
     return dict(ordinal=ordinal, phase="submit", verb=VERBS[ordinal - 1], image=PAIR[1], role="verifier", predecessor=ordinal - 1,
-                operands_digest=digest([PAIR[1], "absent" if ordinal == 1 else "result-of-create"]),
+                confinement=policy, incarnation=PINNED_INCARNATION,
+                operands_digest=digest([PAIR[1], "absent" if ordinal == 1 else "result-of-create", policy, PINNED_INCARNATION]),
                 expected_before_digest=digest([PAIR, STATES[ordinal - 1]]),
                 expected_after_digest=digest([PAIR, STATES[ordinal]]))
 
@@ -83,7 +86,7 @@ class Job:
 
     @property
     def binding(self):
-        return digest(dict(self.identity, daemon_id="fixture-daemon", incarnation="fixture-daemon-1",
+        return digest(dict(self.identity, daemon_id="fixture-daemon", incarnation=PINNED_INCARNATION,
                            boot="fixture-boot", launch=self.launch, profile="full-noop-preflight",
                            peers_digest=digest(["registered-fixture-peers", self.launch]),
                            fingerprint=request_fingerprint(self.decision), manifest_digest=digest(PAIR),
@@ -283,7 +286,8 @@ def step_context(job, phase, ordinal, nonce):
 def expected_view(index, object_id):
     return dict(configured=PAIR, running=PAIR, daemon="fixture-daemon-1", object_id=object_id,
                 state=STATES[index], image=PAIR[1] if object_id else None,
-                role="verifier" if object_id else None, safe_spec=True, schema_matches=True, idle=True)
+                role="verifier" if object_id else None, confinement=digest(plan_entry(1)["confinement"]),
+                schema_matches=True, idle=True)
 
 
 def observation_gate(context, state, ready, report):
@@ -347,7 +351,7 @@ class Mediator(Inspector):
             check_evidence()
             entry = plan_entry(ordinal)
             sent = True
-            self._endpoint.handoff(key, entry["verb"], operand, entry["image"], entry["role"])
+            self._endpoint.handoff(key, entry, operand, report["fleet_digest"])
         self._barriers.last_byte(deliver)
         deliver()
         return key
@@ -389,9 +393,10 @@ def proof(projection):
 
 
 class Committer:
-    def __init__(self, store, job, port, clock, pin):
+    def __init__(self, store, job, port, clock, pin, check_transition):
         self._store, self.job, self.port, self.clock = store, job, port, clock
         self._publication = dict(pin)
+        self._check_transition = check_transition
         self.last_generation = 0
 
     def row(self):
@@ -495,6 +500,8 @@ class Committer:
         if phase == "submit":
             require(ordinal == previous + 1 and ordinal in (1, 2, 3), "wrong_ordinal")
         if phase == "claim":
+            # The Ledger's active-slot constraint is additional to the coordinator's
+            # effective-status check at the actual commit.
             for other in self._store.snapshot().values():
                 require(other["state"] not in ("started", "outcome_uncertain"), "target_blocked")
         binding = row.get("claim")
@@ -525,6 +532,7 @@ class Committer:
 
         def valid_at_commit():
             self.port.check_live()
+            self._check_transition(phase)
             require(report["sampled_ms"] <= self.clock.now < min(report["until_ms"], deadline), "gate_expired")
             if phase != "finish":
                 require(self.clock.utc() < self.job.decision.expires, "approval_expired")
@@ -581,11 +589,13 @@ class Actuator:
     def log(self):
         return self._store.read(self.job.rid, {})
 
-    def record(self, name, value):
+    def record(self, name, value, *, validate=None):
         log = self.log()
         require(name not in log, "already_spent")
         def unchanged():
             self.port.check_live()
+            if validate is not None:
+                validate()
             require(self.log() == log, "journal_changed")
         updated = {**log, name: value}
         self._store.write(self.job.rid, updated, "actuator." + name, file=True, validate=unchanged)
@@ -639,7 +649,7 @@ class Actuator:
         quiescence = quiescence_digest(receipts, digest(expected_view(3, None)))
         journal = dict(prepare_digest=digest(log["prepare"]), receipts=receipts, job=self.job.binding, journal_id=self.job.journal, results=results,
                        quiescence=quiescence, claim=log["claim"]["digest"],
-                       transport=transport_digest(log))
+                       transport=transport_digest(log), incarnation=PINNED_INCARNATION)
         self.record("journal", journal)
         return dict(outcome="completed", quiescence_digest=journal["quiescence"])
 
@@ -655,7 +665,8 @@ class Executor:
 
 class _Run:
     """Trusted fixture wiring for one supervised job. Requests never receive this object."""
-    def __init__(self, job, clock, owner, ordering, ledger, reader, journal, lifecycle, handle, mediator, ports, pin):
+    def __init__(self, job, clock, owner, ordering, ledger, reader, journal, lifecycle, handle, mediator, ports, pin,
+                 check_transition):
         self.job, self.clock = job, clock.view()
         self._before = lambda label: clock.point("before." + label)
         self._spent = lambda label: clock.point("spent." + label)
@@ -666,7 +677,8 @@ class _Run:
         self._owner_session = lambda phase, gate: OwnerSession(ports["owner"], owner, job, phase, gate, pin)
         self.ports = ports
         self.pin = pin
-        self.committer = Committer(ledger, job, self.ports["committer"], clock.view(), pin)
+        self._check_transition = check_transition
+        self.committer = Committer(ledger, job, self.ports["committer"], clock.view(), pin, check_transition)
         self.read_head = lambda: reader.status(job.rid)
         self.commit_proof = proof_handler(ports["committer"], "PROVE_COMMIT", "COMMIT_PROOF",
                                           self.committer.projection)
@@ -680,6 +692,7 @@ class _Run:
         label = VERBS[ordinal - 1] if ordinal else phase
         self._before(label)
         self._check_lineage()
+        self._check_transition(phase)
         for port in self.ports.values():
             port.check_live()
         deadline = self.clock.now + 20
@@ -712,7 +725,7 @@ class _Run:
                     "use_refused")
             require(self.clock.now < min(deadline, report["until_ms"]) and self.clock.utc() < job.decision.expires, "gate_expired")
             if phase == "prepare":
-                act.record("prepare", prepare_witness(self.pin, projection))
+                act.record("prepare", prepare_witness(self.pin, projection), validate=lambda: self._check_transition(phase))
             if phase == "claim":
                 binding = claim_binding(job, ready)
                 require(projection[-1] == binding, "claim_mismatch")
@@ -734,7 +747,8 @@ class _Run:
         receipt = self.mediator.await_result(key)
         entry = plan_entry(ordinal)
         require(receipt["image"] == entry["image"] and receipt["role"] == entry["role"]
-                and receipt["verb"] == entry["verb"], "wrong_verifier")
+                and receipt["verb"] == entry["verb"] and receipt["incarnation"] == entry["incarnation"]
+                and receipt["confinement"] == digest(entry["confinement"]), "wrong_verifier")
         act.record(f"receipt{ordinal}", receipt)
         result = dict(ordinal=ordinal, entry_digest=context["entry_digest"],
                       confirmed_projection_digest=digest(projection), outcome="completed",
@@ -758,9 +772,11 @@ class _Run:
             require(projection[5:7] == ["started", "completed"] and projection[8] == aw["store_seq"]
                     and self.clock.now < deadline, "unproven_completion")
         agreement = dict(job=job.binding, claim=claim["digest"], journal=query["final_journal_digest"],
-                         finish=digest(aw), terminal=digest(projection), quiescence=report["finish_summary"]["quiescence_digest"])
-        act.record("agreement", agreement)
+                         finish=digest(aw), terminal=digest(projection), quiescence=report["finish_summary"]["quiescence_digest"],
+                         incarnation=PINNED_INCARNATION)
+        act.record("agreement", agreement, validate=lambda: self._check_transition("finish"))
         require(self.clock.now < deadline, "finish_timeout")
+        self._check_transition("finish")
         self.mediator.interlock()
         self.mediator.close(digest(agreement))
         self._client_ack()
@@ -771,7 +787,8 @@ def transport_digest(log):
 
 
 def verifier_receipts(object_id):
-    return [dict(verb=verb, role="verifier", image=PAIR[1], object_id=object_id) for verb in VERBS]
+    return [dict(verb=verb, role="verifier", image=PAIR[1], object_id=object_id, incarnation=PINNED_INCARNATION,
+                 confinement=digest(plan_entry(i)["confinement"])) for i, verb in enumerate(VERBS, 1)]
 
 
 def quiescence_digest(receipts, fleet_digest):
@@ -893,13 +910,14 @@ def completion_matches(rid, row, log, outside, publication, job):
             return False
     results = [log[f"result{i}"] for i in range(1, 4)]
     receipts = [log[f"receipt{i}"] for i in range(1, 4)]
-    if (journal["prepare_digest"] != digest(log["prepare"]) or journal["claim"] != claim_hash or journal["transport"] != transport_digest(log)
+    if (journal["incarnation"] != PINNED_INCARNATION or journal["prepare_digest"] != digest(log["prepare"])
+            or journal["claim"] != claim_hash or journal["transport"] != transport_digest(log)
             or journal["job"] != job.binding or log["reservation"] != job.binding
             or journal["journal_id"] != job.journal or journal["quiescence"] != quiescence_digest(receipts, digest(expected_view(3, None)))
             or journal["results"] != results or journal["receipts"] != receipts or not valid_receipts(receipts, results)):
         return False
     agreement = dict(job=job.binding, claim=claim_hash, journal=journal_hash, finish=digest(evidence),
-                     terminal=digest(row["projection"]), quiescence=journal["quiescence"])
+                     terminal=digest(row["projection"]), quiescence=journal["quiescence"], incarnation=PINNED_INCARNATION)
     return log["agreement"] == agreement and outside == dict(job=job.binding, closure=digest(agreement))
 
 
@@ -935,10 +953,12 @@ class Simulation:
         self.owner = ApprovalOwner(self.approvals, self.clock.view(), self.ordering.exclusive,
                                    lambda: self.ordering.holders == {"actuator", "committer"})
         self.outside = Store(self.clock)
-        self.lifecycle = Lifecycle(self.outside, self.clock.utc)
-        self.handle = self.lifecycle.handle
         self.daemon = FakeDaemon(PAIR)
         self._daemon_pin = self.daemon.incarnation
+        installed = self.daemon
+        self.lifecycle = Lifecycle(self.outside, self.clock.utc,
+                                   lambda: self.daemon is installed and installed.pinned(self._daemon_pin))
+        self.handle = self.lifecycle.handle
         self.switch = Switch(self.clock)
         self.reader = LedgerReader(self.ledger.read)
         self.busy = False
@@ -955,14 +975,19 @@ class Simulation:
             job = Job(signed_fixture(rid), grant["launch"]) if grant else None
             if grant and (job.identity != grant["identity"] or job.binding != grant["job"]):
                 return "held"
-            return effective_status(rid, self.reader.status(rid), Actuator.status(self.journal.read, rid),
+            row = self.reader.status(rid)
+            if row.get("state") == "completed":
+                self.lifecycle.check_daemon()
+            return effective_status(rid, row, Actuator.status(self.journal.read, rid),
                                     self.lifecycle.status(rid), self.owner.status(rid), job)
         except (Refused, AttributeError, KeyError, IndexError, TypeError, ValueError):
             return "held"  # malformed durable projections cannot prove completion
 
-    def _check_target(self):
+    def _check_target(self, rid):
+        # The caller validates its own predecessor or replays its own status.
+        # Every other request must have coherent evidence that leaves the slot free.
         for other in (A, B):
-            if self.status(other) == "held":
+            if other != rid and self.status(other) not in ("absent", "approved", "completed"):
                 raise Refused("target_blocked")
 
     def authorize(self, decision):
@@ -996,13 +1021,20 @@ class Simulation:
             request = ports["committer"].receive(proposal, "executor", "PROPOSE", job.binding)
             require(request == {"request_id": job.rid}, "request_mismatch")
             pin = publication_pin(job.decision, self.owner.status(job.rid))
+            self._check_target(job.rid)
             attach = self.lifecycle.admit(handle, job) if effect else None
             ports.update({r: switch.register(r) for r in ("actuator", "owner", "reader")})
 
             def interlock():
                 self.lifecycle.admitted(handle, job.rid, job.binding)
+                self._check_target(job.rid)
                 for port in ports.values():
                     port.check_live()
+
+            def check_transition(phase):
+                self._check_target(job.rid)
+                if phase in ("prepare", "finish"):
+                    self.lifecycle.check_daemon()
 
             if effect:
                 self.clock.point("supervisor.before_attach")
@@ -1020,9 +1052,12 @@ class Simulation:
                                     ports["actuator"].check_live, close)
                 self.clock.point("supervisor.attached")
             else:
-                mediator = Inspector(self.daemon.inspect, self.clock.view())
+                def inspect():
+                    self.lifecycle.check_daemon()
+                    return self.daemon.inspect()
+                mediator = Inspector(inspect, self.clock.view())
             yield _Run(job, self.clock, self.owner, self.ordering, self.ledger, self.reader,
-                      self.journal, self.lifecycle, handle, mediator, ports, pin)
+                      self.journal, self.lifecycle, handle, mediator, ports, pin, check_transition)
         finally:
             switch.instances.clear()
             self.busy = False
@@ -1034,9 +1069,10 @@ class Simulation:
         if status == "approved":
             return job.journal
         require(status == "absent", "status_only")
-        self._check_target()
+        self._check_target(job.rid)
         with self._job(job, effect=False) as run:
             run.gate("prepare")
+            self.lifecycle.check_daemon()
             require(self.status(job.rid) == "approved", "prepare_unproven")
             return job.journal
 
@@ -1047,7 +1083,7 @@ class Simulation:
         if status in ("held", "completed"):
             return status
         require(not self.busy, "target_busy")
-        self._check_target()
+        self._check_target(decision.request_id)
         require(status == "approved", "prepare_required")
         job = Job(decision, self.lifecycle.selected_launch(self.handle, decision.request_id))
         with self._job(job, effect=True) as run:
