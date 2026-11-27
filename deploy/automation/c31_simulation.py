@@ -32,6 +32,18 @@ def digest(value):
 ZERO = "0" * 64
 
 
+@dataclass(frozen=True)
+class ProtocolClock:
+    """Read the modeled clocks and obtain fresh challenges. The driver owns scheduling."""
+    _monotonic: object
+    utc: object
+    nonce: object
+
+    @property
+    def now(self):
+        return self._monotonic()
+
+
 class Scheduler:
     """One-shot interventions at named barriers. Only the fixture driver installs hooks."""
     def __init__(self):
@@ -41,6 +53,9 @@ class Scheduler:
         self.trace = []
         self._hooks = defaultdict(list)
         self._serial = 0
+
+    def view(self):
+        return ProtocolClock(lambda: self.now, lambda: self.utc(), lambda: self.nonce())
 
     def utc(self):
         sample = self.now + self.utc_offset
@@ -72,7 +87,7 @@ class Scheduler:
 class Store:
     """Atomic records. Visible bytes and committed bytes are different model states."""
     def __init__(self, clock):
-        self.clock = clock
+        self._clock = clock
         self._visible = {}
         self._durable = {}
 
@@ -89,14 +104,14 @@ class Store:
     def write(self, key, value, label, *, file=False, validate=None):
         self._visible[key] = deepcopy(value)
         if file:
-            self.clock.point(label + ".file_sync")
-            self.clock.point(label + ".dir_sync")
+            self._clock.point(label + ".file_sync")
+            self._clock.point(label + ".dir_sync")
         else:
-            self.clock.point(label + ".commit")
+            self._clock.point(label + ".commit")
         if validate is not None:
             validate()  # no scheduling point between validation and the durable assignment
         self._durable[key] = deepcopy(value)
-        self.clock.point(label + ".ack")
+        self._clock.point(label + ".ack")
 
 
 class Ordering:
@@ -244,22 +259,26 @@ def exchange(caller, recipient, gate, kind, body, reply_kind, dispatch):
 
 class Lifecycle:
     """Outside storage and non-copyable instance handle survive rollback of the guest."""
-    def __init__(self, clock):
-        self.store = Store(clock)
+    def __init__(self, store, utc):
+        self._store = store
+        self._utc = utc
         self.handle = object()
         self.available = True
         self._registered = {}
 
     def check(self, handle):
-        require(self.available and handle is self.handle and not self.store.read("retired"),
+        require(self.available and handle is self.handle and not self._store.read("retired"),
                 "lineage_denied")
 
     def record(self, rid):
-        row = self.store.read(rid)
+        row = self._store.read(rid)
         if row is None:
             return {}
         require(isinstance(row, dict) and set(row) == {"grant", "admission"} and isinstance(row["grant"], dict),
                 "invalid_outside_record")
+        grant = row["grant"]
+        require(set(grant) == {"identity", "job", "launch", "expires", "revoked"}
+                and type(grant["expires"]) is int and type(grant["revoked"]) is bool, "invalid_outside_record")
         admission = row["admission"]
         require(admission is None or (isinstance(admission, dict) and set(admission) == {"job", "closure"}
                 and admission["job"] == row["grant"]["job"]), "invalid_outside_record")
@@ -272,15 +291,32 @@ class Lifecycle:
         return self.record(rid).get("grant")
 
     def next_launch(self):
-        return digest(["outside-launch", len(self.store.snapshot()) + 1])
+        return digest(["outside-launch", len(self._store.snapshot()) + 1])
 
     def grant(self, job):
         """Independent operator fixture selects the exact job before a request arrives."""
         def eligible():
             self.check(self.handle)
-            require(self.store.read(job.rid) is None and job.launch == self.next_launch(), "grant_conflict")
-        grant = dict(identity=job.identity, launch=job.launch, job=job.binding)
-        self.store.write(job.rid, dict(grant=grant, admission=None), "outside.grant", validate=eligible)
+            require(self._store.read(job.rid) is None and job.launch == self.next_launch(), "grant_conflict")
+        grant = dict(identity=job.identity, launch=job.launch, job=job.binding, expires=job.decision.expires, revoked=False)
+        self._store.write(job.rid, dict(grant=grant, admission=None), "outside.grant", validate=eligible)
+
+    def revoke(self, rid):
+        """Withdraw this outside launch. Preserve any admission and closure."""
+        row = self.record(rid)
+        require(row and row["grant"]["revoked"] is False, "invalid_outside_revocation")
+        def current():
+            self.check(self.handle)
+            require(self.record(rid) == row, "grant_conflict")
+        updated = dict(row, grant=dict(row["grant"], revoked=True))
+        self._store.write(rid, updated, "outside.revoke", validate=current)
+
+    def live_grant(self, handle, job):
+        self.check(handle)
+        grant = self.selected(job.rid)
+        require(grant and grant == dict(identity=job.identity, launch=job.launch, job=job.binding,
+                                        expires=job.decision.expires, revoked=False), "outside_denied")
+        require(self._utc() < grant["expires"], "approval_expired")
 
     def selected_launch(self, handle, rid):
         self.check(handle)
@@ -290,19 +326,17 @@ class Lifecycle:
 
     def admit(self, handle, job):
         def eligible():
-            self.check(handle)
-            require(self.store.clock.utc() < job.decision.expires, "approval_expired")
-            require(self.selected(job.rid) == dict(identity=job.identity, launch=job.launch, job=job.binding),
-                    "outside_denied")
+            self.live_grant(handle, job)
             require(self.status(job.rid) is None, "launch_consumed")
             require(all(not row["admission"] or row["admission"]["closure"]
-                        for row in self.store.snapshot().values()), "target_blocked")
+                        for row in self._store.snapshot().values()), "target_blocked")
         eligible()
         record = dict(grant=self.selected(job.rid), admission=dict(job=job.binding, closure=None))
-        self.store.write(job.rid, record, "outside.launch", validate=eligible)
+        self._store.write(job.rid, record, "outside.launch", validate=eligible)
         self.admitted(handle, job.rid, job.binding)
         # Only this live return capability may attach the original supervisor's mediator.
         def attach(instance):
+            self.live_grant(handle, job)
             self.admitted(handle, job.rid, job.binding)
             require(job.binding not in self._registered, "launch_consumed")
             self._registered[job.binding] = instance
@@ -316,19 +350,37 @@ class Lifecycle:
     def close(self, handle, rid, job, agreement, instance):
         require(instance is not None and instance is self._registered.get(job), "wrong_closer")
         self.admitted(handle, rid, job)
-        record = dict(grant=self.selected(rid), admission=dict(job=job, closure=agreement))
-        self.store.write(rid, record, "outside.close",
-                         validate=lambda: self.admitted(handle, rid, job))
+        grant = self.selected(rid)
+        require(not grant["revoked"], "outside_denied")
+        record = dict(grant=grant, admission=dict(job=job, closure=agreement))
+        self._store.write(rid, record, "outside.close",
+                         validate=lambda: self._same_active_record(handle, rid, job, record["grant"]))
+
+    def _same_active_record(self, handle, rid, job, grant):
+        self.admitted(handle, rid, job)
+        require(self.selected(rid) == grant, "grant_conflict")
 
     def retire(self):
-        self.store.write("retired", True, "outside.retire")
+        self._store.write("retired", True, "outside.retire")
+
+
+@dataclass(frozen=True)
+class DaemonEndpoint:
+    """One connection to one incarnation. Contains no test-driver controls."""
+    inspect: object
+    attempt: object
+    handoff: object
+    accept: object
+    complete: object
 
 
 class FakeDaemon:
     """Only the mediator receives this interface. The queue may outlive its caller."""
-    def __init__(self, pair):
+    def __init__(self, pair, identity="fixture-daemon-1"):
+        self._identity = identity
+        self._generation = object()
+        self._retired = False
         self.configured = self.running = tuple(pair)
-        self.identity = "fixture-daemon-1"
         self.verifier = None
         self.verifier_image = None
         self.verifier_role = None
@@ -343,6 +395,53 @@ class FakeDaemon:
         self.operations = []
         self._next_id = 0
 
+    @property
+    def identity(self):
+        return self._identity
+
+    @identity.setter
+    def identity(self, value):
+        # A simulated restart invalidates every old connection, even if a label is reused.
+        self._generation = object()
+        self._identity = value
+
+    @property
+    def incarnation(self):
+        return self._generation
+
+    def retire(self):
+        self._retired = True
+
+    def connect(self, current, expected):
+        require(current() is self and not self._retired and self.incarnation is expected, "fleet_changed")
+        generation = self._generation
+
+        def live():
+            require(current() is self and not self._retired and self._generation is generation, "daemon_replaced")
+
+        def handoff(key, verb, operand, image, role):
+            # One transport action: no barrier or endpoint lookup between pin check and enqueue.
+            live()
+            self._handoff(generation, key, verb, operand, image, role)
+
+        def accept(key):
+            live()
+            self.accept(key)
+
+        def attempt(key):
+            live()
+            self.counts[key]["attempt"] += 1
+
+        def inspect():
+            live()
+            return self.inspect()
+
+        def complete(key):
+            live()
+            return self.complete(key)
+
+        return DaemonEndpoint(inspect, attempt, handoff, accept, complete)
+
     def inspect(self):
         safe = self.db_grants == ("select-schema",) and self.network_peers == ("fixture-db",) and not self.mounts
         return dict(configured=self.configured, running=self.running, daemon=self.identity,
@@ -350,15 +449,13 @@ class FakeDaemon:
                     state=self.state, safe_spec=safe,
                     schema_matches=self.schema_matches and self.candidate_claims_success, idle=not self.queue)
 
-    def attempt(self, key):
-        self.counts[key]["attempt"] += 1
-
-    def handoff(self, key, verb, operand, image, role):
+    def _handoff(self, generation, key, verb, operand, image, role):
         self.counts[key]["handoff"] += 1
-        self.queue[key] = (verb, operand, image, role, False)
+        self.queue[key] = (generation, verb, operand, image, role, False)
 
     def accept(self, key):
-        verb, operand, image, role, accepted = self.queue[key]
+        generation, verb, operand, image, role, accepted = self.queue[key]
+        require(not self._retired and self._generation is generation, "daemon_replaced")
         require(not accepted and verb in ("create", "start", "remove"), "daemon_rejected")
         if operand != self.verifier:
             del self.queue[key]
@@ -366,11 +463,12 @@ class FakeDaemon:
         if verb != "create" and (image, role) != (self.verifier_image, self.verifier_role):
             del self.queue[key]
             raise Refused("verifier_replaced")
-        self.queue[key] = (verb, operand, image, role, True)
+        self.queue[key] = (generation, verb, operand, image, role, True)
         self.counts[key]["accepted"] += 1
 
     def complete(self, key):
-        verb, operand, image, role, accepted = self.queue[key]
+        generation, verb, operand, image, role, accepted = self.queue[key]
+        require(self._generation == generation, "daemon_replaced")
         require(accepted and operand == self.verifier, "daemon_pending")
         if verb != "create":
             require((image, role) == (self.verifier_image, self.verifier_role), "verifier_replaced")

@@ -327,7 +327,7 @@ class PreflightTests(unittest.TestCase):
 
         with patch.object(Port, "send", equivocate), self.assertRaisesRegex(Refused, "claim_mismatch"):
             self.s.execute(self.a)
-        self.assertEqual(self.s.ledger.read(c.A)["claim"]["cutoff_seq"], 2)
+        self.assertIsNone(self.s.ledger.read(c.A)["claim"])  # Prepare already pins the original publication
         self.assertNotIn("claim", self.s.journal.read(c.A))
         self.assertEqual(self.counts(1), (0, 0, 0, 0))
         self.check_hold()
@@ -486,13 +486,13 @@ class PreflightTests(unittest.TestCase):
                 elif case == "journal_id":
                     log["journal"]["journal_id"] = "other"
                 elif case == "no_closure":
-                    record = self.s.lifecycle.store.read(c.A)
+                    record = self.s.outside.read(c.A)
                     record["admission"] = None
-                    self.s.lifecycle.store.write(c.A, record, "test.corruption")
+                    self.s.outside.write(c.A, record, "test.corruption")
                 elif case == "no_grant":
-                    record = self.s.lifecycle.store.read(c.A)
+                    record = self.s.outside.read(c.A)
                     del record["grant"]
-                    self.s.lifecycle.store.write(c.A, record, "test.corruption")
+                    self.s.outside.write(c.A, record, "test.corruption")
                 elif case == "owner_rollback":
                     self.s.approvals.restore({})
                 elif case == "quiescence":
@@ -501,7 +501,15 @@ class PreflightTests(unittest.TestCase):
                     del log[case.removeprefix("no_")]
                 self.s.ledger.write(c.A, row, "test.corruption")
                 self.s.journal.write(c.A, log, "test.corruption")
-                self.check_hold(3)
+                if case == "owner_rollback":
+                    # Both publications disappeared. Both requests now have contradictory histories.
+                    self.s.restart()
+                    for decision in (self.a, self.b):
+                        self.assertEqual(self.s.execute(decision), "held")
+                    self.assertIsNone(self.s.lifecycle.status(c.B))
+                    self.assertEqual(self.s.daemon.operations, list(c.VERBS))
+                else:
+                    self.check_hold(3)
 
     def test_image_binding_through_start_and_final_evidence(self):
         self.success()
@@ -523,7 +531,7 @@ class PreflightTests(unittest.TestCase):
         self.s.journal.write(c.A, log, "test.corruption")
         outside = self.s.lifecycle.status(c.A)
         outside["closure"] = digest(log["agreement"])
-        self.s.lifecycle.store.write(c.A, dict(grant=self.s.lifecycle.selected(c.A), admission=outside), "test.corruption")
+        self.s.outside.write(c.A, dict(grant=self.s.lifecycle.selected(c.A), admission=outside), "test.corruption")
         self.check_hold(3)
 
     def test_image_replacement_during_start_handoff_or_after_acceptance(self):
@@ -560,19 +568,20 @@ class PreflightTests(unittest.TestCase):
             with self.subTest(case=case):
                 self.reset()
                 if case in ("absent", "grant_for_B"):
-                    grants = {c.B: self.s.lifecycle.store.read(c.B)} if case == "grant_for_B" else {}
-                    self.s.lifecycle.store.restore(grants)
+                    grants = {c.B: self.s.outside.read(c.B)} if case == "grant_for_B" else {}
+                    self.s.outside.restore(grants)
                 elif case in ("wrong_install", "wrong_launch"):
                     g = self.s.lifecycle.selected(c.A)
                     if case == "wrong_install":
                         g["identity"]["installation"] = "other"
                     else:
                         g["launch"] = "other"
-                    self.s.lifecycle.store.write(c.A, dict(grant=g, admission=None), "test.corruption")
+                    self.s.outside.write(c.A, dict(grant=g, admission=None), "test.corruption")
                 elif case == "unavailable":
                     self.s.lifecycle.available = False
                 else:
                     self.s.clock.crash_at(case)
+                before = self.s.journal.snapshot()
                 with patch.object(c, "Mediator", side_effect=AssertionError("premature attachment")):
                     if case in ("wrong_install", "wrong_launch"):
                         self.assertEqual(self.s.execute(self.a), "held")
@@ -581,7 +590,7 @@ class PreflightTests(unittest.TestCase):
                             self.s.execute(self.a)
                 durable = case in ("outside.launch.ack", "supervisor.before_attach")
                 self.assertEqual(self.s.lifecycle.status(c.A) is not None, durable)
-                self.assertFalse(self.s.journal.read(c.A))
+                self.assertEqual(self.s.journal.snapshot(), before)
                 self.assertEqual(self.counts(1), (0, 0, 0, 0))
                 if durable:
                     self.check_hold()
@@ -696,7 +705,7 @@ class PreflightTests(unittest.TestCase):
     def test_two_fresh_successful_runs_are_identical(self):
         def capture():
             self.success()
-            return (self.s.clock.trace[:], self.s.guest_image(), self.s.lifecycle.store.snapshot(),
+            return (self.s.clock.trace[:], self.s.guest_image(), self.s.outside.snapshot(),
                     [self.counts(i) for i in (1, 2, 3)])
         first = capture()
         self.reset()
@@ -749,10 +758,11 @@ class PreflightTests(unittest.TestCase):
         fresh = c.Simulation()
         fresh.owner.publish(self.a)
         fresh.prepare(self.a)
+        before = fresh.journal.snapshot()
         with self.assertRaisesRegex(Refused, "outside_denied"):
             fresh.execute(self.a)
         self.assertIsNone(fresh.lifecycle.status(c.A))
-        self.assertFalse(fresh.journal.read(c.A))
+        self.assertEqual(fresh.journal.snapshot(), before)
         self.assertFalse(fresh.daemon.operations)
 
     def test_conflicting_publication_cannot_reinstate_withdrawn_approval(self):
@@ -768,3 +778,262 @@ class PreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "approval_revoked"):
             self.s.execute(self.a)
         self.check_hold()
+
+    def test_prepare_before_original_publication_holds_closed_target(self):
+        self.success()
+        closure = self.s.lifecycle.status(c.A)
+        row = self.s.ledger.read(c.A)
+        for event in row["events"][:2]:
+            event[8] = 0
+        self.s.ledger.write(c.A, row, "test.contradiction")
+        self.check_hold(3)
+        self.assertEqual(self.s.lifecycle.status(c.A), closure)
+        self.assertIsNone(self.s.lifecycle.status(c.B))
+
+    def test_missing_prepare_history_blocks_claim_and_distinct_request(self):
+        row = self.s.ledger.read(c.A)
+        row["events"].clear()
+        self.s.ledger.write(c.A, row, "test.contradiction")
+        self.assertEqual(self.s.execute(self.a), "held")
+        self.assertEqual(self.counts(1), (0, 0, 0, 0))
+        self.assertIsNone(self.s.lifecycle.status(c.A))
+        self.check_hold()
+
+    def test_replacement_at_final_start_byte_cannot_receive_start(self):
+        def arm(_):
+            self.s.clock.at("transport.last_byte", lambda _: setattr(self.s.daemon, "identity", "replacement"))
+        self.s.clock.at("before.start", arm)
+        with self.assertRaises(Refused):
+            self.s.execute(self.a)
+        self.assertEqual(self.counts(2), (1, 0, 0, 0))
+        self.assertIn("spend2", self.s.journal.read(c.A))
+        self.check_hold(1)
+
+    def test_owner_has_no_scheduler_or_cross_holder_controls(self):
+        owner = self.s.owner
+        self.assertFalse(hasattr(owner.clock, "at"))
+        with self.assertRaises(AttributeError):
+            owner.clock.now = 10
+        self.assertFalse(hasattr(owner, "ordering"))
+        self.assertFalse(hasattr(owner.clock, "point"))
+        self.success()
+
+    def test_expiry_at_outside_ack_and_attachment_creates_no_mediator(self):
+        from unittest.mock import patch
+        for barrier in ("outside.launch.ack", "supervisor.before_attach"):
+            with self.subTest(barrier=barrier):
+                self.reset()
+                self.s.clock.at(barrier, lambda _: setattr(self.s.clock, "utc_offset", self.a.expires))
+                with patch.object(c, "Mediator", wraps=c.Mediator) as constructor:
+                    with self.assertRaisesRegex(Refused, "approval_expired"):
+                        self.s.execute(self.a)
+                    constructor.assert_not_called()
+                self.assertIsNotNone(self.s.lifecycle.status(c.A))
+                self.assertNotIn("reservation", self.s.journal.read(c.A, {}))
+                self.check_hold()
+
+    def test_prepare_witness_matches_owner_ledger_and_actuator_in_both_orders(self):
+        for order in ((c.A, c.B), (c.B, c.A)):
+            self.reset(order)
+            for decision in (self.a, self.b):
+                rid = decision.request_id
+                row = self.s.reader.status(rid)
+                expected = dict(store_identity=c.STORE_ID, installation=c.INSTALL, target=c.TARGET,
+                                request_id=rid, fingerprint=c.request_fingerprint(decision),
+                                decision_digest=c.decision_digest(decision), publication_seq=order.index(rid) + 1)
+                witness = dict(publication=expected, projection_digest=digest(row["projection"]))
+                self.assertEqual(row["prepare"], witness)
+                self.assertEqual(self.s.journal.read(rid), {"prepare": witness})
+                self.assertLessEqual(expected["publication_seq"], row["owner_sequence"])
+            self.success()
+            log = self.s.journal.read(c.A)
+            self.assertEqual(log["claim"]["prepare_digest"], digest(log["prepare"]))
+            self.assertEqual(log["journal"]["prepare_digest"], digest(log["prepare"]))
+
+    def test_prepare_substitution_reordering_and_one_sided_evidence_block_target(self):
+        for fault in ("request", "decision", "fingerprint", "publication", "store", "target",
+                      "reordered", "missing_witness", "lost_ledger"):
+            with self.subTest(fault=fault):
+                self.reset()
+                row, log = self.s.reader.status(c.A), self.s.journal.read(c.A)
+                if fault == "reordered":
+                    row["events"].reverse()
+                elif fault == "missing_witness":
+                    del log["prepare"]
+                elif fault == "lost_ledger":
+                    row = {}
+                else:
+                    field = {"request":"request_id", "decision":"decision_digest", "publication":"publication_seq",
+                             "store":"store_identity"}.get(fault, fault)
+                    other = self.s.reader.status(c.B)["prepare"]["publication"]
+                    bad = other[field] if fault in ("request", "decision", "fingerprint", "publication") else "other"
+                    for receipt in (row["prepare"], log["prepare"]):
+                        receipt["publication"][field] = bad
+                self.s.ledger.write(c.A, row, "test.corruption")
+                self.s.journal.write(c.A, log, "test.corruption")
+                before = self.s.guest_image()
+                self.check_hold()
+                self.assertEqual(self.s.guest_image(), before)
+                self.assertIsNone(self.s.lifecycle.status(c.B))
+
+    def test_active_history_is_checked_before_the_next_operation(self):
+        for barrier, effects in (("before.claim", 0), ("before.create", 0), ("before.start", 1),
+                                 ("before.remove", 2), ("before.finish", 3)):
+            with self.subTest(barrier=barrier):
+                self.reset()
+                def damage(_):
+                    row = self.s.reader.status(c.A)
+                    del row["prepare"]
+                    self.s.ledger.write(c.A, row, "test.corruption")
+                self.s.clock.at(barrier, damage)
+                with self.assertRaises(Refused):
+                    self.s.execute(self.a)
+                self.check_hold(effects)
+                self.assertNotIn("prepare", self.s.reader.status(c.A))
+                self.assertIsNone(self.s.lifecycle.status(c.A)["closure"])
+
+    def test_daemon_replacement_boundaries_keep_spent_start_held(self):
+        for barrier, prefix in (("ipc.OBS_REPORT.committer", (0, 0, 0, 0)),
+                                ("spent.start", (0, 0, 0, 0)),
+                                ("transport.partial", (1, 0, 0, 0)),
+                                ("transport.last_byte", (1, 0, 0, 0)),
+                                ("daemon.before_accept", (1, 1, 0, 0))):
+            with self.subTest(barrier=barrier):
+                self.reset()
+                original = self.s.daemon
+                def swap(_):
+                    # Even matching display identity, object, image and role cannot transfer the connection.
+                    self.s.replace_daemon(original.identity)
+                    replacement = self.s.daemon
+                    replacement.verifier = original.verifier
+                    replacement.verifier_image = original.verifier_image
+                    replacement.verifier_role = original.verifier_role
+                    replacement.state = original.state
+                self.s.clock.at("before.start", lambda _: self.s.clock.at(barrier, swap))
+                with self.assertRaisesRegex(Refused, "daemon_replaced"):
+                    self.s.execute(self.a)
+                key = (c.INSTALL, c.A, "submit", 2)
+                self.assertEqual(tuple(original.counts[key][k] for k in ("attempt", "handoff", "accepted", "effect")), prefix)
+                self.assertEqual(self.counts(2), (0, 0, 0, 0))
+                self.assertEqual(original.operations, ["create"])
+                self.assertFalse(self.s.daemon.operations)
+                self.assertIn("spend2", self.s.journal.read(c.A))
+                self.check_hold()
+                self.assertIsNone(self.s.lifecycle.status(c.B))
+
+    def test_lost_prepare_after_spend_cannot_cross_handoff(self):
+        for store_name in ("journal", "ledger"):
+            for barrier, attempted in (("spent.start", 0), ("transport.last_byte", 1)):
+                with self.subTest(store=store_name, barrier=barrier):
+                    self.reset()
+                    store = getattr(self.s, store_name)
+                    def damage(_):
+                        row = store.read(c.A)
+                        del row["prepare"]
+                        store.write(c.A, row, "test.corruption")
+                    self.s.clock.at("before.start", lambda _: self.s.clock.at(barrier, damage))
+                    with self.assertRaisesRegex(Refused, "predecessor_changed"):
+                        self.s.requests.execute(self.a)
+                    self.assertIn("spend2", self.s.journal.read(c.A))
+                    self.assertEqual(self.counts(2), (attempted, 0, 0, 0))
+                    self.check_hold(1)
+
+    def test_accepted_original_work_survives_replacement_without_redirect(self):
+        original = self.s.daemon
+        def swap_and_interrupt(_):
+            self.s.replace_daemon(original.identity)
+            raise Interrupted("original acknowledgment lost")
+        self.s.clock.at("before.start", lambda _: self.s.clock.at("daemon.accepted", swap_and_interrupt))
+        with self.assertRaises(Interrupted):
+            self.s.execute(self.a)
+        self.check_hold()
+        key = (c.INSTALL, c.A, "submit", 2)
+        receipt = original.complete(key)
+        self.assertEqual(receipt["image"], self.a.pair[1])
+        self.assertEqual(original.operations, ["create", "start"])
+        self.assertEqual(self.counts(2), (0, 0, 0, 0))
+        self.check_hold()
+
+    def test_actual_actor_interfaces_exclude_driver_and_foreign_stores(self):
+        from contextlib import ExitStack
+        from unittest.mock import patch
+        from deploy.automation import c31_simulation as primitives
+        actors = []
+        def capture(init):
+            def collect(actor, *args, **kwargs):
+                init(actor, *args, **kwargs)
+                actors.append(actor)
+            return collect
+        with ExitStack() as stack:
+            for cls in (c.Executor, c.Committer, c.LedgerReader, c.Actuator, c.Inspector, c.OwnerSession):
+                stack.enter_context(patch.object(cls, "__init__", capture(cls.__init__)))
+            self.reset()
+            self.success()
+        seen = set()
+        def inspect_api(obj):
+            if id(obj) in seen:
+                return
+            seen.add(id(obj))
+            self.assertNotIsInstance(obj, (c.Simulation, c.Scheduler, c.Ordering, c.FakeDaemon,
+                                           c.Store, c.Switch, c.Lifecycle))
+            for name in ("at", "point", "crash_at", "utc_offset", "release", "waiters", "replace_daemon", "restore"):
+                self.assertFalse(hasattr(obj, name), (type(obj).__name__, name))
+            for name, value in vars(obj).items():
+                if not name.startswith("_") and type(value).__module__ in (c.__name__, primitives.__name__):
+                    inspect_api(value)
+        for actor in [self.s.requests, self.s.owner, *actors]:
+            inspect_api(actor)
+            if isinstance(actor, (c.Executor, c.Committer, c.LedgerReader, c.ApprovalOwner, c.OwnerSession)):
+                self.assertFalse(hasattr(actor, "mediator"))
+        self.assertFalse(hasattr(self.s, "job"))
+        self.assertEqual(set(vars(self.s.requests)), {"status", "prepare", "execute"})
+        self.assertIsInstance(self.s.requests.prepare(self.b), str)
+        with patch.object(c, "Mediator", wraps=c.Mediator) as constructor:
+            self.assertEqual(self.s.requests.status(c.A), "completed")
+            self.assertEqual(self.s.requests.execute(self.a), "completed")
+            constructor.assert_not_called()
+
+    def test_exact_grant_and_revocation_at_attachment(self):
+        from unittest.mock import patch
+        for field in ("revocation", "installation", "generation", "launch", "decision", "missing"):
+            with self.subTest(field=field):
+                self.reset()
+                def invalidate(_):
+                    if field == "revocation":
+                        self.s.lifecycle.revoke(c.A)
+                        return
+                    record = self.s.outside.read(c.A)
+                    if field == "missing":
+                        del record["grant"]
+                    elif field in ("generation", "installation"):
+                        record["grant"]["identity"][field] = "different"
+                    elif field == "decision":
+                        record["grant"]["identity"]["decision_digest"] = digest("other")
+                    else:
+                        record["grant"]["launch"] = "different"
+                    self.s.outside.write(c.A, record, "test.corruption")
+                self.s.clock.at("supervisor.before_attach", invalidate)
+                before = self.s.journal.snapshot()
+                with patch.object(c, "Mediator", wraps=c.Mediator) as constructor:
+                    with self.assertRaises(Refused):
+                        self.s.execute(self.a)
+                    constructor.assert_not_called()
+                self.assertEqual(self.s.journal.snapshot(), before)
+                self.assertIsNotNone(self.s.outside.read(c.A)["admission"])
+                self.check_hold()
+
+    def test_outside_withdrawal_after_attach_prevents_another_submission(self):
+        self.s.clock.at("spent.create", lambda _: self.s.lifecycle.revoke(c.A))
+        with self.assertRaisesRegex(Refused, "outside_denied"):
+            self.s.execute(self.a)
+        self.assertIn("spend1", self.s.journal.read(c.A))
+        self.assertEqual(self.counts(1), (0, 0, 0, 0))
+        self.check_hold()
+
+    def test_expiry_preserves_accepted_original_effect_only(self):
+        self.s.clock.at("daemon.accepted", lambda _: setattr(self.s.clock, "utc_offset", self.a.expires))
+        with self.assertRaisesRegex(Refused, "approval_expired"):
+            self.s.execute(self.a)
+        self.assertEqual(self.counts(1), (1, 1, 1, 1))
+        self.assertEqual(self.counts(2), (0, 0, 0, 0))
+        self.check_hold(1)

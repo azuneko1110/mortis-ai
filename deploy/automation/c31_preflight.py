@@ -102,12 +102,27 @@ def claim_binding(job, ready):
                 installation=INSTALL, journal_id=job.journal, job_digest=job.binding)
 
 
+def publication_pin(decision, publication):
+    """Immutable owner status projection in the supervisor's read-only job view."""
+    require(publication and publication["store_identity"] == STORE_ID
+            and publication["request_id"] == decision.request_id
+            and publication["decision_digest"] == decision_digest(decision)
+            and 0 < publication["publication_seq"] <= publication["owner_sequence"], "approval_missing")
+    return dict(store_identity=STORE_ID, publication_seq=publication["publication_seq"],
+                request_id=decision.request_id, target=decision.target, installation=INSTALL,
+                fingerprint=request_fingerprint(decision), decision_digest=decision_digest(decision))
+
+
+def prepare_witness(pin, projection):
+    return dict(publication=pin, projection_digest=digest(projection))
+
+
 class ApprovalOwner:
-    def __init__(self, store, clock, ordering):
+    def __init__(self, store, clock, exclusive, snapshot_locked):
         self._store = store
         self.clock = clock
-        self.ordering = ordering
-        self.pending = set()
+        self._exclusive, self._snapshot_locked = exclusive, snapshot_locked
+        self._pending = set()
 
     def publish(self, decision):
         validate(decision)
@@ -118,7 +133,7 @@ class ApprovalOwner:
 
     def _change(self, decision, action):
         rid = decision.request_id
-        require(rid not in self.pending, "approval_change_pending")
+        require(rid not in self._pending, "approval_change_pending")
 
         def history():
             changes = self._store.read("changes", [])
@@ -127,7 +142,7 @@ class ApprovalOwner:
             return changes
 
         history()  # refuse an invalid queued operation directly to its requester
-        self.pending.add(rid)
+        self._pending.add(rid)
 
         def write():
             try:
@@ -135,9 +150,9 @@ class ApprovalOwner:
                 changes.append((rid, action, decision_digest(decision)))
                 self._store.write("changes", changes, "owner." + action)
             finally:
-                self.pending.discard(rid)
+                self._pending.discard(rid)
 
-        return self.ordering.exclusive(write)
+        return self._exclusive(write)
 
     def status(self, rid):
         changes = self._store.read("changes", [])
@@ -149,10 +164,11 @@ class ApprovalOwner:
                 and all(d == relevant[0][2] for _, _, d in relevant), "invalid_approval_history")
         pub, _, decision = relevant[0]
         latest, disposition, _ = relevant[-1]
-        return dict(store_identity=STORE_ID, decision_digest=decision, owner_sequence=len(changes),
+        return dict(request_id=rid, store_identity=STORE_ID, decision_digest=decision, owner_sequence=len(changes),
                     publication_seq=pub, request_seq=latest, disposition=disposition)
 
     def snapshot(self, job):
+        require(self._snapshot_locked(), "lock_ownership")
         publication = self.status(job.rid)
         require(publication and publication["decision_digest"] == job.identity["decision_digest"],
                 "approval_missing")
@@ -161,11 +177,11 @@ class ApprovalOwner:
 
 class OwnerSession:
     """One snapshot joined by both peers; two direct replies even for evidence-only finish."""
-    def __init__(self, port, owner, job, phase, gate):
+    def __init__(self, port, owner, job, phase, gate, pin):
         self.port, self.job, self.phase, self.gate = port, job, phase, gate
         self.clock = owner.clock
-        require(owner.ordering.holders == {"actuator", "committer"}, "lock_ownership")
         self._snapshot = owner.snapshot(job)
+        require(publication_pin(job.decision, self._snapshot) == pin, "publication_changed")
         self._finish_query = None
 
     def live(self):
@@ -292,22 +308,34 @@ class Inspector:
         require(digest(self._inspect()) == expected, "fleet_changed")
 
 
+@dataclass(frozen=True)
+class TransportBarriers:
+    partial: object
+    last_byte: object
+    before_accept: object
+    accepted: object
+    completed: object
+
+
 class Mediator(Inspector):
-    def __init__(self, daemon, clock, interlock, live, close):
-        super().__init__(daemon.inspect, clock)
-        self._daemon, self.interlock = daemon, interlock
+    def __init__(self, endpoint, clock, barriers, interlock, allow_submit, live, close):
+        super().__init__(endpoint.inspect, clock)
+        self._endpoint, self._barriers = endpoint, barriers
+        self.interlock, self._allow_submit = interlock, allow_submit
         self.live, self.close = live, close
 
-    def send(self, job, ordinal, operand, report, deadline):
+    def send(self, job, ordinal, operand, report, deadline, check_evidence):
         key = (INSTALL, job.rid, "submit", ordinal)
         def check():
             self.interlock()
             require(self.clock.now < min(deadline, report["until_ms"]) and self.clock.utc() < job.decision.expires,
                     "expired_cutoff")
+            self._allow_submit()
+            check_evidence()
             self.inspect_before(report["fleet_digest"])
         check()
-        self._daemon.attempt(key)
-        self.clock.point("transport.partial")
+        self._endpoint.attempt(key)
+        self._barriers.partial()
         check()
         sent = False
         def deliver():
@@ -315,21 +343,23 @@ class Mediator(Inspector):
             self.interlock()
             require(not sent and self.clock.now < min(deadline, report["until_ms"])
                     and self.clock.utc() < job.decision.expires, "handoff_timeout")
+            self._allow_submit()
+            check_evidence()
             entry = plan_entry(ordinal)
             sent = True
-            self._daemon.handoff(key, entry["verb"], operand, entry["image"], entry["role"])
-        self.clock.point("transport.last_byte", deliver)
+            self._endpoint.handoff(key, entry["verb"], operand, entry["image"], entry["role"])
+        self._barriers.last_byte(deliver)
         deliver()
         return key
 
     def await_result(self, key):
-        self.clock.point("daemon.before_accept")
+        self._barriers.before_accept()
         self.live()
-        self._daemon.accept(key)
-        self.clock.point("daemon.accepted")
+        self._endpoint.accept(key)
+        self._barriers.accepted()
         self.live()
-        result = self._daemon.complete(key)
-        self.clock.point("daemon.completed")
+        result = self._endpoint.complete(key)
+        self._barriers.completed()
         return result
 
 
@@ -359,8 +389,9 @@ def proof(projection):
 
 
 class Committer:
-    def __init__(self, store, job, port, clock):
+    def __init__(self, store, job, port, clock, pin):
         self._store, self.job, self.port, self.clock = store, job, port, clock
+        self._publication = dict(pin)
         self.last_generation = 0
 
     def row(self):
@@ -375,6 +406,7 @@ class Committer:
                 "wrong_plan")
         self.context = context
         row = self.row()
+        require(digest(row) == self.predecessor_digest, "predecessor_changed")
         index = row.get("ordinal", 0)
         require(ready["predecessor"] == index, "undurable_predecessor")
         result = ready["result"]
@@ -421,8 +453,16 @@ class Committer:
     @staticmethod
     def recover(store):
         for rid, row in store.snapshot().items():
-            if row["state"] == "started":
-                previous = row["projection"]
+            if not isinstance(row, dict) or row.get("state") != "started":
+                continue
+            previous = row.get("projection")
+            events = row.get("events")
+            # Preserve inconsistent bytes for review. Recovery can only append to a known head.
+            if (isinstance(events, list) and len(events) >= 3 and isinstance(previous, list)
+                    and len(previous) >= 10 and previous == events[-1] and row.get("event") == len(events)
+                    and previous[7] == len(events) and isinstance(row.get("prepare"), dict)
+                    and row["prepare"].get("projection_digest") == digest(events[1])
+                    and row.get("owner_sequence") == previous[8]):
                 row["event"] += 1
                 recovery = [*previous[:4], digest(["interrupted", digest(previous)]), "started",
                             "outcome_uncertain", row["event"], row["owner_sequence"], False]
@@ -445,6 +485,7 @@ class Committer:
         report = self.report
         validate(self.job.decision)
         row = self.row()
+        require(digest(row) == self.predecessor_digest, "predecessor_changed")
         old = row.get("state", "absent")
         previous = row.get("ordinal", 0)
         states = {"prepare": ("absent", "approved"), "claim": ("approved", "started"),
@@ -470,7 +511,8 @@ class Committer:
             seq = ready["owner_sequence"]
             if phase == "claim":
                 binding = claim_binding(self.job, ready)
-        require(seq >= row.get("owner_sequence", 0), "owner_regressed")
+                require(binding["publication_seq"] == self._publication["publication_seq"], "claim_mismatch")
+        require(seq >= max(self._publication["publication_seq"], row.get("owner_sequence", 0)), "owner_regressed")
         seqno = row.get("event", 0) + 1
         projection = [INSTALL, self.job.rid, request_fingerprint(self.job.decision), self.job.journal,
                       gate, old, new, seqno, seq, True]
@@ -487,13 +529,20 @@ class Committer:
             if phase != "finish":
                 require(self.clock.utc() < self.job.decision.expires, "approval_expired")
 
+        predecessor = row
+        def commit_guard():
+            valid_at_commit()
+            require(self.row() == predecessor, "predecessor_changed")
+
         if phase != "finish":
             pending = projection[:]
             pending[9] = False
             record["events"].append(pending)
             record["projection"] = pending
-            self._store.write(self.job.rid, record, "ledger.pending", validate=valid_at_commit)
+            self._store.write(self.job.rid, record, "ledger.pending", validate=commit_guard)
             valid_at_commit()
+            predecessor = self.row()
+            require(predecessor == record, "predecessor_changed")
             payload = dict(snapshot_handle=ready["snapshot_handle"], pending_event_sequence=seqno)
             ack = session.ack(self.port, "COMMIT_CHALLENGE", payload)
             require(ack == dict(payload, owner_sequence=seq), "wrong_commit_ack")
@@ -502,23 +551,28 @@ class Committer:
             projection[7] = record["event"]
         record.update(confirmed=True, projection=projection)
         record["events"].append(projection)
+        if phase == "prepare":
+            record["prepare"] = prepare_witness(self._publication, projection)
         if phase == "claim":
+            record["claim_prepare_digest"] = digest(row["prepare"])
             record["claim_digest"] = digest(projection)
             record["claim_projection"] = projection
         if phase == "finish":
             record["finish"] = final_evidence
-        self._store.write(self.job.rid, record, "ledger.confirmed", validate=valid_at_commit)
+        self._store.write(self.job.rid, record, "ledger.confirmed", validate=commit_guard)
+        self.confirmation_digest = digest(record)
         valid_at_commit()  # a late acknowledgment cannot issue a live confirmation
 
     def projection(self, gate):
         row = self.row()
-        require(row and row["confirmed"] and row["projection"][4] == gate, "missing_commit_proof")
+        require(row and row["confirmed"] and row["projection"][4] == gate
+                and digest(row) == self.confirmation_digest, "missing_commit_proof")
         return proof(row["projection"])
 
 
 class Actuator:
-    def __init__(self, store, job, clock, port, mediator):
-        self._store, self.job, self.clock, self.port, self.mediator = store, job, clock, port, mediator
+    def __init__(self, store, job, port, mediator):
+        self._store, self.job, self.port, self.mediator = store, job, port, mediator
 
     @staticmethod
     def status(read, rid):
@@ -530,8 +584,13 @@ class Actuator:
     def record(self, name, value):
         log = self.log()
         require(name not in log, "already_spent")
-        log[name] = value
-        self._store.write(self.job.rid, log, "actuator." + name, file=True, validate=self.port.check_live)
+        def unchanged():
+            self.port.check_live()
+            require(self.log() == log, "journal_changed")
+        updated = {**log, name: value}
+        self._store.write(self.job.rid, updated, "actuator." + name, file=True, validate=unchanged)
+        require(self.log() == updated, "journal_changed")
+        return digest(updated)
 
     def observe(self, context, challenge_peer, report_to_peer, expected_state, final):
         index = context["ordinal"] - 1 if context["phase"] == "submit" else 0
@@ -578,7 +637,7 @@ class Actuator:
         receipts = [log[f"receipt{i}"] for i in range(1, 4)]
         require(valid_receipts(receipts, results), "wrong_verifier")
         quiescence = quiescence_digest(receipts, digest(expected_view(3, None)))
-        journal = dict(receipts=receipts, job=self.job.binding, journal_id=self.job.journal, results=results,
+        journal = dict(prepare_digest=digest(log["prepare"]), receipts=receipts, job=self.job.binding, journal_id=self.job.journal, results=results,
                        quiescence=quiescence, claim=log["claim"]["digest"],
                        transport=transport_digest(log))
         self.record("journal", journal)
@@ -588,42 +647,58 @@ class Actuator:
 class Executor:
     """The request endpoint can only propose an ID."""
     def __init__(self, port):
-        self.port = port
+        self._send = port.send
 
     def propose(self, job):
-        return self.port.send("PROPOSE", "committer", job.binding, {"request_id": job.rid})
+        return self._send("PROPOSE", "committer", job.binding, {"request_id": job.rid})
 
 
-class Run:
+class _Run:
     """Trusted fixture wiring for one supervised job. Requests never receive this object."""
-    def __init__(self, job, clock, owner, ordering, ledger, reader, journal, lifecycle, handle, mediator, ports):
-        self.job, self.clock, self.owner, self.ordering = job, clock, owner, ordering
-        self.lifecycle, self.handle = lifecycle, handle
+    def __init__(self, job, clock, owner, ordering, ledger, reader, journal, lifecycle, handle, mediator, ports, pin):
+        self.job, self.clock = job, clock.view()
+        self._before = lambda label: clock.point("before." + label)
+        self._spent = lambda label: clock.point("spent." + label)
+        self._client_ack = lambda: clock.point("client.ack")
+        self._actuator_lock = lambda: ordering.shared("actuator")
+        self._committer_lock = lambda: ordering.shared("committer")
+        self._check_lineage = lambda: lifecycle.check(handle)
+        self._owner_session = lambda phase, gate: OwnerSession(ports["owner"], owner, job, phase, gate, pin)
         self.ports = ports
-        self.committer = Committer(ledger, job, self.ports["committer"], clock)
+        self.pin = pin
+        self.committer = Committer(ledger, job, self.ports["committer"], clock.view(), pin)
+        self.read_head = lambda: reader.status(job.rid)
         self.commit_proof = proof_handler(ports["committer"], "PROVE_COMMIT", "COMMIT_PROOF",
                                           self.committer.projection)
         self.read_proof = proof_handler(ports["reader"], "READ_CHALLENGE", "READ_PROOF",
                                         lambda gate: reader.projection(job.rid, gate))
         self.mediator = mediator
-        self.actuator = Actuator(journal, job, clock, ports["actuator"], mediator)
+        self.actuator = Actuator(journal, job, ports["actuator"], mediator)
 
     def gate(self, phase, ordinal=0, final=None):
         job, act, writer = self.job, self.actuator, self.committer
         label = VERBS[ordinal - 1] if ordinal else phase
-        self.clock.point("before." + label)
-        self.lifecycle.check(self.handle)
+        self._before(label)
+        self._check_lineage()
         for port in self.ports.values():
             port.check_live()
         deadline = self.clock.now + 20
         context = step_context(job, phase, ordinal, self.clock.nonce())
         expected = {"prepare": "absent", "claim": "approved", "submit": "started", "finish": "started"}[phase]
+        previous = self.read_head()
+        if phase != "prepare":
+            steps = {"claim": 1, "submit": ordinal + 1, "finish": 5}[phase]
+            require(history_matches(previous, act.log(), job, self.pin, steps, reserved=True),
+                    "finish_publication" if phase == "finish" else "predecessor_changed")
+        else:
+            require(not previous and not act.log(), "predecessor_changed")
+        writer.predecessor_digest = digest(previous)
         gate, report = act.observe(context, writer.challenge, writer.observe, expected, final)
-        with self.ordering.shared("actuator"):
+        with self._actuator_lock():
             if phase == "finish":
                 return self.finish(gate, report, deadline)
-            with self.ordering.shared("committer"):
-                session = OwnerSession(self.ports["owner"], self.owner, job, phase, gate)
+            with self._committer_lock():
+                session = self._owner_session(phase, gate)
                 act_owner = session.client("actuator")
                 ready = act_owner.ready(act.port)
                 writer.transition(phase, ordinal, gate, session.client("committer"), deadline)
@@ -636,17 +711,24 @@ class Run:
             require(ack == dict(payload, owner_sequence=projection[8], decision_digest=job.identity["decision_digest"]),
                     "use_refused")
             require(self.clock.now < min(deadline, report["until_ms"]) and self.clock.utc() < job.decision.expires, "gate_expired")
+            if phase == "prepare":
+                act.record("prepare", prepare_witness(self.pin, projection))
             if phase == "claim":
                 binding = claim_binding(job, ready)
                 require(projection[-1] == binding, "claim_mismatch")
-                act.record("claim", dict(binding=binding, digest=digest(projection)))
+                act.record("claim", dict(binding=binding, digest=digest(projection),
+                                         prepare_digest=digest(act.log()["prepare"])))
             if phase != "submit":
                 return
             operand = report["observed_id"]
-            act.record(f"spend{ordinal}", dict(key=[INSTALL, job.rid, "submit", ordinal],
-                                               entry=context["entry_digest"], operand=operand, image=PAIR[1], gate=gate))
-            self.clock.point("spent." + label)
-            key = self.mediator.send(job, ordinal, operand, report, deadline)
+            spend = dict(key=[INSTALL, job.rid, "submit", ordinal], entry=context["entry_digest"],
+                         operand=operand, image=PAIR[1], gate=gate)
+            spent_head = act.record(f"spend{ordinal}", spend)
+            def check_evidence():
+                require(digest(self.read_head()) == writer.confirmation_digest
+                        and digest(act.log()) == spent_head, "predecessor_changed")
+            self._spent(label)
+            key = self.mediator.send(job, ordinal, operand, report, deadline, check_evidence)
             act.record(f"handoff{ordinal}", True)
         # No ordering lock or SQLite transaction during daemon work.
         receipt = self.mediator.await_result(key)
@@ -663,8 +745,8 @@ class Run:
         act, writer, job = self.actuator, self.committer, self.job
         claim = act.log()["claim"]
         query = act.finish_query(claim["digest"])
-        with self.ordering.shared("committer"):
-            session = OwnerSession(self.ports["owner"], self.owner, job, "finish", gate)
+        with self._committer_lock():
+            session = self._owner_session("finish", gate)
             writer_owner, act_owner = session.client("committer"), session.client("actuator")
             writer_delivery = writer_owner.finish_reply(writer.port, writer.finish_query())
             actuator_delivery = act_owner.finish_reply(act.port, query)
@@ -681,7 +763,7 @@ class Run:
         require(self.clock.now < deadline, "finish_timeout")
         self.mediator.interlock()
         self.mediator.close(digest(agreement))
-        self.clock.point("client.ack")
+        self._client_ack()
 
 
 def transport_digest(log):
@@ -703,41 +785,97 @@ def valid_receipts(receipts, results):
     return receipts == verifier_receipts(object_id)
 
 
-def terminal_chain(row, job):
-    """Compare the complete fixed plan with the current head and its ordered history."""
-    events = row["events"]
-    if len(events) != 11 or row["ordinal"] != 3 or row["origin"] is not None:
+def operation_matches(ordinal, log, rid, event):
+    object_id = log["result1"]["object_id"]
+    entry = digest(plan_entry(ordinal))
+    operand = None if ordinal == 1 else object_id
+    return (log[f"handoff{ordinal}"] is True and log[f"receipt{ordinal}"] == verifier_receipts(object_id)[ordinal - 1]
+            and log[f"spend{ordinal}"] == dict(key=[INSTALL, rid, "submit", ordinal], entry=entry,
+                                              operand=operand, image=PAIR[1], gate=event[4])
+            and log[f"result{ordinal}"] == dict(ordinal=ordinal, entry_digest=entry,
+                confirmed_projection_digest=digest(event), outcome="completed", object_id=object_id if ordinal == 1 else None))
+
+
+def history_matches(row, log, job, pin, steps, *, reserved=False, terminal=False):
+    """Validate each committed pair against an independent actuator witness."""
+    try:
+        return _history_matches(row, log, job, pin, steps, reserved, terminal)
+    except (KeyError, IndexError, TypeError, AttributeError, ValueError):
         return False
-    identity = [INSTALL, job.rid, request_fingerprint(job.decision), job.journal]
+
+
+def _history_matches(row, log, job, pin, steps, reserved, terminal):
+    fields = {"state", "event", "owner_sequence", "claim", "ordinal", "origin", "projection",
+              "confirmed", "events", "prepare"}
+    witnesses = {"prepare"}
+    if reserved:
+        witnesses.add("reservation")
+        if log["reservation"] != job.binding:
+            return False
+    if steps >= 2:
+        fields.update(("claim_projection", "claim_digest", "claim_prepare_digest"))
+        witnesses.add("claim")
+    elif row["claim"] is not None:
+        return False
+    for ordinal in range(1, steps - 1):
+        witnesses.update(f"{kind}{ordinal}" for kind in ("spend", "handoff", "receipt", "result"))
+    if steps == 5:
+        witnesses.add("journal")
+    if terminal:
+        fields.add("finish")
+        witnesses.add("agreement")
+    origin = log["result1"] if steps >= 4 and not terminal else None
+    if set(log) != witnesses or set(row) != fields or row["origin"] != origin:
+        return False
+    events = row["events"]
+    if len(events) != 2 * steps + int(terminal) or row["ordinal"] != max(0, steps - 2):
+        return False
+    rid = job.rid
+    identity = [INSTALL, rid, request_fingerprint(job.decision), job.journal]
     transitions = [("absent", "approved"), ("approved", "started")] + [("started", "started")] * 3
-    previous_seq = 0
-    for i, (old, new) in enumerate(transitions):
+    previous_seq = pin["publication_seq"]
+    for i, (old, new) in enumerate(transitions[:steps]):
         pending, confirmed = events[2 * i:2 * i + 2]
         if (confirmed[:4] != identity or confirmed[5:8] != [old, new, 2 * i + 2]
-                or confirmed[8] < previous_seq or confirmed[9] is not True
+                or type(confirmed[8]) is not int or confirmed[8] < previous_seq or confirmed[9] is not True
                 or len(confirmed) != (11 if i == 1 else 10)
-                or pending != [*confirmed[:7], 2 * i + 1, confirmed[8], False, *confirmed[10:]]):
+                or digest(pending) != digest([*confirmed[:7], 2 * i + 1, confirmed[8], False, *confirmed[10:]])):
             return False
+        if i == 0:
+            witness = prepare_witness(pin, confirmed)
+            if row["prepare"] != witness or log["prepare"] != witness:
+                return False
+        elif i == 1:
+            binding = row["claim"]
+            expected = dict(pin, job_digest=job.binding, journal_id=job.journal, disposition="published", cutoff_seq=confirmed[8])
+            if (binding != expected or confirmed[-1] != binding or row["claim_projection"] != confirmed
+                    or row["claim_digest"] != digest(confirmed) or row["claim_prepare_digest"] != digest(log["prepare"])
+                    or log["claim"] != dict(binding=binding, digest=digest(confirmed), prepare_digest=digest(log["prepare"]))):
+                return False
+        else:
+            if not operation_matches(i - 1, log, rid, confirmed):
+                return False
         previous_seq = confirmed[8]
-    terminal = events[-1]
-    return (row["projection"] == terminal and len(terminal) == 10 and terminal[:4] == identity
-            and terminal[5:] == ["started", "completed", 11, row["owner_sequence"], True]
-            and row["event"] == terminal[7] and terminal[8] >= previous_seq
-            and row["claim_projection"] == events[3] and row["state"] == "completed" and row["confirmed"] is True)
+    head = events[-1]
+    if terminal and (len(head) != 10 or head[:4] != identity or head[5:8] != ["started", "completed", 11]
+                     or head[8] < previous_seq or head[9] is not True or row["origin"] is not None):
+        return False
+    return (digest(row["projection"]) == digest(head) and row["event"] == head[7] and row["owner_sequence"] == head[8]
+            and row["state"] == head[6] and row["confirmed"] is True)
 
 
 def completion_matches(rid, row, log, outside, publication, job):
     """Rebuild the signed identity, legal history, observed operations and closure."""
-    if not job or job.rid != rid or not terminal_chain(row, job):
+    if not job or job.rid != rid or not publication:
+        return False
+    pin = publication_pin(job.decision, publication)
+    if not history_matches(row, log, job, pin, 5, reserved=True, terminal=True):
         return False
     claim = row["claim_projection"]
     binding = row["claim"]
     claim_hash = digest(claim)
-    if not publication:
-        return False
     ready = dict(publication, disposition="published", owner_sequence=claim[8])
-    if (binding != claim_binding(job, ready) or claim[-1] != binding
-            or log["claim"] != dict(binding=binding, digest=claim_hash) or row["claim_digest"] != claim_hash):
+    if binding != claim_binding(job, ready):
         return False
     journal = log["journal"]
     journal_hash = digest(journal)
@@ -753,27 +891,13 @@ def completion_matches(rid, row, log, outside, publication, job):
     if publication["disposition"] != "published":
         if publication["disposition"] != "revoked" or publication["request_seq"] <= high:
             return False
-    keys = {"claim", "reservation", "journal", "agreement"}
-    keys.update(f"{kind}{i}" for kind in ("spend", "handoff", "receipt", "result") for i in range(1, 4))
-    if set(log) != keys:
-        return False
     results = [log[f"result{i}"] for i in range(1, 4)]
     receipts = [log[f"receipt{i}"] for i in range(1, 4)]
-    if (journal["claim"] != claim_hash or journal["transport"] != transport_digest(log)
+    if (journal["prepare_digest"] != digest(log["prepare"]) or journal["claim"] != claim_hash or journal["transport"] != transport_digest(log)
             or journal["job"] != job.binding or log["reservation"] != job.binding
             or journal["journal_id"] != job.journal or journal["quiescence"] != quiescence_digest(receipts, digest(expected_view(3, None)))
             or journal["results"] != results or journal["receipts"] != receipts or not valid_receipts(receipts, results)):
         return False
-    for i, result in enumerate(results, 1):
-        event = row["events"][2 * i + 3]
-        entry = digest(plan_entry(i))
-        operand = None if i == 1 else receipts[0]["object_id"]
-        if (result != dict(ordinal=i, entry_digest=entry, confirmed_projection_digest=digest(event),
-                           outcome="completed", object_id=receipts[0]["object_id"] if i == 1 else None)
-                or log[f"handoff{i}"] is not True
-                or log[f"spend{i}"] != dict(key=[INSTALL, rid, "submit", i], entry=entry,
-                                           operand=operand, image=PAIR[1], gate=event[4])):
-            return False
     agreement = dict(job=job.binding, claim=claim_hash, journal=journal_hash, finish=digest(evidence),
                      terminal=digest(row["projection"]), quiescence=journal["quiescence"])
     return log["agreement"] == agreement and outside == dict(job=job.binding, closure=digest(agreement))
@@ -782,9 +906,24 @@ def completion_matches(rid, row, log, outside, publication, job):
 def effective_status(rid, row, log, outside, publication, job):
     if row.get("state") == "completed" and row.get("confirmed"):
         return "completed" if completion_matches(rid, row, log, outside, publication, job) else "held"
-    if log or outside or (row and (row["state"] != "approved" or not row["confirmed"])):
-        return "held"
-    return row.get("state", "absent")
+    if not row and not log and not outside:
+        return "absent"
+    if row.get("state") == "approved" and set(log) == {"prepare"} and not outside and publication:
+        decision = signed_fixture(rid)
+        pin = publication_pin(decision, publication)
+        if (history_matches(row, log, Job(decision, ""), pin, 1) and row["owner_sequence"] <= publication["owner_sequence"]
+                and (publication["disposition"] == "published" or row["owner_sequence"] < publication["request_seq"])):
+            return "approved"
+    return "held"
+
+
+
+@dataclass(frozen=True)
+class RequestClient:
+    """The public request interface. Test setup and scheduling stay with Simulation."""
+    status: object
+    prepare: object
+    execute: object
 
 
 class Simulation:
@@ -793,13 +932,18 @@ class Simulation:
         self.clock = Scheduler()
         self.ordering = Ordering()
         self.approvals, self.ledger, self.journal = (Store(self.clock) for _ in range(3))
-        self.owner = ApprovalOwner(self.approvals, self.clock, self.ordering)
-        self.lifecycle = Lifecycle(self.clock)
+        self.owner = ApprovalOwner(self.approvals, self.clock.view(), self.ordering.exclusive,
+                                   lambda: self.ordering.holders == {"actuator", "committer"})
+        self.outside = Store(self.clock)
+        self.lifecycle = Lifecycle(self.outside, self.clock.utc)
         self.handle = self.lifecycle.handle
         self.daemon = FakeDaemon(PAIR)
+        self._daemon_pin = self.daemon.incarnation
         self.switch = Switch(self.clock)
         self.reader = LedgerReader(self.ledger.read)
         self.busy = False
+        self.requests = RequestClient(lambda rid: self.status(rid), lambda decision: self.prepare(decision),
+                                      lambda decision: self.execute(decision))
 
     def status(self, rid):
         try:
@@ -826,6 +970,11 @@ class Simulation:
         validate(decision)
         self.lifecycle.grant(Job(decision, self.lifecycle.next_launch()))
 
+    def replace_daemon(self, identity):
+        """Driver intervention. An accepted request stays with its original process."""
+        self.daemon.retire()
+        self.daemon = FakeDaemon(PAIR, identity)
+
     def stop_peer(self, role):
         self.switch.stop(role)
         if role in self.ordering.holders:
@@ -836,7 +985,7 @@ class Simulation:
         self.ordering.release(role)
 
     @contextmanager
-    def job(self, job, *, effect):
+    def _job(self, job, *, effect):
         require(not self.busy and not self.ordering.stopped, "target_busy")
         self.lifecycle.check(self.handle)
         self.busy = True
@@ -846,6 +995,7 @@ class Simulation:
             proposal = Executor(ports["executor"]).propose(job)
             request = ports["committer"].receive(proposal, "executor", "PROPOSE", job.binding)
             require(request == {"request_id": job.rid}, "request_mismatch")
+            pin = publication_pin(job.decision, self.owner.status(job.rid))
             attach = self.lifecycle.admit(handle, job) if effect else None
             ports.update({r: switch.register(r) for r in ("actuator", "owner", "reader")})
 
@@ -858,12 +1008,21 @@ class Simulation:
                 self.clock.point("supervisor.before_attach")
                 interlock()
                 close = attach(ports["actuator"].instance)
-                mediator = Mediator(self.daemon, self.clock, interlock, ports["actuator"].check_live, close)
+                endpoint = self.daemon.connect(lambda: self.daemon, self._daemon_pin)
+                notify = self.clock.point
+                barriers = TransportBarriers(lambda: notify("transport.partial"),
+                                             lambda deliver: notify("transport.last_byte", deliver),
+                                             lambda: notify("daemon.before_accept"),
+                                             lambda: notify("daemon.accepted"),
+                                             lambda: notify("daemon.completed"))
+                mediator = Mediator(endpoint, self.clock.view(), barriers, interlock,
+                                    lambda: self.lifecycle.live_grant(handle, job),
+                                    ports["actuator"].check_live, close)
                 self.clock.point("supervisor.attached")
             else:
-                mediator = Inspector(self.daemon.inspect, self.clock)
-            yield Run(job, self.clock, self.owner, self.ordering, self.ledger, self.reader,
-                      self.journal, self.lifecycle, handle, mediator, ports)
+                mediator = Inspector(self.daemon.inspect, self.clock.view())
+            yield _Run(job, self.clock, self.owner, self.ordering, self.ledger, self.reader,
+                      self.journal, self.lifecycle, handle, mediator, ports, pin)
         finally:
             switch.instances.clear()
             self.busy = False
@@ -876,8 +1035,9 @@ class Simulation:
             return job.journal
         require(status == "absent", "status_only")
         self._check_target()
-        with self.job(job, effect=False) as run:
+        with self._job(job, effect=False) as run:
             run.gate("prepare")
+            require(self.status(job.rid) == "approved", "prepare_unproven")
             return job.journal
 
     def execute(self, decision):
@@ -890,7 +1050,7 @@ class Simulation:
         self._check_target()
         require(status == "approved", "prepare_required")
         job = Job(decision, self.lifecycle.selected_launch(self.handle, decision.request_id))
-        with self.job(job, effect=True) as run:
+        with self._job(job, effect=True) as run:
             run.actuator.record("reservation", job.binding)
             run.gate("claim")
             for ordinal in range(1, 4):
@@ -908,7 +1068,8 @@ class Simulation:
         self.switch.instances.clear()
         self.switch = Switch(self.clock)
         self.ordering = Ordering()
-        self.owner = ApprovalOwner(self.approvals, self.clock, self.ordering)
+        self.owner = ApprovalOwner(self.approvals, self.clock.view(), self.ordering.exclusive,
+                                   lambda: self.ordering.holders == {"actuator", "committer"})
         Committer.recover(self.ledger)
         self.clock.point("restart")
 
