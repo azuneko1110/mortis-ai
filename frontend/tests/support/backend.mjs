@@ -877,8 +877,10 @@ createServer(async (req, res) => {
     const stateRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations))?$/,
     );
-    if (stateRoute) {
-      const [, id, resource] = stateRoute;
+    const completeReset = path.match(/^\/api\/v1\/characters\/([^/]+)\/reset$/);
+    if (stateRoute || completeReset) {
+      const [, id, resource] = stateRoute ?? completeReset;
+      if (completeReset && req.method !== "POST") return fail();
       if (!characters.some((c) => c.id === id)) return fail();
       const initial = () => ({
         characterId: id,
@@ -918,7 +920,7 @@ createServer(async (req, res) => {
         body.settingsVersion !== current.settings.version
       )
         return fail(409, "state_conflict");
-      const reset = resource === "reset";
+      const reset = resource === "reset" || Boolean(completeReset);
       if (reset) {
         eventEpochs.set(id, (eventEpochs.get(id) ?? 0) + 1);
         for (const key of eventProgress.keys())
@@ -966,6 +968,27 @@ createServer(async (req, res) => {
         },
       };
       characterStates.set(id, saved);
+      if (completeReset) {
+        const removed = conversations
+          .filter((chat) => chat.characterId === id)
+          .map((chat) => chat.id);
+        conversations = conversations.filter((chat) => chat.characterId !== id);
+        messages = messages.filter(
+          (message) => !removed.includes(message.conversationId),
+        );
+        for (const chat of removed) {
+          summaryRows.delete(chat);
+          summaryJobRows.delete(chat);
+          summaryEligible.delete(chat);
+          pendingStreams.get(chat)?.res.end();
+          pendingStreams.delete(chat);
+        }
+        memories = memories.filter((memory) => memory.characterId !== id);
+        memorySettings.delete(id);
+        stateJobs.delete(id);
+        invitationRows.delete(id);
+        return reply(200, removed);
+      }
       return reply(200, saved);
     }
     const loreRoute = path.match(

@@ -1,3 +1,5 @@
+import { isId } from "~/lib/api/models";
+import type { Versions } from "../../character-state/model";
 import {
   displaySegments,
   type BodySpan,
@@ -9,9 +11,10 @@ import { notifyCompletedTurn } from "~/features/character-state/progressionRefre
 import { useCsrf } from "~/lib/auth/CsrfForm";
 import { useProtectedSession } from "~/lib/auth/ProtectedSession";
 import { useLogout } from "~/lib/auth/LogoutProvider";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   useNavigate,
+  useNavigation,
   useRevalidator,
   useSearchParams,
   useLocation,
@@ -28,10 +31,18 @@ import type { Conversation } from "../types/conversation";
 import type { ChatMessage } from "../../chat/types/chat";
 
 export function useConversationManager(
-  conversations: Conversation[],
+  ownerId: string,
+  loadedConversations: Conversation[],
   ready: boolean,
   availabilityError: UiError | null = null,
 ) {
+  const [removedIds, setRemovedIds] = useState(() => new Set<string>());
+  const retired = useRef(removedIds);
+  const conversations = useMemo(
+    () => loadedConversations.filter((chat) => !removedIds.has(chat.id)),
+    [loadedConversations, removedIds],
+  );
+  const navigation = useNavigation();
   const latestByCharacter = useMemo(() => {
     const latest = new Map<string, Conversation>();
     // The owner-scoped API returns every eligible conversation ordered by
@@ -139,7 +150,7 @@ export function useConversationManager(
         title,
         characterId,
       });
-      if (!result.ok) return null;
+      if (!result.ok || retired.current.has(result.value.id)) return null;
       await navigate(`/?conversation=${result.value.id}`);
       return result.value.id;
     } finally {
@@ -147,7 +158,75 @@ export function useConversationManager(
       setCreatingConversation(false);
     }
   }
+  const resetChannel = useRef<BroadcastChannel | null>(null);
+  async function resetCharacter(id: string, versions: Versions) {
+    const result = await mutation.submit<string[]>({
+      operation: "character.reset",
+      id,
+      versions,
+    });
+    if (!result.ok) return result;
+    discardResetChats(id, result.value);
+    resetChannel.current?.postMessage({
+      characterId: id,
+      removed: result.value,
+    });
+    return result;
+  }
+  function discardResetChats(characterId: string, ids: string[]) {
+    const removed = new Set(ids);
+    retired.current = new Set([...retired.current, ...removed]);
+    setRemovedIds(retired.current);
+    for (const chat of removed) {
+      pending.current.get(chat)?.abort();
+      pending.current.delete(chat);
+      stopping.current.delete(chat);
+      tokens.current.delete(chat);
+      if (welcome.current === chat) welcome.current = null;
+    }
+    const retain = <T>(items: Record<string, T>) =>
+      Object.fromEntries(
+        Object.entries(items).filter(([chat]) => !removed.has(chat)),
+      );
+    setStreams(retain);
+    setErrors(retain);
+    setCancellations(retain);
+    setRetryable((items) => items.filter((chat) => !removed.has(chat)));
+    setResponding((items) => items.filter((chat) => !removed.has(chat)));
+    const destination = new URLSearchParams(navigation.location?.search).get(
+      "conversation",
+    );
+    if (
+      (selected.current && removed.has(selected.current)) ||
+      (destination && removed.has(destination))
+    )
+      void navigate(`/characters/${characterId}`, { replace: true });
+  }
+  const onRemoteReset = useEffectEvent((event: MessageEvent) => {
+    if (!isLive()) return;
+    const info = event.data;
+    if (
+      !info ||
+      !isId(info.characterId) ||
+      !Array.isArray(info.removed) ||
+      !info.removed.every(isId)
+    )
+      return;
+    discardResetChats(info.characterId, info.removed);
+    void revalidator.revalidate();
+  });
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(`mortis:character-reset:${ownerId}`);
+    resetChannel.current = channel;
+    channel.onmessage = onRemoteReset;
+    return () => {
+      resetChannel.current = null;
+      channel.close();
+    };
+  }, [ownerId]);
   function selectConversation(id: string) {
+    if (retired.current.has(id)) return Promise.resolve();
     return navigate(`/?conversation=${encodeURIComponent(id)}`);
   }
   async function renameConversation(id: string, title: string) {
@@ -201,11 +280,11 @@ export function useConversationManager(
       accountSignal,
     )
       .then(() => {
-        if (isLive())
+        if (isLive() && !retired.current.has(id))
           setCancellations((items) => ({ ...items, [id]: "acknowledged" }));
       })
       .catch((error) => {
-        if (!isLive()) return;
+        if (!isLive() || retired.current.has(id)) return;
         setCancellations((items) => ({ ...items, [id]: "failed" }));
         setErrors((items) => ({
           ...items,
@@ -501,6 +580,7 @@ export function useConversationManager(
     busy: mutation.busy || creatingConversation || !!logout?.busy,
     createConversation,
     selectConversation,
+    resetCharacter,
     renameConversation,
     deleteConversation,
     sendMessage,

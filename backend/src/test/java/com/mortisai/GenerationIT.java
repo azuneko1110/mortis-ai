@@ -396,4 +396,25 @@ class GenerationIT {
     private HttpResponse<java.io.InputStream> stream(UUID conversation,UUID request) throws Exception {
         return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/conversations/"+conversation+"/generate")).timeout(Duration.ofSeconds(10)).header("Cookie",AuthenticatedFixture.cookie()).header("X-CSRF-TOKEN",AuthenticatedFixture.csrf()).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString("{\"requestId\":\""+request+"\",\"content\":\"Hello\"}")).build(),HttpResponse.BodyHandlers.ofInputStream());
     }
+    @Test void completeResetWhileProviderIsRunningRejectsLateCommit() throws Exception {
+        UUID c=characters.create(new CharacterRequest("Original","","moon","","")).id();
+        UUID chat=conversations.create(new CreateConversationRequest("Old",c)).id(), key=UUID.randomUUID();
+        UUID internal=generations.key(chat,key);
+        var release=new CountDownLatch(1);
+        provider.beforeReturn=() -> {
+            try { if (!release.await(4,TimeUnit.SECONDS)) throw new AssertionError("reset waited for provider"); }
+            catch (InterruptedException e) { throw new AssertionError(e); }
+        };
+        try(var response=stream(chat,key).body()) {
+            try {
+                assertThat(provider.entered.await(3,TimeUnit.SECONDS)).isTrue();
+                var versions=new com.mortisai.characterstate.CharacterState.Versions(0L,0L,0L);
+                assertThat(http.postForEntity("/api/v1/characters/"+c+"/reset",versions,String.class).getStatusCode().value()).isEqualTo(200);
+            } finally { release.countDown(); }
+            assertThat(new String(response.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("event:error").doesNotContain("event:completed");
+        }
+        org.mockito.Mockito.verify(memoryWorker,org.mockito.Mockito.never()).submit(internal);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM messages WHERE conversation_id=?",Integer.class,chat)).isZero();
+    }
 }

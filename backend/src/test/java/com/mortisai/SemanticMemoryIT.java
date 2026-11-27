@@ -95,4 +95,34 @@ class SemanticMemoryIT {
         complete(c,"I enjoy painting.");try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var futures=new ArrayList<Future<Boolean>>();for(int i=0;i<4;i++)futures.add(pool.submit(com.mortisai.security.CurrentUser.callable(()->{try{jobs.prepare(c,UUID.randomUUID());return true;}catch(com.mortisai.common.exception.InvalidReferenceException e){return false;}})));int accepted=0;for(var future:futures)if(future.get())accepted++;assertThat(accepted).isEqualTo(1);}
         assertThat(jdbc.queryForObject("SELECT count(*) FROM memory_llm_turns",Integer.class)).isEqualTo(1);
     }
+    @Autowired com.mortisai.character.CompleteCharacterReset completeReset;
+
+    @Test void completeResetForgetsExclusionsVectorsAndRunningExtraction() {
+        UUID c = character();
+        memories.settings(c,new Settings(true));
+        UUID old = complete(c,"I like jazz.");
+        memories.extract(old);
+        memories.delete(c,memories.list(c).getFirst().id());
+        var manual = create(c,"Old coffee note");
+        index(manual);
+        var snapshot = embeddings.get(manual.id());
+        memories.settings(c,new Settings(true,ExtractionMode.LLM_ASSISTED));
+        complete(c,"I enjoy painting.");
+        UUID job = UUID.randomUUID();
+        jobs.prepare(c,job);
+        var source = jobs.start(c,job).getFirst();
+        completeReset.reset(c,new com.mortisai.characterstate.CharacterState.Versions(0L,0L,0L));
+        assertThat(memories.settings(c).mode()).isEqualTo(ExtractionMode.OFF);
+        embeddings.save(snapshot,provider.model(),3,new double[]{1,0,0});
+        jobs.complete(c,job,List.of(new MemoryCandidates.Candidate(source.messageId(),Category.OTHER,source.content())));
+        memories.extract(old);
+        assertThat(memories.list(c)).isEmpty();
+        assertThat(jobs.latest(c)).isEmpty();
+        for (String table : List.of("memory_embeddings","memory_exclusions","memory_extraction_receipts","memory_llm_turns"))
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM "+table,Integer.class)).as(table).isZero();
+        memories.settings(c,new Settings(true));
+        memories.extract(complete(c,"I like jazz."));
+        assertThat(memories.list(c)).singleElement().satisfies(m -> assertThat(m.content()).isEqualTo("User likes jazz music."));
+    }
+
 }

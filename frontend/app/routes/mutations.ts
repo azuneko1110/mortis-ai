@@ -82,6 +82,18 @@ export async function action({ request }: Route.ActionArgs) {
             client,
           );
           break;
+        case "character.reset":
+          if (!isId(input.id)) throw new ApiError("validation", 400);
+          value = await client.request(
+            `/api/v1/characters/${input.id}/reset`,
+            (raw) => {
+              if (!Array.isArray(raw) || !raw.every(isId))
+                throw new ApiError("unexpected", 502);
+              return raw;
+            },
+            { method: "POST", body: input.versions, signal },
+          );
+          break;
         case "character.delete":
           value = await charactersApi.delete(input.id, signal, client);
           break;

@@ -18,7 +18,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class GenerationStore {
     /** Preserve old owned receipt IDs; namespace new client keys across accounts. */
     public UUID key(UUID conversation,UUID clientKey) {
-        if(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM chat_generations g JOIN conversations c ON c.id=g.conversation_id WHERE g.request_id=? AND c.id=? AND c.owner_id=?)",Boolean.class,clientKey,conversation,com.mortisai.security.CurrentUser.id()))return clientKey;
+        UUID owner = com.mortisai.security.CurrentUser.id();
+        if (jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM chat_generations g JOIN conversations c ON c.id=g.conversation_id
+                        WHERE g.request_id=? AND c.id=? AND c.owner_id=?
+                    UNION ALL SELECT 1 FROM character_event_invitation_turns
+                        WHERE generation_id=? AND owner_id=? AND status='DONE' AND completed_sequence IS NULL)
+                """, Boolean.class, clientKey, conversation, owner, clientKey, owner))
+            return clientKey;
         try {
             byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest((com.mortisai.security.CurrentUser.id()+"\n"+clientKey).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             var bytes=java.nio.ByteBuffer.wrap(hash);return new UUID(bytes.getLong(),bytes.getLong());
@@ -64,6 +72,11 @@ public class GenerationStore {
         }
         if (jdbc.queryForObject("SELECT count(*) FROM chat_generations WHERE conversation_id=? AND status='running'",Integer.class,conversationId)>0) throw new GenerationFailure("busy");
         if (user==null) {
+            if (jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM character_event_invitation_turns
+                        WHERE generation_id=? AND owner_id=? AND status='DONE' AND completed_sequence IS NULL)
+                    """, Boolean.class, requestId, com.mortisai.security.CurrentUser.id()))
+                throw new GenerationFailure("stale");
             invitations.capture(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id(),requestId);
             var scope=progression.capture(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id());
             user=service.create(conversationId,new MessageRequest(MessageRole.USER,content));

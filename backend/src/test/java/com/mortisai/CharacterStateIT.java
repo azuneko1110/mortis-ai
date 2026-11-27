@@ -216,4 +216,18 @@ class CharacterStateIT {
     @Test void deletedSourcesAndRecoveredJobsCannotCommitAndCrossCharacterJobAccessFails(){UUID c=character(),other=character();optIn(c);batch(c);UUID id=UUID.randomUUID();jobs.prepare(c,id);var batch=jobs.start(c,id);assertThatThrownBy(()->jobs.get(other,id)).isInstanceOf(com.mortisai.common.exception.ResourceNotFoundException.class);
         UUID conv=jdbc.queryForObject("SELECT conversation_id FROM chat_generations WHERE request_id=?",UUID.class,batch.turns().getFirst().requestId());conversations.delete(conv);jobs.complete(c,id,positive(batch));assertThat(jobs.get(c,id).status()).isEqualTo("stale");assertThat(states.get(c).relationship().familiarity()).isZero();
         UUID next=character();optIn(next);batch(next);UUID recovered=UUID.randomUUID();jobs.prepare(next,recovered);var pending=jobs.start(next,recovered);jobs.recover();jobs.complete(next,recovered,positive(pending));assertThat(jobs.get(next,recovered).status()).isEqualTo("failed");assertThat(states.get(next).relationship().familiarity()).isZero();}
+    @Autowired com.mortisai.character.CompleteCharacterReset completeReset;
+
+    @Test void completeResetDeletesEvaluationAndLateResultCannotApply() {
+        UUID c=character(), job=UUID.randomUUID();
+        optIn(c); batch(c); jobs.prepare(c,job);
+        var proposal=positive(jobs.start(c,job));
+        var before=states.get(c);
+        completeReset.reset(c,new Versions(before.relationship().version(),before.emotion().version(),before.settings().version()));
+        var reset=states.get(c);
+        jobs.complete(c,job,proposal);
+        assertThat(jobs.latest(c)).isEmpty();
+        assertThat(states.get(c)).isEqualTo(reset);
+    }
+
 }

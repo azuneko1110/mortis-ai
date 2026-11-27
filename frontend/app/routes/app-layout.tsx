@@ -109,6 +109,7 @@ function AuthenticatedApplication({
     <CsrfProvider>
       <LogoutProvider>
         <ConversationProvider
+          ownerId={loaderData.user.id}
           conversations={loaderData.conversations}
           ready={!loaderData.error}
           error={loaderData.error}

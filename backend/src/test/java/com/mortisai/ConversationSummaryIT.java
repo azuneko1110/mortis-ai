@@ -75,4 +75,17 @@ class ConversationSummaryIT {
     @Test void changedSourceContentRejectsTheSnapshotWithoutAdvancingCoverage(){UUID c=conversation();turns(c,4);UUID id=UUID.randomUUID();var batch=start(c,id);jdbc.update("UPDATE messages SET content=content||' Changed after snapshot.' WHERE id=?",batch.turns().getFirst().user().id());summaries.complete(c,id,output(batch));assertThat(summaries.job(c,id).status()).isEqualTo("stale");assertThat(summaries.get(c).coveredThrough()).isZero();assertThat(summaries.get(c).text()).isEmpty();}
     @Test void apiValidationUnreceiptedHistoryAndRecoveryAreSafe(){UUID c=conversation();String path="/api/v1/conversations/"+c+"/summary";assertThat(http.exchange(path,HttpMethod.PUT,new HttpEntity<>(new Edit(0L," ")),String.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);summaries.edit(c,new Edit(0L,"Note"));assertThat(http.exchange(path,HttpMethod.PUT,new HttpEntity<>(new Edit(0L,"Stale")),String.class).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);turns(c,4);UUID job=UUID.randomUUID();summaries.prepare(c,job);summaries.start(c,job);summaries.recover();assertThat(summaries.job(c,job).status()).isEqualTo("failed");assertThat(summaries.get(c).text()).isEqualTo("Note");
         jdbc.update("INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES (?,?,'USER','Legacy orphan',CURRENT_TIMESTAMP)",UUID.randomUUID(),c);assertThatThrownBy(()->summaries.prepare(c,UUID.randomUUID())).isInstanceOf(com.mortisai.common.exception.InvalidReferenceException.class);}
+    @Autowired com.mortisai.character.CompleteCharacterReset completeReset;
+
+    @Test void completeResetRemovesSummarySourceWhileProviderIsRunning() {
+        UUID c=characters.create(new CharacterRequest("Pilot","",null,"","")).id();
+        UUID chat=conversations.create(new CreateConversationRequest("Old chat",c)).id();
+        turns(chat,4);
+        UUID job=UUID.randomUUID();
+        String result=output(start(chat,job));
+        completeReset.reset(c,new com.mortisai.characterstate.CharacterState.Versions(0L,0L,0L));
+        assertThatThrownBy(() -> summaries.complete(chat,job,result)).isInstanceOf(com.mortisai.common.exception.ResourceNotFoundException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation_summary_jobs WHERE id=?",Integer.class,job)).isZero();
+    }
+
 }
