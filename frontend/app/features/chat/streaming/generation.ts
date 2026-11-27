@@ -186,7 +186,7 @@ async function confirmSessionExpired(signal: AbortSignal): Promise<boolean> {
       signal,
     });
     const expired = response.status === 401;
-    await response.body?.cancel().catch(() => {});
+    await response.body?.cancel().catch(() => { });
     if (expired && !signal.aborted) authExpired();
     return expired;
   } catch {
