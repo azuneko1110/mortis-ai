@@ -178,6 +178,13 @@ const server = createServer(async (req, res) => {
         })),
     });
   }
+  if (!extraction && last.includes("[empty-expression]")) {
+    const attempts = requests.filter((r) => r.input.at(-1)?.content === last);
+    text =
+      attempts.length === 1
+        ? "[[mortis-expression:v1]]\n[action] \t [/action]"
+        : "[[mortis-expression:v1]]\n[narration]雨停了。[/narration]\r\n";
+  }
   const expression = !extraction && last.includes("[expression-check]");
   const expressionTimers = [];
   if (expression) {

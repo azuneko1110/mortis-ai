@@ -79,16 +79,26 @@ public class GenerationStore {
         return new Start(user,null,context,character==null?null:character.getId());
     }
     @Transactional public MessageResponse complete(UUID conversationId, UUID requestId, String content) {
+        return complete(conversationId, requestId, content, false);
+    }
+    @Transactional public MessageResponse complete(UUID conversationId, UUID requestId, String content, boolean characterPrompt) {
         var conversation=lockConversation(conversationId);
         var rows=jdbc.queryForList("SELECT * FROM chat_generations WHERE request_id=? AND conversation_id=?",requestId,conversationId);
         if (rows.isEmpty() || !"running".equals(rows.getFirst().get("status"))) throw new GenerationFailure("cancelled");
         var latest=messages.findByConversationIdOrderByCreatedAtDescIdDesc(conversationId,PageRequest.of(0,1));
         if (latest.isEmpty() || !latest.getFirst().getId().equals(rows.getFirst().get("user_message_id"))) throw new GenerationFailure("stale");
+        String participation = content;
+        // A character can be deleted while its provider call is in flight.
+        if (characterPrompt || conversation.getCharacterId() != null) {
+            var reply = CharacterResponseParser.parse(content);
+            if (!reply.hasVisibleContent()) throw new GenerationFailure("unexpected");
+            participation = reply.participationText();
+        }
         var saved=service.createGeneratedAssistant(conversationId,content);
         messages.flush();
         jdbc.update("UPDATE chat_generations SET status='completed',assistant_message_id=?,completed_sequence=nextval('completed_turn_sequence') WHERE request_id=?",saved.id(),requestId);
         var user=messages.findById((UUID)rows.getFirst().get("user_message_id")).orElseThrow(() -> new GenerationFailure("stale"));
-        progressionStore.enqueue(requestId,conversation.getCharacterId(),rows.getFirst(),saved.createdAt(),user.getContent(),content);
+        progressionStore.enqueue(requestId,conversation.getCharacterId(),rows.getFirst(),saved.createdAt(),user.getContent(),participation);
         long sequence=jdbc.queryForObject("SELECT completed_sequence FROM chat_generations WHERE request_id=?",Long.class,requestId);
         invitations.completed(conversation.getCharacterId(),com.mortisai.security.CurrentUser.id(),requestId,sequence,saved.createdAt(),user.getContent());
         return saved;

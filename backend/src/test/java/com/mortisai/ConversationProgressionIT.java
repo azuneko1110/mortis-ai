@@ -210,6 +210,22 @@ class ConversationProgressionIT {
         UUID c=character();enabled(c,true);for(String text:List.of("hello","thank you very much","你好你好你好你好你好你好","abcdefghijklabcdefghijkl")){UUID conv=conversation(c),id=begin(conv,text);generations.complete(conv,id,ASSISTANT);drain();assertThat(row(id).get("reason")).isEqualTo("CONTENT");assertThat(row(id).get("fingerprint")).isNull();}
         UUID id=turn(c,0);drain();assertThat(row(id).toString()).doesNotContain(TEXTS.get(0),ASSISTANT);
     }
+    @Test void plainAndWrappedBodiesHaveIdenticalParticipationWithFreshCreditAvailable() {
+        for (String body : List.of("ok", ASSISTANT)) {
+            for (String tag : List.of("", "dialogue", "narration", "action", "thought")) {
+                UUID character = character(), conversation = conversation(character);
+                enabled(character, true);
+                UUID request = begin(conversation, TEXTS.getFirst());
+                String source = tag.isEmpty() ? body : "[[mortis-expression:v1]]\n[" + tag + "]" + body + "[/" + tag + "]";
+                assertThat(generations.complete(conversation, request, source).content()).isEqualTo(source);
+                drain();
+                boolean qualifies = body.equals(ASSISTANT);
+                assertThat(row(request)).containsEntry("reason", qualifies ? "CREDITED" : "CONTENT")
+                        .containsEntry("credited", qualifies);
+                assertThat(states.get(character).relationship().familiarity()).isEqualTo(qualifies ? 1 : 0);
+            }
+        }
+    }
     @Test void twelveCreditsCapBothDimensionsAcrossConversationsAndResetDoesNotRefillTheBudget() {
         UUID c=character();enabled(c,true);for(int i=0;i<12;i++){turn(c,i);drain();later();}
         assertThat(states.get(c).relationship().familiarity()).isEqualTo(12);assertThat(states.get(c).relationship().trust()).isEqualTo(6);

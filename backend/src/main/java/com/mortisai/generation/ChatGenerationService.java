@@ -68,7 +68,7 @@ public class ChatGenerationService {
             context=lore.enrich(start.characterId(),content,context,s.cancellation);
             if(s.cancellation.isCancelled()) throw new GenerationFailure("cancelled");
             String text=provider.generate(context,s.cancellation,part -> s.send("delta",Map.of("conversationId",s.conversationId,"requestId",s.clientRequestId,"text",part)));
-            accounts.verify(s.actor);s.complete(text);
+            accounts.verify(s.actor);s.complete(text, start.characterId() != null);
         } catch(GenerationFailure e) {s.error(e.code());}
         catch(ResourceNotFoundException e) {s.error("notFound");}
         catch(RuntimeException e) {log.warn("Generation failed with {}",e.getClass().getSimpleName());s.error("unexpected");}
@@ -99,9 +99,9 @@ public class ChatGenerationService {
             if(terminal) return;
             send("completed",Map.of("conversationId",conversationId,"requestId",clientRequestId,"assistantMessageId",assistant.id(),"assistantMessage",assistant));terminal=true;
         }
-        synchronized void complete(String text) {
+        synchronized void complete(String text, boolean characterPrompt) {
             if(terminal) throw new GenerationFailure("cancelled");
-            var assistant=cancellation.ifActive(() -> store.complete(conversationId,requestId,text));
+            var assistant=cancellation.ifActive(() -> store.complete(conversationId,requestId,text,characterPrompt));
             try {completeEvent(assistant);} finally {memoryWorker.submit(requestId);}
         }
         private synchronized boolean claimError(String code) {

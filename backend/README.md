@@ -240,8 +240,8 @@ relationship-state semantics. Structured segment bodies remain bounded to 2048 U
 units. Optional thought segments are fictional character monologue, never provider
 reasoning; OFF still instructs the model to omit them, including in LIGHT_NOVEL.
 
-Raw text is still streamed and persisted unchanged. The frontend parses incrementally
-and escapes content. See the final-segment display exception below. Historical
+Raw text streams as it arrives. Accepted replies persist exactly. The frontend
+parses incrementally and escapes content. See the final-segment display exception below. Historical
 canonical messages, plain dialogue and standalone `*narration*` paragraphs retain
 their existing rendering; inline emphasis stays literal. No records are rewritten,
 and generic assistant chats without a character do not receive this character-only
@@ -258,6 +258,39 @@ Streaming holds possible partial line labels until they resolve; completion and
 reload use the same recovery. Unknown/incomplete final labels, inline/quoted
 brackets, user messages and unversioned paired legacy text remain literal. Recovery
 never updates stored messages, API responses, exports, or provider history.
+
+### Completed character responses
+
+Inside the completion transaction, the backend checks ownership, the running receipt
+and the latest user message before interpreting the character reply. A reply with
+only structural syntax, whitespace, control characters or Unicode format characters
+uses the existing retryable generation error. The saved user message and request ID
+can be reused. A period, a Chinese character or an emoji is sufficient to complete.
+Previously completed receipts replay their stored assistant even when its body looks empty.
+
+The Java parser returns the exact source, its format, the header extent and an ordered
+list of segments. Each segment has a kind, a reading and half-open UTF-16 source and
+body spans. The source between successive body spans identifies the delimiters.
+`visibleText()` copies body slices in order. `participationText()` separates adjacent
+nonempty slices with a newline when neither edge already has whitespace. The existing
+progression policy assesses that projection across all visible segment types. History,
+memory, state evidence, search and exports continue to read the stored source.
+[Parser](src/main/java/com/mortisai/message/CharacterResponseParser.java) · [Response contract](src/main/java/com/mortisai/message/CharacterResponse.java)
+
+| Source case | Completed backend interpretation |
+| --- | --- |
+| v1 marker on its own line | Accept LF, CRLF, leading whitespace and spaces or tabs following the marker. A marker alone at EOF also establishes the header. A marker followed by prose on the same line is literal. Body whitespace is exact. |
+| Flat paired tags | Keep each authored boundary, including adjacent segments of the same kind. A clearly paired body over 2,048 UTF-16 units is classified as recovered. The whole reply is limited to 16,000 units. |
+| Final opener with a missing closer | Recover one unambiguous final body of at most 2,048 units. Ordinary brackets such as `[A]` and `[甲]` survive. Nested, mismatched, partially closed or uncertain spans stay literal. Previously recognized bodies keep their types. |
+| Quotations, escapes and suffixes | Tokens inside paired straight, curly, Chinese or backtick quotes are body text. A backslash protects the following character during recognition. An unresolved quote can leave its span literal. A final `]` inside dialogue is dialogue punctuation. The same character after a closer is a separate literal segment. |
+| Historical bare labels | Recognize line-leading dialogue, action and narration labels from the first line, outside quotations and code fences. A single label needs an attached body. A single spaced label or a region with an unquoted closing tag stays literal. A later ambiguous region preserves earlier established labels. |
+| Historical asterisks | A whole single-asterisk paragraph can mark narration. Preserve its outer spacing and paragraph separators. Inline or repeated asterisks, stars inside quotations, fenced or indented code, escaped stars and ambiguous paragraphs stay literal. |
+
+The shared corpus records the completed Java interpretation alongside the current
+browser observations. Padded headers, quote collisions, bare labels, literal suffixes
+and the presentation of old empty rows are Step 3 compatibility cases. Step 4 owns
+any change to how historical assistant turns are serialized into provider prompts.
+[Shared fixtures](src/test/resources/expression/response-source-v1.json)
 
 ### Expression validation follow-up
 
@@ -280,10 +313,9 @@ Segment bodies must fit the 2048 UTF-16 unit limit and contain no ambiguous
 tag-like bracket syntax. Multiple unclosed or nested tags fall outside this
 recovery. The raw reply still fails [canonical scoring](EXPRESSION_EVALUATION.md#syntax-and-semantic-scoring).
 
-Chat streams provider deltas as they arrive and persists the raw response. Runtime
-generation does not reject or repair a reply after streaming. The offline scorer
-checks the original text for canonical syntax; deterministic fixtures verify prompt
-assembly and rendering, while prose quality requires reviewing generated replies.
+Completion validates visible character content and stores the accepted raw response.
+The offline scorer separately checks the original syntax. Deterministic fixtures verify
+prompt assembly and rendering, while prose quality requires reviewing generated replies.
 
 ### Relationship and mood
 

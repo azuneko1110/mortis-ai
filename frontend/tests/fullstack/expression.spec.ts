@@ -169,3 +169,58 @@ test("Stop discards partial expression; Retry resets parsing and saves one assis
     ).json(),
   ).toHaveLength(2);
 });
+
+test("empty character output keeps the user turn and retries once into narration", async ({
+  page,
+  request,
+}) => {
+  const character = await (
+    await request.post(`${api}/characters`, { data: { name: "Rain" } })
+  ).json();
+  const conv = await (
+    await request.post(`${api}/conversations`, {
+      data: { title: "Rain scene", characterId: character.id },
+    })
+  ).json();
+  const input = `Continue [empty-expression] ${conv.id}`;
+  const history = async () =>
+    (await request.get(`${api}/conversations/${conv.id}/messages`)).json();
+  const attempts = async () => {
+    const calls = await (await request.get(provider)).json();
+    return calls.filter(
+      (call: { input: { content: string }[] }) =>
+        call.input.at(-1)?.content === input,
+    ).length;
+  };
+  await page.goto(`/?conversation=${conv.id}`);
+  await page
+    .getByRole("textbox", { name: "Your message", exact: true })
+    .fill(input);
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const retry = page.getByRole("button", {
+    name: "Retry response",
+    exact: true,
+  });
+  await expect(retry).toBeVisible();
+  const failedHistory = await history();
+  expect(failedHistory).toHaveLength(1);
+  const [user] = failedHistory;
+  expect(user.content).toBe(input);
+  expect(await attempts()).toBe(1);
+
+  await retry.click();
+  const assistant = page.getByRole("article", {
+    name: "Assistant message",
+    exact: true,
+  });
+  await expect(assistant.locator('[data-expression="narration"]')).toHaveText(
+    "雨停了。",
+  );
+  expect(await history()).toEqual([
+    user,
+    expect.objectContaining({
+      content: "[[mortis-expression:v1]]\n[narration]雨停了。[/narration]\r\n",
+    }),
+  ]);
+  expect(await attempts()).toBe(2);
+});

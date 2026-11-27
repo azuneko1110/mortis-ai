@@ -55,20 +55,20 @@ class GenerationTerminalTest {
             fixture.stop("cancelled");
             fixture.stop("timeout");
             fixture.assertError("cancelled", true);
-            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(fixture.session, "complete", "late"))
+            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(fixture.session, "complete", "late", false))
                 .isInstanceOf(GenerationFailure.class);
-            verify(fixture.store, never()).complete(any(), any(), any());
+            verify(fixture.store, never()).complete(any(), any(), any(), anyBoolean());
         }
     }
 
     @Test void persistedCompletionWinsOverLateStop() throws Exception {
         try (var fixture = new Fixture()) {
             var assistant = new MessageResponse(UUID.randomUUID(), fixture.conversation, MessageRole.ASSISTANT, "reply", Instant.now());
-            when(fixture.store.complete(fixture.conversation, fixture.request, "reply")).thenReturn(assistant);
-            ReflectionTestUtils.invokeMethod(fixture.session, "complete", "reply");
+            when(fixture.store.complete(fixture.conversation, fixture.request, "reply", false)).thenReturn(assistant);
+            ReflectionTestUtils.invokeMethod(fixture.session, "complete", "reply", false);
             fixture.stop("timeout");
             fixture.stop("cancelled");
-            verify(fixture.store).complete(fixture.conversation, fixture.request, "reply");
+            verify(fixture.store).complete(fixture.conversation, fixture.request, "reply", false);
             verify(fixture.store, never()).fail(any(), any(), anyBoolean());
             verify(fixture.emitter).send(any(SseEmitter.SseEventBuilder.class));
         }

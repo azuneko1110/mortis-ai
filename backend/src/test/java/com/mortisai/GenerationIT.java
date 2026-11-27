@@ -18,6 +18,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,11 +61,14 @@ class GenerationIT {
     @Autowired GenerationStore generations;
     @Autowired ObjectMapper json;
     @Autowired FakeProvider provider;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.mortisai.memory.MemoryExtractionWorker memoryWorker;
     @LocalServerPort int port;
     @TestConfiguration static class Fakes {@Bean @Primary FakeProvider provider() {return new FakeProvider();}}
     static class FakeProvider implements LlmProvider {
         static final List<String> DEFAULT_CHUNKS = List.of("Hello / ", "你好");
         volatile List<String> chunks = DEFAULT_CHUNKS;
+        volatile Runnable beforeReturn = () -> {};
         volatile String mode="success";volatile ConversationContextBuilder.Context context;
         volatile CountDownLatch entered=new CountDownLatch(1);
         final AtomicBoolean cancelled=new AtomicBoolean();
@@ -77,11 +81,13 @@ class GenerationIT {
             if(mode.equals("fail")) throw new GenerationFailure("rateLimited");
             if(mode.equals("wait")) {while(!cancellation.isCancelled()) {try {Thread.sleep(5);} catch(InterruptedException e) {Thread.currentThread().interrupt();break;}}cancelled.set(true);throw new GenerationFailure("cancelled");}
             reply.subList(1, reply.size()).forEach(delta);
+            beforeReturn.run();
             return String.join("", reply);
         }
     }
     @BeforeEach void clean() {
         provider.chunks = FakeProvider.DEFAULT_CHUNKS;
+        provider.beforeReturn = () -> {};
         jdbc.execute("TRUNCATE character_event_invitations,character_event_invitation_turns,character_turn_progression,character_progression_controls,character_event_progress,character_event_epochs,portrait_cleanup,character_portraits,character_lore_entries,conversation_summary_jobs,conversation_summaries,character_state_evaluation_turns,character_state_evaluations,character_state_settings,character_emotions,character_relationships,memory_llm_turns,memory_llm_jobs,memory_embeddings,memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings,chat_generations,messages,conversations,characters");provider.mode="success";provider.entered=new CountDownLatch(1);provider.cancelled.set(false);}
     @Test void persistsOneTurnAndReplaysCompletedRequestWithoutAnotherProviderCall() {
         UUID conversation=conversation(),request=UUID.randomUUID();
@@ -99,7 +105,7 @@ class GenerationIT {
         assertThat(jdbc.queryForObject("SELECT status FROM chat_generations WHERE conversation_id=?",String.class,conversation)).isEqualTo("completed");
     }
     @ParameterizedTest(name = "{0}")
-    @MethodSource("com.mortisai.ResponseSourceFixture#cases")
+    @MethodSource("visibleReplies")
     void generatedSourceSurvivesStreamingPersistenceReplayAndHistory(ResponseSourceFixture fixture) {
         UUID character = characters.create(new CharacterRequest("Test character", "", null, "", "")).id();
         UUID conversation = conversations.create(new CreateConversationRequest("Source test", character)).id();
@@ -144,6 +150,80 @@ class GenerationIT {
                 .filter(line -> line.startsWith("data:"))
                 .map(line -> json.readTree(line.substring("data:".length())))
                 .toList();
+    }
+
+    static Stream<ResponseSourceFixture> visibleReplies() throws java.io.IOException {
+        return ResponseSourceFixture.cases().stream().filter(f -> f.canonical().hasVisibleContent());
+    }
+
+    static Stream<ResponseSourceFixture> emptyReplies() throws java.io.IOException {
+        return ResponseSourceFixture.cases().stream().filter(f -> !f.canonical().hasVisibleContent());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("emptyReplies")
+    void emptyCharacterGenerationFailsBeforeCompletionAndRetriesTheSameUser(ResponseSourceFixture fixture) {
+        UUID character = characters.create(new CharacterRequest("Quiet", "", null, "", "")).id();
+        UUID conversation = conversations.create(new CreateConversationRequest("Empty reply", character)).id();
+        jdbc.update("INSERT INTO character_progression_controls(character_id,basic_enabled) VALUES (?,TRUE) "
+                + "ON CONFLICT(character_id) DO UPDATE SET basic_enabled=TRUE", character);
+        UUID request = UUID.randomUUID(), internal = generations.key(conversation, request);
+        String path = "/api/v1/conversations/" + conversation;
+        provider.chunks = fixture.utf16Chunks();
+        var frames = generationData(path, request, "Continue the conversation");
+        var user = frames.getFirst().required("userMessage");
+        assertThat(frames.getLast().required("code").asString()).isEqualTo("unexpected");
+        assertThat(frames.getLast().required("userPersisted").asBoolean()).isTrue();
+        assertThat(messages.list(conversation)).extracting(m -> m.id()).containsExactly(UUID.fromString(user.required("id").asString()));
+        assertThat(jdbc.queryForMap("SELECT status,assistant_message_id,completed_sequence,progression_enabled FROM chat_generations WHERE request_id=?", internal))
+                .containsEntry("status","failed").containsEntry("assistant_message_id",null)
+                .containsEntry("completed_sequence",null).containsEntry("progression_enabled",true);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression WHERE generation_id=?", Integer.class, internal)).isZero();
+        assertThat(jdbc.queryForMap("SELECT status,completed_sequence FROM character_event_invitation_turns WHERE generation_id=?", internal))
+                .containsEntry("status","STALE").containsEntry("completed_sequence",null);
+        org.mockito.Mockito.verify(memoryWorker, org.mockito.Mockito.never()).submit(internal);
+
+        provider.chunks = List.of("[[mortis-expression:v1]]\n[narration]雨。[/narration]");
+        var retry = generationData(path, request, "Continue the conversation");
+        assertThat(retry.getFirst().required("userMessage")).isEqualTo(user);
+        var assistant = retry.getLast().required("assistantMessage");
+        assertThat(assistant.required("content").asString()).isEqualTo(provider.chunks.getFirst());
+        assertThat(generationData(path, request, "Continue the conversation").getLast().required("assistantMessage")).isEqualTo(assistant);
+        org.mockito.Mockito.verify(memoryWorker).submit(internal);
+        assertThat(messages.list(conversation)).hasSize(2);
+    }
+
+    @Test void genericMarkupIsOrdinarySourceAndHistoricalEmptyCharacterRepliesRemainInspectable() {
+        String raw = "[[mortis-expression:v1]]\n[dialogue][/dialogue]";
+        UUID conversation = conversation(), request = UUID.randomUUID();
+        String path = "/api/v1/conversations/" + conversation;
+        provider.chunks = List.of(raw);
+        var generic = generationData(path, request, "Hello").getLast().required("assistantMessage");
+        assertThat(generic.required("content").asString()).isEqualTo(raw);
+        // Represent an already completed pre-validation character turn in the disposable database.
+        UUID character = characters.create(new CharacterRequest("Historical", "", null, "", "")).id();
+        jdbc.update("UPDATE conversations SET character_id=? WHERE id=?", character, conversation);
+        assertThat(generationData(path, request, "Hello").getLast().required("assistantMessage")).isEqualTo(generic);
+        var window = http.getForObject(path + "/messages/window?target=" + generic.required("id").asString(), MessageWindow.Window.class);
+        assertThat(window.messages().getLast().content()).isEqualTo(raw);
+    }
+
+    @Test void deletionDuringGenerationKeepsTheOriginalPromptTypeAndRetryUsesTheDetachedChat() {
+        UUID character = characters.create(new CharacterRequest("Temporary", "", null, "", "")).id();
+        UUID conversation = conversations.create(new CreateConversationRequest("Detached", character)).id();
+        UUID request = UUID.randomUUID();
+        String path = "/api/v1/conversations/" + conversation;
+        String raw = "[[mortis-expression:v1]]\n[dialogue][/dialogue]";
+        provider.chunks = List.of(raw);
+        provider.beforeReturn = () -> characters.delete(character);
+        var frames = generationData(path, request, "Hello");
+        assertThat(frames.getLast().required("code").asString()).isEqualTo("unexpected");
+        assertThat(conversations.get(conversation).characterId()).isNull();
+        assertThat(messages.list(conversation)).hasSize(1);
+        provider.beforeReturn = () -> {};
+        var retry = generationData(path, request, "Hello");
+        assertThat(retry.getFirst().required("userMessage")).isEqualTo(frames.getFirst().required("userMessage"));
+        assertThat(retry.getLast().required("assistantMessage").required("content").asString()).isEqualTo(raw);
     }
 
     @Test void anUnpairedSurrogateCannotCompleteWithReplacementText() {
