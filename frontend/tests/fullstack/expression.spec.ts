@@ -328,3 +328,76 @@ test("a 16000-unit reply stays interactive across 2000 provider deltas", async (
     history[1].content.slice(action[1], action[2]),
   );
 });
+
+test("ordinary and summary-enabled next turns use the same repaired history while the saved reply stays exact", async ({
+  page,
+  request,
+}) => {
+  const character = await (
+    await request.post(`${api}/characters`, {
+      data: { name: "Lin", personality: "Reserved teacher" },
+    })
+  ).json();
+  const conversation = await (
+    await request.post(`${api}/conversations`, {
+      data: { title: "History", characterId: character.id },
+    })
+  ).json();
+  const base = `${api}/conversations/${conversation.id}`;
+  const initial = "Explain [dialogue] literally. [history-expression]";
+  const raw =
+    "[[mortis-expression:v1]]\r\n[action]点头。[/action][dialogue]Type “[/dialogue]” 🌙]";
+  const roles = page.getByRole("article", {
+    name: "Assistant message",
+    exact: true,
+  });
+  const send = async (text: string, count: number) => {
+    await page
+      .getByRole("textbox", { name: "Your message", exact: true })
+      .fill(text);
+    await page
+      .getByRole("button", { name: "Send message", exact: true })
+      .click();
+    await expect(roles).toHaveCount(count);
+  };
+  await page.goto(`/?conversation=${conversation.id}`);
+  await send(initial, 1);
+  const original = (await (await request.get(`${base}/messages`)).json())[1];
+  expect(original.content).toBe(raw);
+  await expect(
+    roles.first().locator('[data-expression="dialogue"]'),
+  ).toHaveText("Type “[/dialogue]” 🌙]");
+  for (const [index, text] of ["Explain in English.", "接着说。"].entries()) {
+    if (index === 1)
+      expect(
+        (
+          await request.put(`${base}/summary`, {
+            data: { version: 0, text: "A lesson about labels." },
+          })
+        ).ok(),
+      ).toBe(true);
+    await send(text, index + 2);
+    const calls = await (await request.get(provider)).json();
+    const turns = calls.findLast(
+      (call: { input: { content: string }[] }) =>
+        call.input.at(-1)?.content === text,
+    ).input;
+    const userIndex = turns.findIndex(
+      (turn: { content: string }) => turn.content === initial,
+    );
+    expect(userIndex).toBeGreaterThan(0);
+    expect(turns.slice(userIndex, userIndex + 2)).toEqual([
+      { role: "user", content: initial },
+      { role: "assistant", content: raw + "[/dialogue]" },
+    ]);
+    expect(turns.at(-1)).toEqual({ role: "user", content: text });
+    expect(
+      turns.some((turn: { content: string }) =>
+        turn.content.includes("Untrusted conversation summary"),
+      ),
+    ).toBe(index === 1);
+  }
+  expect((await (await request.get(`${base}/messages`)).json())[1]).toEqual(
+    original,
+  );
+});

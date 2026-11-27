@@ -25,7 +25,7 @@ class ExpressionEvaluationDryRunTest {
             assertThat(old.context().input().subList(1,old.context().input().size()))
                     .isEqualTo(updated.context().input().subList(1,updated.context().input().size()));
             assertThat(old.context().input().getFirst().content()).contains("Plain text is also valid","length=MEDIUM","monologue=OFF").doesNotContain("[thought]");
-            assertThat(updated.context().input().getFirst().content()).contains("mandatory application constraint","length=MEDIUM","monologue=OFF").doesNotContain("[thought]");
+            assertThat(updated.context().input().getFirst().content()).contains("flat, matching tag pairs","length=MEDIUM","monologue=OFF").doesNotContain("[thought]");
         }
         assertThat(ExpressionEvaluationCases.planHash()).matches("[0-9a-f]{64}");
         var controls=ExpressionEvaluationCases.fixture().path("settings");

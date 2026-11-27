@@ -143,7 +143,7 @@ class GenerationIT {
         provider.chunks = FakeProvider.DEFAULT_CHUNKS;
         assertThat(send(conversation, UUID.randomUUID(), "Continue").getBody()).contains("event:completed");
         assertThat(provider.context.input()).endsWith(new ConversationContextBuilder.Turn("user", "Hello"),
-                new ConversationContextBuilder.Turn("assistant", fixture.source()),
+                new ConversationContextBuilder.Turn("assistant", fixture.characterHistory()),
                 new ConversationContextBuilder.Turn("user", "Continue"));
         assertThat(messages.list(conversation)).startsWith(saved.getFirst(), saved.getLast());
     }
@@ -254,6 +254,7 @@ class GenerationIT {
         assertThat(json.<JsonNode>valueToTree(window.messages().getLast().presentation())).isEqualTo(view);
         provider.beforeReturn = () -> {};
         var generic = generationData(path, UUID.randomUUID(), "Continue").getLast().required("assistantMessage");
+        assertThat(provider.context.input()).contains(new ConversationContextBuilder.Turn("assistant", "*雨停了。*"));
         assertThat(generic.required("presentation").required("mode").asString()).isEqualTo("generic");
         assertThat(messages.list(conversation).getLast().presentation().segments())
                 .containsExactly(new ReplyPresentation.Span("dialogue", 0, provider.chunks.getFirst().length()));

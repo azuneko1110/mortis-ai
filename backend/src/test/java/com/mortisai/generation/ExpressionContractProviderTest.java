@@ -4,6 +4,8 @@ import com.mortisai.ResponseSourceFixture;
 import com.mortisai.character.Character;
 import com.mortisai.character.*;
 import com.mortisai.message.MessageRole;
+import com.mortisai.characterstate.CharacterState;
+import static com.mortisai.characterstate.CharacterState.*;
 import com.mortisai.message.dto.MessageResponse;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -79,10 +81,22 @@ class ExpressionContractProviderTest {
     }
 
     @ParameterizedTest @MethodSource("replies")
-    void canonicalGuidanceReachesXaiWithoutChangingRawStreamingOrHistory(
+    void bothWireFormatsPreserveCharacterGuidanceAndTypedHistory(
             ExpressionStyle style, boolean monologue, String output) throws Exception {
         var json = JsonMapper.builder().build();
-        var character = new Character("Quiet", "", null, "PERSONALITY_KEEP", "AUTHORED_KEEP", Instant.EPOCH);
+        String persona = switch (style) {
+            case DIALOGUE -> "Reserved teacher who explains technical ideas precisely";
+            case ROLEPLAY -> "Expressive and energetic drummer";
+            case LIGHT_NOVEL -> "Observant storyteller";
+        };
+        var character = new Character("Kai", "", null, persona, "Speak in the user’s language", Instant.EPOCH);
+        boolean quiet = style == ExpressionStyle.DIALOGUE;
+        character.setResponseLength(quiet ? ResponseLength.SHORT : ResponseLength.DETAILED);
+        character.setInitiative(quiet ? InitiativeLevel.LOW : InitiativeLevel.HIGH);
+        var stage = quiet ? Stage.STRANGER : Stage.FAMILIAR;
+        var state = CharacterState.context(new View(character.getId(),
+                new Relationship(quiet ? 0 : 50, quiet ? 0 : 50, stage, Instant.EPOCH, 0),
+                new Emotion(Mood.CALM, 20, Instant.EPOCH, 0), new Settings(Mode.MANUAL, 0)));
         character.setExpressionStyle(style);
         character.setInternalMonologueEnabled(monologue);
         character.setExampleDialogues(List.of(new ExampleDialogue("EXAMPLE_USER_KEEP", "EXAMPLE_ASSISTANT_KEEP")));
@@ -91,7 +105,7 @@ class ExpressionContractProviderTest {
                 message("OLD_DROP", MessageRole.USER),
                 message("HISTORY_USER_KEEP", MessageRole.USER),
                 message("*Historical narration*\n\nHISTORY_ASSISTANT_KEEP", MessageRole.ASSISTANT),
-                message("Just dialogue, please.", MessageRole.USER)), "MEMORY_KEEP", "STATE_KEEP", "EVENT_KEEP");
+                message("Just dialogue, please.", MessageRole.USER)), "MEMORY_KEEP", state, "EVENT_KEEP").withSummary("SUMMARY_KEEP").withLore("LORE_KEEP");
         var before = List.copyOf(context.input());
         var captured = new AtomicReference<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -111,31 +125,38 @@ class ExpressionContractProviderTest {
         });
         server.start();
         try {
-            var provider = new XaiGrokLlmProvider(new XaiSettings("fixture-only", "grok-4.7",
-                    "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", 5, 1024), json);
-            var deltas = new ArrayList<String>();
-            assertThat(provider.generate(context, new Cancellation(), deltas::add)).isEqualTo(output);
-            assertThat(deltas).hasSizeGreaterThan(1);
-            assertThat(String.join("", deltas)).isEqualTo(output);
-            assertThat(context.input()).isEqualTo(before);
-            var request = json.readTree(captured.get());
-            assertThat(request.path("text").isMissingNode()).isTrue();
-            String system = request.path("input").get(0).path("content").asText();
-            assertThat(system).contains("style=" + style, "mandatory application constraint",
-                    "Use dialogue segments even for dialogue-only replies", "[[mortis-expression:v1]]",
-                    "PERSONALITY_KEEP", "AUTHORED_KEEP", "STATE_KEEP", "EVENT_KEEP");
-            assertThat(system).doesNotContain("Plain text is also valid");
-            if (monologue) assertThat(system).contains("[thought]fictional text[/thought]");
-            else assertThat(system).contains("Omit thought segments").doesNotContain("[thought]");
-            var actual = new ArrayList<ConversationContextBuilder.Turn>();
-            for (var turn : request.path("input")) {
-                actual.add(new ConversationContextBuilder.Turn(turn.path("role").asText(), turn.path("content").asText()));
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            for (LlmProvider provider : List.of(
+                    new OpenAiLlmProvider(new LlmSettings("fixture-only", "fixture", url, 5, 3, 16000, 1024), json),
+                    new XaiGrokLlmProvider(new XaiSettings("fixture-only", "fixture", url, 5, 1024), json))) {
+                var deltas = new ArrayList<String>();
+                assertThat(provider.generate(context, new Cancellation(), deltas::add)).isEqualTo(output);
+                assertThat(deltas).hasSizeGreaterThan(1);
+                assertThat(String.join("", deltas)).isEqualTo(output);
+                var request = json.readTree(captured.get());
+                assertThat(request.has("text")).isFalse();
+                var actual = new ArrayList<ConversationContextBuilder.Turn>();
+                for (var t : request.required("input")) {
+                    actual.add(new ConversationContextBuilder.Turn(t.required("role").asString(), t.required("content").asString()));
+                }
+                if (provider instanceof OpenAiLlmProvider) assertThat(actual).isEqualTo(before);
+                else {
+                    assertThat(actual.getFirst().content()).contains("Application constraints:", "Character guidance, subordinate");
+                    assertThat(actual.subList(1, actual.size())).isEqualTo(before.stream()
+                            .filter(t -> !Set.of("system", "developer").contains(t.role())).toList());
+                }
+                String instructions = actual.stream().filter(t -> Set.of("system", "developer").contains(t.role()))
+                        .map(ConversationContextBuilder.Turn::content).collect(java.util.stream.Collectors.joining("\n"));
+                assertThat(instructions).contains("Kai", persona, "Speak in the user’s language", "style="+style,
+                        "length="+character.getResponseLength(), "Character initiative ("+character.getInitiative()+")",
+                        "Relationship stage: "+stage, "Mood: CALM", "Respect boundaries", "EVENT_KEEP", "flat, matching tag pairs");
+                if (monologue) assertThat(instructions).contains("[thought]fictional thought[/thought]");
+                else assertThat(instructions).contains("Omit fictional thoughts").doesNotContain("[thought]");
+                assertThat(request.toString()).contains("EXAMPLE_USER_KEEP", "EXAMPLE_ASSISTANT_KEEP", "MEMORY_KEEP", "SUMMARY_KEEP", "LORE_KEEP");
+                assertThat(actual).extracting(ConversationContextBuilder.Turn::content).doesNotContain("OLD_DROP")
+                        .endsWith("HISTORY_USER_KEEP", "[[mortis-expression:v1]]\n[narration]Historical narration[/narration][dialogue]\n\nHISTORY_ASSISTANT_KEEP[/dialogue]", "Just dialogue, please.");
             }
-            assertThat(actual.subList(1, actual.size())).isEqualTo(
-                    before.stream().filter(turn -> !Set.of("system", "developer").contains(turn.role())).toList());
-            assertThat(actual).extracting(ConversationContextBuilder.Turn::content)
-                    .doesNotContain("OLD_DROP").endsWith("HISTORY_USER_KEEP",
-                            "*Historical narration*\n\nHISTORY_ASSISTANT_KEEP", "Just dialogue, please.");
+            assertThat(context.input()).isEqualTo(before);
         } finally {
             server.stop(0);
         }

@@ -8,7 +8,7 @@ import java.util.Objects;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The frontend consumes the presentation observations from this same corpus. */
-public record ResponseSourceFixture(String id, String source, Canonical canonical) {
+public record ResponseSourceFixture(String id, String source, String characterHistory, Canonical canonical) {
     public record ExpectedSegment(Kind kind, Reading reading, String text, int start, int end) {}
     public record Canonical(Format format, List<ExpectedSegment> segments, boolean hasVisibleContent) {}
 
@@ -19,7 +19,7 @@ public record ResponseSourceFixture(String id, String source, Canonical canonica
             var json = JsonMapper.builder().build();
             for (var row : json.readTree(input).required("cases")) {
                 fixtures.add(new ResponseSourceFixture(row.required("id").asString(), row.required("source").asString(),
-                        json.treeToValue(row.required("canonical"), Canonical.class)));
+                        row.required("characterHistory").asString(), json.treeToValue(row.required("canonical"), Canonical.class)));
             }
             return fixtures;
         }

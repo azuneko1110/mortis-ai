@@ -178,6 +178,9 @@ const server = createServer(async (req, res) => {
         })),
     });
   }
+  if (!extraction && last.includes("[history-expression]"))
+    text =
+      "[[mortis-expression:v1]]\r\n[action]点头。[/action][dialogue]Type “[/dialogue]” 🌙]";
   if (!extraction && last.includes("[empty-expression]")) {
     const attempts = requests.filter((r) => r.input.at(-1)?.content === last);
     text =

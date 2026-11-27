@@ -219,26 +219,24 @@ SHORT/DETAILED. Omitted/null preference fields preserve values on PUT; original
 text fields retain replacement semantics. Personality and current user boundaries
 remain authoritative; these are model instructions, not deterministic behavior.
 
-Visible structured assistant text starts with `[[mortis-expression:v1]]` plus LF,
-then flat `[dialogue]`, `[action]`, `[thought]`, or `[narration]` blocks and matching
-closing tags. Guidance now requires this existing syntax for every newly generated
-character reply, including DIALOGUE and dialogue-only requests. Prose belongs inside
-segments: speech in dialogue, physical actions in action, descriptive prose in
-narration. Plain text, standalone asterisk narration and bare labels are not offered
-as alternative generation formats. Output syntax is an application constraint;
-character-authored guidance and examples still govern content and tone.
+Every character reply starts with `[[mortis-expression:v1]]` on its own line.
+All prose goes inside flat, paired dialogue, action, narration or enabled fictional
+thought tags. The system prompt gives one short inline template per allowed type.
+Dialogue, narration or action can each stand alone, even in a one-word reply.
+DIALOGUE favors speech, ROLEPLAY allows concise action and scene detail, and
+LIGHT_NOVEL develops atmosphere and interactions when appropriate. The length
+setting adjusts detail. Character-authored voice, the current request, boundaries,
+initiative and portrayal state continue to guide the writing. Monologue OFF
+omits fictional thoughts. Private model reasoning has no presentation type.
 
-DIALOGUE prioritizes natural speech with narration only for relevant context.
-ROLEPLAY encourages speech mixed with concise scene-grounded physical actions,
-avoiding repetitive gestures and formulaic action/speech patterns. LIGHT_NOVEL
-encourages coherent descriptions of actions, environment, atmosphere and interactions,
-with a more narrative reading experience when supported by the scene. Response
-length controls overall detail, not whether narration exists. Personality remains
-more important than verbosity; simple replies may stay short, and narration is not
-required in every reply. None of these preferences overrides user boundaries or
-relationship-state semantics. Structured segment bodies remain bounded to 2048 UTF-16
-units. Optional thought segments are fictional character monologue, never provider
-reasoning; OFF still instructs the model to omit them, including in LIGHT_NOVEL.
+The previous prompt explained tag closure several times, asked the model to count
+UTF-16 units, and ended with a hallway scene containing three different segment
+types. The parser already implements the 2,048-unit recognition boundary and the
+transport enforces the 16,000-unit message limit. Across all 18 combinations of
+style, length and monologue, the expression instructions at revision `9821f1c`
+occupied 2,560–3,078 characters. The revised instructions occupy 930–1,039.
+The separate system, persona, authored example and enrichment blocks have their
+own budgets and precedence. These counts measure the expression block alone.
 
 The provider streams the original text. The generation service sends that text and
 its display ranges together. PostgreSQL stores the exact accepted source. The message
@@ -260,7 +258,7 @@ list of segments. Each segment has a kind, a reading and half-open UTF-16 source
 body spans. The source between successive body spans identifies the delimiters.
 `visibleText()` copies body slices in order. `participationText()` separates adjacent
 nonempty slices with a newline when neither edge already has whitespace. The existing
-progression policy assesses that projection across all visible segment types. History,
+progression policy assesses that projection across all visible segment types. Summary evidence,
 memory, state evidence, search and exports continue to read the stored source.
 [Parser](src/main/java/com/mortisai/message/CharacterResponseParser.java) · [Response contract](src/main/java/com/mortisai/message/CharacterResponse.java)
 
@@ -272,6 +270,56 @@ memory, state evidence, search and exports continue to read the stored source.
 | Quotations, escapes and suffixes | Tokens inside paired straight, curly, Chinese or backtick quotes are body text. A backslash protects the following character during recognition. An unresolved quote can leave its span literal. A final `]` inside dialogue is dialogue punctuation. The same character after a closer is a separate literal segment. |
 | Historical bare labels | Recognize line-leading dialogue, action and narration labels from the first line, outside quotations and code fences. A single label needs an attached body. A single spaced label or a region with an unquoted closing tag stays literal. A later ambiguous region preserves earlier established labels. |
 | Historical asterisks | A whole single-asterisk paragraph can mark narration. Preserve its outer spacing and paragraph separators. Inline or repeated asterisks, stars inside quotations, fenced or indented code, escaped stars and ambiguous paragraphs stay literal. |
+
+### Historical assistant text in provider requests
+
+The stored transcript supplies the exact API `content` and the source addressed
+by presentation ranges. `visibleText()` joins visible segment bodies.
+`participationText()` separates adjacent bodies for relationship eligibility.
+Ordinary character generation has a separate, context-only projection that keeps
+the types and authored boundaries in the history sent to the model.
+
+| Source in an attached character chat | Assistant history sent on the next turn |
+| --- | --- |
+| Paired v1, including padded/CRLF headers, quoted tokens, over-length paired bodies and literal punctuation | Exact source. |
+| A confidently recovered final v1 opener | Append its matching closer when the completed candidate passes the check below. Keep the header, all body text, and whitespace exactly as written. |
+| Recognized bare labels or whole-asterisk narration | Wrap each canonically recognized body in a matching v1 pair under a single header. Preserve dialogue, separators, punctuation, authorship order and adjacent same-type boundaries. |
+| Plain text, empty-looking rows, ambiguous or mixed literal markup, unsafe or over-limit conversions | Exact source. |
+
+Before accepting a conversion, `CharacterHistoryText` runs the candidate through
+the same Java parser. Each semantic body must be paired, with the original kind
+and exact text at the same position in the segment sequence. Inter-segment
+whitespace is compared too. This catches, for example, a final backslash that
+would escape a newly inserted closing tag. A bracket inside speech survives.
+In the example below, the only addition to the provider history is the final
+closing tag.
+
+```text
+[[mortis-expression:v1]]
+[action]点头。[/action][dialogue]Type “[/dialogue]” 🌙]
+```
+
+```text
+[[mortis-expression:v1]]
+[action]点头。[/action][dialogue]Type “[/dialogue]” 🌙][/dialogue]
+```
+
+The active character prompt selects this policy. Attached imports and manual
+assistant rows receive the same conservative reading when selected. The summary
+route selects only receipted completed turns. Generic and detached chats
+forward the original history, including messages whose presentation can still
+use evidence of a former character. User messages and authored character examples
+always retain their original content in their existing roles.
+
+Both history builders charge the resulting UTF-16 length against the configured
+recent-history budget. Ordinary history selects whole messages newest first.
+Summary-enabled generation reserves the current user turn and selects whole
+completed pairs after the coverage cursor. When the next selection would exceed
+the budget, selection stops. Neither path clips tags or bodies. The summary,
+memory and state generation paths continue to use their own source and evidence
+rules. OpenAI preserves the application and developer roles. xAI combines their
+labelled sections in its system message. Both receive identical historical roles
+and bodies. [Bilingual quality review](EXPRESSION_EVALUATION.md#bilingual-character-writing-review)
 
 ### Message presentation and streaming
 

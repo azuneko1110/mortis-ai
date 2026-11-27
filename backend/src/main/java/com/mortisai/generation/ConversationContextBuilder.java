@@ -1,6 +1,7 @@
 package com.mortisai.generation;
 
 import com.mortisai.character.Character;
+import com.mortisai.message.CharacterHistoryText;
 import com.mortisai.message.dto.MessageResponse;
 import java.util.*;
 import org.springframework.stereotype.Component;
@@ -74,9 +75,10 @@ public class ConversationContextBuilder {
         int remaining = settings.contextCharacters;
         for (int i = chronological.size() - 1; i >= 0 && history.size() < settings.historyLimit; i--) {
             var message = chronological.get(i);
-            if (message.content().length() > remaining) break;
-            remaining -= message.content().length();
-            history.add(new Turn(message.role().name().toLowerCase(Locale.ROOT), message.content()));
+            String content = CharacterHistoryText.forTurn(message, character != null);
+            if (content.length() > remaining) break;
+            remaining -= content.length();
+            history.add(new Turn(message.role().name().toLowerCase(Locale.ROOT), content));
         }
         Collections.reverse(history); turns.addAll(history);
         return new Context(List.copyOf(turns),character!=null && memoryJson!=null?prefixSize:-1,settings.contextCharacters-remaining,prefixSize);

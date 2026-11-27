@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "closed-dialogue-control",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]",
       "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]",
       "observedBlocks": [
         {
@@ -26,6 +27,7 @@
     },
     {
       "id": "extra-bracket-in-dialogue",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。][/dialogue]",
       "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。][/dialogue]",
       "observedBlocks": [
         {
@@ -50,6 +52,7 @@
     },
     {
       "id": "extra-bracket-after-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]]",
       "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。[/dialogue]]",
       "observedBlocks": [
         {
@@ -81,6 +84,7 @@
     },
     {
       "id": "extra-bracket-in-unclosed-dialogue",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。][/dialogue]",
       "source": "[[mortis-expression:v1]]\n[dialogue]有空就来敲门。]",
       "observedBlocks": [
         {
@@ -105,6 +109,7 @@
     },
     {
       "id": "extra-bracket-in-plain-dialogue",
+      "characterHistory": "有空就来敲门。]",
       "source": "有空就来敲门。]",
       "observedBlocks": [
         {
@@ -128,6 +133,7 @@
     },
     {
       "id": "extra-bracket-after-narration-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]门开了。[/narration]]",
       "source": "[[mortis-expression:v1]]\n[narration]门开了。[/narration]]",
       "observedBlocks": [
         {
@@ -163,6 +169,7 @@
     },
     {
       "id": "indented-plain-paragraphs",
+      "characterHistory": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   ",
       "source": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   ",
       "observedBlocks": [
         {
@@ -186,6 +193,7 @@
     },
     {
       "id": "padded-v1-header",
+      "characterHistory": "\n [[mortis-expression:v1]]\n[narration]门开了。[/narration][dialogue]Hello.[/dialogue]\t\r\n",
       "source": "\n [[mortis-expression:v1]]\n[narration]门开了。[/narration][dialogue]Hello.[/dialogue]\t\r\n",
       "observedBlocks": [
         {
@@ -224,6 +232,7 @@
     },
     {
       "id": "crlf-header",
+      "characterHistory": "[[mortis-expression:v1]]\r\n[dialogue]“Hello.”[/dialogue]",
       "source": "[[mortis-expression:v1]]\r\n[dialogue]“Hello.”[/dialogue]",
       "observedBlocks": [
         {
@@ -248,6 +257,7 @@
     },
     {
       "id": "multiline-unicode-dialogue",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n[/dialogue]",
       "source": "[[mortis-expression:v1]]\n[dialogue]\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n[/dialogue]",
       "observedBlocks": [
         {
@@ -271,6 +281,7 @@
     },
     {
       "id": "narration-only",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]窗外很安静。[/narration]",
       "source": "[[mortis-expression:v1]]\n[narration]窗外很安静。[/narration]",
       "observedBlocks": [
         {
@@ -294,6 +305,7 @@
     },
     {
       "id": "alternating-types",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]Dusk.[/narration][dialogue]谁？[/dialogue][action]敲门。[/action][thought]Maybe…[/thought][dialogue]Come in.[/dialogue]",
       "source": "[[mortis-expression:v1]]\n[narration]Dusk.[/narration][dialogue]谁？[/dialogue][action]敲门。[/action][thought]Maybe…[/thought][dialogue]Come in.[/dialogue]",
       "observedBlocks": [
         {
@@ -361,6 +373,7 @@
     },
     {
       "id": "header-only",
+      "characterHistory": "[[mortis-expression:v1]]\n",
       "source": "[[mortis-expression:v1]]\n",
       "observedBlocks": [],
       "knownLimitation": "Pre-Step 3 observation: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
@@ -372,6 +385,7 @@
     },
     {
       "id": "empty-structured-body",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue][/dialogue]",
       "source": "[[mortis-expression:v1]]\n[dialogue][/dialogue]",
       "observedBlocks": [],
       "knownLimitation": "Pre-Step 3 observation: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
@@ -391,6 +405,7 @@
     },
     {
       "id": "whitespace-only-structured-body",
+      "characterHistory": "[[mortis-expression:v1]]\n[action] \t\r\n [/action]",
       "source": "[[mortis-expression:v1]]\n[action] \t\r\n [/action]",
       "observedBlocks": [
         {
@@ -415,6 +430,7 @@
     },
     {
       "id": "short-plain-reply",
+      "characterHistory": "ok",
       "source": "ok",
       "observedBlocks": [
         {
@@ -438,6 +454,7 @@
     },
     {
       "id": "short-wrapped-reply",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]ok[/dialogue]",
       "source": "[[mortis-expression:v1]]\n[dialogue]ok[/dialogue]",
       "observedBlocks": [
         {
@@ -461,6 +478,7 @@
     },
     {
       "id": "legacy-bare-labels",
+      "characterHistory": "[[mortis-expression:v1]]\n[action]她抬头。\n[/action][dialogue]Hello.[/dialogue]",
       "source": "[action]她抬头。\n[dialogue]Hello.",
       "observedBlocks": [
         {
@@ -495,6 +513,7 @@
     },
     {
       "id": "legacy-paired-tags",
+      "characterHistory": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]",
       "source": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]",
       "observedBlocks": [
         {
@@ -518,6 +537,7 @@
     },
     {
       "id": "legacy-asterisk-paragraph",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]她抬头。[/narration][dialogue]\n\n“Hello, *friend*.”[/dialogue]",
       "source": "*她抬头。*\n\n“Hello, *friend*.”",
       "observedBlocks": [
         {
@@ -552,6 +572,7 @@
     },
     {
       "id": "unclosed-final-narration-with-ascii-brackets",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]Look at [A].[/narration]",
       "source": "[[mortis-expression:v1]]\n[narration]Look at [A].",
       "observedBlocks": [
         {
@@ -582,6 +603,7 @@
     },
     {
       "id": "quoted-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]Type “[/dialogue]” here.[/dialogue]",
       "source": "[[mortis-expression:v1]]\n[dialogue]Type “[/dialogue]” here.[/dialogue]",
       "observedBlocks": [
         {
@@ -606,6 +628,7 @@
     },
     {
       "id": "multiple-empty-segments",
+      "characterHistory": "[[mortis-expression:v1]]\n[action][/action]\r\n[thought]\t[/thought]",
       "source": "[[mortis-expression:v1]]\n[action][/action]\r\n[thought]\t[/thought]",
       "observedBlocks": [
         {
@@ -643,6 +666,7 @@
     },
     {
       "id": "adjacent-dialogue-bodies",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]One[/dialogue][dialogue]Two[/dialogue]",
       "source": "[[mortis-expression:v1]]\n[dialogue]One[/dialogue][dialogue]Two[/dialogue]",
       "observedBlocks": [
         {
@@ -674,6 +698,7 @@
     },
     {
       "id": "wrong-closer-after-valid",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]Rain.[/narration][action]Oops[/thought][dialogue]Next.[/dialogue]",
       "source": "[[mortis-expression:v1]]\n[narration]Rain.[/narration][action]Oops[/thought][dialogue]Next.[/dialogue]",
       "observedBlocks": [
         {
@@ -715,6 +740,7 @@
     },
     {
       "id": "nested-between-valid",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]First.[/dialogue][action]A[thought]B[/thought]C[/action][narration]Last.[/narration]",
       "source": "[[mortis-expression:v1]]\n[dialogue]First.[/dialogue][action]A[thought]B[/thought]C[/action][narration]Last.[/narration]",
       "observedBlocks": [
         {
@@ -756,6 +782,7 @@
     },
     {
       "id": "partial-final-close",
+      "characterHistory": "[[mortis-expression:v1]]\n[narration]Look at [draft].[/narration][action]Turn[/act",
       "source": "[[mortis-expression:v1]]\n[narration]Look at [draft].[/narration][action]Turn[/act",
       "observedBlocks": [
         {
@@ -800,6 +827,7 @@
     },
     {
       "id": "legacy-label-literal",
+      "characterHistory": "[action] is the literal label to type.",
       "source": "[action] is the literal label to type.",
       "observedBlocks": [
         {
@@ -824,6 +852,7 @@
     },
     {
       "id": "legacy-mixed-pairs",
+      "characterHistory": "[action]Wave.\n[dialogue]Wait.[/dialogue]",
       "source": "[action]Wave.\n[dialogue]Wait.[/dialogue]",
       "observedBlocks": [
         {
@@ -855,6 +884,7 @@
     },
     {
       "id": "legacy-fenced-label",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]One.\n```text\n[action]example\n```\n[/dialogue][action]Wave.[/action]",
       "source": "[dialogue]One.\n```text\n[action]example\n```\n[action]Wave.",
       "observedBlocks": [
         {
@@ -889,6 +919,7 @@
     },
     {
       "id": "header-inline-literal",
+      "characterHistory": "[[mortis-expression:v1]] is the header.",
       "source": "[[mortis-expression:v1]] is the header.",
       "observedBlocks": [
         {
@@ -912,6 +943,7 @@
     },
     {
       "id": "punctuation-emoji-action",
+      "characterHistory": "[[mortis-expression:v1]]\n[action]……🌙！[/action]",
       "source": "[[mortis-expression:v1]]\n[action]……🌙！[/action]",
       "observedBlocks": [
         {
@@ -935,6 +967,7 @@
     },
     {
       "id": "unmatched-top-level-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[/action][thought]Still here.[/thought]",
       "source": "[[mortis-expression:v1]]\n[/action][thought]Still here.[/thought]",
       "observedBlocks": [
         {
@@ -969,6 +1002,7 @@
     },
     {
       "id": "legacy-quoted-line-label",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]她照着念：“\n[action]英文标签\n”。\n[/dialogue][action]点头。[/action]",
       "source": "[dialogue]她照着念：“\n[action]英文标签\n”。\n[action]点头。",
       "observedBlocks": [
         {
@@ -1004,6 +1038,7 @@
     },
     {
       "id": "legacy-quoted-closer",
+      "characterHistory": "[[mortis-expression:v1]]\n[dialogue]Type “[/dialogue]” here.[/dialogue]",
       "source": "[dialogue]Type “[/dialogue]” here.",
       "observedBlocks": [
         {

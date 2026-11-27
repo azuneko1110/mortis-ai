@@ -66,7 +66,7 @@ public class ChatGenerationService {
             if (start.assistant()!=null) { s.completeEvent(start.assistant());return; }
             deadline=timers.schedule(() -> s.stop("timeout"),provider.timeoutSeconds(),TimeUnit.SECONDS);
             heartbeat=timers.scheduleAtFixedRate(() -> {try {accounts.verify(s.actor);s.emitter.send(SseEmitter.event().comment("keepalive"));} catch(IOException|RuntimeException e) {s.stop("cancelled");}},1,1,TimeUnit.SECONDS);
-            var context=summaries.enrich(s.conversationId,s.user,start.context());
+            var context=summaries.enrich(s.conversationId,s.user,start.context(),start.characterId()!=null);
             context=retrieval.retrieve(start.characterId(),content,context,s.cancellation);
             context=lore.enrich(start.characterId(),content,context,s.cancellation);
             if(s.cancellation.isCancelled()) throw new GenerationFailure("cancelled");
