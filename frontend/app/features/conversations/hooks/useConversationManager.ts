@@ -1,12 +1,14 @@
+import {
+  displaySegments,
+  type BodySpan,
+  type PresentationMode,
+  type DisplaySegment,
+} from "../../chat/expression/presentation";
+import { LegacyReplyStream } from "../../chat/expression/blocks";
 import { notifyCompletedTurn } from "~/features/character-state/progressionRefresh";
 import { useCsrf } from "~/lib/auth/CsrfForm";
 import { useProtectedSession } from "~/lib/auth/ProtectedSession";
 import { useLogout } from "~/lib/auth/LogoutProvider";
-import {
-  ExpressionParser,
-  appendSegments,
-  type ExpressionSegment,
-} from "../../chat/expression/parser";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useNavigate,
@@ -75,7 +77,8 @@ export function useConversationManager(
       {
         requestId: string;
         text: string;
-        segments?: ExpressionSegment[];
+        segments?: readonly DisplaySegment[];
+        mode?: PresentationMode;
         user?: ChatMessage;
         assistant?: ChatMessage;
       }
@@ -270,8 +273,13 @@ export function useConversationManager(
       id = result.value.id;
       welcome.current = id;
     }
-    const parser = new ExpressionParser();
-    let committedSegments: ExpressionSegment[] = [];
+    let compatibilityParser: LegacyReplyStream | undefined;
+    let mode: PresentationMode | undefined;
+    const spans: BodySpan[] = [];
+    const committed: DisplaySegment[] = [];
+    let stable = 0;
+    let raw = "";
+    let frame: number | undefined;
     const target = id;
     const targetCharacter = conversations.find(
       (item) => item.id === target,
@@ -288,6 +296,35 @@ export function useConversationManager(
       ...items,
       [target]: { requestId: token.requestId, text: "" },
     }));
+    const publish = () => {
+      frame = undefined;
+      if (
+        !isLive() ||
+        signal.aborted ||
+        pending.current.get(target) !== controller
+      )
+        return;
+      const text = raw;
+      let segments: readonly DisplaySegment[];
+      if (mode) {
+        committed.push(
+          ...displaySegments(text, spans.slice(committed.length, stable)),
+        );
+        segments = committed.concat(displaySegments(text, spans.slice(stable)));
+      } else {
+        segments = compatibilityParser!.preview(text, !!targetCharacter);
+      }
+      setStreams((items) => ({
+        ...items,
+        [target]: {
+          ...items[target],
+          requestId: token.requestId,
+          text,
+          segments,
+          mode,
+        },
+      }));
+    };
     return new Promise<boolean>((resolve) => {
       let saved = false,
         settled = false;
@@ -305,9 +342,16 @@ export function useConversationManager(
             token.content,
             signal,
             async (event) => {
-              if (!isLive() || signal.aborted) return;
+              if (
+                !isLive() ||
+                signal.aborted ||
+                pending.current.get(target) !== controller
+              )
+                return;
               if (event.event === "started") {
                 saved = true;
+                mode = event.mode;
+                if (!mode) compatibilityParser = new LegacyReplyStream();
                 setRetryable((items) => [...new Set([...items, target])]);
                 setStreams((items) => ({
                   ...items,
@@ -316,6 +360,7 @@ export function useConversationManager(
                     requestId: token.requestId,
                     text: items[target]?.text ?? "",
                     user: event.user,
+                    mode,
                   },
                 }));
                 acknowledge(true);
@@ -328,24 +373,23 @@ export function useConversationManager(
                 else await revalidator.revalidate();
                 welcome.current = null;
               } else if (event.event === "delta") {
-                committedSegments = appendSegments(
-                  committedSegments,
-                  parser.push(event.text),
-                );
-                const segments = appendSegments(
-                  committedSegments,
-                  parser.preview(),
-                );
-                setStreams((items) => ({
-                  ...items,
-                  [target]: {
-                    ...items[target],
-                    requestId: token.requestId,
-                    text: (items[target]?.text ?? "") + event.text,
-                    segments,
-                  },
-                }));
+                raw += event.text;
+                if (event.patch) {
+                  stable = event.patch.stable;
+                  spans.splice(
+                    event.patch.from,
+                    spans.length - event.patch.from,
+                    ...event.patch.segments,
+                  );
+                } else if (compatibilityParser) {
+                  compatibilityParser.push(event.text);
+                }
+                if (!mode) publish();
+                else if (frame === undefined)
+                  frame = requestAnimationFrame(publish);
               } else if (event.event === "completed") {
+                if (frame !== undefined) cancelAnimationFrame(frame);
+                frame = undefined;
                 if (targetCharacter)
                   notifyCompletedTurn({
                     characterId: targetCharacter,
@@ -406,6 +450,7 @@ export function useConversationManager(
           }
           if (isLive() && !signal.aborted) await revalidator.revalidate();
         } finally {
+          if (frame !== undefined) cancelAnimationFrame(frame);
           acknowledge(saved && isLive());
           if (pending.current.get(key) === controller)
             pending.current.delete(key);

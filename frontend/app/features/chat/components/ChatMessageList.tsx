@@ -1,6 +1,6 @@
 import type { PortraitAvatar } from "../../portraits/model";
 import { ExpressionRenderer } from "../expression/ExpressionRenderer";
-import type { ExpressionSegment } from "../expression/parser";
+import type { DisplaySegment } from "../expression/presentation";
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage as Message } from "../types/chat";
@@ -15,7 +15,8 @@ interface ChatMessageListProps {
   browsing?: boolean;
   isResponding: boolean;
   streamingText: string;
-  streamingSegments: ExpressionSegment[];
+  streamingCharacter?: boolean;
+  streamingSegments: readonly DisplaySegment[];
   avatar?: AvatarPreset | null;
   portrait?: PortraitAvatar;
   characterResponse?: boolean;
@@ -31,6 +32,7 @@ export function ChatMessageList({
   streamingText,
   streamingSegments,
   characterResponse,
+  streamingCharacter = characterResponse,
 }: ChatMessageListProps) {
   const { t } = useTranslation();
   const viewport = useRef<HTMLDivElement>(null);
@@ -119,14 +121,12 @@ export function ChatMessageList({
               <article
                 aria-label={t("chat.streamingResponse")}
                 aria-busy="true"
-                className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${characterResponse ? "" : "message-bubble bg-assistant-bubble"}`}
+                className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${streamingCharacter ? "" : "message-bubble bg-assistant-bubble"}`}
                 aria-live="off"
               >
                 <ExpressionRenderer
                   segments={streamingSegments}
-                  characterResponse={characterResponse}
-                  content={streamingText}
-                  streaming
+                  characterResponse={streamingCharacter}
                 />
               </article>
             </li>

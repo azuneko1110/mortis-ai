@@ -116,6 +116,7 @@ class GenerationIT {
         var frames = generationData(path, request, " \t Hello \r\n");
         var user = frames.getFirst().required("userMessage");
         assertThat(user.required("content").asString()).isEqualTo("Hello");
+        assertThat(frames.getFirst().required("presentationMode").asString()).isEqualTo("character");
         var deltas = frames.subList(1, frames.size() - 1).stream()
                 .map(data -> data.required("text").asString()).toList();
         assertThat(deltas).isEqualTo(provider.chunks);
@@ -132,6 +133,10 @@ class GenerationIT {
         var window = http.getForObject(path + "/messages/window?target=" + assistantId, MessageWindow.Window.class);
         var saved = messages.list(conversation);
         assertThat(window.messages()).isEqualTo(saved).hasSize(2);
+        assertThat(json.<JsonNode>valueToTree(saved.getLast().presentation())).isEqualTo(confirmed.required("presentation"));
+        var spans = saved.getLast().presentation().segments();
+        assertThat(spans).containsExactlyElementsOf(fixture.canonical().segments().stream()
+                .map(s -> new ReplyPresentation.Span(s.kind().name().toLowerCase(Locale.ROOT), s.start(), s.end())).toList());
         assertThat(saved.getLast().id()).isEqualTo(assistantId);
         assertThat(saved.getLast().content()).isEqualTo(fixture.source());
 
@@ -203,7 +208,10 @@ class GenerationIT {
         // Represent an already completed pre-validation character turn in the disposable database.
         UUID character = characters.create(new CharacterRequest("Historical", "", null, "", "")).id();
         jdbc.update("UPDATE conversations SET character_id=? WHERE id=?", character, conversation);
-        assertThat(generationData(path, request, "Hello").getLast().required("assistantMessage")).isEqualTo(generic);
+        var historical = generationData(path, request, "Hello").getLast().required("assistantMessage");
+        assertThat(historical.required("id")).isEqualTo(generic.required("id"));
+        assertThat(historical.required("content")).isEqualTo(generic.required("content"));
+        assertThat(historical.required("presentation").required("mode").asString()).isEqualTo("character");
         var window = http.getForObject(path + "/messages/window?target=" + generic.required("id").asString(), MessageWindow.Window.class);
         assertThat(window.messages().getLast().content()).isEqualTo(raw);
     }
@@ -224,6 +232,31 @@ class GenerationIT {
         var retry = generationData(path, request, "Hello");
         assertThat(retry.getFirst().required("userMessage")).isEqualTo(frames.getFirst().required("userMessage"));
         assertThat(retry.getLast().required("assistantMessage").required("content").asString()).isEqualTo(raw);
+        var assistant = retry.getLast().required("assistantMessage");
+        assertThat(assistant.required("presentation").required("mode").asString()).isEqualTo("generic");
+        assertThat(generationData(path, request, "Hello").getLast().required("assistantMessage")).isEqualTo(assistant);
+        assertThat(messages.list(conversation).getLast().presentation().mode()).isEqualTo("generic");
+    }
+
+    @Test void deletionDuringSuccessfulCharacterGenerationKeepsItsLayoutAcrossAllReads() {
+        UUID character = characters.create(new CharacterRequest("Temporary", "", null, "", "")).id();
+        UUID conversation = conversations.create(new CreateConversationRequest("Detached", character)).id();
+        String path = "/api/v1/conversations/" + conversation;
+        UUID request = UUID.randomUUID();
+        provider.chunks = List.of("*雨停了。*");
+        provider.beforeReturn = () -> characters.delete(character);
+        var assistant = generationData(path, request, "Hello").getLast().required("assistantMessage");
+        var view = assistant.required("presentation");
+        assertThat(view.required("mode").asString()).isEqualTo("character");
+        assertThat(view.required("segments").get(0).get(0).asString()).isEqualTo("narration");
+        assertThat(generationData(path, request, "Hello").getLast().required("assistantMessage")).isEqualTo(assistant);
+        var window = http.getForObject(path + "/messages/window", MessageWindow.Window.class);
+        assertThat(json.<JsonNode>valueToTree(window.messages().getLast().presentation())).isEqualTo(view);
+        provider.beforeReturn = () -> {};
+        var generic = generationData(path, UUID.randomUUID(), "Continue").getLast().required("assistantMessage");
+        assertThat(generic.required("presentation").required("mode").asString()).isEqualTo("generic");
+        assertThat(messages.list(conversation).getLast().presentation().segments())
+                .containsExactly(new ReplyPresentation.Span("dialogue", 0, provider.chunks.getFirst().length()));
     }
 
     @Test void anUnpairedSurrogateCannotCompleteWithReplacementText() {

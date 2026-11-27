@@ -1,5 +1,6 @@
 package com.mortisai.message;
 
+import com.mortisai.chatarchive.MessageWindow;
 import com.mortisai.common.exception.ResourceNotFoundException;
 import com.mortisai.conversation.ConversationRepository;
 import com.mortisai.message.dto.MessageRequest;
@@ -18,21 +19,22 @@ public class MessageService {
     private final MessageRepository repository;
     private final ConversationRepository conversations;
     private final Clock clock;
+    private final MessageWindow reads;
 
-    public MessageService(MessageRepository repository, ConversationRepository conversations, Clock clock) {
+    public MessageService(MessageRepository repository, ConversationRepository conversations, Clock clock, MessageWindow reads) {
         this.repository = repository;
         this.conversations = conversations;
         this.clock = clock;
+        this.reads = reads;
     }
 
     public List<MessageResponse> list(UUID conversationId) {
-        if (!conversations.existsByIdAndOwnerId(conversationId,com.mortisai.security.CurrentUser.id())) throw new ResourceNotFoundException("Conversation");
-        return repository.findAllByConversationIdOrderByCreatedAtAscIdAsc(conversationId).stream().map(MessageResponse::from).toList();
+        return reads.list(conversationId);
     }
 
     @Transactional
     public MessageResponse create(UUID conversationId, MessageRequest request) {
-        return append(conversationId, request.role(), request.content());
+        return append(conversationId, request.role(), request.content(), true);
     }
 
     /** Provider output is already authored. Its boundary whitespace is part of the transcript. */
@@ -43,10 +45,10 @@ public class MessageService {
                 || !StandardCharsets.UTF_8.newEncoder().canEncode(source)) {
             throw new IllegalArgumentException("Invalid generated assistant content");
         }
-        return append(conversationId, MessageRole.ASSISTANT, source);
+        return append(conversationId, MessageRole.ASSISTANT, source, false);
     }
 
-    private MessageResponse append(UUID conversationId, MessageRole role, String content) {
+    private MessageResponse append(UUID conversationId, MessageRole role, String content, boolean manual) {
         var conversation = conversations.findLockedByIdAndOwnerId(conversationId,com.mortisai.security.CurrentUser.id())
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation"));
         var at = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -54,6 +56,7 @@ public class MessageService {
         // fixed/coarse clock. Use the same timestamp for the message and parent.
         conversation.recordMessage(at);
         var message = new Message(conversationId, role, content, conversation.getUpdatedAt());
-        return MessageResponse.from(repository.save(message));
+        var saved = MessageResponse.from(repository.save(message));
+        return manual ? saved.present(conversation.getCharacterId() != null, false) : saved;
     }
 }

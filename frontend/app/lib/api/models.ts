@@ -1,3 +1,4 @@
+import { readPresentation } from "../../features/chat/expression/presentation.ts";
 import type { Character } from "../../features/characters/types/character";
 import {
   avatarPresets,
@@ -95,6 +96,14 @@ export function message(v: unknown): ChatMessage {
     conversationId: v.conversationId,
     role: v.role === "USER" ? "user" : "assistant",
     content: v.content,
+    ...(v.presentation == null
+      ? {}
+      : {
+          presentation:
+            v.role === "ASSISTANT"
+              ? readPresentation(v.presentation, v.content)
+              : invalid(),
+        }),
     createdAt: v.createdAt,
   };
 }

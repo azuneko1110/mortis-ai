@@ -26,6 +26,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     if (!id)
       return {
         conversationId: null,
+        characterId: undefined,
         target: null,
         hasOlder: false,
         hasNewer: false,
@@ -45,6 +46,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       ]);
       return {
         conversationId: id,
+        characterId: conversation?.characterId,
         portraits: conversation?.characterId
           ? await optionalPortraits(
               conversation.characterId,
@@ -60,6 +62,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     } catch (error) {
       return {
         conversationId: id,
+        characterId: undefined,
         target,
         hasOlder: false,
         hasNewer: false,

@@ -1,3 +1,9 @@
+import {
+  isMode,
+  readPatch,
+  type PresentationMode,
+  type PresentationPatch,
+} from "../expression/presentation.ts";
 import { consumeSse } from "./sse.ts";
 import { isId, message } from "../../../lib/api/models.ts";
 import type { ChatMessage } from "../types/chat";
@@ -17,8 +23,8 @@ export class GenerationError extends Error {
   }
 }
 export type GenerationEvent =
-  | { event: "started"; user: ChatMessage }
-  | { event: "delta"; text: string }
+  | { event: "started"; user: ChatMessage; mode?: PresentationMode }
+  | { event: "delta"; text: string; patch?: PresentationPatch }
   | { event: "completed"; assistant: ChatMessage }
   | { event: "error"; code: ErrorKind };
 export async function generate(
@@ -63,6 +69,9 @@ export async function generate(
     !response.headers.get("content-type")?.includes("text/event-stream")
   )
     throw new GenerationError("unexpected");
+  let mode: PresentationMode | undefined;
+  let stable = 0,
+    stableEnd = 0;
   let started = false,
     terminal = false,
     total = 0;
@@ -89,7 +98,12 @@ export async function generate(
           if (user.role !== "user" || user.conversationId !== conversationId)
             throw new GenerationError("unexpected");
           started = true;
-          await receive({ event: "started", user });
+          if ("presentationMode" in value) {
+            if (!isMode(value.presentationMode))
+              throw new GenerationError("unexpected");
+            mode = value.presentationMode;
+          }
+          await receive({ event: "started", user, ...(mode && { mode }) });
         } else if (
           frame.event === "delta" &&
           started &&
@@ -98,7 +112,26 @@ export async function generate(
         ) {
           total += value.text.length;
           if (total > 16000) throw new GenerationError("outputLimit");
-          await receive({ event: "delta", text: value.text });
+          if (mode) {
+            let patch: PresentationPatch;
+            try {
+              patch = readPatch(
+                "presentation" in value ? value.presentation : null,
+                stable,
+                stableEnd,
+                total,
+              );
+            } catch {
+              throw new GenerationError("unexpected");
+            }
+            if (patch.stable > stable)
+              stableEnd = patch.segments[patch.stable - stable - 1].end;
+            stable = patch.stable;
+            await receive({ event: "delta", text: value.text, patch });
+          } else {
+            if ("presentation" in value) throw new GenerationError("unexpected");
+            await receive({ event: "delta", text: value.text });
+          }
         } else if (
           frame.event === "completed" &&
           started &&
@@ -107,7 +140,8 @@ export async function generate(
           const assistant = message(value.assistantMessage);
           if (
             assistant.role !== "assistant" ||
-            assistant.conversationId !== conversationId
+            assistant.conversationId !== conversationId ||
+            (mode !== undefined && assistant.presentation?.mode !== mode)
           )
             throw new GenerationError("unexpected");
           terminal = true;

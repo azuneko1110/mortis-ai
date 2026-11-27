@@ -9,7 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The frontend consumes the presentation observations from this same corpus. */
 public record ResponseSourceFixture(String id, String source, Canonical canonical) {
-    public record ExpectedSegment(Kind kind, Reading reading, String text) {}
+    public record ExpectedSegment(Kind kind, Reading reading, String text, int start, int end) {}
     public record Canonical(Format format, List<ExpectedSegment> segments, boolean hasVisibleContent) {}
 
     public static List<ResponseSourceFixture> cases() throws IOException {

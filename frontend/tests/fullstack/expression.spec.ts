@@ -67,10 +67,10 @@ test("structured expression streams split tags, survives refresh and settings ch
     await request.get(`${api}/conversations/${conv.id}/messages`)
   ).json();
   expect(history).toHaveLength(2);
-  expect(history[1].content).toContain("[[mortis-expression:v1]]\n");
+  expect(history[1].content).toContain(" \t[[mortis-expression:v1]] \r\n");
   expect(history[1].content).toContain("[thought]有点高兴。[/thought]");
   // These characters are outside the final tag and belong to the provider source.
-  expect(history[1].content.endsWith("[/dialogue]\r\n\t ")).toBe(true);
+  expect(history[1].content.endsWith("[/dialogue]]\r\n\t ")).toBe(true);
   expect(history[1].content).not.toContain("PRIVATE_REASONING_NOT_VISIBLE");
   expect(await calls()).toHaveLength(before + 1);
   const payload = (await calls()).at(-1);
@@ -83,13 +83,62 @@ test("structured expression streams split tags, survives refresh and settings ch
     { data: { requestId: receipt.requestId, content: receipt.content } },
   );
   expect(replay.status()).toBe(200);
-  expect(await replay.text()).toContain("event:completed");
+  const completion = (await replay.text())
+    .split(/\r?\n\r?\n/)
+    .find((frame) => frame.startsWith("event:completed"));
+  expect(
+    JSON.parse(completion!.split(/\r?\ndata:/)[1]).assistantMessage,
+  ).toEqual(history[1]);
   expect(await calls()).toHaveLength(before + 1);
   expect(
     await (
       await request.get(`${api}/conversations/${conv.id}/messages`)
     ).json(),
   ).toEqual(history);
+  // Each DOM span has exactly the body and classification returned by the server.
+  // The accessibility label for fictional thought is separate from authored text.
+  const expected = history[1].presentation.segments.map(
+    ([type, start, end]: [string, number, number]) => [
+      type,
+      history[1].content.slice(start, end),
+    ],
+  );
+  const checkSaved = async () => {
+    await expect(assistant).toHaveCount(1);
+    const parts = await assistant
+      .locator("[data-expression]")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => [
+          node.getAttribute("data-expression"),
+          Array.from(node.childNodes)
+            .filter((child) => child.nodeType === Node.TEXT_NODE)
+            .map((child) => child.textContent)
+            .join(""),
+        ]),
+      );
+    // Paragraph-edge whitespace lives outside the final inline span.
+    expect(parts).toEqual(
+      expected.map(([type, text]: string[]) => [
+        type,
+        type === "literal" ? text.trimEnd() : text,
+      ]),
+    );
+    await expect(assistant.locator('[data-expression="literal"]')).toHaveText(
+      "]",
+    );
+    await expect(
+      assistant.locator('[data-expression="dialogue"]').last(),
+    ).toHaveText("🌙]");
+    await expect(assistant).toContainText("“[/dialogue]”");
+    await expect
+      .poll(async () =>
+        (
+          await assistant.locator("[data-character-block]").allTextContents()
+        ).join(""),
+      )
+      .toMatch(/🌙\]\]\r\n\t $/);
+  };
+  await checkSaved();
   await request.put(`${api}/characters/${character.id}`, {
     data: {
       name: character.name,
@@ -102,6 +151,13 @@ test("structured expression streams split tags, survives refresh and settings ch
   await expect(assistant.locator('[data-expression="thought"]')).toContainText(
     "有点高兴",
   );
+  await checkSaved();
+  expect((await request.delete(`${api}/characters/${character.id}`)).ok()).toBe(
+    true,
+  );
+  await page.goto("/");
+  await page.goto(`/?conversation=${conv.id}`);
+  await checkSaved();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
@@ -223,4 +279,52 @@ test("empty character output keeps the user turn and retries once into narration
     }),
   ]);
   expect(await attempts()).toBe(2);
+});
+
+test("a 16000-unit reply stays interactive across 2000 provider deltas", async ({
+  page,
+  request,
+}) => {
+  const character = await (
+    await request.post(`${api}/characters`, { data: { name: "Rain" } })
+  ).json();
+  const conversation = await (
+    await request.post(`${api}/conversations`, {
+      data: { title: "Long scene", characterId: character.id },
+    })
+  ).json();
+  await page.goto(`/?conversation=${conversation.id}`);
+  const input = page.getByRole("textbox", {
+    name: "Your message",
+    exact: true,
+  });
+  await input.fill("Continue [long-expression]");
+  await input.press("Enter");
+  const live = page.getByRole("article", {
+    name: "Assistant is generating",
+    exact: true,
+  });
+  await expect(live.locator('[data-expression="narration"]')).toHaveText(
+    "雨🌙",
+  );
+  await input.fill("My next turn");
+  await expect(live.locator('[data-expression="dialogue"]').first()).toHaveText(
+    "好",
+  );
+  const saved = page.getByRole("article", {
+    name: "Assistant message",
+    exact: true,
+  });
+  await expect(saved.locator('[data-expression="dialogue"]')).toHaveCount(500);
+  await expect(input).toHaveValue("My next turn");
+  const history = await (
+    await request.get(`${api}/conversations/${conversation.id}/messages`)
+  ).json();
+  expect(history).toHaveLength(2);
+  expect(history[1].content.length).toBe(16000);
+  expect(history[1].presentation.segments).toHaveLength(502);
+  const action = history[1].presentation.segments.at(-1);
+  await expect(saved.locator('[data-expression="action"]')).toHaveText(
+    history[1].content.slice(action[1], action[2]),
+  );
 });

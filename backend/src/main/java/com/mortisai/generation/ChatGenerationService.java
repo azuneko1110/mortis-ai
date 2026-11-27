@@ -3,6 +3,7 @@ package com.mortisai.generation;
 import com.mortisai.common.exception.ResourceNotFoundException;
 import com.mortisai.conversation.ConversationRepository;
 import com.mortisai.message.dto.MessageResponse;
+import com.mortisai.message.ReplyPresentationStream;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.*;
@@ -59,7 +60,9 @@ public class ChatGenerationService {
         try {
             accounts.verify(s.actor);if (s.cancellation.isCancelled()) return;
             var start=store.begin(s.conversationId,s.requestId,content); s.user=start.user();
-            s.send("started",Map.of("conversationId",s.conversationId,"requestId",s.clientRequestId,"userMessageId",s.user.id(),"userMessage",s.user));
+            String mode = start.assistant() == null ? (start.characterId() == null ? "generic" : "character")
+                    : start.assistant().presentation().mode();
+            s.send("started",Map.of("presentationMode",mode,"conversationId",s.conversationId,"requestId",s.clientRequestId,"userMessageId",s.user.id(),"userMessage",s.user));
             if (start.assistant()!=null) { s.completeEvent(start.assistant());return; }
             deadline=timers.schedule(() -> s.stop("timeout"),provider.timeoutSeconds(),TimeUnit.SECONDS);
             heartbeat=timers.scheduleAtFixedRate(() -> {try {accounts.verify(s.actor);s.emitter.send(SseEmitter.event().comment("keepalive"));} catch(IOException|RuntimeException e) {s.stop("cancelled");}},1,1,TimeUnit.SECONDS);
@@ -67,8 +70,10 @@ public class ChatGenerationService {
             context=retrieval.retrieve(start.characterId(),content,context,s.cancellation);
             context=lore.enrich(start.characterId(),content,context,s.cancellation);
             if(s.cancellation.isCancelled()) throw new GenerationFailure("cancelled");
-            String text=provider.generate(context,s.cancellation,part -> s.send("delta",Map.of("conversationId",s.conversationId,"requestId",s.clientRequestId,"text",part)));
-            accounts.verify(s.actor);s.complete(text, start.characterId() != null);
+            var stream = new ReplyPresentationStream(start.characterId() != null);
+            String text=provider.generate(context,s.cancellation,part -> s.send("delta",Map.of("conversationId",s.conversationId,
+                    "requestId",s.clientRequestId,"text",part,"presentation",stream.push(part))));
+            accounts.verify(s.actor);s.complete(text, stream);
         } catch(GenerationFailure e) {s.error(e.code());}
         catch(ResourceNotFoundException e) {s.error("notFound");}
         catch(RuntimeException e) {log.warn("Generation failed with {}",e.getClass().getSimpleName());s.error("unexpected");}
@@ -99,9 +104,9 @@ public class ChatGenerationService {
             if(terminal) return;
             send("completed",Map.of("conversationId",conversationId,"requestId",clientRequestId,"assistantMessageId",assistant.id(),"assistantMessage",assistant));terminal=true;
         }
-        synchronized void complete(String text, boolean characterPrompt) {
+        synchronized void complete(String text, ReplyPresentationStream stream) {
             if(terminal) throw new GenerationFailure("cancelled");
-            var assistant=cancellation.ifActive(() -> store.complete(conversationId,requestId,text,characterPrompt));
+            var assistant=cancellation.ifActive(() -> store.complete(conversationId,requestId,text,stream));
             try {completeEvent(assistant);} finally {memoryWorker.submit(requestId);}
         }
         private synchronized boolean claimError(String code) {

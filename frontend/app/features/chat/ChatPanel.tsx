@@ -17,6 +17,8 @@ export function ChatPanel() {
     hasOlder,
     hasNewer,
     character,
+    attached,
+    streamingCharacter,
     portrait,
     messages,
     isResponding,
@@ -78,7 +80,8 @@ export function ChatPanel() {
           isResponding={isGenerating}
           avatar={character?.avatar}
           portrait={portrait}
-          characterResponse={Boolean(character)}
+          characterResponse={attached}
+          streamingCharacter={streamingCharacter}
           streamingText={streamingText}
           streamingSegments={streamingSegments}
         />

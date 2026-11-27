@@ -410,3 +410,17 @@ test("paired and unclosed-final dialogue preserve paragraphs across streaming, c
   await expect(userMessages(page)).toHaveCount(2);
   await expect(assistantMessages(page)).toHaveCount(3);
 });
+
+test("an unavailable character list preserves attached history layout", async ({
+  page,
+}) => {
+  const conversation = await chat(page);
+  await message(page, conversation.id, "*She waves.*");
+  await page.request.post(`${api}/__fault`, {
+    data: { method: "GET", path: "/characters", status: 503 },
+  });
+  await page.goto(`/?conversation=${conversation.id}`);
+  await expect(
+    assistantMessages(page).locator('[data-character-block="narration"]'),
+  ).toHaveText("She waves.");
+});

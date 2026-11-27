@@ -12,9 +12,10 @@ export function useChat() {
   const history = useRouteLoaderData<typeof loader>("routes/home");
   const id = history?.conversationId ?? null;
   const characters = useCharacters();
-  const characterId = manager.conversations.find(
-    (item) => item.id === id,
-  )?.characterId;
+  const characterId =
+    history?.characterId !== undefined
+      ? history.characterId
+      : manager.conversations.find((item) => item.id === id)?.characterId;
   const stream = id ? manager.streams[id] : undefined;
   const messages = [...(history?.messages ?? [])];
   for (const confirmed of [stream?.user, stream?.assistant])
@@ -43,6 +44,10 @@ export function useChat() {
       manager.retryable.includes(id) &&
       manager.cancellations[id] !== "pending",
     ),
+    attached: Boolean(characterId),
+    streamingCharacter: stream?.mode
+      ? stream.mode === "character"
+      : Boolean(characterId),
     streamingText: stream?.text ?? "",
     streamingSegments: stream?.segments ?? [],
     stopGeneration: () => {

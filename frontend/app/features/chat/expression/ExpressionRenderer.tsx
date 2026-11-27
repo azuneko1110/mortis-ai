@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import type { ExpressionSegment, ExpressionType } from "./parser";
-import { blockParagraphs, characterBlocks } from "./blocks";
-const styles: Record<ExpressionType, string> = {
+import type { DisplaySegment, DisplayType } from "./presentation";
+import { blockParagraphs, groupBlocks } from "./layout";
+const styles: Record<DisplayType, string> = {
   dialogue: "",
+  literal: "",
   action: "italic text-muted",
   thought: "italic border-l-2 border-line pl-3 text-ink",
   narration: "block my-2 leading-7",
@@ -10,19 +11,15 @@ const styles: Record<ExpressionType, string> = {
 export function ExpressionRenderer({
   segments,
   characterResponse = false,
-  content,
-  streaming = false,
 }: {
-  segments: readonly ExpressionSegment[];
+  segments: readonly DisplaySegment[];
   characterResponse?: boolean;
-  content?: string;
-  streaming?: boolean;
 }) {
   const { t } = useTranslation();
   if (characterResponse) {
     return (
       <div className="flex min-w-0 flex-col items-start gap-3">
-        {characterBlocks(segments, content, streaming).map((block, index) => (
+        {groupBlocks(segments).map((block, index) => (
           <div
             key={index}
             data-character-block={block.type}

@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic reply sources. Each canonical entry specifies the completed backend interpretation and character-generation eligibility. observedBlocks and observedPreviewBlocks record the legacy frontend through Step 2. Source offsets use UTF-16 units. The original source is the transcript for every accepted reply.",
+  "description": "The exact source is the transcript. Canonical segment bodies include half-open UTF-16 display offsets. Legacy browser observations document the pre-Step 3 reader. Normal chat consumes the canonical spans.",
   "cases": [
     {
       "id": "closed-dialogue-control",
@@ -16,7 +16,9 @@
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "有空就来敲门。"
+            "text": "有空就来敲门。",
+            "start": 35,
+            "end": 42
           }
         ],
         "hasVisibleContent": true
@@ -38,7 +40,9 @@
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "有空就来敲门。]"
+            "text": "有空就来敲门。]",
+            "start": 35,
+            "end": 43
           }
         ],
         "hasVisibleContent": true
@@ -53,19 +57,23 @@
           "text": "有空就来敲门。]"
         }
       ],
-      "knownLimitation": "Step 3, legacy frontend: the literal suffix is merged into the speech block.",
+      "knownLimitation": "Pre-Step 3 observation: the literal suffix is merged into the speech block.",
       "canonical": {
         "format": "V1",
         "segments": [
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "有空就来敲门。"
+            "text": "有空就来敲门。",
+            "start": 35,
+            "end": 42
           },
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "]"
+            "text": "]",
+            "start": 53,
+            "end": 54
           }
         ],
         "hasVisibleContent": true
@@ -87,7 +95,9 @@
           {
             "kind": "DIALOGUE",
             "reading": "RECOVERED",
-            "text": "有空就来敲门。]"
+            "text": "有空就来敲门。]",
+            "start": 35,
+            "end": 43
           }
         ],
         "hasVisibleContent": true
@@ -108,7 +118,9 @@
           {
             "kind": "DIALOGUE",
             "reading": "PLAIN",
-            "text": "有空就来敲门。]"
+            "text": "有空就来敲门。]",
+            "start": 0,
+            "end": 8
           }
         ],
         "hasVisibleContent": true
@@ -127,19 +139,23 @@
           "text": "]"
         }
       ],
-      "knownLimitation": "Step 3: the current reader creates a separate speech bubble for the literal suffix.",
+      "knownLimitation": "Pre-Step 3 observation: the older reader creates a separate speech bubble for the literal suffix.",
       "canonical": {
         "format": "V1",
         "segments": [
           {
             "kind": "NARRATION",
             "reading": "PAIRED",
-            "text": "门开了。"
+            "text": "门开了。",
+            "start": 36,
+            "end": 40
           },
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "]"
+            "text": "]",
+            "start": 52,
+            "end": 53
           }
         ],
         "hasVisibleContent": true
@@ -160,7 +176,9 @@
           {
             "kind": "DIALOGUE",
             "reading": "PLAIN",
-            "text": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   "
+            "text": " \t\n    First line.\r\n\r\n\t第二段 🌙 [A] [甲]。\n   ",
+            "start": 0,
+            "end": 42
           }
         ],
         "hasVisibleContent": true
@@ -175,24 +193,30 @@
           "text": "\n [[mortis-expression:v1]]\n[narration]门开了。[/narration][dialogue]Hello.[/dialogue]\t\r\n"
         }
       ],
-      "knownLimitation": "Step 3: the current reader treats a padded header as literal. Saving the source must not change its interpretation.",
+      "knownLimitation": "Pre-Step 3 observation: the older reader treats a padded header as literal. Saving the source must not change its interpretation.",
       "canonical": {
         "format": "V1",
         "segments": [
           {
             "kind": "NARRATION",
             "reading": "PAIRED",
-            "text": "门开了。"
+            "text": "门开了。",
+            "start": 38,
+            "end": 42
           },
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "Hello."
+            "text": "Hello.",
+            "start": 64,
+            "end": 70
           },
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "\t\r\n"
+            "text": "\t\r\n",
+            "start": 81,
+            "end": 84
           }
         ],
         "hasVisibleContent": true
@@ -207,14 +231,16 @@
           "text": "[[mortis-expression:v1]]\r\n[dialogue]“Hello.”[/dialogue]"
         }
       ],
-      "knownLimitation": "Step 3: the v1 reader recognizes only LF after the marker.",
+      "knownLimitation": "Pre-Step 3 observation: the v1 reader recognizes only LF after the marker.",
       "canonical": {
         "format": "V1",
         "segments": [
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "“Hello.”"
+            "text": "“Hello.”",
+            "start": 36,
+            "end": 44
           }
         ],
         "hasVisibleContent": true
@@ -235,7 +261,9 @@
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n"
+            "text": "\n  First line.\r\n\r\n\t「她说：“用 [A] 或 [甲]。”」 🌙 é\n",
+            "start": 35,
+            "end": 80
           }
         ],
         "hasVisibleContent": true
@@ -256,7 +284,9 @@
           {
             "kind": "NARRATION",
             "reading": "PAIRED",
-            "text": "窗外很安静。"
+            "text": "窗外很安静。",
+            "start": 36,
+            "end": 42
           }
         ],
         "hasVisibleContent": true
@@ -293,27 +323,37 @@
           {
             "kind": "NARRATION",
             "reading": "PAIRED",
-            "text": "Dusk."
+            "text": "Dusk.",
+            "start": 36,
+            "end": 41
           },
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "谁？"
+            "text": "谁？",
+            "start": 63,
+            "end": 65
           },
           {
             "kind": "ACTION",
             "reading": "PAIRED",
-            "text": "敲门。"
+            "text": "敲门。",
+            "start": 84,
+            "end": 87
           },
           {
             "kind": "THOUGHT",
             "reading": "PAIRED",
-            "text": "Maybe…"
+            "text": "Maybe…",
+            "start": 105,
+            "end": 111
           },
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "Come in."
+            "text": "Come in.",
+            "start": 131,
+            "end": 139
           }
         ],
         "hasVisibleContent": true
@@ -323,7 +363,7 @@
       "id": "header-only",
       "source": "[[mortis-expression:v1]]\n",
       "observedBlocks": [],
-      "knownLimitation": "Step 3: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
+      "knownLimitation": "Pre-Step 3 observation: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
       "canonical": {
         "format": "V1",
         "segments": [],
@@ -334,14 +374,16 @@
       "id": "empty-structured-body",
       "source": "[[mortis-expression:v1]]\n[dialogue][/dialogue]",
       "observedBlocks": [],
-      "knownLimitation": "Step 3: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
+      "knownLimitation": "Pre-Step 3 observation: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
       "canonical": {
         "format": "V1",
         "segments": [
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": ""
+            "text": "",
+            "start": 35,
+            "end": 35
           }
         ],
         "hasVisibleContent": false
@@ -356,14 +398,16 @@
           "text": " \t\r\n "
         }
       ],
-      "knownLimitation": "Step 3: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
+      "knownLimitation": "Pre-Step 3 observation: legacy presentation of an existing empty-looking row is recorded above. New character generation rejects this interpretation.",
       "canonical": {
         "format": "V1",
         "segments": [
           {
             "kind": "ACTION",
             "reading": "PAIRED",
-            "text": " \t\r\n "
+            "text": " \t\r\n ",
+            "start": 33,
+            "end": 38
           }
         ],
         "hasVisibleContent": false
@@ -384,7 +428,9 @@
           {
             "kind": "DIALOGUE",
             "reading": "PLAIN",
-            "text": "ok"
+            "text": "ok",
+            "start": 0,
+            "end": 2
           }
         ],
         "hasVisibleContent": true
@@ -405,7 +451,9 @@
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "ok"
+            "text": "ok",
+            "start": 35,
+            "end": 37
           }
         ],
         "hasVisibleContent": true
@@ -430,12 +478,16 @@
           {
             "kind": "ACTION",
             "reading": "LEGACY",
-            "text": "她抬头。\n"
+            "text": "她抬头。\n",
+            "start": 8,
+            "end": 13
           },
           {
             "kind": "DIALOGUE",
             "reading": "LEGACY",
-            "text": "Hello."
+            "text": "Hello.",
+            "start": 23,
+            "end": 29
           }
         ],
         "hasVisibleContent": true
@@ -456,7 +508,9 @@
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]"
+            "text": "[narration]Rain.[/narration]\n[dialogue]Wait.[/dialogue]",
+            "start": 0,
+            "end": 55
           }
         ],
         "hasVisibleContent": true
@@ -481,12 +535,16 @@
           {
             "kind": "NARRATION",
             "reading": "LEGACY",
-            "text": "她抬头。"
+            "text": "她抬头。",
+            "start": 1,
+            "end": 5
           },
           {
             "kind": "DIALOGUE",
             "reading": "PLAIN",
-            "text": "\n\n“Hello, *friend*.”"
+            "text": "\n\n“Hello, *friend*.”",
+            "start": 6,
+            "end": 26
           }
         ],
         "hasVisibleContent": true
@@ -507,14 +565,16 @@
           "text": "Look at [A]."
         }
       ],
-      "knownLimitation": "Step 3: the live narration becomes literal dialogue when completed recovery encounters the ASCII bracket word.",
+      "knownLimitation": "Pre-Step 3 observation: the live narration becomes literal dialogue when completed recovery encounters the ASCII bracket word.",
       "canonical": {
         "format": "V1",
         "segments": [
           {
             "kind": "NARRATION",
             "reading": "RECOVERED",
-            "text": "Look at [A]."
+            "text": "Look at [A].",
+            "start": 36,
+            "end": 48
           }
         ],
         "hasVisibleContent": true
@@ -529,14 +589,16 @@
           "text": "Type “” here.[/dialogue]"
         }
       ],
-      "knownLimitation": "Step 3, legacy frontend: the quoted closing token is consumed as structure and the actual closer becomes visible.",
+      "knownLimitation": "Pre-Step 3 observation: the quoted closing token is consumed as structure and the actual closer becomes visible.",
       "canonical": {
         "format": "V1",
         "segments": [
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "Type “[/dialogue]” here."
+            "text": "Type “[/dialogue]” here.",
+            "start": 35,
+            "end": 59
           }
         ],
         "hasVisibleContent": true
@@ -557,17 +619,23 @@
           {
             "kind": "ACTION",
             "reading": "PAIRED",
-            "text": ""
+            "text": "",
+            "start": 33,
+            "end": 33
           },
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "\r\n"
+            "text": "\r\n",
+            "start": 42,
+            "end": 44
           },
           {
             "kind": "THOUGHT",
             "reading": "PAIRED",
-            "text": "\t"
+            "text": "\t",
+            "start": 53,
+            "end": 54
           }
         ],
         "hasVisibleContent": false
@@ -588,17 +656,21 @@
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "One"
+            "text": "One",
+            "start": 35,
+            "end": 38
           },
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "Two"
+            "text": "Two",
+            "start": 59,
+            "end": 62
           }
         ],
         "hasVisibleContent": true
       },
-      "knownLimitation": "Step 3: retain both authored boundaries when grouping these segments for display."
+      "knownLimitation": "Pre-Step 3 observation: retain both authored boundaries when grouping these segments for display."
     },
     {
       "id": "wrong-closer-after-valid",
@@ -619,17 +691,23 @@
           {
             "kind": "NARRATION",
             "reading": "PAIRED",
-            "text": "Rain."
+            "text": "Rain.",
+            "start": 36,
+            "end": 41
           },
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "[action]Oops[/thought]"
+            "text": "[action]Oops[/thought]",
+            "start": 53,
+            "end": 75
           },
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "Next."
+            "text": "Next.",
+            "start": 85,
+            "end": 90
           }
         ],
         "hasVisibleContent": true
@@ -654,17 +732,23 @@
           {
             "kind": "DIALOGUE",
             "reading": "PAIRED",
-            "text": "First."
+            "text": "First.",
+            "start": 35,
+            "end": 41
           },
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "[action]A[thought]B[/thought]C[/action]"
+            "text": "[action]A[thought]B[/thought]C[/action]",
+            "start": 52,
+            "end": 91
           },
           {
             "kind": "NARRATION",
             "reading": "PAIRED",
-            "text": "Last."
+            "text": "Last.",
+            "start": 102,
+            "end": 107
           }
         ],
         "hasVisibleContent": true
@@ -699,12 +783,16 @@
           {
             "kind": "NARRATION",
             "reading": "PAIRED",
-            "text": "Look at [draft]."
+            "text": "Look at [draft].",
+            "start": 36,
+            "end": 52
           },
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "[action]Turn[/act"
+            "text": "[action]Turn[/act",
+            "start": 64,
+            "end": 81
           }
         ],
         "hasVisibleContent": true
@@ -725,12 +813,14 @@
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "[action] is the literal label to type."
+            "text": "[action] is the literal label to type.",
+            "start": 0,
+            "end": 38
           }
         ],
         "hasVisibleContent": true
       },
-      "knownLimitation": "Step 3: a single spaced label is ambiguous. The legacy reader hides the label."
+      "knownLimitation": "Pre-Step 3 observation: a single spaced label is ambiguous. The legacy reader hides the label."
     },
     {
       "id": "legacy-mixed-pairs",
@@ -747,17 +837,21 @@
           {
             "kind": "ACTION",
             "reading": "LEGACY",
-            "text": "Wave.\n"
+            "text": "Wave.\n",
+            "start": 8,
+            "end": 14
           },
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "[dialogue]Wait.[/dialogue]"
+            "text": "[dialogue]Wait.[/dialogue]",
+            "start": 14,
+            "end": 40
           }
         ],
         "hasVisibleContent": true
       },
-      "knownLimitation": "Step 3: a late closer disables all labels in the legacy reader."
+      "knownLimitation": "Pre-Step 3 observation: a late closer disables all labels in the legacy reader."
     },
     {
       "id": "legacy-fenced-label",
@@ -778,12 +872,16 @@
           {
             "kind": "DIALOGUE",
             "reading": "LEGACY",
-            "text": "One.\n```text\n[action]example\n```\n"
+            "text": "One.\n```text\n[action]example\n```\n",
+            "start": 10,
+            "end": 43
           },
           {
             "kind": "ACTION",
             "reading": "LEGACY",
-            "text": "Wave."
+            "text": "Wave.",
+            "start": 51,
+            "end": 56
           }
         ],
         "hasVisibleContent": true
@@ -804,7 +902,9 @@
           {
             "kind": "DIALOGUE",
             "reading": "PLAIN",
-            "text": "[[mortis-expression:v1]] is the header."
+            "text": "[[mortis-expression:v1]] is the header.",
+            "start": 0,
+            "end": 39
           }
         ],
         "hasVisibleContent": true
@@ -825,7 +925,9 @@
           {
             "kind": "ACTION",
             "reading": "PAIRED",
-            "text": "……🌙！"
+            "text": "……🌙！",
+            "start": 33,
+            "end": 38
           }
         ],
         "hasVisibleContent": true
@@ -850,12 +952,16 @@
           {
             "kind": "LITERAL",
             "reading": "LITERAL",
-            "text": "[/action]"
+            "text": "[/action]",
+            "start": 25,
+            "end": 34
           },
           {
             "kind": "THOUGHT",
             "reading": "PAIRED",
-            "text": "Still here."
+            "text": "Still here.",
+            "start": 43,
+            "end": 54
           }
         ],
         "hasVisibleContent": true
@@ -880,17 +986,21 @@
           {
             "kind": "DIALOGUE",
             "reading": "LEGACY",
-            "text": "她照着念：“\n[action]英文标签\n”。\n"
+            "text": "她照着念：“\n[action]英文标签\n”。\n",
+            "start": 10,
+            "end": 33
           },
           {
             "kind": "ACTION",
             "reading": "LEGACY",
-            "text": "点头。"
+            "text": "点头。",
+            "start": 41,
+            "end": 44
           }
         ],
         "hasVisibleContent": true
       },
-      "knownLimitation": "Step 3: the legacy frontend consumes a line-leading label inside the multiline quotation."
+      "knownLimitation": "Pre-Step 3 observation: the legacy frontend consumes a line-leading label inside the multiline quotation."
     },
     {
       "id": "legacy-quoted-closer",
@@ -907,12 +1017,14 @@
           {
             "kind": "DIALOGUE",
             "reading": "LEGACY",
-            "text": "Type “[/dialogue]” here."
+            "text": "Type “[/dialogue]” here.",
+            "start": 10,
+            "end": 34
           }
         ],
         "hasVisibleContent": true
       },
-      "knownLimitation": "Step 3: the legacy frontend treats even a quoted closer as evidence against a bare section label."
+      "knownLimitation": "Pre-Step 3 observation: the legacy frontend treats even a quoted closer as evidence against a bare section label."
     }
   ]
 }

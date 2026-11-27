@@ -148,7 +148,11 @@ plan for recent fingerprints, not a new idempotency key.
 
 [`GenerationStore.begin`](src/main/java/com/mortisai/generation/GenerationStore.java) captures character/owner, effective enablement, reset
 epoch, control revision and policy once, when creating the original generation
-receipt. Failed-generation retries retain that scope. Old V17 receipts have no
+receipt. Failed-generation retries retain that scope throughout the attempt. On
+successful generic completion after character deletion, the transaction clears
+the orphaned capture. The completed receipt then identifies a generic reply on
+replay and history reads. An in-flight character attempt that succeeds after
+deletion retains its original capture. Old V17 receipts have no
 scope and cannot be retroactively enabled. Unbound/manual/imported messages and
 failed/cancelled/incomplete generations cannot enqueue rewards.
 

@@ -17,89 +17,132 @@ public final class CharacterResponseParser {
     public static CharacterResponse parse(String source) {
         if (source == null || source.length() > Message.MAX_CONTENT_LENGTH)
             throw new IllegalArgumentException("Character response must be present and within the message length limit");
-        int start = 0;
-        while (start < source.length() && space(source.charAt(start))) start++;
-        if (source.startsWith(MARKER, start)) {
-            int end = start + MARKER.length();
-            while (end < source.length() && (source.charAt(end) == ' ' || source.charAt(end) == '\t')) end++;
-            if (source.startsWith("\r\n", end)) return versioned(source, end + 2);
-            if (source.startsWith("\n", end)) return versioned(source, end + 1);
-            if (end == source.length()) return versioned(source, end);
-        }
-        return LegacyCharacterResponse.parse(source);
+        int headerEnd = new Header().read(source, source.length(), true);
+        if (headerEnd < 0) return LegacyCharacterResponse.parse(source);
+        var scanner = new Versioned(headerEnd);
+        scanner.scan(source, source.length(), true);
+        return scanner.completed(source);
     }
 
-    private static CharacterResponse versioned(String source, int headerEnd) {
-        List<Segment> segments = new ArrayList<>();
-        var open = new ArrayDeque<Kind>();
-        var quotes = new ArrayDeque<Character>();
-        var tag = TAG.matcher(source);
-        int pending = headerEnd, start = headerEnd, body = headerEnd;
-        boolean nested = false, uncertainTail = false;
-        for (int i = headerEnd; i < source.length();) {
-            char c = source.charAt(i);
-            // Backslash quotes the next character for recognition only. Both units remain in the body.
-            if (c == '\\' && i + 1 < source.length()) { i += 2; continue; }
-            if (c != '[') {
-                trackQuote(source, i++, quotes);
-                continue;
+    /** A padded header can itself arrive one code unit at a time. */
+    static final class Header {
+        static final int PENDING = -2, ABSENT = -1;
+        private int cursor;
+        private boolean marker;
+
+        int read(CharSequence source, int end, boolean finished) {
+            if (!marker) {
+                while (cursor < end && space(source.charAt(cursor))) cursor++;
+                int i = 0;
+                while (i < MARKER.length() && cursor + i < end && source.charAt(cursor + i) == MARKER.charAt(i)) i++;
+                if (i != MARKER.length()) return !finished && cursor + i == end ? PENDING : ABSENT;
+                cursor += i;
+                marker = true;
             }
-            if (!quotes.isEmpty()) { i++; continue; }
-            if (!tag.region(i, source.length()).lookingAt()) {
-                if (!open.isEmpty() && (source.startsWith("[/", i) || partialTag(source, i))) uncertainTail = true;
-                i++;
-                continue;
+            while (cursor < end && (source.charAt(cursor) == ' ' || source.charAt(cursor) == '\t')) cursor++;
+            if (cursor == end) return finished ? end : PENDING;
+            if (source.charAt(cursor) == '\n') return cursor + 1;
+            if (source.charAt(cursor) == '\r') {
+                if (!finished && cursor + 1 == end) return PENDING;
+                if (cursor + 1 < end && source.charAt(cursor + 1) == '\n') return cursor + 2;
             }
-            var kind = Kind.valueOf(tag.group(2).toUpperCase(Locale.ROOT));
-            if (tag.group(1).isEmpty()) {
-                if (open.isEmpty()) {
-                    start = i;
-                    body = tag.end();
-                    nested = false;
-                    uncertainTail = false;
-                } else nested = true;
-                open.push(kind);
-            } else if (!open.isEmpty()) {
-                if (open.peek() != kind) {
-                    open.clear(); // Leave this entire damaged span verbatim in pending.
+            return ABSENT;
+        }
+    }
+
+    /** Shared scanner for both complete strings and growing buffers. Only a flat closing
+     * tag commits boundaries. The unmatched suffix is classified by tail() at preview or EOF. */
+    static final class Versioned {
+        final List<Segment> committed = new ArrayList<>();
+        private final ArrayDeque<Kind> open = new ArrayDeque<>();
+        private final ArrayDeque<Character> quotes = new ArrayDeque<>();
+        private final int headerEnd;
+        private int cursor, pending, start, body;
+        private boolean nested, uncertainTail;
+
+        Versioned(int headerEnd) {
+            this.headerEnd = headerEnd;
+            cursor = pending = headerEnd;
+        }
+
+        void scan(CharSequence source, int end, boolean finished) {
+            var tag = TAG.matcher(source);
+            while (cursor < end) {
+                char c = source.charAt(cursor);
+                if (c == '\\') {
+                    if (!finished && cursor + 1 == end) return;
+                    cursor = Math.min(end, cursor + 2);
+                } else if (c != '[' || !quotes.isEmpty()) {
+                    // Apostrophes depend on the following complete code point.
+                    if (!finished && (c == '\'' || c == '’') && cursor + 1 == end) return;
+                    trackQuote(source, cursor++, quotes);
+                } else if (!tag.region(cursor, end).lookingAt()) {
+                    boolean partial = partialTag(source, cursor, end);
+                    if (!finished && partial) return;
+                    if (!open.isEmpty() && (partial || (cursor + 1 < end && source.charAt(cursor + 1) == '/')))
+                        uncertainTail = true;
+                    cursor++;
                 } else {
-                    open.pop();
-                    if (open.isEmpty() && !nested) {
-                        addLiteral(segments, pending, start);
-                        var reading = i - body <= BODY_LIMIT ? Reading.PAIRED : Reading.RECOVERED;
-                        segments.add(new Segment(kind, reading, start, body, i, tag.end()));
-                        pending = tag.end();
+                    var kind = Kind.valueOf(tag.group(2).toUpperCase(Locale.ROOT));
+                    if (tag.group(1).isEmpty()) {
+                        if (open.isEmpty()) {
+                            start = cursor;
+                            body = tag.end();
+                            nested = uncertainTail = false;
+                        } else nested = true;
+                        open.push(kind);
+                    } else if (!open.isEmpty()) {
+                        if (open.peek() != kind) open.clear();
+                        else {
+                            open.pop();
+                            if (open.isEmpty() && !nested) {
+                                addLiteral(committed, pending, start);
+                                var reading = cursor - body <= BODY_LIMIT ? Reading.PAIRED : Reading.RECOVERED;
+                                committed.add(new Segment(kind, reading, start, body, cursor, tag.end()));
+                                pending = tag.end();
+                            }
+                        }
                     }
+                    cursor = tag.end();
                 }
             }
-            i = tag.end();
         }
-        if (open.size() == 1 && !nested && !uncertainTail && quotes.isEmpty() && source.length() - body <= BODY_LIMIT) {
-            addLiteral(segments, pending, start);
-            segments.add(new Segment(open.peek(), Reading.RECOVERED, start, body, source.length(), source.length()));
-        } else addLiteral(segments, pending, source.length());
-        return new CharacterResponse(source, Format.V1, headerEnd, segments);
+
+        List<Segment> tail(boolean finished) {
+            var tail = new ArrayList<Segment>(2);
+            if (open.size() == 1 && !nested && !uncertainTail
+                    && (!finished || (quotes.isEmpty() && cursor - body <= BODY_LIMIT))) {
+                addLiteral(tail, pending, start);
+                tail.add(new Segment(open.peek(), Reading.RECOVERED, start, body, cursor, cursor));
+            } else addLiteral(tail, pending, cursor);
+            return tail;
+        }
+
+        CharacterResponse completed(String source) {
+            var segments = new ArrayList<>(committed);
+            segments.addAll(tail(true));
+            return new CharacterResponse(source, Format.V1, headerEnd, segments);
+        }
     }
 
-    private static boolean partialTag(String source, int i) {
-        // The longest token is [/narration]. Bound substring creation even for many '[' characters.
-        if (source.length() - i >= "[/narration]".length()) return false;
-        String tail = source.substring(i);
+    private static boolean partialTag(CharSequence source, int i, int end) {
+        if (end - i >= "[/narration]".length()) return false;
+        String tail = source.subSequence(i, end).toString();
         for (String name : List.of("dialogue", "narration", "action", "thought"))
             if (("[" + name + "]").startsWith(tail) || ("[/" + name + "]").startsWith(tail)) return true;
         return false;
     }
 
     // Quoted tokens are authored text. An unfinished quotation keeps the uncertain tail literal.
-    static void trackQuote(String source, int i, ArrayDeque<Character> quotes) {
+    static void trackQuote(CharSequence source, int i, ArrayDeque<Character> quotes) {
         char c = source.charAt(i);
         if (!quotes.isEmpty() && quotes.peek() == '`') {
             if (c == '`') quotes.pop();
             return;
         }
         boolean apostrophe = c == '\'' || c == '’';
-        boolean followsWord = i > 0 && Character.isLetterOrDigit(source.codePointBefore(i));
-        if (apostrophe && followsWord && i + 1 < source.length() && Character.isLetterOrDigit(source.codePointAt(i + 1))) return;
+        boolean followsWord = i > 0 && Character.isLetterOrDigit(Character.codePointBefore(source, i));
+        if (apostrophe && followsWord && i + 1 < source.length() && Character.isLetterOrDigit(Character.codePointAt(source, i + 1))) return;
         if (!quotes.isEmpty() && quotes.peek() == c) { quotes.pop(); return; }
         char closer = switch (c) {
             case '“' -> '”';

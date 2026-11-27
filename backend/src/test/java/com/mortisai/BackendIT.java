@@ -86,6 +86,23 @@ class BackendIT {
     }
 
     @Test
+    void detachedManualHistoryPreservesRecognizedStructureAndAmbiguousSourceInChronologicalOrder() {
+        var character = createCharacter();
+        var conversation = createConversation(character.id());
+        var structured = createMessage(conversation.id(), MessageRole.ASSISTANT, "[action]Rain.\n[dialogue]Hello.");
+        var ambiguous = createMessage(conversation.id(), MessageRole.ASSISTANT, "*emphasis*");
+        var user = createMessage(conversation.id(), MessageRole.USER, "[action]literal user text");
+        http.delete("/api/v1/characters/" + character.id());
+        var list = http.getForObject(messagesPath(conversation.id()), MessageResponse[].class);
+        assertThat(list).extracting(MessageResponse::id).containsExactly(structured.id(), ambiguous.id(), user.id());
+        assertThat(list[0]).isEqualTo(structured);
+        assertThat(list[1].content()).isEqualTo(ambiguous.content());
+        assertThat(list[1].presentation().mode()).isEqualTo("generic");
+        assertThat(list[1].presentation().segments()).containsExactly(new com.mortisai.message.ReplyPresentation.Span("dialogue", 0, ambiguous.content().length()));
+        assertThat(list[2].presentation()).isNull();
+    }
+
+    @Test
     void genericConversationRenameKeepsAssociationAndDeletionCascadesMessages() {
         var conversation = createConversation(null);
         assertThat(conversation.characterId()).isNull();

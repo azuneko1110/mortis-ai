@@ -240,24 +240,11 @@ relationship-state semantics. Structured segment bodies remain bounded to 2048 U
 units. Optional thought segments are fictional character monologue, never provider
 reasoning; OFF still instructs the model to omit them, including in LIGHT_NOVEL.
 
-Raw text streams as it arrives. Accepted replies persist exactly. The frontend
-parses incrementally and escapes content. See the final-segment display exception below. Historical
-canonical messages, plain dialogue and standalone `*narration*` paragraphs retain
-their existing rendering; inline emphasis stays literal. No records are rewritten,
-and generic assistant chats without a character do not receive this character-only
-format requirement.
-
-Bare `[narration]`, `[dialogue]`, and `[action]` line labels without the version
-header and closing tags are model format drift, not another supported authoring
-contract. The system guidance explicitly rejects that syntax, including when
-character instructions or examples suggest it. Character presentation defensively
-recovers a response that begins with one of those exact labels, interpreting only
-labels at the start of a line outside fenced code. It maps them to the existing
-expression segments: narration/actions outside bubbles, speech inside bubbles.
-Streaming holds possible partial line labels until they resolve; completion and
-reload use the same recovery. Unknown/incomplete final labels, inline/quoted
-brackets, user messages and unversioned paired legacy text remain literal. Recovery
-never updates stored messages, API responses, exports, or provider history.
+The provider streams the original text. The generation service sends that text and
+its display ranges together. PostgreSQL stores the exact accepted source. The message
+window, chronological list, completion and completed-receipt replay return the same
+assistant message contract. The browser renders text nodes, groups paragraphs and
+bubbles, and labels fictional thoughts for assistive technology.
 
 ### Completed character responses
 
@@ -286,10 +273,70 @@ memory, state evidence, search and exports continue to read the stored source.
 | Historical bare labels | Recognize line-leading dialogue, action and narration labels from the first line, outside quotations and code fences. A single label needs an attached body. A single spaced label or a region with an unquoted closing tag stays literal. A later ambiguous region preserves earlier established labels. |
 | Historical asterisks | A whole single-asterisk paragraph can mark narration. Preserve its outer spacing and paragraph separators. Inline or repeated asterisks, stars inside quotations, fenced or indented code, escaped stars and ambiguous paragraphs stay literal. |
 
-The shared corpus records the completed Java interpretation alongside the current
-browser observations. Padded headers, quote collisions, bare labels, literal suffixes
-and the presentation of old empty rows are Step 3 compatibility cases. Step 4 owns
-any change to how historical assistant turns are serialized into provider prompts.
+### Message presentation and streaming
+
+Assistant DTOs include `presentation.mode` (`character` or `generic`) and ordered
+`segments`. Each tuple contains a kind followed by start and exclusive end in
+UTF-16 code units of `content`. Java and JavaScript use the same indices. Kinds are
+`dialogue`, `narration`, `action`, `thought` and `literal`. Adjacent authored
+segments keep separate entries. For example, the following fields describe a
+dialogue body ending in a bracket, followed by a second bracket outside the tag.
+
+```json
+{
+  "content": "[[mortis-expression:v1]]\n[dialogue]Hi][/dialogue]]",
+  "presentation": {"mode":"character","segments":[["dialogue",35,38],["literal",49,50]]}
+}
+```
+
+The `started` event supplies `presentationMode`. Each `delta` appends its exact
+`text` and supplies a `presentation` patch. Keep the existing entries before
+`from`, replace the remaining entries with `segments`, and record `stable` as
+the number of immutable entries. The next patch starts at that count. After
+receiving the header and opener from the example above, two successive payloads
+can contain the following fields.
+
+```json
+{"text":"Hi]","presentation":{"from":0,"stable":0,"segments":[["dialogue",35,38]]}}
+```
+
+```json
+{"text":"[/dialogue]]","presentation":{"from":0,"stable":1,"segments":[["dialogue",35,38],["literal",49,50]]}}
+```
+
+The Java scanner retains its cursor, quote state and committed boundaries. It
+withholds partial delimiters and incomplete surrogate pairs while displaying the
+body of an open segment. Malformed tails can revert to visible literal text.
+Unversioned source streams provisionally as plain text. At EOF the historical
+reader can classify bare labels and standalone asterisk paragraphs using full
+line and quotation context. The completed event supplies the full canonical DTO,
+including on replay when there are zero deltas. New character turns with empty
+visible output follow the retryable failure path. Existing empty-looking rows
+retain their IDs, timestamps and raw content.
+
+The read query joins each message to its conversation and completed generation
+receipt. A current attachment or a recorded character scope selects character
+layout, including after deletion during an in-flight character call. A new
+generic turn in a detached chat uses generic layout. If a failed character turn
+is retried with a generic prompt after deletion, successful completion releases
+its orphaned progression capture in the same transaction so future reads identify
+the successful attempt. A deleted character cannot receive progression work.
+Historical receipts that predate this distinction can only use surviving evidence.
+
+For manual or imported history with neither an attachment nor a receipt, an
+explicit v1 header or at least two canonically recognized bare labels supplies
+evidence for character layout. Plain text, a lone label and asterisk-only
+ambiguity keep their authored text in the generic bubble. Known generic turns
+support inline v1 segments and otherwise display their source. Historical rows
+exceeding the 16,000 UTF-16-unit generation limit display the full source literally.
+
+React consumes the supplied ranges, coalesces live changes per animation frame
+and reuses committed text slices. An older server can omit both presentation
+fields. Only that protocol uses the TypeScript expression and recovery reader.
+Its historical header and quotation rules can differ. Remove the compatibility
+entry points and their tests when all supported servers supply presentation for
+both history and generation. The shared corpus retains the old browser observations
+as a record of the transition. Its canonical visible ranges drive current tests.
 [Shared fixtures](src/test/resources/expression/response-source-v1.json)
 
 ### Expression validation follow-up
@@ -303,15 +350,6 @@ Evaluate character expression on four independent criteria:
   labels, respect personality/boundaries, and honor the monologue setting.
 - **Rendering correctness:** whether streaming and saved messages present those types
   consistently without losing or duplicating text.
-
-The TypeScript `ExpressionParser` previews an open segment while streaming. On
-completion or reload, [character display recovery](../frontend/app/features/chat/expression/recovery.ts)
-can retain that segment’s type and hide its opening tag when the reply starts
-with the exact v1 header and newline, any earlier segments are properly paired,
-and only the final recognized segment lacks its closing tag at end of input.
-Segment bodies must fit the 2048 UTF-16 unit limit and contain no ambiguous
-tag-like bracket syntax. Multiple unclosed or nested tags fall outside this
-recovery. The raw reply still fails [canonical scoring](EXPRESSION_EVALUATION.md#syntax-and-semantic-scoring).
 
 Completion validates visible character content and stores the accepted raw response.
 The offline scorer separately checks the original syntax. Deterministic fixtures verify
@@ -371,8 +409,8 @@ only for a valid completed provider response. No partial assistant is persisted.
 
 | SSE event   | Fields beyond `conversationId`, `requestId`                       |
 | ----------- | ----------------------------------------------------------------- |
-| `started`   | `userMessageId`, saved `userMessage` DTO                          |
-| `delta`     | provisional `text`                                                |
+| `started`   | `userMessageId`, saved `userMessage` DTO, `presentationMode`       |
+| `delta`     | original incremental `text`, `presentation` range patch           |
 | `completed` | `assistantMessageId`, saved `assistantMessage` DTO                |
 | `error`     | safe `code`, `message`, `userPersisted`, nullable `userMessageId` |
 
