@@ -1,15 +1,8 @@
-import { CsrfForm as Form } from "~/lib/auth/CsrfForm";
 import { featureRoute } from "~/lib/auth/feature.server";
 import { protectedLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { ArrowLeft, BookOpen, Plus } from "lucide-react";
-import {
-  Link,
-  useBeforeUnload,
-  useBlocker,
-  useFetcher,
-  useNavigation,
-} from "react-router";
+import { Link, useBeforeUnload, useBlocker, useNavigation } from "react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { charactersApi } from "~/lib/api/characters.server";
@@ -19,6 +12,9 @@ import { isId } from "~/lib/api/models";
 import { readLoreInput, type LoreEntry } from "~/features/lore/model";
 import { initialDraft, LoreEditor } from "~/features/lore/LoreEditor";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
+import { LoreEntryList } from "~/features/lore/LoreEntryList";
+import { LorePreview } from "~/features/lore/LorePreview";
+import { LoreDeleteDialog } from "~/features/lore/LoreDeleteDialog";
 import type { Route } from "./+types/character-lore";
 export async function loader({ params, request }: Route.LoaderArgs) {
   return protectedLoader(request, async (client) => {
@@ -171,7 +167,6 @@ function LoreWorkspace({
   const { t } = useTranslation();
   const { character, entries, error } = loaderData;
   const busy = useNavigation().state !== "idle";
-  const preview = useFetcher<typeof action>();
   const [editor, setEditor] = useState<{
     entry: LoreEntry | null;
     draft: ReturnType<typeof initialDraft>;
@@ -254,6 +249,12 @@ function LoreWorkspace({
     setPosted(null);
     setNotice(null);
     setEditor({ entry, draft: initialDraft(entry) });
+  }
+  function askDelete(entry: LoreEntry, trigger: HTMLButtonElement) {
+    opener.current = trigger;
+    setDeleting(entry);
+    setPosted(null);
+    dialog.current?.showModal();
   }
   function cancel() {
     if (!canDiscard()) return;
@@ -354,76 +355,14 @@ function LoreWorkspace({
                 {addButton}
               </div>
             ) : (
-              <ul className="mt-4 grid gap-3">
-                {entries.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="min-w-0 rounded-field border border-border-subtle p-4 [overflow-wrap:anywhere]"
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                      <h3 className="min-w-0 font-semibold">{entry.name}</h3>
-                      <span className="text-sm text-text-secondary">
-                        {t(entry.enabled ? "lore.enabled" : "lore.disabled")}
-                      </span>
-                    </div>
-                    <p className="mt-2 line-clamp-2 whitespace-pre-line text-sm leading-6">
-                      {entry.content}
-                    </p>
-                    <p className="mt-2 text-sm text-muted">
-                      {t(`lore.categories.${entry.category}`)} ·{" "}
-                      {t(`lore.canonTypes.${entry.canonType}`)} ·{" "}
-                      {t(`lore.modes.${entry.activationMode}`)} ·{" "}
-                      {t("lore.priority")}: {entry.priority}
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        className="secondary-button brand-outline-button min-h-11"
-                        disabled={busy}
-                        aria-expanded={editor?.entry?.id === entry.id}
-                        onClick={(e) => openEditor(entry, e.currentTarget)}
-                      >
-                        {t("lore.edit")}
-                      </button>
-                      <Form
-                        method="post"
-                        preventScrollReset
-                        onSubmit={submit("toggle")}
-                      >
-                        <input type="hidden" name="intent" value="toggle" />
-                        <input type="hidden" name="entryId" value={entry.id} />
-                        <input
-                          type="hidden"
-                          name="version"
-                          value={entry.version}
-                        />
-                        <input
-                          type="hidden"
-                          name="enabled"
-                          value={String(!entry.enabled)}
-                        />
-                        <button
-                          className="secondary-button brand-outline-button min-h-11"
-                          disabled={busy || editor?.entry?.id === entry.id}
-                        >
-                          {t(entry.enabled ? "lore.disable" : "lore.enable")}
-                        </button>
-                      </Form>
-                      <button
-                        className="secondary-button destructive-outline-button min-h-11"
-                        disabled={busy}
-                        onClick={(event) => {
-                          opener.current = event.currentTarget;
-                          setDeleting(entry);
-                          setPosted(null);
-                          dialog.current?.showModal();
-                        }}
-                      >
-                        {t("lore.delete")}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <LoreEntryList
+                entries={entries}
+                busy={busy}
+                editingId={editor?.entry?.id}
+                onEdit={openEditor}
+                onToggle={submit("toggle")}
+                onDelete={askDelete}
+              />
             )}
           </section>
         )}
@@ -441,132 +380,20 @@ function LoreWorkspace({
         )}
         {character && (
           <>
-            <section
-              aria-label={t("lore.preview")}
-              className="lore-card space-y-3"
-            >
-              <h2 className="text-lg font-medium">{t("lore.preview")}</h2>
-              <p className="text-sm text-muted">{t("lore.previewHint")}</p>
-              <Form fetcher={preview} method="post">
-                <input type="hidden" name="intent" value="preview" />
-                <label className="block text-sm">
-                  {t("lore.sample")}
-                  <textarea
-                    className="lore-field mt-2 block resize-y"
-                    name="message"
-                    required
-                    maxLength={16000}
-                    rows={3}
-                  />
-                </label>
-                <button
-                  disabled={preview.state !== "idle"}
-                  className="secondary-button brand-outline-button mt-3 min-h-11"
-                >
-                  {t("lore.test")}
-                </button>
-              </Form>
-              <ApiFeedback error={preview.data?.error} />
-              {preview.data?.preview && (
-                <div role="status">
-                  <p>
-                    {t("lore.usage", {
-                      used: preview.data.preview.used,
-                      budget: preview.data.preview.budget,
-                    })}
-                  </p>
-                  {!preview.data.preview.included.length && (
-                    <p>{t("lore.noMatches")}</p>
-                  )}
-                  {[
-                    ...preview.data.preview.included,
-                    ...preview.data.preview.excluded,
-                  ].map((row) => (
-                    <p key={row.id} className="[overflow-wrap:anywhere]">
-                      {row.name} · {t(`lore.modes.${row.reason}`)} ·{" "}
-                      {t("lore.priority")}: {row.priority} ·{" "}
-                      {t("lore.characters", { count: row.characters })} ·{" "}
-                      {t(`lore.result.${row.exclusion ?? "INCLUDED"}`)}
-                    </p>
-                  ))}
-                </div>
-              )}
-            </section>
-            <dialog
-              ref={dialog}
-              onCancel={(event) => {
-                if (busy) event.preventDefault();
-                else setDeleting(null);
-              }}
+            <LorePreview />
+            <LoreDeleteDialog
+              dialogRef={dialog}
+              busy={busy}
+              entry={deleting}
+              error={posted === "delete" ? actionData?.error : null}
+              onDismiss={() => setDeleting(null)}
               onClose={() =>
                 opener.current?.isConnected
                   ? opener.current.focus()
                   : heading.current?.focus()
               }
-              onKeyDown={(event) => {
-                if (event.key !== "Tab") return;
-                const buttons =
-                  event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                    "button:not(:disabled)",
-                  );
-                const first = buttons[0],
-                  last = buttons[buttons.length - 1];
-                if (event.shiftKey && document.activeElement === first) {
-                  event.preventDefault();
-                  last?.focus();
-                } else if (!event.shiftKey && document.activeElement === last) {
-                  event.preventDefault();
-                  first?.focus();
-                }
-              }}
-              className="m-auto max-w-[calc(100%-2rem)] rounded-panel border border-line bg-surface-raised p-6 text-ink backdrop:bg-overlay/50"
-              aria-labelledby="lore-delete-title"
-            >
-              <ApiFeedback
-                error={posted === "delete" ? actionData?.error : null}
-                retry
-              />
-              <h2 id="lore-delete-title" className="font-medium">
-                {t("lore.confirmDelete")}
-              </h2>
-              <p className="my-3 [overflow-wrap:anywhere]">{deleting?.name}</p>
-              <div className="flex flex-wrap gap-3">
-                <button
-                  autoFocus
-                  disabled={busy}
-                  className="secondary-button brand-outline-button min-h-11"
-                  onClick={() => {
-                    dialog.current?.close();
-                    setDeleting(null);
-                  }}
-                >
-                  {t("characters.cancel")}
-                </button>
-                <Form
-                  method="post"
-                  preventScrollReset
-                  onSubmit={submit("delete")}
-                >
-                  <input type="hidden" name="intent" value="delete" />
-                  <input
-                    type="hidden"
-                    name="entryId"
-                    value={deleting?.id ?? ""}
-                  />
-                  <input
-                    type="hidden"
-                    name="version"
-                    value={deleting?.version ?? 0}
-                  />
-                  <button
-                    disabled={busy}
-                    className="secondary-button destructive-outline-button min-h-11"
-                  >
-                    {t("lore.confirm")}
-                  </button>
-                </Form>
-              </div>
-            </dialog>
+              onSubmit={submit("delete")}
+            />
           </>
         )}
       </div>
