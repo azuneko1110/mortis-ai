@@ -116,3 +116,8 @@ The separate [production Docker foundation](deploy/README.md) describes images,
 private networking, explicit database installation, storage, isolated startup
 verification, and remaining release checks. It does not change the local
 development Compose workflow.
+
+## License and security
+
+Mortis AI is released under the [MIT License](LICENSE). Please report security
+issues privately as described in [SECURITY.md](SECURITY.md).

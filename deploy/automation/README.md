@@ -2,13 +2,8 @@
 
 The admission and simulation modules support offline request admission, an in-memory manifest check and a local execution simulation with a test-only fake engine. Their tests use synthetic evidence and a private temporary ledger. A successful admission response is `recorded_offline`. It is a historical receipt with no executable work attached to it.
 
-The separate [Phase 2.4B.2 operator procedure](PHASE_2_4B_2.md) covers independent release collection on a workstation, an operator signature, and a host-local publisher with its own approval and revocation store. The transport and execution interfaces are outside that publisher.
-
-[Phase 2.4B.2 core acceptance results](PHASE_2_4B_2_RESULTS.md)
-
-The [Phase 2.2 rehearsal design](PHASE_2_2.md) specifies the independent operator approval flow, fixed disposable target, execution state transitions, crash recovery and provisioning gates.
-
-The [Phase 2.3 simulation](PHASE_2_3.md) implements the execution ledger and demonstrates interrupted activation, lost responses and evidence-based recovery using independent local fixtures.
+The phase-by-phase operator procedures, acceptance results and security reviews for this
+rehearsal work are kept in the maintainer's private records and are not part of this repository.
 
 ## Choosing the host boundary
 

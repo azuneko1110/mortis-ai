@@ -104,7 +104,7 @@ test -t 0 && test -r "$key" || { echo 'Use Mac Terminal with the existing readab
 ssh_opts=(-o BatchMode=no -o IdentitiesOnly=yes -o IdentityAgent=none
           -o PreferredAuthentications=publickey -o StrictHostKeyChecking=yes
           -o ForwardAgent=no -i "$key")
-vps=deploy@<production-host-ip>
+vps="deploy@${MORTIS_PRODUCTION_HOST:?Set MORTIS_PRODUCTION_HOST to the production server address}"
 bundle="mortis-preflight-$tool_sha"
 ssh "${ssh_opts[@]}" "$vps" \
   "set -eu; test \"\$(id -un)\" = deploy; test \"\$(hostname)\" = mortis-ai-prod-01; umask 077; mkdir -- '$bundle'"

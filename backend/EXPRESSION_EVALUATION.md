@@ -13,6 +13,11 @@ charges with no guaranteed USD cap. Example approvals are disabled.
 synthetic input. Previous guidance is frozen from production
 a8e2c45efbe625aab63a58871e7ba15f8ee51e64. The updated variant uses
 `ExpressionGuidance` from the reviewed execution revision.
+
+> **Commit hashes.** The revisions cited in this document, in the evaluation constants and in
+> the approval fixtures are identifiers from the original private history, which was rewritten
+> before publication. They are recorded values, not looked up in git. In this repository the same
+> commits are: `a8e2c45` → `6cb113a`, `fc0e11c` → `411f348`, `677ff6a` → `02f5d60`.
 A source fingerprint test checks the frozen previous implementation.
 
 | Order | ID    | Guidance            | Style       |

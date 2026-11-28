@@ -32,3 +32,6 @@ __pycache__/
 # Private host-side deployment journal and transient environment staging
 /deploy/.releases/
 /deploy/.env.release-*
+
+# Local Claude Code settings and worktrees
+.claude/
