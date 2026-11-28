@@ -373,6 +373,7 @@
     "recallLimit": "Up to eight memories fit within the 4,000-character context budget."
   },
   "characterState": {
+    "moodSummary": "{{mood}} · {{stage}}",
     "refreshShort": "Refresh",
     "subtitle": "Manage relationship, emotional state, and evaluation settings.",
     "stageRule": "During normal gameplay, registered progression events can promote Relationship Stage when their requirements are met. Scores alone never promote a stage.",

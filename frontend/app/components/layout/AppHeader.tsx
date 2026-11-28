@@ -9,9 +9,12 @@ import { ConversationList } from "~/features/conversations/components/Conversati
 import { CharacterAvatar } from "~/features/characters/components/CharacterAvatar";
 import { portraitSources } from "~/features/portraits/model";
 import { CharacterEventEntry } from "~/features/character-events/CharacterEventEntry";
+import type { StateView } from "~/features/character-state/model";
+import { hasMoodToShow } from "~/features/character-state/mood";
 
 interface AppHeaderProps {
   accountId: string;
+  characterState?: StateView | null;
   sidebarOpen: boolean;
   mobileOpen: boolean;
   onToggleSidebar: () => void;
@@ -20,6 +23,7 @@ interface AppHeaderProps {
 
 export function AppHeader({
   accountId,
+  characterState = null,
   sidebarOpen,
   mobileOpen,
   onToggleSidebar,
@@ -81,9 +85,33 @@ export function AppHeader({
                 alt: t("portraits.avatarAlt", { name: character.name }),
               }}
             />
-            <p className="truncate text-sm font-medium" title={character.name}>
-              {character.name}
-            </p>
+            <div className="min-w-0">
+              <p
+                className="truncate text-sm font-medium"
+                title={character.name}
+              >
+                {character.name}
+              </p>
+              {hasMoodToShow(characterState) && (
+                <p
+                  className="flex items-center gap-1.5 truncate text-xs text-muted"
+                  data-testid="character-mood"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mood-chip-dot size-2 shrink-0 rounded-round"
+                  />
+                  {t("characterState.moodSummary", {
+                    mood: t(
+                      `characterState.moods.${characterState!.emotion.mood}`,
+                    ),
+                    stage: t(
+                      `characterState.stages.${characterState!.relationship.stage}`,
+                    ),
+                  })}
+                </p>
+              )}
+            </div>
           </section>
         ) : conversation ? (
           <p

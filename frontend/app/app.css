@@ -150,6 +150,64 @@ textarea:focus-visible {
   @apply outline-solid outline-2 outline-offset-2 outline-focus;
 }
 
+/* Mood light: the chat column takes its tint and accents from the character's
+   current mood. Intensity (0-100) scales the canvas wash; accents keep white
+   bubble text at 4.5:1 or better in both color schemes. */
+html {
+  --canvas-base: var(--color-canvas);
+}
+
+.mood-scope[data-mood="HAPPY"] {
+  --mood-accent: #a35f12;
+}
+.mood-scope[data-mood="CALM"] {
+  --mood-accent: #1d7558;
+}
+.mood-scope[data-mood="SAD"] {
+  --mood-accent: #3d62a0;
+}
+.mood-scope[data-mood="WORRIED"] {
+  --mood-accent: #6a4ca8;
+}
+.mood-scope[data-mood="FRUSTRATED"] {
+  --mood-accent: #a8442c;
+}
+
+.mood-scope[data-mood]:not([data-mood="NEUTRAL"]) {
+  --mood-strength: calc(3% + var(--mood-intensity, 50) * 0.07%);
+  --color-canvas: color-mix(
+    in srgb,
+    var(--mood-accent) var(--mood-strength),
+    var(--canvas-base)
+  );
+  --color-character-bubble: var(--mood-accent);
+  --color-chat-accent: var(--mood-accent);
+  --shadow-composer-focus: 0 0 0 2px
+    color-mix(in srgb, var(--mood-accent) 22%, transparent);
+}
+
+.mood-scope,
+.mood-scope .bg-canvas,
+.mood-scope .character-bubble,
+.mood-scope .chat-send {
+  transition:
+    background-color 600ms ease,
+    border-color 600ms ease;
+}
+
+.mood-chip-dot {
+  background: var(--mood-accent, var(--color-brand-primary));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mood-scope,
+  .mood-scope .bg-canvas,
+  .mood-scope .character-bubble,
+  .mood-scope .chat-send {
+    transition: none;
+  }
+}
+
 /* Interrupted stream feedback is scoped to the chat status card. */
 .interrupted-reply-card {
   background: color-mix(in srgb, var(--color-brand-soft) 6%, var(--color-card));
