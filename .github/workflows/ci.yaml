@@ -53,6 +53,9 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
+      - name: Check generated API types match api/openapi.json
+        run: pnpm api:check
+
       - name: Check TypeScript
         run: pnpm typecheck
 

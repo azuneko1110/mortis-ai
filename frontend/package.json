@@ -18,6 +18,8 @@
     "format:check": "prettier --check .",
     "test": "node --test tests/*.test.mjs",
     "i18n:check": "node scripts/check-translations.mjs",
+    "api:types": "openapi-typescript ../api/openapi.json -o app/lib/api/schema.generated.ts",
+    "api:check": "openapi-typescript ../api/openapi.json -o app/lib/api/schema.generated.ts --check",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
@@ -29,16 +31,16 @@
     "test:e2e:development": "playwright test --config playwright.development.config.ts"
   },
   "dependencies": {
+    "@react-router/express": "^7.18.5",
     "@react-router/node": "^7.18.5",
+    "express": "^4.22.3",
     "i18next": "^27.1.1",
     "isbot": "^5.1.36",
     "lucide-react": "^1.72.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-i18next": "^18.0.1",
-    "react-router": "^7.18.5",
-    "@react-router/express": "^7.18.5",
-    "express": "^4.22.3"
+    "react-router": "^7.18.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -48,10 +50,13 @@
     "@types/node": "^24.19.2",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.9.10",
     "tailwindcss": "^4.2.2",
     "typescript": "^5.9.3",

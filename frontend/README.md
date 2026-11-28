@@ -108,6 +108,10 @@ Content-Type, Content-Language, Vary, Location, and error cookies. Route `header
 exports use `authHeaders` to carry loader/action/error cookies into SSR documents.
 `ApiError.retryAfter` must be propagated explicitly by the route.
 
+Response shapes follow the committed [REST contract](../api/README.md). `pnpm api:types`
+regenerates `app/lib/api/schema.generated.ts` from `../api/openapi.json` (`pnpm api:check` in
+CI), and `tests/api-contract.test.mjs` keeps the e2e fixture backend faithful to it.
+
 Legacy `apiRequest` and optional unscoped helper fallbacks remain for compatibility;
 they cannot authenticate an incoming browser request and must not be used for new
 protected handlers. The transport neither redirects nor fetches tokens/retries.
