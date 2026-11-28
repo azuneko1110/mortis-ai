@@ -10,6 +10,7 @@ import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -36,6 +37,76 @@ public class EventInvitationService {
             Content content,
             Instant offeredAt,
             Instant expiresAt) {}
+
+    /** A captured chat turn (character_event_invitation_turns). Completion fields are null until completed. */
+    private record Turn(
+            UUID generationId,
+            UUID characterId,
+            UUID ownerId,
+            long epoch,
+            long settingsVersion,
+            Boolean enabled,
+            Long completedSequence,
+            Instant completedAt,
+            String matches) {}
+
+    /** A stored offer (character_event_invitations). */
+    private record Invitation(
+            UUID id,
+            UUID characterId,
+            String eventId,
+            int definitionVersion,
+            long epoch,
+            long settingsVersion,
+            UUID attemptId,
+            String status,
+            String content,
+            Instant offeredAt,
+            Instant expiresAt) {
+        Invitation withStatus(String next) {
+            return new Invitation(
+                    id,
+                    characterId,
+                    eventId,
+                    definitionVersion,
+                    epoch,
+                    settingsVersion,
+                    attemptId,
+                    next,
+                    content,
+                    offeredAt,
+                    expiresAt);
+        }
+    }
+
+    private record OwnedCharacter(UUID id, UUID ownerId) {}
+
+    private static final RowMapper<Turn> TURN = (rs, n) -> new Turn(
+            rs.getObject("generation_id", UUID.class),
+            rs.getObject("character_id", UUID.class),
+            rs.getObject("owner_id", UUID.class),
+            rs.getLong("epoch"),
+            rs.getLong("settings_version"),
+            rs.getObject("enabled", Boolean.class),
+            rs.getObject("completed_sequence", Long.class),
+            instant(rs.getTimestamp("completed_at")),
+            rs.getString("matches"));
+
+    private static final RowMapper<Invitation> INVITATION = (rs, n) -> new Invitation(
+            rs.getObject("id", UUID.class),
+            rs.getObject("character_id", UUID.class),
+            rs.getString("event_id"),
+            rs.getInt("definition_version"),
+            rs.getLong("epoch"),
+            rs.getLong("settings_version"),
+            rs.getObject("attempt_id", UUID.class),
+            rs.getString("status"),
+            rs.getString("content"),
+            instant(rs.getTimestamp("offered_at")),
+            instant(rs.getTimestamp("expires_at")));
+
+    private static final RowMapper<OwnedCharacter> OWNED_CHARACTER =
+            (rs, n) -> new OwnedCharacter(rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class));
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
@@ -95,16 +166,16 @@ public class EventInvitationService {
                 character,
                 owner,
                 epoch(character));
-        var source =
-                jdbc.queryForMap("SELECT * FROM character_event_invitation_turns WHERE generation_id=?", generation);
-        if (!character.equals(source.get("character_id"))
-                || !owner.equals(source.get("owner_id"))
-                || source.get("completed_sequence") != null) return;
+        var source = jdbc.queryForObject(
+                "SELECT * FROM character_event_invitation_turns WHERE generation_id=?", TURN, generation);
+        if (!character.equals(source.characterId())
+                || !owner.equals(source.ownerId())
+                || source.completedSequence() != null) return;
         var state = states.getOwned(character, owner);
-        boolean consent = Boolean.TRUE.equals(source.get("enabled"))
+        boolean consent = Boolean.TRUE.equals(source.enabled())
                 && state.settings().naturalEventInvitationsEnabled()
-                && number(source, "epoch") == epoch(character)
-                && number(source, "settings_version") == state.settings().version();
+                && source.epoch() == epoch(character)
+                && source.settingsVersion() == state.settings().version();
         var matches = new ArrayList<Map<String, Object>>();
         if (consent)
             for (var definition : registry.forCharacter(character))
@@ -134,16 +205,17 @@ public class EventInvitationService {
         jdbc.update("UPDATE character_event_invitation_turns SET status='STALE' WHERE status='CAPTURED'");
     }
 
-    private Map<String, Object> latest(UUID character) {
-        var rows = jdbc.queryForList(
+    private Turn latest(UUID character) {
+        var rows = jdbc.query(
                 "SELECT * FROM character_event_invitation_turns WHERE character_id=? AND completed_sequence IS NOT NULL ORDER BY completed_sequence DESC LIMIT 1",
+                TURN,
                 character);
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
-    private boolean matched(Map<String, Object> source, String eventId, int version) {
+    private boolean matched(Turn source, String eventId, int version) {
         if (source == null) return false;
-        var values = json.readTree(source.get("matches").toString());
+        var values = json.readTree(source.matches());
         for (var value : values)
             if (eventId.equals(value.path("eventId").asText())
                     && value.path("version").asInt() == version) return true;
@@ -157,55 +229,56 @@ public class EventInvitationService {
                 character);
     }
 
-    private boolean valid(UUID character, UUID owner, Map<String, Object> row) {
+    private boolean valid(UUID character, UUID owner, Invitation row) {
         var state = states.getOwned(character, owner);
         var source = latest(character);
         if (!state.settings().naturalEventInvitationsEnabled()
-                || number(row, "settings_version") != state.settings().version()
-                || number(row, "epoch") != epoch(character)
-                || !instant(row, "expires_at").isAfter(clock.instant())
+                || row.settingsVersion() != state.settings().version()
+                || row.epoch() != epoch(character)
+                || !row.expiresAt().isAfter(clock.instant())
                 || source == null
-                || !Boolean.TRUE.equals(source.get("enabled"))
-                || number(source, "settings_version") != state.settings().version()
-                || number(source, "epoch") != epoch(character)
-                || !matched(source, (String) row.get("event_id"), ((Number) row.get("definition_version")).intValue()))
-            return false;
+                || !Boolean.TRUE.equals(source.enabled())
+                || source.settingsVersion() != state.settings().version()
+                || source.epoch() != epoch(character)
+                || !matched(source, row.eventId(), row.definitionVersion())) return false;
         var availability = events.forOwnedWork(character, owner);
         if (availability.stream().anyMatch(value -> value.status() == CharacterEvent.Status.IN_PROGRESS)) return false;
         return availability.stream()
-                .anyMatch(value -> value.eventId().equals(row.get("event_id"))
-                        && value.definitionVersion() == ((Number) row.get("definition_version")).intValue()
+                .anyMatch(value -> value.eventId().equals(row.eventId())
+                        && value.definitionVersion() == row.definitionVersion()
                         && value.status() == CharacterEvent.Status.AVAILABLE);
     }
 
     private void expire(UUID character, UUID owner) {
-        for (var row : jdbc.queryForList(
-                "SELECT * FROM character_event_invitations WHERE character_id=? AND status='OFFERED'", character))
+        for (var row : jdbc.query(
+                "SELECT * FROM character_event_invitations WHERE character_id=? AND status='OFFERED'",
+                INVITATION,
+                character))
             if (!valid(character, owner, row))
                 jdbc.update(
                         "UPDATE character_event_invitations SET status='EXPIRED',updated_at=? WHERE id=?",
                         Timestamp.from(clock.instant()),
-                        row.get("id"));
+                        row.id());
     }
     /** Internal bounded worker unit. Owner comes from an ACTIVE owned character, never HTTP input. */
     public boolean processNext() {
-        var chars = jdbc.queryForList(
-                "SELECT c.id,c.owner_id FROM characters c JOIN app_users u ON u.id=c.owner_id WHERE u.status='ACTIVE' AND NOT EXISTS(SELECT 1 FROM chat_generations g JOIN conversations v ON v.id=g.conversation_id WHERE v.character_id=c.id AND g.status='running') AND EXISTS(SELECT 1 FROM character_event_invitation_turns t WHERE t.character_id=c.id AND t.status='PENDING' AND t.completed_sequence=(SELECT MAX(n.completed_sequence) FROM character_event_invitation_turns n WHERE n.character_id=c.id) AND NOT EXISTS(SELECT 1 FROM character_turn_progression p WHERE p.generation_id=t.generation_id AND p.status IN ('PENDING','RUNNING'))) ORDER BY c.id LIMIT 1 FOR UPDATE OF c SKIP LOCKED");
+        var chars = jdbc.query(
+                "SELECT c.id,c.owner_id FROM characters c JOIN app_users u ON u.id=c.owner_id WHERE u.status='ACTIVE' AND NOT EXISTS(SELECT 1 FROM chat_generations g JOIN conversations v ON v.id=g.conversation_id WHERE v.character_id=c.id AND g.status='running') AND EXISTS(SELECT 1 FROM character_event_invitation_turns t WHERE t.character_id=c.id AND t.status='PENDING' AND t.completed_sequence=(SELECT MAX(n.completed_sequence) FROM character_event_invitation_turns n WHERE n.character_id=c.id) AND NOT EXISTS(SELECT 1 FROM character_turn_progression p WHERE p.generation_id=t.generation_id AND p.status IN ('PENDING','RUNNING'))) ORDER BY c.id LIMIT 1 FOR UPDATE OF c SKIP LOCKED",
+                OWNED_CHARACTER);
         if (chars.isEmpty()) return false;
-        UUID character = (UUID) chars.getFirst().get("id"),
-                owner = (UUID) chars.getFirst().get("owner_id");
+        UUID character = chars.getFirst().id(), owner = chars.getFirst().ownerId();
         var source = latest(character);
         expire(character, owner);
         if (running(character)) return false;
         jdbc.update(
                 "UPDATE character_event_invitation_turns SET status='DONE' WHERE generation_id=?",
-                source.get("generation_id"));
+                source.generationId());
         var state = states.getOwned(character, owner);
         Instant now = clock.instant();
         if (!state.settings().naturalEventInvitationsEnabled()
-                || number(source, "epoch") != epoch(character)
-                || number(source, "settings_version") != state.settings().version()
-                || instant(source, "completed_at").isBefore(now.minus(LIFETIME))) return true;
+                || source.epoch() != epoch(character)
+                || source.settingsVersion() != state.settings().version()
+                || source.completedAt().isBefore(now.minus(LIFETIME))) return true;
         if (jdbc.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM character_event_invitations WHERE character_id=? AND (status='OFFERED' OR offered_at>?))",
                 Boolean.class,
@@ -233,8 +306,8 @@ public class EventInvitationService {
                     definition.version(),
                     available.epoch(),
                     state.settings().version(),
-                    source.get("generation_id"),
-                    source.get("completed_sequence"),
+                    source.generationId(),
+                    source.completedSequence(),
                     UUID.randomUUID(),
                     json.writeValueAsString(definition.invitation().content()),
                     Timestamp.from(now),
@@ -248,15 +321,18 @@ public class EventInvitationService {
     public Offer pending(UUID character) {
         states.require(character, true);
         expire(character, CurrentUser.id());
-        var rows = jdbc.queryForList(
-                "SELECT * FROM character_event_invitations WHERE character_id=? AND status='OFFERED'", character);
+        var rows = jdbc.query(
+                "SELECT * FROM character_event_invitations WHERE character_id=? AND status='OFFERED'",
+                INVITATION,
+                character);
         return rows.isEmpty() ? null : offer(rows.getFirst());
     }
 
-    private Map<String, Object> require(UUID character, UUID id) {
+    private Invitation require(UUID character, UUID id) {
         states.require(character, true);
-        var rows = jdbc.queryForList(
+        var rows = jdbc.query(
                 "SELECT * FROM character_event_invitations WHERE id=? AND character_id=? AND owner_id=?",
+                INVITATION,
                 id,
                 character,
                 CurrentUser.id());
@@ -270,23 +346,20 @@ public class EventInvitationService {
 
     public EventGameplay.Detail accept(UUID character, UUID id) {
         var row = require(character, id);
-        if (number(row, "epoch") != epoch(character)) throw conflict();
-        if ("ACCEPTED".equals(row.get("status"))) {
-            var detail = gameplay.get(character, (String) row.get("event_id"));
-            if (!Objects.equals(detail.event().attemptId(), row.get("attempt_id"))
-                    || detail.event().epoch() != number(row, "epoch")
-                    || detail.event().definitionVersion() != ((Number) row.get("definition_version")).intValue())
-                throw conflict();
+        if (row.epoch() != epoch(character)) throw conflict();
+        if ("ACCEPTED".equals(row.status())) {
+            var detail = gameplay.get(character, row.eventId());
+            if (!Objects.equals(detail.event().attemptId(), row.attemptId())
+                    || detail.event().epoch() != row.epoch()
+                    || detail.event().definitionVersion() != row.definitionVersion()) throw conflict();
             return detail;
         }
-        if (!"OFFERED".equals(row.get("status")) || !valid(character, CurrentUser.id(), row) || running(character))
+        if (!"OFFERED".equals(row.status()) || !valid(character, CurrentUser.id(), row) || running(character))
             throw conflict();
         var detail = gameplay.start(
                 character,
-                (String) row.get("event_id"),
-                new EventGameplay.StartRequest(
-                        ((Number) row.get("definition_version")).intValue(), number(row, "epoch"), (UUID)
-                                row.get("attempt_id")));
+                row.eventId(),
+                new EventGameplay.StartRequest(row.definitionVersion(), row.epoch(), row.attemptId()));
         jdbc.update(
                 "UPDATE character_event_invitations SET status='ACCEPTED',updated_at=? WHERE id=?",
                 Timestamp.from(clock.instant()),
@@ -296,36 +369,31 @@ public class EventInvitationService {
 
     public Offer dismiss(UUID character, UUID id) {
         var row = require(character, id);
-        if (number(row, "epoch") != epoch(character)) throw conflict();
-        if ("DISMISSED".equals(row.get("status"))) return offer(row);
-        if (!"OFFERED".equals(row.get("status")) || !valid(character, CurrentUser.id(), row)) throw conflict();
+        if (row.epoch() != epoch(character)) throw conflict();
+        if ("DISMISSED".equals(row.status())) return offer(row);
+        if (!"OFFERED".equals(row.status()) || !valid(character, CurrentUser.id(), row)) throw conflict();
         jdbc.update(
                 "UPDATE character_event_invitations SET status='DISMISSED',updated_at=? WHERE id=?",
                 Timestamp.from(clock.instant()),
                 id);
-        row.put("status", "DISMISSED");
-        return offer(row);
+        return offer(row.withStatus("DISMISSED"));
     }
 
-    private Offer offer(Map<String, Object> row) {
+    private Offer offer(Invitation row) {
         return new Offer(
-                (UUID) row.get("id"),
-                (UUID) row.get("character_id"),
-                (String) row.get("event_id"),
-                ((Number) row.get("definition_version")).intValue(),
-                number(row, "epoch"),
-                (UUID) row.get("attempt_id"),
-                Status.valueOf((String) row.get("status")),
-                json.readValue(row.get("content").toString(), Content.class),
-                instant(row, "offered_at"),
-                instant(row, "expires_at"));
+                row.id(),
+                row.characterId(),
+                row.eventId(),
+                row.definitionVersion(),
+                row.epoch(),
+                row.attemptId(),
+                Status.valueOf(row.status()),
+                json.readValue(row.content(), Content.class),
+                row.offeredAt(),
+                row.expiresAt());
     }
 
-    private static long number(Map<String, Object> row, String field) {
-        return ((Number) row.get(field)).longValue();
-    }
-
-    private static Instant instant(Map<String, Object> row, String field) {
-        return ((Timestamp) row.get(field)).toInstant();
+    private static Instant instant(Timestamp value) {
+        return value == null ? null : value.toInstant();
     }
 }

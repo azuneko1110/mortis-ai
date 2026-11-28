@@ -655,6 +655,20 @@ records plus owner-scoped durable receipts atomically. New import: 201; exact re
 Different users may independently import the same snapshot. Import never silently
 mines browser storage, deletes originals, or generates replies.
 
+## Data access conventions
+
+- **JPA repositories** are for simple aggregate CRUD (characters, conversations,
+  messages, users).
+- **Raw SQL** (locking, `SKIP LOCKED` queues, set-based updates, reports) uses
+  `JdbcTemplate` or `JdbcClient` and maps each row to a **record** with an explicit
+  `RowMapper` that names every column, e.g. `rs.getObject("id", UUID.class)`.
+  Single-column reads use the typed overloads (`queryForList(sql, Integer.class, …)`).
+- **Do not** read rows as `Map<String, Object>` (`queryForList(sql, args)`,
+  `queryForMap`) and cast values: a renamed column or changed type then fails only at
+  runtime. Existing map-based reads are being converted incrementally.
+- Keep SQL text, statement order and lock order unchanged when converting; several
+  queues rely on locking a character before its child rows.
+
 ## PostgreSQL and Flyway migrations
 
 Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V19),

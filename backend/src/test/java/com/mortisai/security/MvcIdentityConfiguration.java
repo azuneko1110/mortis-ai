@@ -20,6 +20,11 @@ public class MvcIdentityConfiguration {
     }
 
     @Bean
+    AccountRecords accountRecords() {
+        return org.mockito.Mockito.mock(AccountRecords.class);
+    }
+
+    @Bean
     MockMvcBuilderCustomizer authenticatedMvcRequests() {
         return builder -> builder.defaultRequest(
                 get("/").with(user("mvc-fixture").roles("ADMIN")).with(csrf()));

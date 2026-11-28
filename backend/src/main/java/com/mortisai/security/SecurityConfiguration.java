@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.*;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -53,7 +52,7 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    AuthenticationManager authenticationManager(JdbcTemplate jdbc) {
+    AuthenticationManager authenticationManager(AccountRecords accounts) {
         UserDetailsService users = email -> {
             String normalized;
             try {
@@ -61,17 +60,14 @@ public class SecurityConfiguration {
             } catch (IllegalArgumentException e) {
                 throw new UsernameNotFoundException("Invalid credentials.");
             }
-            var rows = jdbc.queryForList(
-                    "SELECT normalized_email,password_hash,status,role,security_version FROM app_users WHERE normalized_email=?",
-                    normalized);
-            if (rows.isEmpty()) throw new UsernameNotFoundException("Invalid credentials.");
-            var row = rows.getFirst();
+            var account = accounts.byNormalizedEmail(normalized)
+                    .orElseThrow(() -> new UsernameNotFoundException("Invalid credentials."));
             return new AccountDetails(
-                    (String) row.get("normalized_email"),
-                    (String) row.get("password_hash"),
-                    (String) row.get("role"),
-                    "ACTIVE".equals(row.get("status")),
-                    ((Number) row.get("security_version")).longValue());
+                    account.normalizedEmail(),
+                    account.passwordHash(),
+                    account.role(),
+                    account.active(),
+                    account.securityVersion());
         };
         var provider = new DaoAuthenticationProvider(users);
         provider.setPasswordEncoder(com.mortisai.installation.InstallationPasswords.encoder());
