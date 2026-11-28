@@ -90,6 +90,15 @@ export const userMessages = (page: Page) =>
   page.getByRole("article", { name: "Your message", exact: true });
 export const assistantMessages = (page: Page) =>
   page.getByRole("article", { name: "Assistant message", exact: true });
+/**
+ * The typing indicator inside the conversation transcript (English or Chinese UI).
+ * Scoped to the transcript so the layout's transient "Loading…" status during a
+ * client navigation cannot cause a strict-mode match of two status elements.
+ */
+export const typingIndicator = (page: Page) =>
+  page
+    .getByRole("region", { name: /^(Conversation history|对话记录)$/ })
+    .getByRole("status");
 export const navigation = (page: Page) =>
   page.getByRole("navigation", { name: "Main navigation", exact: true });
 export const conversation = (page: Page, title: string) =>

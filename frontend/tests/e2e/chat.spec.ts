@@ -5,6 +5,7 @@ import {
   userMessages,
   assistantMessages,
   finishReply,
+  typingIndicator,
 } from "./fixtures";
 
 test("click saves a message, clears input, and shows exactly one delayed reply", async ({
@@ -16,7 +17,7 @@ test("click saves a message, clears input, and shows exactly one delayed reply",
   await expect(userMessages(page)).toContainText("Hello, Mortis!");
   await expect(input(page)).toHaveValue("");
   await expect(assistantMessages(page)).toHaveCount(0);
-  await expect(page.getByRole("status")).toHaveText("Assistant is typing…");
+  await expect(typingIndicator(page)).toHaveText("Assistant is typing…");
   await input(page).fill("A draft while waiting");
   await expect(
     page.getByRole("button", { name: "Stop generating", exact: true }),
