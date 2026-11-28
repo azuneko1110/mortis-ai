@@ -76,7 +76,7 @@ export function createApp({ build, ...options }) {
     }),
   );
   app.use(express.static(build.assetsBuildDirectory));
-  app.all("*", createRequestHandler({ build, mode: "production" }));
+  app.all("/{*splat}", createRequestHandler({ build, mode: "production" }));
   // Never log URLs, credentials, request headers or application stack traces.
   app.use((_error, _req, res, _next) => {
     void _next; // Express identifies error middleware by its four arguments.

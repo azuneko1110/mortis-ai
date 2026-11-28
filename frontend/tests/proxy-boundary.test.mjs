@@ -13,7 +13,7 @@ const headers = {
 async function fixture(t, options) {
   const app = express();
   configureProxy(app, options);
-  app.all("*", (req, res) =>
+  app.all("/{*splat}", (req, res) =>
     res.json({
       protocol: req.protocol,
       host: req.hostname,
