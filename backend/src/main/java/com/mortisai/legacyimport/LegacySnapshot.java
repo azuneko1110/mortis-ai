@@ -19,18 +19,32 @@ public record LegacySnapshot(
             @Pattern(regexp = "sparkles|moon|flower|leaf") String avatar,
             @NotNull @Size(max = 2000) String personality,
             @NotNull @Size(max = 4000) String systemPrompt,
-            @NotNull Instant createdAt, @NotNull Instant updatedAt,
+            @NotNull Instant createdAt,
+            @NotNull Instant updatedAt,
+
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-            @Size(max = 10) List<@NotNull @Valid ExampleDialogue> exampleDialogues) {
-        public LegacyCharacter(String id, String name, String description, String avatar, String personality, String systemPrompt, Instant createdAt, Instant updatedAt) {
+            @Size(max = 10)
+            List<@NotNull @Valid ExampleDialogue> exampleDialogues) {
+        public LegacyCharacter(
+                String id,
+                String name,
+                String description,
+                String avatar,
+                String personality,
+                String systemPrompt,
+                Instant createdAt,
+                Instant updatedAt) {
             this(id, name, description, avatar, personality, systemPrompt, createdAt, updatedAt, null);
         }
     }
+
     public record LegacyConversation(
             @NotBlank @Size(max = 128) String id,
             @NotBlank @Size(max = 160) String title,
             @Size(max = 128) String characterId,
-            @NotNull Instant createdAt, @NotNull Instant updatedAt) {}
+            @NotNull Instant createdAt,
+            @NotNull Instant updatedAt) {}
+
     public record LegacyMessage(
             @NotBlank @Size(max = 128) String id,
             @NotBlank @Size(max = 128) String conversationId,

@@ -27,19 +27,27 @@ public class ConversationService {
     }
 
     public List<ConversationResponse> list() {
-        return repository.findAllByOwnerIdOrderByUpdatedAtDescIdDesc(com.mortisai.security.CurrentUser.id()).stream().map(ConversationResponse::from).toList();
+        return repository.findAllByOwnerIdOrderByUpdatedAtDescIdDesc(com.mortisai.security.CurrentUser.id()).stream()
+                .map(ConversationResponse::from)
+                .toList();
     }
 
     public ConversationResponse get(UUID id) {
-        return ConversationResponse.from(repository.findByIdAndOwnerId(id,com.mortisai.security.CurrentUser.id()).orElseThrow(() -> new ResourceNotFoundException("Conversation")));
+        return ConversationResponse.from(repository
+                .findByIdAndOwnerId(id, com.mortisai.security.CurrentUser.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation")));
     }
 
     @Transactional
     public ConversationResponse create(CreateConversationRequest request) {
-        if (request.characterId() != null && !characters.existsByIdAndOwnerId(request.characterId(),com.mortisai.security.CurrentUser.id())) {
+        if (request.characterId() != null
+                && !characters.existsByIdAndOwnerId(request.characterId(), com.mortisai.security.CurrentUser.id())) {
             throw new InvalidReferenceException("characterId must reference an existing character.");
         }
-        return ConversationResponse.from(repository.save(new Conversation(com.mortisai.security.CurrentUser.id(),request.title(), request.characterId(),
+        return ConversationResponse.from(repository.save(new Conversation(
+                com.mortisai.security.CurrentUser.id(),
+                request.title(),
+                request.characterId(),
                 clock.instant().truncatedTo(ChronoUnit.MICROS))));
     }
 
@@ -57,6 +65,8 @@ public class ConversationService {
     }
 
     private Conversation findLocked(UUID id) {
-        return repository.findLockedByIdAndOwnerId(id,com.mortisai.security.CurrentUser.id()).orElseThrow(() -> new ResourceNotFoundException("Conversation"));
+        return repository
+                .findLockedByIdAndOwnerId(id, com.mortisai.security.CurrentUser.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation"));
     }
 }

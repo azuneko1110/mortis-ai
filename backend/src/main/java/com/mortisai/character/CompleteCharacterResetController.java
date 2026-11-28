@@ -2,8 +2,8 @@ package com.mortisai.character;
 
 import com.mortisai.characterstate.CharacterState.Versions;
 import jakarta.validation.Valid;
-import java.util.UUID;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 
 @RestController

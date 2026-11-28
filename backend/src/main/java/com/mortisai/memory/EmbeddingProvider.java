@@ -4,6 +4,8 @@ import com.mortisai.generation.Cancellation;
 
 public interface EmbeddingProvider {
     String model();
+
     int dimensions();
-    double[] embed(String text,Cancellation cancellation);
+
+    double[] embed(String text, Cancellation cancellation);
 }

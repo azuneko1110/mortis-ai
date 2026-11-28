@@ -5,11 +5,15 @@ import com.mortisai.character.InitiativeLevel;
 /** Bounded application guidance; no retrieval, inference, randomness or mutable counters. */
 final class InitiativeGuidance {
     private InitiativeGuidance() {}
+
     static String forLevel(InitiativeLevel level) {
         String behavior = switch (level) {
-            case LOW -> "Focus on the current message; rarely introduce topics, ask only useful questions, and avoid unsolicited callbacks.";
-            case MEDIUM -> "Occasionally offer a relevant observation or follow-up, or continue a meaningful unfinished topic.";
-            case HIGH -> "Participate more readily with relevant unfinished topics, character-appropriate opinions, observations or meaningful follow-ups.";
+            case LOW ->
+                "Focus on the current message; rarely introduce topics, ask only useful questions, and avoid unsolicited callbacks.";
+            case MEDIUM ->
+                "Occasionally offer a relevant observation or follow-up, or continue a meaningful unfinished topic.";
+            case HIGH ->
+                "Participate more readily with relevant unfinished topics, character-appropriate opinions, observations or meaningful follow-ups.";
         };
         return "\nCharacter initiative (" + level + "): " + behavior
                 + " Stable personality and character-authored style remain authoritative over initiative; a quiet character stays quiet even at HIGH."

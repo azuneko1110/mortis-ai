@@ -15,18 +15,25 @@ import org.springframework.web.bind.annotation.*;
 public class ConversationController {
     private final ConversationService service;
 
-    public ConversationController(ConversationService service) { this.service = service; }
+    public ConversationController(ConversationService service) {
+        this.service = service;
+    }
 
     @GetMapping
-    public List<ConversationResponse> list() { return service.list(); }
+    public List<ConversationResponse> list() {
+        return service.list();
+    }
 
     @GetMapping("/{id}")
-    public ConversationResponse get(@PathVariable UUID id) { return service.get(id); }
+    public ConversationResponse get(@PathVariable UUID id) {
+        return service.get(id);
+    }
 
     @PostMapping
     public ResponseEntity<ConversationResponse> create(@Valid @RequestBody CreateConversationRequest request) {
         var created = service.create(request);
-        return ResponseEntity.created(URI.create("/api/v1/conversations/" + created.id())).body(created);
+        return ResponseEntity.created(URI.create("/api/v1/conversations/" + created.id()))
+                .body(created);
     }
 
     @PutMapping("/{id}")

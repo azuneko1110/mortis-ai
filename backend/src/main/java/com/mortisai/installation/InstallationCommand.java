@@ -17,8 +17,22 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 /** No application context: no web server, scheduled work, AI providers or cleanup. */
 public final class InstallationCommand {
     public static final String APPLICATION_SCHEMA_VERSION = "19";
-    private static final Set<String> COMMANDS = Set.of("prepare","bootstrap","backfill","finalize","verify","status","upgrade-security","verify-security","upgrade-schema","verify-schema","verify-release-schema");
-    private static final String[] LOCATIONS = {"classpath:db/migration", "classpath:db/ownership-finalization", "classpath:db/authentication"};
+    private static final Set<String> COMMANDS = Set.of(
+            "prepare",
+            "bootstrap",
+            "backfill",
+            "finalize",
+            "verify",
+            "status",
+            "upgrade-security",
+            "verify-security",
+            "upgrade-schema",
+            "verify-schema",
+            "verify-release-schema");
+    private static final String[] LOCATIONS = {
+        "classpath:db/migration", "classpath:db/ownership-finalization", "classpath:db/authentication"
+    };
+
     private InstallationCommand() {}
 
     public static int run(String[] arguments, Console console, PrintStream output) {
@@ -29,24 +43,33 @@ public final class InstallationCommand {
                 output.println("A supported installation command is required. See backend/AUTH_PHASE_2B.md.");
                 return 2;
             }
-            if (!Set.of("status","verify","verify-security","verify-schema","verify-release-schema").contains(command) && !"true".equals(options.get("acknowledge-backup")))
+            if (!Set.of("status", "verify", "verify-security", "verify-schema", "verify-release-schema")
+                            .contains(command)
+                    && !"true".equals(options.get("acknowledge-backup")))
                 throw new IllegalArgumentException("Confirm a verified backup with --acknowledge-backup=true.");
             if (options.containsKey("bootstrap-file") && !command.equals("bootstrap"))
                 throw new IllegalArgumentException("Secret input is accepted only by bootstrap.");
 
             var environment = new StandardEnvironment();
-            for (var source : new YamlPropertySourceLoader().load("installation", new ClassPathResource("application.yml")))
+            for (var source :
+                    new YamlPropertySourceLoader().load("installation", new ClassPathResource("application.yml")))
                 environment.getPropertySources().addLast(source);
             String url = environment.getRequiredProperty("spring.datasource.url");
             String database = databaseIdentity(url);
             if (!database.equals(options.get("confirm-database")))
-                throw new IllegalArgumentException("Explicit --confirm-database=HOST:PORT/DATABASE must match the configured PostgreSQL target.");
-            var dataSource = new DriverManagerDataSource(url, environment.getRequiredProperty("spring.datasource.username"), environment.getRequiredProperty("spring.datasource.password"));
+                throw new IllegalArgumentException(
+                        "Explicit --confirm-database=HOST:PORT/DATABASE must match the configured PostgreSQL target.");
+            var dataSource = new DriverManagerDataSource(
+                    url,
+                    environment.getRequiredProperty("spring.datasource.username"),
+                    environment.getRequiredProperty("spring.datasource.password"));
             var service = new InstallationService(dataSource);
             switch (command) {
                 case "prepare" -> flyway(dataSource, "12").migrate();
                 case "bootstrap" -> {
-                    try (var input = options.containsKey("bootstrap-file") ? secretFile(Path.of(options.get("bootstrap-file"))) : interactive(console)) {
+                    try (var input = options.containsKey("bootstrap-file")
+                            ? secretFile(Path.of(options.get("bootstrap-file")))
+                            : interactive(console)) {
                         service.bootstrap(input.email, input.name, input.password);
                     }
                 }
@@ -60,30 +83,52 @@ public final class InstallationCommand {
                     flyway(dataSource, "13").validate();
                     service.validate(true);
                 }
-                case "upgrade-schema" -> {service.validate(true);flyway(dataSource,APPLICATION_SCHEMA_VERSION).migrate();}
+                case "upgrade-schema" -> {
+                    service.validate(true);
+                    flyway(dataSource, APPLICATION_SCHEMA_VERSION).migrate();
+                }
                 case "verify-release-schema" -> {
                     verifyReleaseMigrations(dataSource);
                     service.validate(true);
                 }
                 case "verify-schema" -> {
-                    flyway(dataSource,APPLICATION_SCHEMA_VERSION).validate();service.validate(true);
-                    if(new org.springframework.jdbc.core.JdbcTemplate(dataSource).queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version=? AND success",Long.class,APPLICATION_SCHEMA_VERSION)!=1)throw new IllegalStateException("Application schema upgrade required.");
+                    flyway(dataSource, APPLICATION_SCHEMA_VERSION).validate();
+                    service.validate(true);
+                    if (new org.springframework.jdbc.core.JdbcTemplate(dataSource)
+                                    .queryForObject(
+                                            "SELECT count(*) FROM flyway_schema_history WHERE version=? AND success",
+                                            Long.class,
+                                            APPLICATION_SCHEMA_VERSION)
+                            != 1) throw new IllegalStateException("Application schema upgrade required.");
                 }
-                case "upgrade-security" -> {service.validate(true);flyway(dataSource,"14").migrate();}
+                case "upgrade-security" -> {
+                    service.validate(true);
+                    flyway(dataSource, "14").migrate();
+                }
                 case "verify-security" -> {
-                    flyway(dataSource,"14").validate();service.validate(true);
-                    if(new org.springframework.jdbc.core.JdbcTemplate(dataSource).queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version='14' AND success",Long.class)!=1)throw new IllegalStateException("Security schema upgrade required.");
+                    flyway(dataSource, "14").validate();
+                    service.validate(true);
+                    if (new org.springframework.jdbc.core.JdbcTemplate(dataSource)
+                                    .queryForObject(
+                                            "SELECT count(*) FROM flyway_schema_history WHERE version='14' AND success",
+                                            Long.class)
+                            != 1) throw new IllegalStateException("Security schema upgrade required.");
                 }
-                case "status" -> { /* Only report the journal, never claim constraint verification. */ }
+                case "status" -> {
+                    /* Only report the journal, never claim constraint verification. */
+                }
                 default -> throw new IllegalArgumentException("Unsupported maintenance command.");
             }
-            output.println("Installation " + command + " succeeded. State: " + service.state() + (command.equals("status") ? " (journal only; run verify)." : "."));
+            output.println("Installation " + command + " succeeded. State: " + service.state()
+                    + (command.equals("status") ? " (journal only; run verify)." : "."));
             return 0;
         } catch (Exception error) {
             // Never render SQL exceptions, arguments, credentials, hashes or content.
-            output.println("Installation command failed. No success is implied; inspect status and follow AUTH_PHASE_2A.md recovery instructions.");
+            output.println(
+                    "Installation command failed. No success is implied; inspect status and follow AUTH_PHASE_2A.md recovery instructions.");
             if (error instanceof IllegalArgumentException || error instanceof IllegalStateException)
-                output.println("Check command options, database confirmation, installation state and protected bootstrap input.");
+                output.println(
+                        "Check command options, database confirmation, installation state and protected bootstrap input.");
             return 1;
         }
     }
@@ -93,38 +138,58 @@ public final class InstallationCommand {
         var properties = new Properties();
         properties.setProperty("options", "-c default_transaction_read_only=on");
         dataSource.setConnectionProperties(properties);
-        var release = Flyway.configure().dataSource(dataSource).locations(LOCATIONS)
-            .ignoreMigrationPatterns(new String[0]).cleanDisabled(true).load();
+        var release = Flyway.configure()
+                .dataSource(dataSource)
+                .locations(LOCATIONS)
+                .ignoreMigrationPatterns(new String[0])
+                .cleanDisabled(true)
+                .load();
         release.validate();
         var info = release.info();
-        if (info.current() == null || !APPLICATION_SCHEMA_VERSION.equals(info.current().getVersion().toString())
-            || Arrays.stream(info.all()).anyMatch(m -> m.getState() != MigrationState.SUCCESS))
+        if (info.current() == null
+                || !APPLICATION_SCHEMA_VERSION.equals(
+                        info.current().getVersion().toString())
+                || Arrays.stream(info.all()).anyMatch(m -> m.getState() != MigrationState.SUCCESS))
             throw new IllegalStateException("Release requires manual schema review.");
     }
 
     public static Flyway flyway(javax.sql.DataSource dataSource, String target) {
-        return Flyway.configure().dataSource(dataSource).locations(LOCATIONS).target(target).cleanDisabled(true).load();
+        return Flyway.configure()
+                .dataSource(dataSource)
+                .locations(LOCATIONS)
+                .target(target)
+                .cleanDisabled(true)
+                .load();
     }
 
-    static Map<String,String> options(String[] arguments) {
-        var result = new HashMap<String,String>();
-        Set<String> allowed = Set.of("installation-command","confirm-database","acknowledge-backup","bootstrap-file");
+    static Map<String, String> options(String[] arguments) {
+        var result = new HashMap<String, String>();
+        Set<String> allowed =
+                Set.of("installation-command", "confirm-database", "acknowledge-backup", "bootstrap-file");
         for (String argument : arguments) {
             int equals = argument.indexOf('=');
-            if (!argument.startsWith("--") || equals < 3) throw new IllegalArgumentException("Use named installation options.");
-            String name = argument.substring(2,equals);
-            if (!allowed.contains(name) || result.putIfAbsent(name,argument.substring(equals+1)) != null)
+            if (!argument.startsWith("--") || equals < 3)
+                throw new IllegalArgumentException("Use named installation options.");
+            String name = argument.substring(2, equals);
+            if (!allowed.contains(name) || result.putIfAbsent(name, argument.substring(equals + 1)) != null)
                 throw new IllegalArgumentException("Unknown or duplicate installation option.");
         }
         return result;
     }
 
     static String databaseIdentity(String url) {
-        if (!url.startsWith("jdbc:postgresql://")) throw new IllegalArgumentException("Use an explicit PostgreSQL host URL.");
+        if (!url.startsWith("jdbc:postgresql://"))
+            throw new IllegalArgumentException("Use an explicit PostgreSQL host URL.");
         var uri = java.net.URI.create(url.substring(5));
-        if (uri.getHost() == null || uri.getUserInfo()!=null || uri.getQuery()!=null || uri.getFragment()!=null || uri.getPath()==null || uri.getPath().length()<2)
-            throw new IllegalArgumentException("Use PostgreSQL connection properties without embedded credentials or URL options.");
-        return uri.getHost()+":"+(uri.getPort()<0?5432:uri.getPort())+uri.getPath();
+        if (uri.getHost() == null
+                || uri.getUserInfo() != null
+                || uri.getQuery() != null
+                || uri.getFragment() != null
+                || uri.getPath() == null
+                || uri.getPath().length() < 2)
+            throw new IllegalArgumentException(
+                    "Use PostgreSQL connection properties without embedded credentials or URL options.");
+        return uri.getHost() + ":" + (uri.getPort() < 0 ? 5432 : uri.getPort()) + uri.getPath();
     }
 
     private static BootstrapInput interactive(Console console) {
@@ -134,42 +199,88 @@ public final class InstallationCommand {
         char[] password = console.readPassword("Password (15–1024 characters): ");
         char[] confirmation = console.readPassword("Confirm password: ");
         try {
-            if (password == null || !Arrays.equals(password,confirmation)) throw new IllegalArgumentException("Password confirmation failed.");
-            return new BootstrapInput(email,name,password);
+            if (password == null || !Arrays.equals(password, confirmation))
+                throw new IllegalArgumentException("Password confirmation failed.");
+            return new BootstrapInput(email, name, password);
         } catch (RuntimeException error) {
-            if (password!=null) Arrays.fill(password,'\0');
+            if (password != null) Arrays.fill(password, '\0');
             throw error;
-        } finally { if (confirmation!=null) Arrays.fill(confirmation,'\0'); }
+        } finally {
+            if (confirmation != null) Arrays.fill(confirmation, '\0');
+        }
     }
 
     static BootstrapInput secretFile(Path path) throws java.io.IOException {
-        var parent = Files.readAttributes(path.toAbsolutePath().getParent(), java.nio.file.attribute.PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        var attributes = Files.readAttributes(path, java.nio.file.attribute.PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        var forbidden = EnumSet.of(PosixFilePermission.GROUP_READ,PosixFilePermission.GROUP_WRITE,PosixFilePermission.GROUP_EXECUTE,PosixFilePermission.OTHERS_READ,PosixFilePermission.OTHERS_WRITE,PosixFilePermission.OTHERS_EXECUTE,PosixFilePermission.OWNER_EXECUTE);
-        var owner = path.getFileSystem().getUserPrincipalLookupService().lookupPrincipalByName(System.getProperty("user.name"));
-        if (!parent.isDirectory() || !parent.owner().equals(owner) || parent.permissions().contains(PosixFilePermission.GROUP_WRITE) || parent.permissions().contains(PosixFilePermission.OTHERS_WRITE))
+        var parent = Files.readAttributes(
+                path.toAbsolutePath().getParent(),
+                java.nio.file.attribute.PosixFileAttributes.class,
+                LinkOption.NOFOLLOW_LINKS);
+        var attributes = Files.readAttributes(
+                path, java.nio.file.attribute.PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        var forbidden = EnumSet.of(
+                PosixFilePermission.GROUP_READ,
+                PosixFilePermission.GROUP_WRITE,
+                PosixFilePermission.GROUP_EXECUTE,
+                PosixFilePermission.OTHERS_READ,
+                PosixFilePermission.OTHERS_WRITE,
+                PosixFilePermission.OTHERS_EXECUTE,
+                PosixFilePermission.OWNER_EXECUTE);
+        var owner = path.getFileSystem()
+                .getUserPrincipalLookupService()
+                .lookupPrincipalByName(System.getProperty("user.name"));
+        if (!parent.isDirectory()
+                || !parent.owner().equals(owner)
+                || parent.permissions().contains(PosixFilePermission.GROUP_WRITE)
+                || parent.permissions().contains(PosixFilePermission.OTHERS_WRITE))
             throw new IllegalArgumentException("Use an operator-owned directory that other users cannot modify.");
-        if (!attributes.isRegularFile() || !attributes.owner().equals(owner) || !Collections.disjoint(attributes.permissions(),forbidden))
-            throw new IllegalArgumentException("Bootstrap input must be a private regular file owned by the current operator (0600 or 0400).");
+        if (!attributes.isRegularFile()
+                || !attributes.owner().equals(owner)
+                || !Collections.disjoint(attributes.permissions(), forbidden))
+            throw new IllegalArgumentException(
+                    "Bootstrap input must be a private regular file owned by the current operator (0600 or 0400).");
         byte[] bytes = new byte[16385];
         try (var channel = Files.newByteChannel(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
-            if (!Objects.equals(attributes.fileKey(),Files.readAttributes(path,java.nio.file.attribute.PosixFileAttributes.class,LinkOption.NOFOLLOW_LINKS).fileKey()))
-                throw new IllegalArgumentException("Bootstrap input changed.");
+            if (!Objects.equals(
+                    attributes.fileKey(),
+                    Files.readAttributes(
+                                    path, java.nio.file.attribute.PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                            .fileKey())) throw new IllegalArgumentException("Bootstrap input changed.");
             var buffer = ByteBuffer.wrap(bytes);
-            while (buffer.hasRemaining() && channel.read(buffer)!=-1) { }
-            if (buffer.position()>16384) throw new IllegalArgumentException("Bootstrap input is too large.");
-            String[] lines = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes,0,buffer.position())).toString().split("\\r?\\n",-1);
-            if (lines.length==4 && lines[3].isEmpty()) lines=Arrays.copyOf(lines,3);
-            if (lines.length!=3) throw new IllegalArgumentException("Bootstrap file requires exactly email, display name and password on three lines.");
-            return new BootstrapInput(lines[0],lines[1],lines[2].toCharArray());
-        } finally { Arrays.fill(bytes,(byte)0); }
+            while (buffer.hasRemaining() && channel.read(buffer) != -1) {}
+            if (buffer.position() > 16384) throw new IllegalArgumentException("Bootstrap input is too large.");
+            String[] lines = StandardCharsets.UTF_8
+                    .newDecoder()
+                    .decode(ByteBuffer.wrap(bytes, 0, buffer.position()))
+                    .toString()
+                    .split("\\r?\\n", -1);
+            if (lines.length == 4 && lines[3].isEmpty()) lines = Arrays.copyOf(lines, 3);
+            if (lines.length != 3)
+                throw new IllegalArgumentException(
+                        "Bootstrap file requires exactly email, display name and password on three lines.");
+            return new BootstrapInput(lines[0], lines[1], lines[2].toCharArray());
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+        }
     }
 
     static final class BootstrapInput implements AutoCloseable {
         final String email, name;
         final char[] password;
-        BootstrapInput(String email,String name,char[] password) {this.email=email;this.name=name;this.password=password;}
-        @Override public void close() {Arrays.fill(password,'\0');}
-        @Override public String toString() {return "BootstrapInput[redacted]";}
+
+        BootstrapInput(String email, String name, char[] password) {
+            this.email = email;
+            this.name = name;
+            this.password = password;
+        }
+
+        @Override
+        public void close() {
+            Arrays.fill(password, '\0');
+        }
+
+        @Override
+        public String toString() {
+            return "BootstrapInput[redacted]";
+        }
     }
 }

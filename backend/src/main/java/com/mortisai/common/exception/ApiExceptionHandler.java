@@ -1,7 +1,7 @@
 package com.mortisai.common.exception;
 
-import com.mortisai.legacyimport.LegacyImportException;
 import com.mortisai.generation.GenerationFailure;
+import com.mortisai.legacyimport.LegacyImportException;
 import java.net.URI;
 import java.util.Map;
 import java.util.TreeMap;
@@ -24,66 +24,109 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @Override
-    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
-            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         Map<String, String> errors = new TreeMap<>();
-        ex.getBindingResult().getFieldErrors().forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+        ex.getBindingResult()
+                .getFieldErrors()
+                .forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
         var body = detail(HttpStatus.BAD_REQUEST, "validation_failed", "One or more fields are invalid.", request);
         body.setProperty("errors", errors);
         return ResponseEntity.badRequest().body(body);
     }
 
     @Override
-    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
-            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        return problem(HttpStatus.BAD_REQUEST, "invalid_request", "Request body must be valid JSON with supported fields and values.", request);
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return problem(
+                HttpStatus.BAD_REQUEST,
+                "invalid_request",
+                "Request body must be valid JSON with supported fields and values.",
+                request);
     }
 
     @Override
-    protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException ex,
-            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+    protected ResponseEntity<Object> handleTypeMismatch(
+            TypeMismatchException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         return problem(HttpStatus.BAD_REQUEST, "invalid_parameter", "A path or query parameter is invalid.", request);
     }
 
     @Override
-    protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body,
-            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         var response = detail(status, "http_error", "The request could not be processed.", request);
         return new ResponseEntity<>(response, headers, status);
     }
 
     @ExceptionHandler(com.mortisai.portrait.PortraitStorageException.class)
-    ResponseEntity<Object> portraitStorage(com.mortisai.portrait.PortraitStorageException ex,WebRequest request){return problem(HttpStatus.SERVICE_UNAVAILABLE,"portrait_storage_unavailable","Portrait storage is unavailable.",request);}
+    ResponseEntity<Object> portraitStorage(com.mortisai.portrait.PortraitStorageException ex, WebRequest request) {
+        return problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "portrait_storage_unavailable",
+                "Portrait storage is unavailable.",
+                request);
+    }
+
     @Override
-    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(org.springframework.web.multipart.MaxUploadSizeExceededException ex,HttpHeaders headers,HttpStatusCode status,WebRequest request){return problem(HttpStatus.PAYLOAD_TOO_LARGE,"portrait_too_large","Portrait upload exceeds the size limit.",request);}
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            org.springframework.web.multipart.MaxUploadSizeExceededException ex,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+        return problem(
+                HttpStatus.PAYLOAD_TOO_LARGE, "portrait_too_large", "Portrait upload exceeds the size limit.", request);
+    }
 
     @ExceptionHandler(com.mortisai.lore.LoreConflict.class)
-    ResponseEntity<Object> loreConflict(com.mortisai.lore.LoreConflict ex,WebRequest request){return problem(HttpStatus.CONFLICT,"lore_conflict",ex.getMessage(),request);}
+    ResponseEntity<Object> loreConflict(com.mortisai.lore.LoreConflict ex, WebRequest request) {
+        return problem(HttpStatus.CONFLICT, "lore_conflict", ex.getMessage(), request);
+    }
 
     @ExceptionHandler(com.mortisai.characterevent.EventProblem.class)
-    ResponseEntity<Object> eventProblem(com.mortisai.characterevent.EventProblem ex,WebRequest request){return problem(ex.status(),ex.code(),ex.getMessage(),request);}
+    ResponseEntity<Object> eventProblem(com.mortisai.characterevent.EventProblem ex, WebRequest request) {
+        return problem(ex.status(), ex.code(), ex.getMessage(), request);
+    }
 
     @ExceptionHandler(com.mortisai.characterstate.StateConflict.class)
-    ResponseEntity<Object> stateConflict(com.mortisai.characterstate.StateConflict ex,WebRequest request){return problem(HttpStatus.CONFLICT,"state_conflict",ex.getMessage(),request);}
+    ResponseEntity<Object> stateConflict(com.mortisai.characterstate.StateConflict ex, WebRequest request) {
+        return problem(HttpStatus.CONFLICT, "state_conflict", ex.getMessage(), request);
+    }
 
     @ExceptionHandler(com.mortisai.summary.SummaryConflict.class)
-    ResponseEntity<Object> summaryConflict(com.mortisai.summary.SummaryConflict ex,WebRequest request){return problem(HttpStatus.CONFLICT,"summary_conflict",ex.getMessage(),request);}
+    ResponseEntity<Object> summaryConflict(com.mortisai.summary.SummaryConflict ex, WebRequest request) {
+        return problem(HttpStatus.CONFLICT, "summary_conflict", ex.getMessage(), request);
+    }
 
     @ExceptionHandler(GenerationFailure.class)
     ResponseEntity<Object> generation(GenerationFailure ex, WebRequest request) {
-        HttpStatus status = switch(ex.code()) {case "configuration", "unavailable" -> HttpStatus.SERVICE_UNAVAILABLE;case "busy", "stale" -> HttpStatus.CONFLICT;case "validation" -> HttpStatus.BAD_REQUEST;default -> HttpStatus.BAD_GATEWAY;};
-        return problem(status,"generation_"+ex.code(),"Generation could not be started.",request);
+        HttpStatus status = switch (ex.code()) {
+            case "configuration", "unavailable" -> HttpStatus.SERVICE_UNAVAILABLE;
+            case "busy", "stale" -> HttpStatus.CONFLICT;
+            case "validation" -> HttpStatus.BAD_REQUEST;
+            default -> HttpStatus.BAD_GATEWAY;
+        };
+        return problem(status, "generation_" + ex.code(), "Generation could not be started.", request);
     }
 
     @ExceptionHandler(LegacyImportException.class)
     ResponseEntity<Object> legacyImport(LegacyImportException ex, WebRequest request) {
-        var body = detail(ex.getStatus(), ex.getStatus() == HttpStatus.CONFLICT ? "legacy_import_overlap" : "legacy_import_rejected", ex.getMessage(), request);
+        var body = detail(
+                ex.getStatus(),
+                ex.getStatus() == HttpStatus.CONFLICT ? "legacy_import_overlap" : "legacy_import_rejected",
+                ex.getMessage(),
+                request);
         body.setProperty("errors", ex.getErrors());
         return ResponseEntity.status(ex.getStatus()).body(body);
     }
 
     @ExceptionHandler(com.mortisai.chatarchive.ExportFailure.class)
-    ResponseEntity<Object> exportFailure(com.mortisai.chatarchive.ExportFailure ex,WebRequest request){return problem(ex.tooLarge()?HttpStatus.PAYLOAD_TOO_LARGE:HttpStatus.SERVICE_UNAVAILABLE,"export_unavailable",ex.getMessage(),request);}
+    ResponseEntity<Object> exportFailure(com.mortisai.chatarchive.ExportFailure ex, WebRequest request) {
+        return problem(
+                ex.tooLarge() ? HttpStatus.PAYLOAD_TOO_LARGE : HttpStatus.SERVICE_UNAVAILABLE,
+                "export_unavailable",
+                ex.getMessage(),
+                request);
+    }
 
     @ExceptionHandler(ResourceNotFoundException.class)
     ResponseEntity<Object> notFound(ResourceNotFoundException ex, WebRequest request) {
@@ -97,19 +140,28 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<Object> conflict(DataIntegrityViolationException ex, WebRequest request) {
-        return problem(HttpStatus.CONFLICT, "database_conflict", "The operation conflicts with the current stored data.", request);
+        return problem(
+                HttpStatus.CONFLICT,
+                "database_conflict",
+                "The operation conflicts with the current stored data.",
+                request);
     }
 
     @ExceptionHandler(TransientDataAccessException.class)
     ResponseEntity<Object> temporarilyUnavailable(TransientDataAccessException ex, WebRequest request) {
         log.warn("Temporary database failure", ex);
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "database_unavailable", "The database is temporarily unavailable.", request);
+        return problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                "The database is temporarily unavailable.",
+                request);
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> unexpected(Exception ex, WebRequest request) {
         log.error("Unexpected API failure", ex);
-        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "An unexpected server error occurred.", request);
+        return problem(
+                HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "An unexpected server error occurred.", request);
     }
 
     private ResponseEntity<Object> problem(HttpStatus status, String code, String message, WebRequest request) {
@@ -120,7 +172,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         var body = ProblemDetail.forStatusAndDetail(status, message);
         body.setType(URI.create("urn:mortisai:error:" + code));
         body.setProperty("code", code);
-        if (request instanceof ServletWebRequest servlet) body.setInstance(URI.create(servlet.getRequest().getRequestURI()));
+        if (request instanceof ServletWebRequest servlet)
+            body.setInstance(URI.create(servlet.getRequest().getRequestURI()));
         return body;
     }
 }

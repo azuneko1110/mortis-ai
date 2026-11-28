@@ -24,8 +24,11 @@ public class CompleteCharacterReset {
         // Acquires the owned character lock, checks all versions, advances the epoch.
         states.reset(character, expected);
         UUID owner = CurrentUser.id();
-        var removed = jdbc.queryForList("SELECT id FROM conversations WHERE character_id=? AND owner_id=? ORDER BY id FOR UPDATE",
-                UUID.class, character, owner);
+        var removed = jdbc.queryForList(
+                "SELECT id FROM conversations WHERE character_id=? AND owner_id=? ORDER BY id FOR UPDATE",
+                UUID.class,
+                character,
+                owner);
 
         // Reuse the unique generation identity on invitation captures. A DONE capture
         // without a completion sequence is a retired key: no work, matches or cooldown.

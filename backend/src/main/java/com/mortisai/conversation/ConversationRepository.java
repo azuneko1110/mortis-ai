@@ -11,12 +11,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface ConversationRepository extends JpaRepository<Conversation, UUID> {
     Optional<Conversation> findByIdAndOwnerId(UUID id, UUID ownerId);
+
     boolean existsByIdAndOwnerId(UUID id, UUID ownerId);
+
     List<Conversation> findAllByOwnerIdOrderByUpdatedAtDescIdDesc(UUID ownerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Conversation c where c.id = :id and c.ownerId = :ownerId")
     Optional<Conversation> findLockedByIdAndOwnerId(@Param("id") UUID id, @Param("ownerId") UUID ownerId);
+
     List<Conversation> findAllByOrderByUpdatedAtDescIdDesc();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
