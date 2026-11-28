@@ -778,6 +778,12 @@ From `backend/`, use the wrapper with JDK25:
   -Dit.test=SecurityIT,RuntimeStartupIT,InstallationCliIT,OwnershipMigrationIT
 ```
 
+Java sources (`src/main`, `src/test`, `scripts/`) are formatted with Spotless using
+palantir-java-format. Run `./mvnw spotless:apply` before committing; `verify` runs
+`spotless:check` and fails on unformatted code, so CI enforces it. To keep `git blame`
+useful across the one-time reformat, run once per clone from the repository root:
+`git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+
 Surefire unit/MVC/provider tests require no real DB/key. Failsafe `*IT` tests require
 Docker and disposable PG17/pgvector; they use fake providers, not the Compose DB.
 Missing Docker fails rather than silently skipping integration verification.

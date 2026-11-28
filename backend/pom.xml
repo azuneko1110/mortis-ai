@@ -102,6 +102,40 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <plugin>
+                <!-- Run ./mvnw spotless:apply to format; verify fails on unformatted code. -->
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <version>3.12.0</version>
+                <configuration>
+                    <java>
+                        <includes>
+                            <include>src/main/java/**/*.java</include>
+                            <include>src/test/java/**/*.java</include>
+                            <include>scripts/**/*.java</include>
+                        </includes>
+                        <excludes>
+                            <!-- Frozen guidance snapshots: tests pin their exact bytes by SHA-256. -->
+                            <exclude>src/test/java/com/mortisai/generation/PreviousExpressionGuidance.java</exclude>
+                            <exclude>src/test/java/com/mortisai/generation/LightNovelBaselineGuidance.java</exclude>
+                            <exclude>src/test/java/com/mortisai/generation/LightNovelCandidateGuidance.java</exclude>
+                        </excludes>
+                        <palantirJavaFormat>
+                            <version>2.103.0</version>
+                        </palantirJavaFormat>
+                        <removeUnusedImports/>
+                        <trimTrailingWhitespace/>
+                        <endWithNewline/>
+                    </java>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
     <profiles>
