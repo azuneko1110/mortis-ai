@@ -34,12 +34,12 @@
     "@react-router/express": "^7.18.5",
     "@react-router/node": "^7.18.5",
     "express": "^4.22.3",
-    "i18next": "^27.1.1",
-    "isbot": "^5.1.36",
-    "lucide-react": "^1.72.0",
+    "i18next": "^27.2.9",
+    "isbot": "^5.2.4",
+    "lucide-react": "^1.80.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-i18next": "^18.0.1",
+    "react-i18next": "^18.0.3",
     "react-router": "^7.18.5"
   },
   "devDependencies": {
