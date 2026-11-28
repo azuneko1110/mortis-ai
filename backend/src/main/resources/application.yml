@@ -69,6 +69,11 @@ mortis:
     timeout-seconds: ${EMBEDDING_TIMEOUT_SECONDS:3}
   llm:
     provider: ${LLM_PROVIDER:openai}
+  generation:
+    # Streamed replies allowed at once across all users, and per user (429 + Retry-After when full).
+    max-concurrent: ${GENERATION_MAX_CONCURRENT:16}
+    max-per-user: ${GENERATION_MAX_PER_USER:2}
+    retry-after-seconds: ${GENERATION_RETRY_AFTER_SECONDS:5}
   xai:
     api-key: ${XAI_API_KEY:}
     model: ${XAI_MODEL:grok-4.7}

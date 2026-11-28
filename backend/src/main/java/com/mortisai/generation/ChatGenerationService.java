@@ -2,12 +2,19 @@ package com.mortisai.generation;
 
 import com.mortisai.common.exception.ResourceNotFoundException;
 import com.mortisai.conversation.ConversationRepository;
+import com.mortisai.lore.LoreContextBuilder;
+import com.mortisai.memory.MemoryExtractionWorker;
+import com.mortisai.memory.MemoryRetrievalService;
 import com.mortisai.message.ReplyPresentationStream;
 import com.mortisai.message.dto.MessageResponse;
+import com.mortisai.security.AccountSessions;
+import com.mortisai.security.CurrentUser;
+import com.mortisai.summary.ConversationSummaryContextBuilder;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -18,35 +25,42 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Service
 public class ChatGenerationService {
-    private final com.mortisai.security.AccountSessions accounts;
     private static final Logger log = LoggerFactory.getLogger(ChatGenerationService.class);
-    private final ThreadPoolExecutor workers = new ThreadPoolExecutor(
-            4,
-            4,
-            0,
-            TimeUnit.SECONDS,
-            new SynchronousQueue<>(),
-            Thread.ofPlatform().name("llm-stream-", 0).factory());
+    /** How often every active stream is re-authorized and sent a keepalive. */
+    static final long HEARTBEAT_SECONDS = 1;
+
+    /**
+     * Streams and all deferred work run here. Virtual threads are cheap to park while the
+     * provider generates, so concurrency is bounded by {@link GenerationPermits}, not threads.
+     */
+    private final ExecutorService workers = Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("llm-stream-", 0).factory());
+    /** Only schedules; every scheduled action is handed to {@link #workers} and never blocks here. */
     private final ScheduledThreadPoolExecutor timers = new ScheduledThreadPoolExecutor(
-            1, Thread.ofPlatform().name("llm-timeout-", 0).factory());
+            1, Thread.ofPlatform().name("llm-timer-", 0).factory());
+
+    private final AtomicBoolean heartbeatRunning = new AtomicBoolean();
     private final ConcurrentMap<UUID, Session> active = new ConcurrentHashMap<>();
+    private final GenerationPermits permits;
     private final LlmProvider provider;
-    private final com.mortisai.lore.LoreContextBuilder lore;
-    private final com.mortisai.summary.ConversationSummaryContextBuilder summaries;
-    private final com.mortisai.memory.MemoryRetrievalService retrieval;
-    private final com.mortisai.memory.MemoryExtractionWorker memoryWorker;
+    private final LoreContextBuilder lore;
+    private final ConversationSummaryContextBuilder summaries;
+    private final MemoryRetrievalService retrieval;
+    private final MemoryExtractionWorker memoryWorker;
     private final GenerationStore store;
     private final ConversationRepository conversations;
+    private final AccountSessions accounts;
 
     public ChatGenerationService(
             LlmProvider provider,
             GenerationStore store,
             ConversationRepository conversations,
-            com.mortisai.memory.MemoryExtractionWorker memoryWorker,
-            com.mortisai.memory.MemoryRetrievalService retrieval,
-            com.mortisai.summary.ConversationSummaryContextBuilder summaries,
-            com.mortisai.lore.LoreContextBuilder lore,
-            com.mortisai.security.AccountSessions accounts) {
+            MemoryExtractionWorker memoryWorker,
+            MemoryRetrievalService retrieval,
+            ConversationSummaryContextBuilder summaries,
+            LoreContextBuilder lore,
+            AccountSessions accounts,
+            GenerationLimits limits) {
         this.accounts = accounts;
         this.lore = lore;
         this.summaries = summaries;
@@ -55,7 +69,10 @@ public class ChatGenerationService {
         this.provider = provider;
         this.store = store;
         this.conversations = conversations;
+        this.permits = new GenerationPermits(limits);
         timers.setRemoveOnCancelPolicy(true);
+        timers.scheduleWithFixedDelay(
+                () -> dispatch(this::heartbeat), HEARTBEAT_SECONDS, HEARTBEAT_SECONDS, TimeUnit.SECONDS);
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -64,17 +81,25 @@ public class ChatGenerationService {
     }
 
     public SseEmitter start(UUID conversationId, UUID requestId, String content) {
-        if (!conversations.existsByIdAndOwnerId(conversationId, com.mortisai.security.CurrentUser.id()))
+        if (!conversations.existsByIdAndOwnerId(conversationId, CurrentUser.id()))
             throw new ResourceNotFoundException("Conversation");
         provider.checkConfiguration();
         var s = new Session(conversationId, requestId);
+        // A conversation that is already generating is a conflict (409), checked before capacity (429).
         if (active.putIfAbsent(conversationId, s) != null) throw new GenerationFailure("busy");
+        try {
+            s.permit = permits.acquire(s.actor.id());
+        } catch (GenerationCapacityExceeded e) {
+            active.remove(conversationId, s);
+            throw e;
+        }
         s.emitter.onCompletion(s.cancellation::cancel);
         s.emitter.onTimeout(() -> s.stop("timeout"));
         s.emitter.onError(error -> s.stop("cancelled"));
         try {
-            workers.execute(com.mortisai.security.CurrentUser.task(() -> run(s, content)));
+            workers.execute(CurrentUser.task(() -> run(s, content)));
         } catch (RejectedExecutionException e) {
+            s.permit.close();
             active.remove(conversationId, s);
             throw new GenerationFailure("busy");
         }
@@ -82,7 +107,7 @@ public class ChatGenerationService {
     }
 
     public void cancel(UUID conversationId, UUID requestId) {
-        if (!conversations.existsByIdAndOwnerId(conversationId, com.mortisai.security.CurrentUser.id()))
+        if (!conversations.existsByIdAndOwnerId(conversationId, CurrentUser.id()))
             throw new ResourceNotFoundException("Conversation");
         requestId = store.key(conversationId, requestId);
         var s = active.get(conversationId);
@@ -97,7 +122,7 @@ public class ChatGenerationService {
     }
 
     private void run(Session s, String content) {
-        ScheduledFuture<?> deadline = null, heartbeat = null;
+        ScheduledFuture<?> deadline = null;
         try {
             accounts.verify(s.actor);
             if (s.cancellation.isCancelled()) return;
@@ -123,19 +148,9 @@ public class ChatGenerationService {
                 s.completeEvent(start.assistant());
                 return;
             }
-            deadline = timers.schedule(() -> s.stop("timeout"), provider.timeoutSeconds(), TimeUnit.SECONDS);
-            heartbeat = timers.scheduleAtFixedRate(
-                    () -> {
-                        try {
-                            accounts.verify(s.actor);
-                            s.emitter.send(SseEmitter.event().comment("keepalive"));
-                        } catch (IOException | RuntimeException e) {
-                            s.stop("cancelled");
-                        }
-                    },
-                    1,
-                    1,
-                    TimeUnit.SECONDS);
+            deadline = timers.schedule(
+                    () -> dispatch(() -> s.stop("timeout")), provider.timeoutSeconds(), TimeUnit.SECONDS);
+            s.monitored = true;
             var context = summaries.enrich(s.conversationId, s.user, start.context(), start.characterId() != null);
             context = retrieval.retrieve(start.characterId(), content, context, s.cancellation);
             context = lore.enrich(start.characterId(), content, context, s.cancellation);
@@ -165,8 +180,8 @@ public class ChatGenerationService {
             log.warn("Generation failed with {}", e.getClass().getSimpleName());
             s.error("unexpected");
         } finally {
+            s.monitored = false;
             if (deadline != null) deadline.cancel(false);
-            if (heartbeat != null) heartbeat.cancel(false);
             s.cancellation.cancel();
             if (s.user != null) {
                 try {
@@ -178,24 +193,69 @@ public class ChatGenerationService {
                 }
             }
             active.remove(s.conversationId, s);
+            s.permit.close();
             s.emitter.complete();
             s.finished.countDown();
+        }
+    }
+
+    /**
+     * Re-authorizes every streaming session in one batched check and sends each a keepalive.
+     * Revoked or unverifiable sessions are cancelled, as a per-stream {@code verify} would.
+     */
+    void heartbeat() {
+        if (!heartbeatRunning.compareAndSet(false, true)) return;
+        try {
+            var streaming = active.values().stream().filter(s -> s.monitored).toList();
+            if (streaming.isEmpty()) return;
+            Set<CurrentUser.Identity> valid;
+            try {
+                valid = accounts.stillValid(
+                        streaming.stream().map(s -> s.actor).distinct().toList());
+            } catch (RuntimeException e) {
+                log.warn("Stream authorization check failed ({})", e.getClass().getSimpleName());
+                valid = Set.of();
+            }
+            for (var s : streaming) {
+                if (valid.contains(s.actor)) s.keepalive();
+                else dispatch(() -> s.stop("cancelled"));
+            }
+        } finally {
+            heartbeatRunning.set(false);
+        }
+    }
+
+    int activeStreams() {
+        return permits.total();
+    }
+
+    /** Runs {@code task} on a virtual thread; silently dropped once the service is shutting down. */
+    private void dispatch(Runnable task) {
+        try {
+            workers.execute(task);
+        } catch (RejectedExecutionException e) {
+            log.debug("Generation task dropped during shutdown");
         }
     }
 
     @PreDestroy
     void close() {
         active.values().forEach(s -> s.stop("cancelled"));
-        workers.shutdownNow();
         timers.shutdownNow();
+        workers.shutdownNow();
     }
 
     private class Session {
         final UUID conversationId, requestId, clientRequestId;
-        final com.mortisai.security.CurrentUser.Identity actor = com.mortisai.security.CurrentUser.identity();
+        final CurrentUser.Identity actor = CurrentUser.identity();
         final Cancellation cancellation = new Cancellation();
         final SseEmitter emitter = new SseEmitter((provider.timeoutSeconds() + 10L) * 1000);
         final CountDownLatch finished = new CountDownLatch(1);
+        final AtomicBoolean keepaliveInFlight = new AtomicBoolean();
+        GenerationPermits.Permit permit;
+        /** True while the provider phase runs: the heartbeat checks and keeps alive only these. */
+        volatile boolean monitored;
+
         volatile MessageResponse user;
         volatile boolean clientCancelled;
         private boolean terminal;
@@ -204,6 +264,20 @@ public class ChatGenerationService {
             this.conversationId = conversationId;
             this.clientRequestId = requestId;
             this.requestId = store.key(conversationId, requestId);
+        }
+
+        /** Sends one keepalive on its own virtual thread; a slow client never delays others. */
+        void keepalive() {
+            if (!keepaliveInFlight.compareAndSet(false, true)) return;
+            dispatch(() -> {
+                try {
+                    emitter.send(SseEmitter.event().comment("keepalive"));
+                } catch (IOException | RuntimeException e) {
+                    stop("cancelled");
+                } finally {
+                    keepaliveInFlight.set(false);
+                }
+            });
         }
 
         synchronized void send(String event, Object value) {

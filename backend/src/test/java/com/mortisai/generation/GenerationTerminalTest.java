@@ -112,7 +112,8 @@ class GenerationTerminalTest {
                     mock(com.mortisai.memory.MemoryRetrievalService.class),
                     mock(com.mortisai.summary.ConversationSummaryContextBuilder.class),
                     mock(com.mortisai.lore.LoreContextBuilder.class),
-                    mock(com.mortisai.security.AccountSessions.class));
+                    mock(com.mortisai.security.AccountSessions.class),
+                    new GenerationLimits(16, 2, 5));
             var constructor = Class.forName(ChatGenerationService.class.getName() + "$Session")
                     .getDeclaredConstructors()[0];
             constructor.setAccessible(true);
