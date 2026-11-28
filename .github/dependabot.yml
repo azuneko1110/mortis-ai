@@ -1,0 +1,52 @@
+# Weekly dependency updates, grouped to keep the number of PRs (and CI runs) small.
+# Security updates use this file too and are opened as soon as an advisory appears.
+#
+# Deliberately not covered:
+# - deploy/compose.yaml: pinned by SHA-256 in deploy/scripts/deploy-release.py and changed only
+#   after manual review.
+# - compose.yaml and the Testcontainers image: the pgvector tag is repeated as a string in the
+#   backend integration tests, which Dependabot cannot update in step.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      frontend-runtime:
+        dependency-type: production
+        update-types: [minor, patch]
+      frontend-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: maven
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      backend:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Base images come from ARG defaults in each Dockerfile.
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      base-images:
+        patterns: ["*"]

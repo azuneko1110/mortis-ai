@@ -27,57 +27,88 @@ jobs:
         working-directory: frontend
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Decide whether frontend checks are needed
+        id: scope
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+        # Pull requests check out a merge commit whose first parent is the base branch, so
+        # HEAD^1..HEAD is exactly the PR's change. Pushes and manual runs always run everything.
+        # The job still reports success when skipped, so it can be a required check.
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only HEAD^1 HEAD | grep -q -E '^(frontend/|api/|deploy/|\.github/workflows/ci\.yaml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No frontend-relevant files changed; skipping frontend checks." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v6
+        if: steps.scope.outputs.run == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json
 
       - name: Check deployment and backup safety (offline fixtures only)
+        if: steps.scope.outputs.run == 'true'
         working-directory: .
         run: PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s deploy/tests -p 'test_*.py'
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: frontend/.nvmrc
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install dependencies
+        if: steps.scope.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Check formatting
+        if: steps.scope.outputs.run == 'true'
         run: pnpm format:check
 
       - name: Check generated API types match api/openapi.json
+        if: steps.scope.outputs.run == 'true'
         run: pnpm api:check
 
       - name: Check TypeScript
+        if: steps.scope.outputs.run == 'true'
         run: pnpm typecheck
 
       - name: Lint
+        if: steps.scope.outputs.run == 'true'
         run: pnpm lint
 
       - name: Run tests
+        if: steps.scope.outputs.run == 'true'
         run: pnpm test
 
       - name: Validate translations
+        if: steps.scope.outputs.run == 'true'
         run: pnpm i18n:check
 
       - name: Install Chromium
+        if: steps.scope.outputs.run == 'true'
         run: pnpm exec playwright install --with-deps chromium
 
       # Playwright builds and starts the production application itself.
       - name: Run browser tests against production build
+        if: steps.scope.outputs.run == 'true'
         run: pnpm test:e2e
 
       - name: Upload browser failure diagnostics
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-failure-diagnostics
           path: |
