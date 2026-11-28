@@ -7,6 +7,7 @@ import {
   send,
   setLanguage,
   expectVisibleFocus,
+  typingIndicator,
 } from "./fixtures";
 import type { Page } from "@playwright/test";
 const fixture = "http://127.0.0.1:4199";
@@ -48,7 +49,7 @@ test("typing indicator follows the active character and language while replies a
   const first = await seedConversation(page, kanade.id, "First chat");
   const second = await seedConversation(page, sou.id, "Second chat");
   await page.goto(`/?conversation=${first.id}`);
-  const status = page.getByRole("status");
+  const status = typingIndicator(page);
   await input(page).fill("Hello");
   await input(page).press("Enter");
   await expect(status).toHaveText("Kanade is typing…");
@@ -74,7 +75,7 @@ test("typing indicator uses the assistant label when the associated character is
   const composer = page.getByRole("textbox", { name: "你的消息", exact: true });
   await composer.fill("你好");
   await composer.press("Enter");
-  await expect(page.getByRole("status")).toHaveText("助手正在输入…");
+  await expect(typingIndicator(page)).toHaveText("助手正在输入…");
 });
 
 test("a long character name fits the typing indicator at mobile width", async ({
@@ -87,7 +88,7 @@ test("a long character name fits the typing indicator at mobile width", async ({
   await page.goto(`/?conversation=${chat.id}`);
   await input(page).fill("Hello");
   await input(page).press("Enter");
-  const status = page.getByRole("status");
+  const status = typingIndicator(page);
   await expect(status).toHaveText(`${name} is typing…`);
   expect(await status.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
@@ -347,7 +348,7 @@ for (const language of ["en", "zh-CN"] as const) {
     await page.goto(`/?conversation=${old.id}`);
     await input(page).fill("Waiting for the old response");
     await input(page).press("Enter");
-    await expect(page.getByRole("status")).toHaveText("Luna is typing…");
+    await expect(typingIndicator(page)).toHaveText("Luna is typing…");
     // Keep the same provider mounted while navigating away from the pending stream.
     await page
       .getByRole("link", { name: "Characters", exact: true })
@@ -481,7 +482,7 @@ test("late stream completion cannot restore a conversation retired during genera
   await page.goto(`/?conversation=${chat.id}`);
   await input(page).fill("Pending deleted turn");
   await input(page).press("Enter");
-  await expect(page.getByRole("status")).toHaveText("Luna is typing…");
+  await expect(typingIndicator(page)).toHaveText("Luna is typing…");
   await expect(userMessages(page)).toContainText("Pending deleted turn");
   await page.request.delete(`${api}/conversations/${chat.id}`);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
