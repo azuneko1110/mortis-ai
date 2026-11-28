@@ -1,6 +1,15 @@
 import { CharacterEventDiscovery } from "~/features/character-events/CharacterEventDiscovery";
 import type { AuthUser } from "~/lib/auth/resources.server";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { useRouteLoaderData } from "react-router";
+import type { loader as chatLoader } from "~/routes/home";
+import { useCharacterMood } from "~/features/character-state/useCharacterMood";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AppHeader } from "./AppHeader";
@@ -17,6 +26,8 @@ export function AppLayout({
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
+  const chat = useRouteLoaderData<typeof chatLoader>("routes/home");
+  const characterState = useCharacterMood(chat?.characterId, chat?.state);
 
   useEffect(() => {
     const breakpoint = window.matchMedia("(min-width: 768px)");
@@ -65,8 +76,19 @@ export function AppLayout({
           </div>
           <AppSidebar user={user} />
         </aside>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div
+          className="mood-scope flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
+          data-mood={characterState?.emotion.mood}
+          style={
+            characterState
+              ? ({
+                  "--mood-intensity": characterState.emotion.intensity,
+                } as CSSProperties)
+              : undefined
+          }
+        >
           <AppHeader
+            characterState={characterState}
             accountId={user.id}
             sidebarOpen={sidebarOpen}
             mobileOpen={mobileOpen}

@@ -373,6 +373,7 @@
     "recallLimit": "每次可选取最多八条记忆，上下文预算为 4,000 个字符。"
   },
   "characterState": {
+    "moodSummary": "{{mood}} · {{stage}}",
     "refreshShort": "刷新",
     "subtitle": "管理关系、情绪表现和评估设置。",
     "stageRule": "正常游玩时，满足条件的已配置成长事件可提升关系阶段。熟悉度和信任度达到门槛不会自动提升阶段。",

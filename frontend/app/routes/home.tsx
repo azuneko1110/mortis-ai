@@ -2,6 +2,8 @@ import { protectedLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { conversationsApi } from "~/lib/api/conversations.server";
 import { optionalPortraits } from "~/lib/api/portraits.server";
+import { stateApi } from "~/lib/api/character-state.server";
+import type { StateView } from "~/features/character-state/model";
 import { redirect } from "react-router";
 import type { Route } from "./+types/home";
 import { ChatPanel } from "~/features/chat/ChatPanel";
@@ -44,17 +46,25 @@ export async function loader({ request }: Route.LoaderArgs) {
       if (detail.status === "rejected" && detail.reason instanceof ApiAuthError)
         throw detail.reason;
       const conversation = detail.status === "fulfilled" ? detail.value : null;
+      const characterId = conversation?.characterId;
+      // Mood theming is decoration: a failed state read leaves the chat neutral.
+      const [portraits, state] = characterId
+        ? await Promise.all([
+            optionalPortraits(characterId, request.signal, client),
+            stateApi
+              .get(characterId, request.signal, client)
+              .catch((error: unknown) => {
+                if (error instanceof ApiAuthError) throw error;
+                return null;
+              }),
+          ])
+        : [null, null];
       return {
         conversationMissing,
         conversationId: id,
-        characterId: conversation?.characterId,
-        portraits: conversation?.characterId
-          ? await optionalPortraits(
-              conversation.characterId,
-              request.signal,
-              client,
-            )
-          : null,
+        characterId,
+        portraits,
+        state: state as StateView | null,
         ...history.value,
         target,
         browsing: windowParams.size > 0,
@@ -71,6 +81,7 @@ export async function loader({ request }: Route.LoaderArgs) {
         browsing: false,
         messages: [] as ChatMessage[],
         portraits: null,
+        state: null as StateView | null,
         error: safeError(error),
       };
     }
