@@ -9,8 +9,14 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Test-only, one dispatch per armed scenario. A failed or uncertain dispatch consumes its slot. */
-record DialogueEvaluationRun(String provider, String model, LlmProvider adapter, Path directory,
-                             int maxRequests, BigDecimal budgetUsd, BigDecimal reserveUsd) {
+record DialogueEvaluationRun(
+        String provider,
+        String model,
+        LlmProvider adapter,
+        Path directory,
+        int maxRequests,
+        BigDecimal budgetUsd,
+        BigDecimal reserveUsd) {
     static final int OUTPUT_TOKENS = 384;
 
     DialogueEvaluationRun {
@@ -35,17 +41,30 @@ record DialogueEvaluationRun(String provider, String model, LlmProvider adapter,
             next = Objects.requireNonNull(checkAndRecord);
         }
 
-        synchronized int attempts() { return attempts; }
+        synchronized int attempts() {
+            return attempts;
+        }
 
-        @Override public int timeoutSeconds() { return run.adapter().timeoutSeconds(); }
-        @Override public void checkConfiguration() { run.adapter().checkConfiguration(); }
+        @Override
+        public int timeoutSeconds() {
+            return run.adapter().timeoutSeconds();
+        }
 
-        @Override public synchronized String generate(Context context, Cancellation cancellation, Consumer<String> delta) {
+        @Override
+        public void checkConfiguration() {
+            run.adapter().checkConfiguration();
+        }
+
+        @Override
+        public synchronized String generate(Context context, Cancellation cancellation, Consumer<String> delta) {
             var preflight = next;
             next = null;
-            if (preflight == null || attempts >= run.maxRequests()
-                    || run.reserveUsd().multiply(BigDecimal.valueOf(attempts + 1L)).compareTo(run.budgetUsd()) > 0)
-                throw new IllegalStateException("Unarmed dispatch or evaluation limit reached");
+            if (preflight == null
+                    || attempts >= run.maxRequests()
+                    || run.reserveUsd()
+                                    .multiply(BigDecimal.valueOf(attempts + 1L))
+                                    .compareTo(run.budgetUsd())
+                            > 0) throw new IllegalStateException("Unarmed dispatch or evaluation limit reached");
             preflight.accept(context);
             attempts++;
             return run.adapter().generate(context, cancellation, delta);

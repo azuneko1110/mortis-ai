@@ -1,6 +1,7 @@
 package com.mortisai.message;
 
 import static com.mortisai.message.CharacterResponse.*;
+
 import com.mortisai.message.dto.MessageResponse;
 import java.util.Locale;
 
@@ -28,8 +29,13 @@ public final class CharacterHistoryText {
             for (var s : segments) {
                 if (s.kind() == Kind.LITERAL) return source;
                 String tag = tag(s);
-                out.append('[').append(tag).append(']').append(source, s.bodyStart(), s.bodyEnd())
-                        .append("[/").append(tag).append(']');
+                out.append('[')
+                        .append(tag)
+                        .append(']')
+                        .append(source, s.bodyStart(), s.bodyEnd())
+                        .append("[/")
+                        .append(tag)
+                        .append(']');
                 if (out.length() > Message.MAX_CONTENT_LENGTH) return source;
             }
             candidate = out.toString();

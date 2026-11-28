@@ -15,6 +15,7 @@ public class CharacterEventMemoryResolver {
     static final int MAX_CHARACTERS = 512;
 
     record Outcome(int version, String choice, String outcome) {}
+
     record Memory(String eventId, Instant completedAt, String summary) {}
 
     private static final Map<String, Map<Outcome, String>> SUMMARIES =
@@ -24,11 +25,14 @@ public class CharacterEventMemoryResolver {
         var summaries = new HashMap<Outcome, String>();
         // These four archived stories share the same choice meanings. A future version must opt in.
         for (int version : List.of(1, 2, 3, 4)) {
-            summaries.put(new Outcome(version, "encourage", "encouraged"),
+            summaries.put(
+                    new Outcome(version, "encourage", "encouraged"),
                     "During their first guitar practice together, the player encouraged the character to try the passage again at their own pace.");
-            summaries.put(new Outcome(version, "keep-time", "in-time"),
+            summaries.put(
+                    new Outcome(version, "keep-time", "in-time"),
                     "During their first guitar practice together, the player counted the beat while the character worked through a chord change.");
-            summaries.put(new Outcome(version, "take-it-easy", "easygoing"),
+            summaries.put(
+                    new Outcome(version, "take-it-easy", "easygoing"),
                     "During their first guitar practice together, the player reassured the character about missed notes and they played on.");
         }
         return Map.copyOf(summaries);
@@ -55,15 +59,20 @@ public class CharacterEventMemoryResolver {
                       'epoch', p.epoch, 'attemptId', p.attempt_id, 'status', p.status,
                       'choiceId', p.choice_id, 'outcomeId', p.outcome_key)
                 """)
-                .param("character", character).param("owner", CurrentUser.id()).param("events", SUMMARIES.keySet())
+                .param("character", character)
+                .param("owner", CurrentUser.id())
+                .param("events", SUMMARIES.keySet())
                 .query((rs, row) -> {
                     String eventId = rs.getString("event_id");
-                    var key = new Outcome(rs.getInt("definition_version"), rs.getString("choice_id"), rs.getString("outcome_key"));
+                    var key = new Outcome(
+                            rs.getInt("definition_version"), rs.getString("choice_id"), rs.getString("outcome_key"));
                     String summary = SUMMARIES.get(eventId).get(key);
                     Instant completed = rs.getTimestamp("completed_at").toInstant();
                     return summary != null && matchesCompletionTime(rs.getString("receipt_time"), completed)
-                            ? new Memory(eventId, completed, summary) : null;
-                }).list();
+                            ? new Memory(eventId, completed, summary)
+                            : null;
+                })
+                .list();
         return format(memories);
     }
 
@@ -77,9 +86,11 @@ public class CharacterEventMemoryResolver {
     }
 
     static String format(List<Memory> memories) {
-        var ordered = memories.stream().filter(Objects::nonNull)
+        var ordered = memories.stream()
+                .filter(Objects::nonNull)
                 .sorted(Comparator.comparing(Memory::completedAt).reversed().thenComparing(Memory::eventId))
-                .limit(MAX_EVENTS).toList();
+                .limit(MAX_EVENTS)
+                .toList();
         var result = new StringBuilder(HEADING);
         for (var memory : ordered) {
             String entry = "\n- " + memory.summary();

@@ -12,14 +12,19 @@ import java.util.UUID;
 public class Conversation {
     @Id
     private UUID id;
+
     @Column(name = "owner_id", updatable = false)
     private UUID ownerId;
+
     @Column(nullable = false, length = 160)
     private String title;
+
     @Column(name = "character_id")
     private UUID characterId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -38,18 +43,36 @@ public class Conversation {
         this.ownerId = java.util.Objects.requireNonNull(ownerId);
     }
 
-    public UUID getOwnerId() { return ownerId; }
+    public UUID getOwnerId() {
+        return ownerId;
+    }
 
     // Match frontend semantics: renaming does not reorder a conversation.
-    public void rename(String title) { this.title = title; }
+    public void rename(String title) {
+        this.title = title;
+    }
 
     public void recordMessage(Instant at) {
         updatedAt = at.isAfter(updatedAt) ? at : updatedAt.plusNanos(1000);
     }
 
-    public UUID getId() { return id; }
-    public String getTitle() { return title; }
-    public UUID getCharacterId() { return characterId; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
+    public UUID getId() {
+        return id;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public UUID getCharacterId() {
+        return characterId;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
 }

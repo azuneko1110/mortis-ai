@@ -6,60 +6,172 @@ import java.util.UUID;
 
 public final class CharacterState {
     private CharacterState() {}
-    public enum Stage { STRANGER, ACQUAINTANCE, FAMILIAR, CLOSE }
-    public enum Mood { NEUTRAL, HAPPY, SAD, WORRIED, FRUSTRATED, CALM }
-    public enum Mode { OFF, MANUAL, LLM_ASSISTED }
-    public record Relationship(int familiarity,int trust,Stage stage,Instant updatedAt,long version) {}
-    public record Emotion(Mood mood,int intensity,Instant updatedAt,long version) {}
-    public record Settings(Mode mode,long version,boolean basicProgressionEnabled,boolean basicProgressionEffective,boolean naturalEventInvitationsEnabled) {
-        public Settings(Mode mode,long version,boolean enabled,boolean effective){this(mode,version,enabled,effective,false);}
-        public Settings(Mode mode,long version){this(mode,version,false,false);}
+
+    public enum Stage {
+        STRANGER,
+        ACQUAINTANCE,
+        FAMILIAR,
+        CLOSE
     }
-    public record View(UUID characterId,Relationship relationship,Emotion emotion,Settings settings) {}
-    public record Versions(@NotNull @PositiveOrZero Long relationshipVersion,@NotNull @PositiveOrZero Long emotionVersion,@NotNull @PositiveOrZero Long settingsVersion) {}
-    public record Input(@NotNull @Min(0) @Max(100) Integer familiarity,@NotNull @Min(0) @Max(100) Integer trust,@NotNull Stage stage,
-            @NotNull Mood mood,@NotNull @Min(0) @Max(100) Integer intensity,@NotNull Mode mode,
-            @NotNull @PositiveOrZero Long relationshipVersion,@NotNull @PositiveOrZero Long emotionVersion,@NotNull @PositiveOrZero Long settingsVersion,Boolean basicProgressionEnabled,Boolean naturalEventInvitationsEnabled) {
-        public Input(Integer familiarity,Integer trust,Stage stage,Mood mood,Integer intensity,Mode mode,Long relationshipVersion,Long emotionVersion,Long settingsVersion,Boolean basicProgressionEnabled){this(familiarity,trust,stage,mood,intensity,mode,relationshipVersion,emotionVersion,settingsVersion,basicProgressionEnabled,null);}
-        public Input(Integer familiarity,Integer trust,Stage stage,Mood mood,Integer intensity,Mode mode,Long relationshipVersion,Long emotionVersion,Long settingsVersion) {
-            this(familiarity,trust,stage,mood,intensity,mode,relationshipVersion,emotionVersion,settingsVersion,null);
+
+    public enum Mood {
+        NEUTRAL,
+        HAPPY,
+        SAD,
+        WORRIED,
+        FRUSTRATED,
+        CALM
+    }
+
+    public enum Mode {
+        OFF,
+        MANUAL,
+        LLM_ASSISTED
+    }
+
+    public record Relationship(int familiarity, int trust, Stage stage, Instant updatedAt, long version) {}
+
+    public record Emotion(Mood mood, int intensity, Instant updatedAt, long version) {}
+
+    public record Settings(
+            Mode mode,
+            long version,
+            boolean basicProgressionEnabled,
+            boolean basicProgressionEffective,
+            boolean naturalEventInvitationsEnabled) {
+        public Settings(Mode mode, long version, boolean enabled, boolean effective) {
+            this(mode, version, enabled, effective, false);
+        }
+
+        public Settings(Mode mode, long version) {
+            this(mode, version, false, false);
         }
     }
-    public static Emotion decay(Emotion value,Instant now) {
-        long steps=Math.max(0,Duration.between(value.updatedAt(),now).toMinutes())/30;
-        int intensity=(int)Math.max(0,value.intensity()-Math.min(100,steps*10));
-        return new Emotion(intensity==0?Mood.NEUTRAL:value.mood(),intensity,value.updatedAt(),value.version());
+
+    public record View(UUID characterId, Relationship relationship, Emotion emotion, Settings settings) {}
+
+    public record Versions(
+            @NotNull @PositiveOrZero Long relationshipVersion,
+            @NotNull @PositiveOrZero Long emotionVersion,
+            @NotNull @PositiveOrZero Long settingsVersion) {}
+
+    public record Input(
+            @NotNull @Min(0) @Max(100) Integer familiarity,
+            @NotNull @Min(0) @Max(100) Integer trust,
+            @NotNull Stage stage,
+            @NotNull Mood mood,
+            @NotNull @Min(0) @Max(100) Integer intensity,
+            @NotNull Mode mode,
+            @NotNull @PositiveOrZero Long relationshipVersion,
+            @NotNull @PositiveOrZero Long emotionVersion,
+            @NotNull @PositiveOrZero Long settingsVersion,
+            Boolean basicProgressionEnabled,
+            Boolean naturalEventInvitationsEnabled) {
+        public Input(
+                Integer familiarity,
+                Integer trust,
+                Stage stage,
+                Mood mood,
+                Integer intensity,
+                Mode mode,
+                Long relationshipVersion,
+                Long emotionVersion,
+                Long settingsVersion,
+                Boolean basicProgressionEnabled) {
+            this(
+                    familiarity,
+                    trust,
+                    stage,
+                    mood,
+                    intensity,
+                    mode,
+                    relationshipVersion,
+                    emotionVersion,
+                    settingsVersion,
+                    basicProgressionEnabled,
+                    null);
+        }
+
+        public Input(
+                Integer familiarity,
+                Integer trust,
+                Stage stage,
+                Mood mood,
+                Integer intensity,
+                Mode mode,
+                Long relationshipVersion,
+                Long emotionVersion,
+                Long settingsVersion) {
+            this(
+                    familiarity,
+                    trust,
+                    stage,
+                    mood,
+                    intensity,
+                    mode,
+                    relationshipVersion,
+                    emotionVersion,
+                    settingsVersion,
+                    null);
+        }
     }
-    public static void validate(int familiarity,int trust,Stage stage,Mood mood,int intensity) {
-        if(familiarity<0 || familiarity>100 || trust<0 || trust>100 || stage==null || mood==null || intensity<0 || intensity>100 || (mood==Mood.NEUTRAL)!=(intensity==0)) throw new IllegalArgumentException("Invalid fictional state");
+
+    public static Emotion decay(Emotion value, Instant now) {
+        long steps = Math.max(0, Duration.between(value.updatedAt(), now).toMinutes()) / 30;
+        int intensity = (int) Math.max(0, value.intensity() - Math.min(100, steps * 10));
+        return new Emotion(intensity == 0 ? Mood.NEUTRAL : value.mood(), intensity, value.updatedAt(), value.version());
     }
-    public record PromotionMinimum(int familiarity,int trust) {}
+
+    public static void validate(int familiarity, int trust, Stage stage, Mood mood, int intensity) {
+        if (familiarity < 0
+                || familiarity > 100
+                || trust < 0
+                || trust > 100
+                || stage == null
+                || mood == null
+                || intensity < 0
+                || intensity > 100
+                || (mood == Mood.NEUTRAL) != (intensity == 0))
+            throw new IllegalArgumentException("Invalid fictional state");
+    }
+
+    public record PromotionMinimum(int familiarity, int trust) {}
+
     public static PromotionMinimum promotionMinimum(Stage stage) {
-        return switch(stage) {
-            case STRANGER -> new PromotionMinimum(0,0);
-            case ACQUAINTANCE -> new PromotionMinimum(10,5);
-            case FAMILIAR -> new PromotionMinimum(35,25);
-            case CLOSE -> new PromotionMinimum(70,60);
+        return switch (stage) {
+            case STRANGER -> new PromotionMinimum(0, 0);
+            case ACQUAINTANCE -> new PromotionMinimum(10, 5);
+            case FAMILIAR -> new PromotionMinimum(35, 25);
+            case CLOSE -> new PromotionMinimum(70, 60);
         };
     }
-    public static void transition(Stage before,Stage after,int familiarity,int trust) {
-        if(Math.abs(before.ordinal()-after.ordinal())>1) throw new IllegalArgumentException("Stages change one step at a time");
-        if(after.ordinal()<=before.ordinal()) return;
-        var minimum=promotionMinimum(after);
-        if(familiarity<minimum.familiarity() || trust<minimum.trust()) throw new IllegalArgumentException("Stage requires sufficient familiarity and trust plus manual selection");
+
+    public static void transition(Stage before, Stage after, int familiarity, int trust) {
+        if (Math.abs(before.ordinal() - after.ordinal()) > 1)
+            throw new IllegalArgumentException("Stages change one step at a time");
+        if (after.ordinal() <= before.ordinal()) return;
+        var minimum = promotionMinimum(after);
+        if (familiarity < minimum.familiarity() || trust < minimum.trust())
+            throw new IllegalArgumentException("Stage requires sufficient familiarity and trust plus manual selection");
     }
+
     public static String context(View state) {
         var relationship = state.relationship();
         var emotion = state.emotion();
         String guidance = switch (relationship.stage()) {
-            case STRANGER -> "Keep the social distance natural to this character. Avoid presuming familiarity, deep trust or intimacy.";
-            case ACQUAINTANCE -> "Everyday exchanges may feel easier. Explore established interests while keeping personal matters guarded.";
-            case FAMILIAR -> "Everyday personal stories may come more easily. Occasionally revisit a shared interest when it fits.";
-            case CLOSE -> "Personal feelings or vulnerability may come more freely. Keep independent preferences and room to disagree.";
+            case STRANGER ->
+                "Keep the social distance natural to this character. Avoid presuming familiarity, deep trust or intimacy.";
+            case ACQUAINTANCE ->
+                "Everyday exchanges may feel easier. Explore established interests while keeping personal matters guarded.";
+            case FAMILIAR ->
+                "Everyday personal stories may come more easily. Occasionally revisit a shared interest when it fits.";
+            case CLOSE ->
+                "Personal feelings or vulnerability may come more freely. Keep independent preferences and room to disagree.";
         };
         return "\n\nFictional portrayal state (subordinate to stable personality and application rules):"
                 + "\nRelationship stage: " + relationship.stage() + "; familiarity: " + relationship.familiarity()
-                + "/100; trust: " + relationship.trust() + "/100. Mood: " + emotion.mood() + "; intensity: " + emotion.intensity() + "/100."
+                + "/100; trust: " + relationship.trust() + "/100. Mood: " + emotion.mood() + "; intensity: "
+                + emotion.intensity() + "/100."
                 + "\nUse this recorded stage regardless of scores or dialogue. " + guidance
                 + "\nWithin this stage, familiarity shapes conversational ease; trust independently shapes willingness to confide."
                 + " Mood colors this moment only. Ground shared experiences in supplied history or memories."

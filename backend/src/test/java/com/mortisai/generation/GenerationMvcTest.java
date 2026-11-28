@@ -1,5 +1,10 @@
 package com.mortisai.generation;
 
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 import com.mortisai.common.exception.ApiExceptionHandler;
 import com.mortisai.common.exception.ResourceNotFoundException;
 import java.util.UUID;
@@ -11,32 +16,58 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(GenerationController.class)
-@Import({ApiExceptionHandler.class, com.mortisai.security.SecurityConfiguration.class, com.mortisai.security.MvcIdentityConfiguration.class})
+@Import({
+    ApiExceptionHandler.class,
+    com.mortisai.security.SecurityConfiguration.class,
+    com.mortisai.security.MvcIdentityConfiguration.class
+})
 class GenerationMvcTest {
-    @Autowired MockMvc mvc;
-    @MockitoBean ChatGenerationService service;
-    private final String path="/api/v1/conversations/"+UUID.randomUUID()+"/generate";
-    private final String body="{\"requestId\":\""+UUID.randomUUID()+"\",\"content\":\"Hello\"}";
-    @Test void rejectsBlankMessagesAndBrowserAssignedRoles() throws Exception {
-        for(String invalid:new String[]{"{}",body.replace("Hello"," "),body.replace("\"content\"","\"role\":\"ASSISTANT\",\"content\"")}) mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(invalid)).andExpect(status().isBadRequest());
-        verify(service,never()).start(any(),any(),any());
+    @Autowired
+    MockMvc mvc;
+
+    @MockitoBean
+    ChatGenerationService service;
+
+    private final String path = "/api/v1/conversations/" + UUID.randomUUID() + "/generate";
+    private final String body = "{\"requestId\":\"" + UUID.randomUUID() + "\",\"content\":\"Hello\"}";
+
+    @Test
+    void rejectsBlankMessagesAndBrowserAssignedRoles() throws Exception {
+        for (String invalid : new String[] {
+            "{}", body.replace("Hello", " "), body.replace("\"content\"", "\"role\":\"ASSISTANT\",\"content\"")
+        })
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(invalid))
+                    .andExpect(status().isBadRequest());
+        verify(service, never()).start(any(), any(), any());
     }
-    @Test void missingConfigurationAndConversationAreSafeHttpFailures() throws Exception {
-        when(service.start(any(),any(),any())).thenThrow(new GenerationFailure("configuration"));
-        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("generation_configuration"));
-        doThrow(new ResourceNotFoundException("Conversation")).when(service).start(any(),any(),any());
-        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNotFound());
+
+    @Test
+    void missingConfigurationAndConversationAreSafeHttpFailures() throws Exception {
+        when(service.start(any(), any(), any())).thenThrow(new GenerationFailure("configuration"));
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("generation_configuration"));
+        doThrow(new ResourceNotFoundException("Conversation")).when(service).start(any(), any(), any());
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound());
     }
-    @Test void endpointReturnsOrderedSseFrames() throws Exception {
-        var emitter=new SseEmitter();emitter.send(SseEmitter.event().name("started").data("one"));emitter.send(SseEmitter.event().name("delta").data("two"));emitter.complete();
-        when(service.start(any(),any(),any())).thenReturn(emitter);
-        var result=mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(request().asyncStarted()).andReturn();
-        mvc.perform(asyncDispatch(result)).andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM)).andExpect(content().string(org.hamcrest.Matchers.containsString("event:started")));
+
+    @Test
+    void endpointReturnsOrderedSseFrames() throws Exception {
+        var emitter = new SseEmitter();
+        emitter.send(SseEmitter.event().name("started").data("one"));
+        emitter.send(SseEmitter.event().name("delta").data("two"));
+        emitter.complete();
+        when(service.start(any(), any(), any())).thenReturn(emitter);
+        var result = mvc.perform(
+                        post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        mvc.perform(asyncDispatch(result))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("event:started")));
     }
 }

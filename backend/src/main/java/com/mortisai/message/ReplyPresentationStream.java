@@ -1,17 +1,25 @@
 package com.mortisai.message;
 
+import static com.mortisai.message.CharacterResponseParser.Header;
+
 import java.util.ArrayList;
 import java.util.List;
-import static com.mortisai.message.CharacterResponseParser.Header;
 
 /** A patch retains [0, from) previous spans. [stable, end) can still change.
  * The raw delta supplies the characters, including ones currently held as token lookahead. */
 public final class ReplyPresentationStream {
     public record Patch(int from, int stable, List<ReplyPresentation.Span> segments) {}
+
     private final StringBuilder raw = new StringBuilder();
     private final boolean characterPrompt;
-    public ReplyPresentationStream(boolean characterPrompt) { this.characterPrompt = characterPrompt; }
-    public boolean characterPrompt() { return characterPrompt; }
+
+    public ReplyPresentationStream(boolean characterPrompt) {
+        this.characterPrompt = characterPrompt;
+    }
+
+    public boolean characterPrompt() {
+        return characterPrompt;
+    }
 
     private final Header header = new Header();
     private CharacterResponseParser.Versioned scanner;
@@ -39,8 +47,12 @@ public final class ReplyPresentationStream {
         if (scanner == null) {
             // Unversioned labels, emphasis and their quotations can depend on later lines.
             // Show their source provisionally. Completion supplies the historical interpretation.
-            return new Patch(0, 0, headerEnd == Header.ABSENT && end > 0
-                    ? List.of(new ReplyPresentation.Span("dialogue", 0, end)) : List.of());
+            return new Patch(
+                    0,
+                    0,
+                    headerEnd == Header.ABSENT && end > 0
+                            ? List.of(new ReplyPresentation.Span("dialogue", 0, end))
+                            : List.of());
         }
         scanner.scan(raw, end, false);
         var spans = new ArrayList<ReplyPresentation.Span>();

@@ -1,6 +1,7 @@
 package com.mortisai.message;
 
 import static com.mortisai.message.CharacterResponse.*;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,11 +14,13 @@ public final class CharacterResponseParser {
     static final String GENERIC_HEADER = MARKER + "\n";
     private static final int BODY_LIMIT = 2048;
     private static final Pattern TAG = Pattern.compile("\\[(/?)(dialogue|narration|action|thought)\\]");
+
     private CharacterResponseParser() {}
 
     public static CharacterResponse parse(String source) {
         if (source == null || source.length() > Message.MAX_CONTENT_LENGTH)
-            throw new IllegalArgumentException("Character response must be present and within the message length limit");
+            throw new IllegalArgumentException(
+                    "Character response must be present and within the message length limit");
         int headerEnd = new Header().read(source, source.length(), true);
         if (headerEnd < 0) return LegacyCharacterResponse.parse(source);
         var scanner = new Versioned(headerEnd);
@@ -119,7 +122,9 @@ public final class CharacterResponseParser {
 
         List<Segment> tail(boolean finished) {
             var tail = new ArrayList<Segment>(2);
-            if (open.size() == 1 && !nested && !uncertainTail
+            if (open.size() == 1
+                    && !nested
+                    && !uncertainTail
                     && (!finished || (!quotes.active() && cursor - body <= BODY_LIMIT))) {
                 addLiteral(tail, pending, start);
                 tail.add(new Segment(open.peek(), Reading.RECOVERED, start, body, cursor, cursor));
@@ -164,7 +169,9 @@ public final class CharacterResponseParser {
             run = 0;
         }
 
-        boolean active() { return codeDelimiter != 0 || !closers.isEmpty(); }
+        boolean active() {
+            return codeDelimiter != 0 || !closers.isEmpty();
+        }
 
         void track(CharSequence source, int i) {
             if (codeDelimiter != 0) return;
@@ -175,7 +182,10 @@ public final class CharacterResponseParser {
             // and trailing possessives in space-delimited writing as authored.
             boolean followsWord = apostrophe && i > 0 && apostropheWord(Character.codePointBefore(source, i));
             if (followsWord && i + 1 < source.length() && apostropheWord(Character.codePointAt(source, i + 1))) return;
-            if (!closers.isEmpty() && closers.peek() == c) { closers.pop(); return; }
+            if (!closers.isEmpty() && closers.peek() == c) {
+                closers.pop();
+                return;
+            }
             char closer = switch (c) {
                 case '“' -> '”';
                 case '‘' -> '’';
@@ -191,10 +201,11 @@ public final class CharacterResponseParser {
         }
 
         private static boolean apostropheWord(int cp) {
-            return Character.isLetterOrDigit(cp) && switch (Character.UnicodeScript.of(cp)) {
-                case HAN, HIRAGANA, KATAKANA, HANGUL, BOPOMOFO -> false;
-                default -> true;
-            };
+            return Character.isLetterOrDigit(cp)
+                    && switch (Character.UnicodeScript.of(cp)) {
+                        case HAN, HIRAGANA, KATAKANA, HANGUL, BOPOMOFO -> false;
+                        default -> true;
+                    };
         }
     }
 

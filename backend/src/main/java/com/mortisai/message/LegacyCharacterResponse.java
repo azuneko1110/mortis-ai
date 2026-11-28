@@ -2,6 +2,7 @@ package com.mortisai.message;
 
 import static com.mortisai.message.CharacterResponse.*;
 import static com.mortisai.message.CharacterResponseParser.addLiteral;
+
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -14,7 +15,9 @@ final class LegacyCharacterResponse {
     private static final Pattern CLOSER = Pattern.compile("\\[/(action|dialogue|narration|thought)\\]");
     private static final Pattern BREAK = Pattern.compile("\\r?\\n[ \\t]*+\\r?\\n");
     private static final Pattern FENCE = Pattern.compile(" {0,3}(`{3,}+|~{3,}+)([^\\r\\n]*)");
+
     private record Label(int start, int body, Kind kind) {}
+
     private LegacyCharacterResponse() {}
 
     static CharacterResponse parse(String source) {
@@ -25,7 +28,7 @@ final class LegacyCharacterResponse {
         var quotes = new CharacterResponseParser.Quotes();
         char fence = 0;
         int fenceLength = 0;
-        for (int line = 0; line < source.length();) {
+        for (int line = 0; line < source.length(); ) {
             int lf = source.indexOf('\n', line);
             int end = lf < 0 ? source.length() : lf;
             int next = lf < 0 ? end : lf + 1;
@@ -33,7 +36,8 @@ final class LegacyCharacterResponse {
             int body = line;
             var label = LABEL.matcher(source).region(line, end);
             if (labeled && fence == 0 && !quotes.active() && label.lookingAt()) {
-                labels.add(new Label(line, label.end(), Kind.valueOf(label.group(1).toUpperCase(Locale.ROOT))));
+                labels.add(
+                        new Label(line, label.end(), Kind.valueOf(label.group(1).toUpperCase(Locale.ROOT))));
                 body = label.end();
             }
             var delimiter = FENCE.matcher(source).region(body, end);
@@ -43,7 +47,9 @@ final class LegacyCharacterResponse {
                 if (fence == 0) {
                     fence = marker.charAt(0);
                     fenceLength = marker.length();
-                } else if (marker.charAt(0) == fence && marker.length() >= fenceLength && delimiter.group(2).isBlank()) {
+                } else if (marker.charAt(0) == fence
+                        && marker.length() >= fenceLength
+                        && delimiter.group(2).isBlank()) {
                     fence = 0;
                 }
             } else if (fence != 0 || source.startsWith("    ", body) || source.startsWith("\t", body)) {
@@ -56,8 +62,13 @@ final class LegacyCharacterResponse {
         return labeled ? labels(source, labels, protectedText) : paragraphs(source, protectedText);
     }
 
-    private static void markQuotedMarkers(String source, int start, int end, char marker,
-                                          CharacterResponseParser.Quotes quotes, BitSet protectedText) {
+    private static void markQuotedMarkers(
+            String source,
+            int start,
+            int end,
+            char marker,
+            CharacterResponseParser.Quotes quotes,
+            BitSet protectedText) {
         for (int i = start; i < end; i++) {
             char c = source.charAt(i);
             if (quotes.backtick(c)) continue;
@@ -82,7 +93,10 @@ final class LegacyCharacterResponse {
             closer.region(label.body, end);
             boolean paired = false;
             while (closer.find()) {
-                if (!protectedText.get(closer.start())) { paired = true; break; }
+                if (!protectedText.get(closer.start())) {
+                    paired = true;
+                    break;
+                }
             }
             if (paired) continue;
             addLiteral(segments, pending, label.start);
@@ -105,11 +119,16 @@ final class LegacyCharacterResponse {
             while (first < last && space(source.charAt(first))) first++;
             while (last > first && space(source.charAt(last - 1))) last--;
             int protectedAt = code.nextSetBit(start);
-            if ((protectedAt < 0 || protectedAt >= end) && last - first > 2
-                    && source.charAt(first) == '*' && source.charAt(last - 1) == '*') {
+            if ((protectedAt < 0 || protectedAt >= end)
+                    && last - first > 2
+                    && source.charAt(first) == '*'
+                    && source.charAt(last - 1) == '*') {
                 String body = source.substring(first + 1, last - 1);
-                if (!space(body.codePointAt(0)) && !space(body.codePointBefore(body.length()))
-                        && body.indexOf('*') < 0 && body.indexOf('`') < 0 && body.indexOf('\\') < 0) {
+                if (!space(body.codePointAt(0))
+                        && !space(body.codePointBefore(body.length()))
+                        && body.indexOf('*') < 0
+                        && body.indexOf('`') < 0
+                        && body.indexOf('\\') < 0) {
                     if (pending < first) segments.add(dialogue(pending, first));
                     segments.add(new Segment(Kind.NARRATION, Reading.LEGACY, first, first + 1, last - 1, last));
                     pending = last;
@@ -127,6 +146,7 @@ final class LegacyCharacterResponse {
     }
 
     private static CharacterResponse plain(String source) {
-        return new CharacterResponse(source, Format.PLAIN, 0, source.isEmpty() ? List.of() : List.of(dialogue(0, source.length())));
+        return new CharacterResponse(
+                source, Format.PLAIN, 0, source.isEmpty() ? List.of() : List.of(dialogue(0, source.length())));
     }
 }

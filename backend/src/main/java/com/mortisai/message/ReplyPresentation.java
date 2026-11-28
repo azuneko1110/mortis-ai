@@ -25,7 +25,8 @@ public record ReplyPresentation(String mode, List<Span> segments) {
     public static ReplyPresentation from(CharacterResponse reply, boolean character) {
         if (!character && !reply.source().startsWith(CharacterResponseParser.GENERIC_HEADER))
             return plain(reply.source(), false);
-        return new ReplyPresentation(character ? "character" : "generic",
+        return new ReplyPresentation(
+                character ? "character" : "generic",
                 reply.segments().stream().map(s -> Span.completed(s, character)).toList());
     }
 
@@ -34,9 +35,14 @@ public record ReplyPresentation(String mode, List<Span> segments) {
     public static ReplyPresentation read(String source, boolean character, boolean knownGeneric) {
         if (source.length() <= Message.MAX_CONTENT_LENGTH) {
             var reply = CharacterResponseParser.parse(source);
-            boolean structured = (reply.format() == CharacterResponse.Format.V1 && !reply.segments().isEmpty())
-                    || (reply.format() == CharacterResponse.Format.LABELS && reply.segments().stream()
-                        .filter(segment -> segment.reading() == CharacterResponse.Reading.LEGACY).limit(2).count() == 2);
+            boolean structured = (reply.format() == CharacterResponse.Format.V1
+                            && !reply.segments().isEmpty())
+                    || (reply.format() == CharacterResponse.Format.LABELS
+                            && reply.segments().stream()
+                                            .filter(segment -> segment.reading() == CharacterResponse.Reading.LEGACY)
+                                            .limit(2)
+                                            .count()
+                                    == 2);
             return from(reply, character || (!knownGeneric && structured));
         }
         // Older database rows can exceed the generation cap in UTF-16 units.
@@ -44,6 +50,7 @@ public record ReplyPresentation(String mode, List<Span> segments) {
     }
 
     private static ReplyPresentation plain(String source, boolean character) {
-        return new ReplyPresentation(character ? "character" : "generic", List.of(new Span("dialogue", 0, source.length())));
+        return new ReplyPresentation(
+                character ? "character" : "generic", List.of(new Span("dialogue", 0, source.length())));
     }
 }

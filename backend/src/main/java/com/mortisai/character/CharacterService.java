@@ -17,52 +17,72 @@ public class CharacterService {
     private final Clock clock;
     private final com.mortisai.portrait.PortraitStore portraits;
 
-    public CharacterService(CharacterRepository repository, Clock clock, com.mortisai.portrait.PortraitStore portraits) {
-        this.portraits=portraits;
+    public CharacterService(
+            CharacterRepository repository, Clock clock, com.mortisai.portrait.PortraitStore portraits) {
+        this.portraits = portraits;
         this.repository = repository;
         this.clock = clock;
     }
 
     public List<CharacterResponse> list() {
-        return repository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(com.mortisai.security.CurrentUser.id()).stream().map(CharacterResponse::from).toList();
+        return repository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(com.mortisai.security.CurrentUser.id()).stream()
+                .map(CharacterResponse::from)
+                .toList();
     }
 
-    public CharacterResponse get(UUID id) { return CharacterResponse.from(find(id)); }
+    public CharacterResponse get(UUID id) {
+        return CharacterResponse.from(find(id));
+    }
 
     @Transactional
     public CharacterResponse create(CharacterRequest request) {
-        var character = new Character(com.mortisai.security.CurrentUser.id(), request.name(), request.description(), request.avatar(), request.personality(),
-                request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        var character = new Character(
+                com.mortisai.security.CurrentUser.id(),
+                request.name(),
+                request.description(),
+                request.avatar(),
+                request.personality(),
+                request.systemPrompt(),
+                clock.instant().truncatedTo(ChronoUnit.MICROS));
         if (request.exampleDialogues() != null) character.setExampleDialogues(request.exampleDialogues());
         if (request.initiative() != null) character.setInitiative(request.initiative());
         if (request.expressionStyle() != null) character.setExpressionStyle(request.expressionStyle());
         if (request.responseLength() != null) character.setResponseLength(request.responseLength());
-        if (request.internalMonologueEnabled() != null) character.setInternalMonologueEnabled(request.internalMonologueEnabled());
+        if (request.internalMonologueEnabled() != null)
+            character.setInternalMonologueEnabled(request.internalMonologueEnabled());
         return CharacterResponse.from(repository.save(character));
     }
 
     @Transactional
     public CharacterResponse update(UUID id, CharacterRequest request) {
         var character = find(id);
-        character.update(request.name(), request.description(), request.avatar(), request.personality(),
-                request.systemPrompt(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        character.update(
+                request.name(),
+                request.description(),
+                request.avatar(),
+                request.personality(),
+                request.systemPrompt(),
+                clock.instant().truncatedTo(ChronoUnit.MICROS));
         if (request.exampleDialogues() != null) character.setExampleDialogues(request.exampleDialogues());
         if (request.initiative() != null) character.setInitiative(request.initiative());
         if (request.expressionStyle() != null) character.setExpressionStyle(request.expressionStyle());
         if (request.responseLength() != null) character.setResponseLength(request.responseLength());
-        if (request.internalMonologueEnabled() != null) character.setInternalMonologueEnabled(request.internalMonologueEnabled());
+        if (request.internalMonologueEnabled() != null)
+            character.setInternalMonologueEnabled(request.internalMonologueEnabled());
         return CharacterResponse.from(character);
     }
 
     @Transactional
     public void delete(UUID id) {
         // The FK detaches conversations atomically without touching their metadata or messages.
-        var character=find(id);
+        var character = find(id);
         portraits.deletingCharacter(id);
         repository.delete(character);
     }
 
     private Character find(UUID id) {
-        return repository.findByIdAndOwnerId(id,com.mortisai.security.CurrentUser.id()).orElseThrow(() -> new ResourceNotFoundException("Character"));
+        return repository
+                .findByIdAndOwnerId(id, com.mortisai.security.CurrentUser.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Character"));
     }
 }

@@ -1,6 +1,7 @@
 package com.mortisai.portrait;
 
 import static com.mortisai.portrait.Portraits.*;
+
 import com.mortisai.common.exception.*;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -11,34 +12,145 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional(readOnly=true)
+@Transactional(readOnly = true)
 public class PortraitStore {
-    private final JdbcTemplate jdbc;private final Clock clock;private final ApplicationEventPublisher events;
-    public PortraitStore(JdbcTemplate jdbc,Clock clock,ApplicationEventPublisher events){this.jdbc=jdbc;this.clock=clock;this.events=events;}
-    public void require(UUID character,boolean lock){com.mortisai.security.OwnerAccess.character(jdbc,character,lock);}
-    private RowMapper<ObjectRow> mapper(){return (rs,n)->new ObjectRow(new Metadata(rs.getObject("id",UUID.class),rs.getObject("character_id",UUID.class),rs.getString("expression"),rs.getString("original_filename"),rs.getString("content_type"),rs.getInt("file_size"),rs.getInt("width"),rs.getInt("height"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant()),rs.getString("storage_key"));}
-    public List<ObjectRow> list(UUID character){require(character,false);return jdbc.query("SELECT * FROM character_portraits WHERE character_id=? ORDER BY expression",mapper(),character);}
-    public ObjectRow find(UUID character,String expression){require(character,false);return jdbc.query("SELECT * FROM character_portraits WHERE character_id=? AND expression=?",mapper(),character,slot(expression)).stream().findFirst().orElseThrow(()->new ResourceNotFoundException("Portrait"));}
-    public boolean enabled(UUID character){require(character,false);return Boolean.TRUE.equals(jdbc.queryForObject("SELECT expression_variants_enabled FROM characters WHERE id=?",Boolean.class,character));}
-    @Transactional public void settings(UUID character,Settings settings){require(character,true);if(settings.expressionVariantsEnabled()==null)throw new InvalidReferenceException("Portrait setting is required.");jdbc.update("UPDATE characters SET expression_variants_enabled=? WHERE id=?",settings.expressionVariantsEnabled(),character);}
-    @Transactional public void reserve(UUID character,String key){
-        require(character,false);
-        int inserted=jdbc.update("INSERT INTO portrait_cleanup(storage_key,eligible_after) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM character_portraits WHERE storage_key=?)",key,Timestamp.from(clock.instant().plusSeconds(3600)),key);
-        if(inserted!=1)throw new PortraitStorageException();
+    private final JdbcTemplate jdbc;
+    private final Clock clock;
+    private final ApplicationEventPublisher events;
+
+    public PortraitStore(JdbcTemplate jdbc, Clock clock, ApplicationEventPublisher events) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+        this.events = events;
     }
-    private void retire(String key){jdbc.update("INSERT INTO portrait_cleanup(storage_key,eligible_after) VALUES (?,?) ON CONFLICT(storage_key) DO UPDATE SET eligible_after=excluded.eligible_after",key,Timestamp.from(clock.instant()));}
-    @Transactional public void failed(String key){jdbc.update("UPDATE portrait_cleanup SET eligible_after=? WHERE storage_key=?",Timestamp.from(clock.instant()),key);events.publishEvent(new Changed());}
-    @Transactional public Metadata replace(UUID character,String expression,String key,String filename,Image image){
-        require(character,true);slot(expression);
+
+    public void require(UUID character, boolean lock) {
+        com.mortisai.security.OwnerAccess.character(jdbc, character, lock);
+    }
+
+    private RowMapper<ObjectRow> mapper() {
+        return (rs, n) -> new ObjectRow(
+                new Metadata(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("character_id", UUID.class),
+                        rs.getString("expression"),
+                        rs.getString("original_filename"),
+                        rs.getString("content_type"),
+                        rs.getInt("file_size"),
+                        rs.getInt("width"),
+                        rs.getInt("height"),
+                        rs.getTimestamp("created_at").toInstant(),
+                        rs.getTimestamp("updated_at").toInstant()),
+                rs.getString("storage_key"));
+    }
+
+    public List<ObjectRow> list(UUID character) {
+        require(character, false);
+        return jdbc.query(
+                "SELECT * FROM character_portraits WHERE character_id=? ORDER BY expression", mapper(), character);
+    }
+
+    public ObjectRow find(UUID character, String expression) {
+        require(character, false);
+        return jdbc
+                .query(
+                        "SELECT * FROM character_portraits WHERE character_id=? AND expression=?",
+                        mapper(),
+                        character,
+                        slot(expression))
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Portrait"));
+    }
+
+    public boolean enabled(UUID character) {
+        require(character, false);
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT expression_variants_enabled FROM characters WHERE id=?", Boolean.class, character));
+    }
+
+    @Transactional
+    public void settings(UUID character, Settings settings) {
+        require(character, true);
+        if (settings.expressionVariantsEnabled() == null)
+            throw new InvalidReferenceException("Portrait setting is required.");
+        jdbc.update(
+                "UPDATE characters SET expression_variants_enabled=? WHERE id=?",
+                settings.expressionVariantsEnabled(),
+                character);
+    }
+
+    @Transactional
+    public void reserve(UUID character, String key) {
+        require(character, false);
+        int inserted = jdbc.update(
+                "INSERT INTO portrait_cleanup(storage_key,eligible_after) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM character_portraits WHERE storage_key=?)",
+                key,
+                Timestamp.from(clock.instant().plusSeconds(3600)),
+                key);
+        if (inserted != 1) throw new PortraitStorageException();
+    }
+
+    private void retire(String key) {
+        jdbc.update(
+                "INSERT INTO portrait_cleanup(storage_key,eligible_after) VALUES (?,?) ON CONFLICT(storage_key) DO UPDATE SET eligible_after=excluded.eligible_after",
+                key,
+                Timestamp.from(clock.instant()));
+    }
+
+    @Transactional
+    public void failed(String key) {
+        jdbc.update(
+                "UPDATE portrait_cleanup SET eligible_after=? WHERE storage_key=?",
+                Timestamp.from(clock.instant()),
+                key);
+        events.publishEvent(new Changed());
+    }
+
+    @Transactional
+    public Metadata replace(UUID character, String expression, String key, String filename, Image image) {
+        require(character, true);
+        slot(expression);
         // Cleanup owns the same reservation lock: expired/crash-recovered uploads cannot commit missing files.
-        if(jdbc.update("DELETE FROM portrait_cleanup WHERE storage_key=?",key)!=1)throw new PortraitStorageException();
-        var old=jdbc.queryForList("SELECT storage_key FROM character_portraits WHERE character_id=? AND expression=?",character,expression);
-        UUID id=UUID.randomUUID();var now=Timestamp.from(clock.instant());
-        jdbc.update("INSERT INTO character_portraits(id,character_id,expression,storage_key,original_filename,content_type,file_size,width,height,created_at,updated_at) VALUES (?,?,?,?,?,'image/png',?,?,?,?,?) ON CONFLICT(character_id,expression) DO UPDATE SET id=excluded.id,storage_key=excluded.storage_key,original_filename=excluded.original_filename,content_type=excluded.content_type,file_size=excluded.file_size,width=excluded.width,height=excluded.height,updated_at=GREATEST(excluded.updated_at,character_portraits.updated_at+interval '1 microsecond')",id,character,expression,key,filename,image.bytes().length,image.width(),image.height(),now,now);
-        old.forEach(row->retire((String)row.get("storage_key")));events.publishEvent(new Changed());return find(character,expression).metadata();
+        if (jdbc.update("DELETE FROM portrait_cleanup WHERE storage_key=?", key) != 1)
+            throw new PortraitStorageException();
+        var old = jdbc.queryForList(
+                "SELECT storage_key FROM character_portraits WHERE character_id=? AND expression=?",
+                character,
+                expression);
+        UUID id = UUID.randomUUID();
+        var now = Timestamp.from(clock.instant());
+        jdbc.update(
+                "INSERT INTO character_portraits(id,character_id,expression,storage_key,original_filename,content_type,file_size,width,height,created_at,updated_at) VALUES (?,?,?,?,?,'image/png',?,?,?,?,?) ON CONFLICT(character_id,expression) DO UPDATE SET id=excluded.id,storage_key=excluded.storage_key,original_filename=excluded.original_filename,content_type=excluded.content_type,file_size=excluded.file_size,width=excluded.width,height=excluded.height,updated_at=GREATEST(excluded.updated_at,character_portraits.updated_at+interval '1 microsecond')",
+                id,
+                character,
+                expression,
+                key,
+                filename,
+                image.bytes().length,
+                image.width(),
+                image.height(),
+                now,
+                now);
+        old.forEach(row -> retire((String) row.get("storage_key")));
+        events.publishEvent(new Changed());
+        return find(character, expression).metadata();
     }
-    @Transactional public void delete(UUID character,String expression){require(character,true);var row=find(character,expression);jdbc.update("DELETE FROM character_portraits WHERE character_id=? AND expression=?",character,expression);retire(row.storageKey());events.publishEvent(new Changed());}
-    @Transactional public void deletingCharacter(UUID character){
-        require(character,true);jdbc.queryForList("SELECT storage_key FROM character_portraits WHERE character_id=?",character).forEach(row->retire((String)row.get("storage_key")));events.publishEvent(new Changed());
+
+    @Transactional
+    public void delete(UUID character, String expression) {
+        require(character, true);
+        var row = find(character, expression);
+        jdbc.update("DELETE FROM character_portraits WHERE character_id=? AND expression=?", character, expression);
+        retire(row.storageKey());
+        events.publishEvent(new Changed());
+    }
+
+    @Transactional
+    public void deletingCharacter(UUID character) {
+        require(character, true);
+        jdbc.queryForList("SELECT storage_key FROM character_portraits WHERE character_id=?", character)
+                .forEach(row -> retire((String) row.get("storage_key")));
+        events.publishEvent(new Changed());
     }
 }

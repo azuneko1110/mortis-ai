@@ -14,18 +14,25 @@ import org.springframework.web.bind.annotation.*;
 public class CharacterController {
     private final CharacterService service;
 
-    public CharacterController(CharacterService service) { this.service = service; }
+    public CharacterController(CharacterService service) {
+        this.service = service;
+    }
 
     @GetMapping
-    public List<CharacterResponse> list() { return service.list(); }
+    public List<CharacterResponse> list() {
+        return service.list();
+    }
 
     @GetMapping("/{id}")
-    public CharacterResponse get(@PathVariable UUID id) { return service.get(id); }
+    public CharacterResponse get(@PathVariable UUID id) {
+        return service.get(id);
+    }
 
     @PostMapping
     public ResponseEntity<CharacterResponse> create(@Valid @RequestBody CharacterRequest request) {
         var created = service.create(request);
-        return ResponseEntity.created(URI.create("/api/v1/characters/" + created.id())).body(created);
+        return ResponseEntity.created(URI.create("/api/v1/characters/" + created.id()))
+                .body(created);
     }
 
     @PutMapping("/{id}")

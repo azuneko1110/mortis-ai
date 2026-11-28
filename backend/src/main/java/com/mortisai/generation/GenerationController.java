@@ -10,13 +10,28 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RestController
 @RequestMapping("/api/v1/conversations/{conversationId}")
 public class GenerationController {
-    public record Request(@NotNull UUID requestId,@NotBlank @Size(max=16000) String content) {
-        public Request {content=content==null?null:content.strip();}
+    public record Request(
+            @NotNull UUID requestId,
+            @NotBlank @Size(max = 16000) String content) {
+        public Request {
+            content = content == null ? null : content.strip();
+        }
     }
+
     private final ChatGenerationService service;
-    public GenerationController(ChatGenerationService service) {this.service=service;}
-    @PostMapping(value="/generate",produces=MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter generate(@PathVariable UUID conversationId,@Valid @RequestBody Request request) {return service.start(conversationId,request.requestId(),request.content());}
+
+    public GenerationController(ChatGenerationService service) {
+        this.service = service;
+    }
+
+    @PostMapping(value = "/generate", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter generate(@PathVariable UUID conversationId, @Valid @RequestBody Request request) {
+        return service.start(conversationId, request.requestId(), request.content());
+    }
+
     @DeleteMapping("/generations/{requestId}")
-    public ResponseEntity<Void> cancel(@PathVariable UUID conversationId,@PathVariable UUID requestId) {service.cancel(conversationId,requestId);return ResponseEntity.noContent().build();}
+    public ResponseEntity<Void> cancel(@PathVariable UUID conversationId, @PathVariable UUID requestId) {
+        service.cancel(conversationId, requestId);
+        return ResponseEntity.noContent().build();
+    }
 }

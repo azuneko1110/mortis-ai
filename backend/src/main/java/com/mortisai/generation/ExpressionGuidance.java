@@ -16,7 +16,8 @@ final class ExpressionGuidance {
             case MEDIUM -> "Use moderate detail.";
             case DETAILED -> "Give relevant detail without filler.";
         };
-        return "\nCharacter expression: style=" + character.getExpressionStyle() + "; length=" + character.getResponseLength()
+        return "\nCharacter expression: style=" + character.getExpressionStyle() + "; length="
+                + character.getResponseLength()
                 + "; fictional internal monologue=" + (character.isInternalMonologueEnabled() ? "ON" : "OFF") + ". "
                 + style + " " + length
                 + " Write in the character's own voice. Follow the user's request and boundaries, the relationship, mood and initiative."
@@ -25,8 +26,8 @@ final class ExpressionGuidance {
                 + "\nStart every reply with [[mortis-expression:v1]] on its own line. Put all prose inside flat, matching tag pairs:"
                 + " [dialogue]spoken words[/dialogue], [action]physical action[/action], [narration]scene description[/narration]."
                 + (character.isInternalMonologueEnabled()
-                    ? " Use [thought]fictional thought[/thought] only for an optional thought the character could have."
-                    : " Omit fictional thoughts.")
+                        ? " Use [thought]fictional thought[/thought] only for an optional thought the character could have."
+                        : " Omit fictional thoughts.")
                 + " Never include private model reasoning. Use only the segments the reply needs. Character examples guide voice and content."
                 + " Keep the format free of Markdown wrappers, HTML and links.";
     }
