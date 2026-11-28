@@ -88,6 +88,12 @@ the backend environment, never frontend configuration or model input.
 | `OPENAI_MAX_OUTPUT_TOKENS`, `XAI_MAX_OUTPUT_TOKENS` | `1024` each; clamped to 64–4096                                               |
 | `LLM_HISTORY_LIMIT`                                 | Falls back to `OPENAI_HISTORY_LIMIT`, then 20; clamped to 1–100 messages      |
 | `LLM_CONTEXT_CHARACTERS`                            | Falls back to `OPENAI_CONTEXT_CHARACTERS`, then 32000; clamped to 16000–64000 |
+| `GENERATION_MAX_CONCURRENT`                         | `16`; streamed replies at once across all users, clamped to 1–256             |
+| `GENERATION_MAX_PER_USER`                           | `2`; streamed replies at once per user, clamped to 1–max concurrent           |
+| `GENERATION_RETRY_AFTER_SECONDS`                    | `5`; `Retry-After` on the 429 returned when either limit is full, 1–60        |
+
+The reviewed production `deploy/compose.yaml` does not forward the `GENERATION_*`
+variables yet, so production uses these defaults until that file and its pin are updated.
 | `MEMORY_SEMANTIC_ENABLED`                           | `false`; global embedding opt-in                                              |
 | `EMBEDDING_PROVIDER`, `EMBEDDING_API_KEY`           | `openai`, empty; independent of chat-provider keys                            |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`           | `text-embedding-3-small`, `1536`                                              |
@@ -458,8 +464,11 @@ legacy import can accept historical assistant data; neither proves provider orig
 The browser generation path assigns roles on the server and does not save assistant text.
 
 `POST /conversations/{id}/generate` accepts only `{requestId: UUID, content}`.
-Four streaming workers have no waiting queue; capacity failure occurs before a
-new user save. Short transactions save USER/receipt and later commit ASSISTANT
+Each stream runs on a virtual thread with no waiting queue. A conversation that is
+already generating returns 409 `generation_busy`; a full global
+(`GENERATION_MAX_CONCURRENT`) or per-user (`GENERATION_MAX_PER_USER`) limit returns
+429 `generation_busy` with `Retry-After`. Both fail before a new user save.
+Short transactions save USER/receipt and later commit ASSISTANT
 only for a valid completed provider response. No partial assistant is persisted.
 
 | SSE event   | Fields beyond `conversationId`, `requestId`                       |
@@ -470,8 +479,10 @@ only for a valid completed provider response. No partial assistant is persisted.
 | `error`     | safe `code`, `message`, `userPersisted`, nullable `userMessageId` |
 
 Normal order is started, deltas, one terminal event. Early configuration/access/
-validation errors are HTTP responses; later errors are SSE. One-second comments
-check liveness/session revocation. Relays must flush incrementally and preserve
+validation errors are HTTP responses; later errors are SSE. Every second one shared
+heartbeat re-checks all active streams' accounts and sessions in a single batch
+(two queries in total) and sends each a keepalive comment on its own virtual thread,
+so a slow client cannot delay other streams' checks or deadlines. Relays must flush incrementally and preserve
 SSE timeouts; there is no EventSource reconnect or automatic POST retry.
 
 Stop is authenticated, CSRF-protected

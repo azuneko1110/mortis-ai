@@ -695,6 +695,44 @@ class SecurityIT {
     }
 
     @Test
+    void batchedHeartbeatCancelsOnlyTheRevokedUsersStream() throws Exception {
+        var memberClient = member();
+        var adminClient = admin();
+        provider.wait = true;
+        String body = json.writeValueAsString(Map.of("requestId", UUID.randomUUID(), "content", "Fixture"));
+        var memberStream = memberClient.http.send(
+                memberClient.request("POST", "/api/v1/conversations/" + memberConversation + "/generate", body, true),
+                HttpResponse.BodyHandlers.ofInputStream());
+        var adminStream = adminClient.http.send(
+                adminClient.request(
+                        "POST",
+                        "/api/v1/conversations/" + adminConversation + "/generate",
+                        json.writeValueAsString(Map.of("requestId", UUID.randomUUID(), "content", "Fixture")),
+                        true),
+                HttpResponse.BodyHandlers.ofInputStream());
+        assertThat(memberStream.statusCode()).isEqualTo(200);
+        assertThat(adminStream.statusCode()).isEqualTo(200);
+        for (int i = 0; i < 200 && provider.calls.get() < 2; i++) Thread.sleep(10);
+        assertThat(provider.calls).hasValue(2);
+
+        jdbc.update("UPDATE app_users SET status='DISABLED' WHERE id=?", member);
+        try (var stream = memberStream.body()) {
+            // "cancelled" (heartbeat), not "timeout" (the 5 s provider deadline).
+            assertThat(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("cancelled")
+                    .doesNotContain("timeout")
+                    .doesNotContain("event:completed");
+        }
+        Thread.sleep(1500); // At least one more heartbeat sees the still-valid admin session.
+        provider.wait = false;
+        try (var stream = adminStream.body()) {
+            assertThat(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("event:completed")
+                    .doesNotContain("cancelled");
+        }
+    }
+
+    @Test
     void corsDoesNotTrustWildcardOriginsOrForwardedClientAddresses() throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/auth/csrf"))
                 .header("Origin", "https://untrusted.example")

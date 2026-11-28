@@ -1,5 +1,6 @@
 package com.mortisai.common.exception;
 
+import com.mortisai.generation.GenerationCapacityExceeded;
 import com.mortisai.generation.GenerationFailure;
 import com.mortisai.legacyimport.LegacyImportException;
 import java.net.URI;
@@ -95,6 +96,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(com.mortisai.summary.SummaryConflict.class)
     ResponseEntity<Object> summaryConflict(com.mortisai.summary.SummaryConflict ex, WebRequest request) {
         return problem(HttpStatus.CONFLICT, "summary_conflict", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(GenerationCapacityExceeded.class)
+    ResponseEntity<Object> generationCapacity(GenerationCapacityExceeded ex, WebRequest request) {
+        var status = HttpStatus.TOO_MANY_REQUESTS;
+        return ResponseEntity.status(status)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.retryAfterSeconds()))
+                .body(detail(status, "generation_busy", "Generation could not be started.", request));
     }
 
     @ExceptionHandler(GenerationFailure.class)

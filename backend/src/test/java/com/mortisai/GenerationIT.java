@@ -617,6 +617,54 @@ class GenerationIT {
     }
 
     @Test
+    void perUserLimitRejectsAnExtraStreamWith429AndReleasesSlotsWhenStreamsEnd() throws Exception {
+        UUID first = conversation(), second = conversation(), third = conversation();
+        UUID firstRequest = UUID.randomUUID(), secondRequest = UUID.randomUUID();
+        provider.mode = "wait";
+        provider.entered = new CountDownLatch(2);
+        try (var a = stream(first, firstRequest).body();
+                var b = stream(second, secondRequest).body()) {
+            assertThat(provider.entered.await(5, TimeUnit.SECONDS)).isTrue();
+
+            var rejected = send(third, UUID.randomUUID(), "Third");
+            assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+            assertThat(rejected.getHeaders().getFirst("Retry-After")).isEqualTo("5");
+            assertThat(json.readTree(rejected.getBody()).required("code").asString())
+                    .isEqualTo("generation_busy");
+            assertThat(messages.list(third)).isEmpty();
+
+            // Ending one stream frees its slot for the next request.
+            http.delete("/api/v1/conversations/" + first + "/generations/" + firstRequest);
+            assertThat(new String(a.readAllBytes(), StandardCharsets.UTF_8)).contains("cancelled");
+            provider.mode = "success";
+            assertThat(send(third, UUID.randomUUID(), "Third").getBody()).contains("event:completed");
+
+            http.delete("/api/v1/conversations/" + second + "/generations/" + secondRequest);
+            b.readAllBytes();
+        }
+        assertThat(send(first, UUID.randomUUID(), "After").getBody()).contains("event:completed");
+    }
+
+    @Test
+    void sameConversationConflictStaysA409EvenWhenTheUserIsAtTheLimit() throws Exception {
+        UUID first = conversation(), second = conversation();
+        UUID firstRequest = UUID.randomUUID(), secondRequest = UUID.randomUUID();
+        provider.mode = "wait";
+        provider.entered = new CountDownLatch(2);
+        try (var a = stream(first, firstRequest).body();
+                var b = stream(second, secondRequest).body()) {
+            assertThat(provider.entered.await(5, TimeUnit.SECONDS)).isTrue();
+            var conflict = send(first, UUID.randomUUID(), "Again");
+            assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(conflict.getHeaders().getFirst("Retry-After")).isNull();
+            http.delete("/api/v1/conversations/" + first + "/generations/" + firstRequest);
+            http.delete("/api/v1/conversations/" + second + "/generations/" + secondRequest);
+            a.readAllBytes();
+            b.readAllBytes();
+        }
+    }
+
+    @Test
     void providerDeadlineCancelsTheStreamAndKeepsOnlyTheUser() {
         UUID conversation = conversation(), request = UUID.randomUUID();
         provider.mode = "wait";
