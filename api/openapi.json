@@ -1,0 +1,3397 @@
+{
+  "components" : {
+    "schemas" : {
+      "AuthController.Login" : {
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CharacterEvent.Block" : {
+        "properties" : {
+          "speaker" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "speaker", "text", "type" ],
+        "type" : "object"
+      },
+      "CharacterEvent.Content" : {
+        "properties" : {
+          "defaultLanguage" : {
+            "type" : "string"
+          },
+          "locales" : {
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/CharacterEvent.LocalizedContent"
+            },
+            "type" : "object"
+          }
+        },
+        "required" : [ "defaultLanguage", "locales" ],
+        "type" : "object"
+      },
+      "CharacterEvent.LocalizedContent" : {
+        "properties" : {
+          "blocks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CharacterEvent.Block"
+            },
+            "type" : "array"
+          },
+          "choices" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "blocks", "choices", "title" ],
+        "type" : "object"
+      },
+      "CharacterRequest" : {
+        "properties" : {
+          "avatar" : {
+            "pattern" : "sparkles|moon|flower|leaf",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "exampleDialogues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ExampleDialogue"
+            },
+            "maxItems" : 10,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "expressionStyle" : {
+            "enum" : [ "DIALOGUE", "ROLEPLAY", "LIGHT_NOVEL" ],
+            "type" : "string"
+          },
+          "initiative" : {
+            "enum" : [ "LOW", "MEDIUM", "HIGH" ],
+            "type" : "string"
+          },
+          "internalMonologueEnabled" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "personality" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "responseLength" : {
+            "enum" : [ "SHORT", "MEDIUM", "DETAILED" ],
+            "type" : "string"
+          },
+          "systemPrompt" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
+      "CharacterResponse" : {
+        "properties" : {
+          "avatar" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "exampleDialogues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ExampleDialogue"
+            },
+            "type" : "array"
+          },
+          "expressionStyle" : {
+            "enum" : [ "DIALOGUE", "ROLEPLAY", "LIGHT_NOVEL" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "initiative" : {
+            "enum" : [ "LOW", "MEDIUM", "HIGH" ],
+            "type" : "string"
+          },
+          "internalMonologueEnabled" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "personality" : {
+            "type" : "string"
+          },
+          "responseLength" : {
+            "enum" : [ "SHORT", "MEDIUM", "DETAILED" ],
+            "type" : "string"
+          },
+          "systemPrompt" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "avatar", "createdAt", "description", "exampleDialogues", "expressionStyle", "id", "initiative", "internalMonologueEnabled", "name", "personality", "responseLength", "systemPrompt", "updatedAt" ],
+        "type" : "object"
+      },
+      "CharacterState.Emotion" : {
+        "properties" : {
+          "intensity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "mood" : {
+            "enum" : [ "NEUTRAL", "HAPPY", "SAD", "WORRIED", "FRUSTRATED", "CALM" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "intensity", "mood", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "CharacterState.Input" : {
+        "properties" : {
+          "basicProgressionEnabled" : {
+            "type" : "boolean"
+          },
+          "emotionVersion" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "familiarity" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "intensity" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "mode" : {
+            "enum" : [ "OFF", "MANUAL", "LLM_ASSISTED" ],
+            "type" : "string"
+          },
+          "mood" : {
+            "enum" : [ "NEUTRAL", "HAPPY", "SAD", "WORRIED", "FRUSTRATED", "CALM" ],
+            "type" : "string"
+          },
+          "naturalEventInvitationsEnabled" : {
+            "type" : "boolean"
+          },
+          "relationshipVersion" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "settingsVersion" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "stage" : {
+            "enum" : [ "STRANGER", "ACQUAINTANCE", "FAMILIAR", "CLOSE" ],
+            "type" : "string"
+          },
+          "trust" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "emotionVersion", "familiarity", "intensity", "mode", "mood", "relationshipVersion", "settingsVersion", "stage", "trust" ],
+        "type" : "object"
+      },
+      "CharacterState.Relationship" : {
+        "properties" : {
+          "familiarity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "stage" : {
+            "enum" : [ "STRANGER", "ACQUAINTANCE", "FAMILIAR", "CLOSE" ],
+            "type" : "string"
+          },
+          "trust" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "familiarity", "stage", "trust", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "CharacterState.Settings" : {
+        "properties" : {
+          "basicProgressionEffective" : {
+            "type" : "boolean"
+          },
+          "basicProgressionEnabled" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "enum" : [ "OFF", "MANUAL", "LLM_ASSISTED" ],
+            "type" : "string"
+          },
+          "naturalEventInvitationsEnabled" : {
+            "type" : "boolean"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "basicProgressionEffective", "basicProgressionEnabled", "mode", "naturalEventInvitationsEnabled", "version" ],
+        "type" : "object"
+      },
+      "CharacterState.Versions" : {
+        "properties" : {
+          "emotionVersion" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "relationshipVersion" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "settingsVersion" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "emotionVersion", "relationshipVersion", "settingsVersion" ],
+        "type" : "object"
+      },
+      "CharacterState.View" : {
+        "properties" : {
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "emotion" : {
+            "$ref" : "#/components/schemas/CharacterState.Emotion"
+          },
+          "relationship" : {
+            "$ref" : "#/components/schemas/CharacterState.Relationship"
+          },
+          "settings" : {
+            "$ref" : "#/components/schemas/CharacterState.Settings"
+          }
+        },
+        "required" : [ "characterId", "emotion", "relationship", "settings" ],
+        "type" : "object"
+      },
+      "CharacterStateController.EvaluationRequest" : {
+        "properties" : {
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "requestId" ],
+        "type" : "object"
+      },
+      "ChatSearch.Hit" : {
+        "properties" : {
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "characterName" : {
+            "type" : "string"
+          },
+          "conversationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "conversationTitle" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "messageId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "messageRole" : {
+            "type" : "string"
+          },
+          "previewText" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "characterId", "characterName", "conversationId", "conversationTitle", "createdAt", "messageId", "messageRole", "previewText" ],
+        "type" : "object"
+      },
+      "ChatSearch.Page" : {
+        "properties" : {
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "results" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChatSearch.Hit"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "nextCursor", "results" ],
+        "type" : "object"
+      },
+      "ConversationResponse" : {
+        "properties" : {
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "characterId", "createdAt", "id", "title", "updatedAt" ],
+        "type" : "object"
+      },
+      "ConversationSummaryController.Generate" : {
+        "properties" : {
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "requestId" ],
+        "type" : "object"
+      },
+      "ConversationSummaryStore.Edit" : {
+        "properties" : {
+          "text" : {
+            "maxLength" : 3000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "text", "version" ],
+        "type" : "object"
+      },
+      "ConversationSummaryStore.Job" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "status" ],
+        "type" : "object"
+      },
+      "ConversationSummaryStore.Settings" : {
+        "properties" : {
+          "mode" : {
+            "enum" : [ "OFF", "MANUAL" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "mode", "version" ],
+        "type" : "object"
+      },
+      "ConversationSummaryStore.Version" : {
+        "properties" : {
+          "version" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "version" ],
+        "type" : "object"
+      },
+      "ConversationSummaryStore.View" : {
+        "properties" : {
+          "conversationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "coveredMessageCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "coveredThrough" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "eligibleOlderTurns" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxCharacters" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "minTurns" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "mode" : {
+            "enum" : [ "OFF", "MANUAL" ],
+            "type" : "string"
+          },
+          "recentTurns" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "conversationId", "coveredMessageCount", "coveredThrough", "eligibleOlderTurns", "maxCharacters", "minTurns", "mode", "recentTurns", "source", "text", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "CreateConversationRequest" : {
+        "properties" : {
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 160,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "title" ],
+        "type" : "object"
+      },
+      "CsrfToken" : {
+        "properties" : {
+          "headerName" : {
+            "type" : "string"
+          },
+          "parameterName" : {
+            "type" : "string"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "EventGameplay.ChoiceRequest" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "choiceId" : {
+            "minLength" : 1,
+            "pattern" : "[a-z][a-z0-9_.-]{0,79}",
+            "type" : "string"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "epoch" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "attemptId", "choiceId", "definitionVersion", "epoch" ],
+        "type" : "object"
+      },
+      "EventGameplay.ChoiceView" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "text" ],
+        "type" : "object"
+      },
+      "EventGameplay.Detail" : {
+        "properties" : {
+          "choices" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EventGameplay.ChoiceView"
+            },
+            "type" : "array"
+          },
+          "content" : {
+            "$ref" : "#/components/schemas/CharacterEvent.Content"
+          },
+          "event" : {
+            "$ref" : "#/components/schemas/EventGameplay.Summary"
+          },
+          "introduction" : {
+            "type" : "string"
+          },
+          "resolution" : {
+            "$ref" : "#/components/schemas/EventGameplay.Resolution"
+          }
+        },
+        "required" : [ "choices", "event", "introduction", "resolution" ],
+        "type" : "object"
+      },
+      "EventGameplay.Resolution" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "choiceId" : {
+            "type" : "string"
+          },
+          "completedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "content" : {
+            "$ref" : "#/components/schemas/CharacterEvent.Content"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "epoch" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "eventId" : {
+            "type" : "string"
+          },
+          "familiarityChange" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "narration" : {
+            "type" : "string"
+          },
+          "outcomeId" : {
+            "type" : "string"
+          },
+          "relationship" : {
+            "$ref" : "#/components/schemas/CharacterState.Relationship"
+          },
+          "status" : {
+            "enum" : [ "LOCKED", "AVAILABLE", "IN_PROGRESS", "COMPLETED" ],
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "trustChange" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "attemptId", "characterId", "choiceId", "completedAt", "definitionVersion", "epoch", "eventId", "familiarityChange", "narration", "outcomeId", "relationship", "status", "title", "trustChange" ],
+        "type" : "object"
+      },
+      "EventGameplay.StartRequest" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "epoch" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "attemptId", "definitionVersion", "epoch" ],
+        "type" : "object"
+      },
+      "EventGameplay.Summary" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "available" : {
+            "type" : "boolean"
+          },
+          "completed" : {
+            "type" : "boolean"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "epoch" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "eventId" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "LOCKED", "AVAILABLE", "IN_PROGRESS", "COMPLETED" ],
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "titles" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          }
+        },
+        "required" : [ "attemptId", "available", "completed", "definitionVersion", "epoch", "eventId", "status", "title" ],
+        "type" : "object"
+      },
+      "EventInvitationController.Action" : { },
+      "EventInvitationService.Offer" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "content" : {
+            "$ref" : "#/components/schemas/CharacterEvent.Content"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "epoch" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "eventId" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "offeredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OFFERED", "ACCEPTED", "DISMISSED", "EXPIRED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "attemptId", "characterId", "content", "definitionVersion", "epoch", "eventId", "expiresAt", "id", "offeredAt", "status" ],
+        "type" : "object"
+      },
+      "ExampleDialogue" : {
+        "properties" : {
+          "assistant" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "pattern" : "[^\\x00]*",
+            "type" : "string"
+          },
+          "user" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "pattern" : "[^\\x00]*",
+            "type" : "string"
+          }
+        },
+        "required" : [ "assistant", "user" ],
+        "type" : "object"
+      },
+      "GenerationController.Request" : {
+        "properties" : {
+          "content" : {
+            "maxLength" : 16000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "content", "requestId" ],
+        "type" : "object"
+      },
+      "ImportReceipt" : {
+        "properties" : {
+          "adjustedTimestamps" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "characters" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportReceipt.IdMapping"
+            },
+            "type" : "array"
+          },
+          "conversations" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportReceipt.IdMapping"
+            },
+            "type" : "array"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "importedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "messages" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportReceipt.IdMapping"
+            },
+            "type" : "array"
+          },
+          "replayed" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "adjustedTimestamps", "characters", "conversations", "fingerprint", "importedAt", "messages", "replayed" ],
+        "type" : "object"
+      },
+      "ImportReceipt.IdMapping" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sourceId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "sourceId" ],
+        "type" : "object"
+      },
+      "Lore.Activation" : {
+        "properties" : {
+          "characters" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "exclusion" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "priority" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "characters", "exclusion", "id", "name", "priority", "reason" ],
+        "type" : "object"
+      },
+      "Lore.Entry" : {
+        "properties" : {
+          "activationMode" : {
+            "enum" : [ "KEYWORD", "ALWAYS" ],
+            "type" : "string"
+          },
+          "canonType" : {
+            "enum" : [ "CANON", "HEADCANON", "ALTERNATE_UNIVERSE" ],
+            "type" : "string"
+          },
+          "category" : {
+            "enum" : [ "CHARACTER", "LOCATION", "EVENT", "ORGANIZATION", "OTHER" ],
+            "type" : "string"
+          },
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "keywords" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "priority" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "activationMode", "canonType", "category", "characterId", "content", "createdAt", "enabled", "id", "keywords", "name", "priority", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "Lore.Input" : {
+        "properties" : {
+          "activationMode" : {
+            "enum" : [ "KEYWORD", "ALWAYS" ],
+            "type" : "string"
+          },
+          "canonType" : {
+            "enum" : [ "CANON", "HEADCANON", "ALTERNATE_UNIVERSE" ],
+            "type" : "string"
+          },
+          "category" : {
+            "enum" : [ "CHARACTER", "LOCATION", "EVENT", "ORGANIZATION", "OTHER" ],
+            "type" : "string"
+          },
+          "content" : {
+            "maxLength" : 8000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "keywords" : {
+            "items" : {
+              "maxLength" : 100,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "name" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "priority" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "name" ],
+        "type" : "object"
+      },
+      "Lore.PreviewInput" : {
+        "properties" : {
+          "message" : {
+            "maxLength" : 16000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "message" ],
+        "type" : "object"
+      },
+      "Lore.Selection" : {
+        "properties" : {
+          "budget" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "excluded" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Lore.Activation"
+            },
+            "type" : "array"
+          },
+          "included" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Lore.Activation"
+            },
+            "type" : "array"
+          },
+          "json" : {
+            "type" : "string"
+          },
+          "used" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "budget", "excluded", "included", "json", "used" ],
+        "type" : "object"
+      },
+      "MemoryLlmStore.Job" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "savedCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "savedCount", "status" ],
+        "type" : "object"
+      },
+      "MemoryService.Input" : {
+        "properties" : {
+          "category" : {
+            "enum" : [ "USER_FACT", "USER_PREFERENCE", "RELATIONSHIP", "SHARED_EXPERIENCE", "OTHER" ],
+            "type" : "string"
+          },
+          "content" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "pattern" : "[^\u0000]*",
+            "type" : "string"
+          },
+          "conversationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "category", "content" ],
+        "type" : "object"
+      },
+      "MemoryService.Memory" : {
+        "properties" : {
+          "category" : {
+            "enum" : [ "USER_FACT", "USER_PREFERENCE", "RELATIONSHIP", "SHARED_EXPERIENCE", "OTHER" ],
+            "type" : "string"
+          },
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "conversationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "category", "characterId", "content", "conversationId", "createdAt", "id", "source", "updatedAt" ],
+        "type" : "object"
+      },
+      "MemoryService.Settings" : {
+        "properties" : {
+          "autoExtraction" : {
+            "type" : "boolean"
+          },
+          "extractionMode" : {
+            "enum" : [ "OFF", "RULE_BASED", "LLM_ASSISTED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "autoExtraction", "extractionMode" ],
+        "type" : "object"
+      },
+      "MessageRequest" : {
+        "properties" : {
+          "content" : {
+            "maxLength" : 16000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "role" : {
+            "enum" : [ "USER", "ASSISTANT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "content", "role" ],
+        "type" : "object"
+      },
+      "MessageResponse" : {
+        "properties" : {
+          "content" : {
+            "type" : "string"
+          },
+          "conversationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "presentation" : {
+            "$ref" : "#/components/schemas/ReplyPresentation"
+          },
+          "role" : {
+            "enum" : [ "USER", "ASSISTANT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "content", "conversationId", "createdAt", "id", "presentation", "role" ],
+        "type" : "object"
+      },
+      "MessageWindow.Window" : {
+        "properties" : {
+          "hasNewer" : {
+            "type" : "boolean"
+          },
+          "hasOlder" : {
+            "type" : "boolean"
+          },
+          "messages" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MessageResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "hasNewer", "hasOlder", "messages" ],
+        "type" : "object"
+      },
+      "Portraits.CleanupResult" : {
+        "properties" : {
+          "pending" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "removed" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "pending", "removed" ],
+        "type" : "object"
+      },
+      "Portraits.Metadata" : {
+        "properties" : {
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "contentType" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "expression" : {
+            "type" : "string"
+          },
+          "fileSize" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "height" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "originalFilename" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "width" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "characterId", "contentType", "createdAt", "expression", "fileSize", "height", "id", "originalFilename", "updatedAt", "width" ],
+        "type" : "object"
+      },
+      "Portraits.Settings" : {
+        "properties" : {
+          "expressionVariantsEnabled" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "expressionVariantsEnabled" ],
+        "type" : "object"
+      },
+      "Portraits.View" : {
+        "properties" : {
+          "expressionVariantsEnabled" : {
+            "type" : "boolean"
+          },
+          "portraits" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Portraits.Metadata"
+            },
+            "type" : "array"
+          },
+          "selectedExpression" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "expressionVariantsEnabled", "portraits", "selectedExpression" ],
+        "type" : "object"
+      },
+      "ReplyPresentation" : {
+        "properties" : {
+          "mode" : {
+            "type" : "string"
+          },
+          "segments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReplyPresentation.Span"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "mode", "segments" ],
+        "type" : "object"
+      },
+      "ReplyPresentation.Span" : {
+        "properties" : {
+          "end" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "start" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "end", "start", "type" ],
+        "type" : "object"
+      },
+      "SemanticMemoryController.ExtractionRequest" : {
+        "properties" : {
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "requestId" ],
+        "type" : "object"
+      },
+      "SseEmitter" : {
+        "properties" : {
+          "timeout" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "timeout" ],
+        "type" : "object"
+      },
+      "StateEvaluationStore.Job" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "status" ],
+        "type" : "object"
+      },
+      "UpdateConversationRequest" : {
+        "properties" : {
+          "title" : {
+            "maxLength" : 160,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "title" ],
+        "type" : "object"
+      }
+    }
+  },
+  "info" : {
+    "title" : "OpenAPI definition",
+    "version" : "v0"
+  },
+  "openapi" : "3.1.0",
+  "paths" : {
+    "/api/auth/csrf" : {
+      "get" : {
+        "operationId" : "csrf",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/CsrfToken"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "string"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/login" : {
+      "post" : {
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AuthController.Login"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/me" : {
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/characters" : {
+      "get" : {
+        "operationId" : "list_2",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CharacterResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CharacterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/events" : {
+      "get" : {
+        "operationId" : "list_6",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/EventGameplay.Summary"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-event-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/events/invitations" : {
+      "get" : {
+        "operationId" : "pending",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "event-invitation-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/events/invitations/{invitationId}/accept" : {
+      "post" : {
+        "operationId" : "accept",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "invitationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EventInvitationController.Action"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventGameplay.Detail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "event-invitation-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/events/invitations/{invitationId}/dismiss" : {
+      "post" : {
+        "operationId" : "dismiss",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "invitationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EventInvitationController.Action"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventInvitationService.Offer"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "event-invitation-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/events/{eventId}" : {
+      "get" : {
+        "operationId" : "get_5",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "eventId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventGameplay.Detail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-event-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/events/{eventId}/choices" : {
+      "post" : {
+        "operationId" : "choose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "eventId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EventGameplay.ChoiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventGameplay.Resolution"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-event-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/events/{eventId}/start" : {
+      "post" : {
+        "operationId" : "start",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "eventId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EventGameplay.StartRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventGameplay.Detail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-event-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/lore" : {
+      "get" : {
+        "operationId" : "list_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/Lore.Entry"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "lore-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Lore.Input"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Lore.Entry"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "lore-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/lore/preview" : {
+      "post" : {
+        "operationId" : "preview",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Lore.PreviewInput"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Lore.Selection"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "lore-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/lore/{entryId}" : {
+      "delete" : {
+        "operationId" : "delete_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "entryId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "version",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "lore-controller" ]
+      },
+      "get" : {
+        "operationId" : "get_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "entryId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Lore.Entry"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "lore-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "entryId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Lore.Input"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Lore.Entry"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "lore-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/memories" : {
+      "get" : {
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MemoryService.Memory"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "memory-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MemoryService.Input"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemoryService.Memory"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "memory-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/memories/{memoryId}" : {
+      "delete" : {
+        "operationId" : "delete_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "memoryId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "memory-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "memoryId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MemoryService.Input"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemoryService.Memory"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "memory-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/memory-capabilities" : {
+      "get" : {
+        "operationId" : "capabilities",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "semantic-memory-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/memory-embeddings/backfill" : {
+      "post" : {
+        "operationId" : "backfill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "boolean"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "semantic-memory-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/memory-extractions" : {
+      "post" : {
+        "operationId" : "extract",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SemanticMemoryController.ExtractionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemoryLlmStore.Job"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "semantic-memory-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/memory-settings" : {
+      "get" : {
+        "operationId" : "settings_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemoryService.Settings"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "memory-controller" ]
+      },
+      "put" : {
+        "operationId" : "settings_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MemoryService.Settings"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemoryService.Settings"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "memory-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/portrait-settings" : {
+      "put" : {
+        "operationId" : "settings_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Portraits.Settings"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Portraits.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/portraits" : {
+      "get" : {
+        "operationId" : "list_5",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Portraits.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/portraits/{expression}" : {
+      "delete" : {
+        "operationId" : "delete_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "expression",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
+      },
+      "get" : {
+        "operationId" : "image",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "expression",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "variant",
+          "required" : false,
+          "schema" : {
+            "default" : "original",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
+      },
+      "post" : {
+        "operationId" : "upload",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "expression",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Portraits.Metadata"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/state" : {
+      "get" : {
+        "operationId" : "get_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterState.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-state-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CharacterState.Input"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterState.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-state-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/state/evaluations" : {
+      "get" : {
+        "operationId" : "latest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/StateEvaluationStore.Job"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-state-controller" ]
+      },
+      "post" : {
+        "operationId" : "evaluate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CharacterStateController.EvaluationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StateEvaluationStore.Job"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-state-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/state/reset" : {
+      "post" : {
+        "operationId" : "reset_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CharacterState.Versions"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterState.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-state-controller" ]
+      }
+    },
+    "/api/v1/characters/{id}" : {
+      "delete" : {
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-controller" ]
+      },
+      "get" : {
+        "operationId" : "get_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CharacterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-controller" ]
+      }
+    },
+    "/api/v1/characters/{id}/reset" : {
+      "post" : {
+        "operationId" : "reset",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CharacterState.Versions"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "format" : "uuid",
+                    "type" : "string"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "complete-character-reset-controller" ]
+      }
+    },
+    "/api/v1/conversations" : {
+      "get" : {
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ConversationResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateConversationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-controller" ]
+      }
+    },
+    "/api/v1/conversations/{conversationId}/generate" : {
+      "post" : {
+        "operationId" : "generate_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GenerationController.Request"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-controller" ]
+      }
+    },
+    "/api/v1/conversations/{conversationId}/generations/{requestId}" : {
+      "delete" : {
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-controller" ]
+      }
+    },
+    "/api/v1/conversations/{conversationId}/messages" : {
+      "get" : {
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MessageResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "message-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MessageRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MessageResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "message-controller" ]
+      }
+    },
+    "/api/v1/conversations/{conversationId}/summary" : {
+      "delete" : {
+        "operationId" : "clear",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConversationSummaryStore.Version"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationSummaryStore.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-summary-controller" ]
+      },
+      "get" : {
+        "operationId" : "get_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationSummaryStore.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-summary-controller" ]
+      },
+      "put" : {
+        "operationId" : "edit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConversationSummaryStore.Edit"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationSummaryStore.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-summary-controller" ]
+      }
+    },
+    "/api/v1/conversations/{conversationId}/summary-generations" : {
+      "get" : {
+        "operationId" : "jobs",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ConversationSummaryStore.Job"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-summary-controller" ]
+      },
+      "post" : {
+        "operationId" : "generate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConversationSummaryController.Generate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationSummaryStore.Job"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-summary-controller" ]
+      }
+    },
+    "/api/v1/conversations/{conversationId}/summary-settings" : {
+      "get" : {
+        "operationId" : "settings",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationSummaryStore.Settings"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-summary-controller" ]
+      },
+      "put" : {
+        "operationId" : "settings_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConversationSummaryStore.Settings"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationSummaryStore.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-summary-controller" ]
+      }
+    },
+    "/api/v1/conversations/{id}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-controller" ]
+      },
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-controller" ]
+      },
+      "put" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateConversationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-controller" ]
+      }
+    },
+    "/api/v1/conversations/{id}/export" : {
+      "get" : {
+        "operationId" : "export",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : false,
+          "schema" : {
+            "default" : "markdown",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "chat-archive-controller" ]
+      }
+    },
+    "/api/v1/conversations/{id}/messages/window" : {
+      "get" : {
+        "operationId" : "window",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "target",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "after",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MessageWindow.Window"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "chat-archive-controller" ]
+      }
+    },
+    "/api/v1/imports/legacy" : {
+      "post" : {
+        "operationId" : "importSnapshot",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportReceipt"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "legacy-import-controller" ]
+      }
+    },
+    "/api/v1/messages/search" : {
+      "get" : {
+        "operationId" : "search",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "scope",
+          "required" : false,
+          "schema" : {
+            "default" : "ALL_CONVERSATIONS",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "conversationId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChatSearch.Page"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "chat-archive-controller" ]
+      }
+    },
+    "/api/v1/portraits/cleanup" : {
+      "post" : {
+        "operationId" : "recover",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Portraits.CleanupResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "portrait-recovery-controller" ]
+      }
+    }
+  }
+}

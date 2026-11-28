@@ -5,6 +5,7 @@ import {
   expect,
   input,
   finishReply,
+  setLanguage,
 } from "./fixtures";
 import type { Page } from "@playwright/test";
 const fixture = "http://127.0.0.1:4199";
@@ -248,15 +249,11 @@ test("back navigation after logout cannot restore protected page state", async (
 });
 test("mobile Chinese logout preserves the sidebar design and accessible label", async ({
   page,
-  context,
 }) => {
-  await context.addCookies([
-    {
-      name: "mortis-ai.ui-language",
-      value: "SIMPLIFIED_CHINESE",
-      url: "http://127.0.0.1:4173",
-    },
-  ]);
+  // Switch through Settings rather than writing the language cookie directly: after
+  // hydration the app persists its own preference cookie (AUTO here), which on a slow
+  // runner can land after an externally added cookie and silently revert it.
+  await setLanguage(page, "zh-CN");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await page.getByRole("button", { name: "打开导航", exact: true }).click();

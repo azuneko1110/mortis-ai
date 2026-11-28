@@ -88,6 +88,8 @@ function finishStreams(partial = false, text) {
         role: "ASSISTANT",
         content: replyText,
         createdAt: now(),
+        // The backend always sends this MessageResponse field; null for plain replies.
+        presentation: null,
       };
       messages.push(assistant);
       conversation.updatedAt = assistant.createdAt;
@@ -1153,7 +1155,10 @@ createServer(async (req, res) => {
           });
         return reply(
           200,
-          memorySettings.get(characterId) ?? { autoExtraction: false },
+          memorySettings.get(characterId) ?? {
+            autoExtraction: false,
+            extractionMode: "OFF",
+          },
         );
       }
       if (req.method === "GET")
@@ -1263,6 +1268,7 @@ createServer(async (req, res) => {
           id: id("messages", item.id),
           conversationId: id("conversations", item.conversationId),
           createdAt: at,
+          presentation: null,
         };
       });
       characters.push(...importedCharacters);
@@ -1313,6 +1319,7 @@ createServer(async (req, res) => {
           role: "USER",
           content: body.content.trim(),
           createdAt: now(),
+          presentation: null,
         };
         messages.push(user);
         item.updatedAt = user.createdAt;
@@ -1363,6 +1370,7 @@ createServer(async (req, res) => {
           role: body.role,
           content: trim(body.content),
           createdAt: now(),
+          presentation: null,
         };
         messages.push(message);
         item.updatedAt = message.createdAt;

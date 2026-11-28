@@ -778,6 +778,10 @@ run the old unauthenticated runtime against a migrated multi-user database.
 
 ## Testing
 
+`ApiContractIT` fails when the controllers drift from the committed
+[REST contract](../api/README.md) `api/openapi.json`; regenerate it with
+`./mvnw verify -Pintegration -Dit.test=ApiContractIT -Dapi.contract.update=true`.
+
 From `backend/`, use the wrapper with JDK25:
 
 ```sh
