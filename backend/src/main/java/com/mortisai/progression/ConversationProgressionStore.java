@@ -7,6 +7,7 @@ import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -15,6 +16,37 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class ConversationProgressionStore {
     public record Work(UUID generation, UUID character, UUID owner, UUID claim) {}
+
+    /** The columns of a character_turn_progression row that claiming and processing read. */
+    private record QueuedTurn(
+            UUID generationId,
+            int attempts,
+            Instant leaseUntil,
+            long epoch,
+            long controlRevision,
+            long policyVersion,
+            long completedSequence,
+            Instant completedAt,
+            String reason,
+            String fingerprint,
+            Object shingles) {}
+
+    private record OwnedCharacter(UUID id, UUID ownerId) {}
+
+    private record LockedCharacter(UUID id, String ownerStatus) {}
+
+    private static final RowMapper<QueuedTurn> QUEUED_TURN = (rs, n) -> new QueuedTurn(
+            rs.getObject("generation_id", UUID.class),
+            rs.getInt("attempts"),
+            instant(rs.getTimestamp("lease_until")),
+            rs.getLong("epoch"),
+            rs.getLong("control_revision"),
+            rs.getLong("policy_version"),
+            rs.getLong("completed_sequence"),
+            instant(rs.getTimestamp("completed_at")),
+            rs.getString("reason"),
+            rs.getString("fingerprint"),
+            rs.getObject("shingles"));
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
@@ -82,18 +114,19 @@ public class ConversationProgressionStore {
     public Work claimNext() {
         Instant now = clock.instant();
         // Never lock a work row before its character: Reset/events use character -> child rows.
-        var chars = jdbc.queryForList(
+        var chars = jdbc.query(
                 "SELECT c.id,c.owner_id FROM characters c WHERE EXISTS (SELECT 1 FROM character_turn_progression p WHERE p.character_id=c.id AND p.status IN ('PENDING','RUNNING') AND p.next_attempt_at<=? AND (p.lease_until IS NULL OR p.lease_until<=?) AND NOT EXISTS (SELECT 1 FROM character_turn_progression older WHERE older.character_id=c.id AND older.status IN ('PENDING','RUNNING') AND older.completed_sequence<p.completed_sequence)) ORDER BY c.id LIMIT 1 FOR UPDATE OF c SKIP LOCKED",
+                (rs, n) -> new OwnedCharacter(rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class)),
                 at(now),
                 at(now));
         if (chars.isEmpty()) return null;
-        UUID character = (UUID) chars.getFirst().get("id"),
-                owner = (UUID) chars.getFirst().get("owner_id");
-        var row = jdbc.queryForMap(
+        UUID character = chars.getFirst().id(), owner = chars.getFirst().ownerId();
+        var row = jdbc.queryForObject(
                 "SELECT * FROM character_turn_progression WHERE character_id=? AND status IN ('PENDING','RUNNING') ORDER BY completed_sequence LIMIT 1 FOR UPDATE",
+                QUEUED_TURN,
                 character);
-        UUID generation = (UUID) row.get("generation_id");
-        if (((Number) row.get("attempts")).intValue() >= MAX_ATTEMPTS) {
+        UUID generation = row.generationId();
+        if (row.attempts() >= MAX_ATTEMPTS) {
             terminal(generation, "FAILED", "RETRY_EXHAUSTED");
             return null;
         }
@@ -108,50 +141,50 @@ public class ConversationProgressionStore {
 
     @Transactional(timeout = 5)
     public boolean process(Work work) {
-        var locked = jdbc.queryForList(
+        var locked = jdbc.query(
                 "SELECT c.id,u.status FROM characters c JOIN app_users u ON u.id=c.owner_id WHERE c.id=? AND c.owner_id=? FOR UPDATE OF c",
+                (rs, n) -> new LockedCharacter(rs.getObject("id", UUID.class), rs.getString("status")),
                 work.character(),
                 work.owner());
         if (locked.isEmpty()) return false;
-        var rows = jdbc.queryForList(
+        var rows = jdbc.query(
                 "SELECT * FROM character_turn_progression WHERE generation_id=? AND character_id=? AND owner_id=? AND status='RUNNING' AND claim_id=? FOR UPDATE",
+                QUEUED_TURN,
                 work.generation(),
                 work.character(),
                 work.owner(),
                 work.claim());
         if (rows.isEmpty()) return false;
         var row = rows.getFirst();
-        if (!instant(row, "lease_until").isAfter(clock.instant())) return false;
-        if (!"ACTIVE".equals(locked.getFirst().get("status"))) {
+        if (!row.leaseUntil().isAfter(clock.instant())) return false;
+        if (!"ACTIVE".equals(locked.getFirst().ownerStatus())) {
             terminal(work.generation(), "STALE", "OWNER_INACTIVE");
             return true;
         }
         var current = scopes.capture(work.character(), work.owner());
         if (current == null
                 || !current.enabled()
-                || current.epoch() != number(row, "epoch")
-                || current.revision() != number(row, "control_revision")) {
+                || current.epoch() != row.epoch()
+                || current.revision() != row.controlRevision()) {
             terminal(work.generation(), "STALE", "CONTROL_CHANGED");
             return true;
         }
-        if (number(row, "policy_version") != VERSION) {
+        if (row.policyVersion() != VERSION) {
             terminal(work.generation(), "STALE", "POLICY_CHANGED");
             return true;
         }
-        Instant completed = instant(row, "completed_at");
+        Instant completed = row.completedAt();
         if (completed.isBefore(clock.instant().minus(RETENTION))) {
             terminal(work.generation(), "SKIPPED", "RETENTION_EXPIRED");
             return true;
         }
         var facts = new ConversationProgressionPolicy.Facts(
-                "CONTENT".equals(row.get("reason")) ? "CONTENT" : null,
-                (String) row.get("fingerprint"),
-                shingles(row.get("shingles")));
+                "CONTENT".equals(row.reason()) ? "CONTENT" : null, row.fingerprint(), shingles(row.shingles()));
         var prior = jdbc.query(
                 "SELECT fingerprint,shingles FROM character_turn_progression WHERE character_id=? AND completed_sequence<? AND completed_at>=? AND fingerprint IS NOT NULL ORDER BY completed_sequence DESC LIMIT ?",
                 (rs, n) -> new ConversationProgressionPolicy.Prior(rs.getString(1), shingles(rs.getObject(2))),
                 work.character(),
-                number(row, "completed_sequence"),
+                row.completedSequence(),
                 at(completed.minus(RETENTION)),
                 HISTORY_LIMIT);
         var previous = jdbc.queryForList(
@@ -185,16 +218,17 @@ public class ConversationProgressionStore {
             terminal(work.generation(), "SKIPPED", decision.reason());
             return true;
         }
-        var before = jdbc.queryForMap(
+        long before = jdbc.queryForObject(
                 "SELECT COALESCE(r.version,0) AS version FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id WHERE c.id=?",
+                Long.class,
                 work.character());
         var after = states.applyBasicProgression(
-                work.character(), work.owner(), number(before, "version"), decision.familiarity(), decision.trust());
+                work.character(), work.owner(), before, decision.familiarity(), decision.trust());
         jdbc.update(
                 "UPDATE character_turn_progression SET status='APPLIED',reason='CREDITED',credited=TRUE,familiarity_change=?,trust_change=?,relationship_version_before=?,relationship_version_after=?,claim_id=NULL,lease_until=NULL,processed_at=? WHERE generation_id=?",
                 after.familiarityChange(),
                 after.trustChange(),
-                number(before, "version"),
+                before,
                 after.version(),
                 at(clock.instant()),
                 work.generation());
@@ -205,15 +239,17 @@ public class ConversationProgressionStore {
     public void retry(Work work) {
         if (jdbc.queryForList(
                         "SELECT id FROM characters WHERE id=? AND owner_id=? FOR UPDATE",
+                        UUID.class,
                         work.character(),
                         work.owner())
                 .isEmpty()) return;
         var rows = jdbc.queryForList(
                 "SELECT attempts FROM character_turn_progression WHERE generation_id=? AND claim_id=? AND status='RUNNING' FOR UPDATE",
+                Integer.class,
                 work.generation(),
                 work.claim());
         if (rows.isEmpty()) return;
-        int attempts = ((Number) rows.getFirst().get("attempts")).intValue();
+        int attempts = rows.getFirst();
         if (attempts >= MAX_ATTEMPTS) {
             terminal(work.generation(), "FAILED", "RETRY_EXHAUSTED");
             return;
@@ -258,11 +294,7 @@ public class ConversationProgressionStore {
         return Timestamp.from(instant);
     }
 
-    private static long number(Map<String, Object> row, String key) {
-        return ((Number) row.get(key)).longValue();
-    }
-
-    private static Instant instant(Map<String, Object> row, String key) {
-        return ((Timestamp) row.get(key)).toInstant();
+    private static Instant instant(Timestamp value) {
+        return value == null ? null : value.toInstant();
     }
 }

@@ -3,7 +3,6 @@ package com.mortisai.security;
 import jakarta.servlet.http.*;
 import java.util.*;
 import org.springframework.http.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.*;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -25,7 +24,7 @@ public class AuthController {
     private final AuthenticationManager manager;
     private final SessionAuthenticationStrategy sessions;
     private final SecurityContextRepository contexts;
-    private final JdbcTemplate jdbc;
+    private final AccountRecords records;
     private final AccountSessions accounts;
     private final LoginLimiter limiter;
 
@@ -33,13 +32,13 @@ public class AuthController {
             AuthenticationManager manager,
             SessionAuthenticationStrategy sessions,
             SecurityContextRepository contexts,
-            JdbcTemplate jdbc,
+            AccountRecords records,
             AccountSessions accounts,
             LoginLimiter limiter) {
         this.manager = manager;
         this.sessions = sessions;
         this.contexts = contexts;
-        this.jdbc = jdbc;
+        this.records = records;
         this.accounts = accounts;
         this.limiter = limiter;
     }
@@ -83,17 +82,18 @@ public class AuthController {
         try {
             var authentication = manager.authenticate(
                     UsernamePasswordAuthenticationToken.unauthenticated(input.email(), input.password()));
-            var row = jdbc.queryForMap(
-                    "SELECT id,role,security_version,status FROM app_users WHERE normalized_email=?", normalized);
-            if (!"ACTIVE".equals(row.get("status"))
-                    || ((Number) row.get("security_version")).longValue()
+            // An account removed after authentication is an ordinary failed login, not a server error.
+            var account = records.byNormalizedEmail(normalized)
+                    .orElseThrow(() -> new BadCredentialsException("Invalid credentials."));
+            if (!account.active()
+                    || account.securityVersion()
                             != ((SecurityConfiguration.AccountDetails) authentication.getPrincipal()).version)
                 throw new BadCredentialsException("Invalid credentials.");
             sessions.onAuthentication(authentication, request, response);
             var identity = new CurrentUser.Identity(
-                    (UUID) row.get("id"),
-                    (String) row.get("role"),
-                    ((Number) row.get("security_version")).longValue(),
+                    account.id(),
+                    account.role(),
+                    account.securityVersion(),
                     request.getSession().getId());
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(CurrentUser.authentication(identity));
