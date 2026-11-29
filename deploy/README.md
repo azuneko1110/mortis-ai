@@ -41,10 +41,10 @@ database and production-only credentials. Do not copy local data or secrets.
 `DOMAIN` is the owned DNS hostname, with no scheme, path, port, whitespace, or
 Caddyfile syntax. No real hostname is provided by this repository.
 
-`LLM_PROVIDER` selects `openai` or `xai`; only its corresponding API key is needed.
-The backend also supports `LLM_PROVIDER=anthropic`, but the reviewed
-`compose.yaml` does not yet forward `ANTHROPIC_*` variables, so it is not
-available in this production setup until that file is reviewed and updated.
+`LLM_PROVIDER` selects `openai`, `xai` or `anthropic`; only its corresponding API
+key is needed. For Anthropic, `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`,
+`ANTHROPIC_MAX_OUTPUT_TOKENS` and `ANTHROPIC_FALLBACKS` are optional; a backend
+image built before Anthropic support rejects `LLM_PROVIDER=anthropic` at startup.
 Empty provider keys permit non-generation features but generation will fail safely.
 Only backend receives these keys. Semantic embeddings remain disabled. Official
 provider URLs are inherited from application configuration.
