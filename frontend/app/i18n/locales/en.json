@@ -72,7 +72,8 @@
       "pending": "Stream stopped locally. Waiting for cancellation acknowledgement…",
       "acknowledged": "Cancellation request acknowledged.",
       "failed": "Stream stopped locally. Remote cancellation was not acknowledged."
-    }
+    },
+    "stage": "Character stage"
   },
   "errors": {
     "title": "Something went wrong",
@@ -615,7 +616,14 @@
   },
   "settings": {
     "general": "General",
-    "languageDescription": "Follow your browser language or choose a language for this app."
+    "languageDescription": "Follow your browser language or choose a language for this app.",
+    "chat": "Chat",
+    "chatStyle": "Chat style",
+    "chatStyleDescription": "Classic shows messages as bubbles. Visual novel puts the character's portrait on stage beside the story.",
+    "chatStyles": {
+      "CLASSIC": "Classic",
+      "VISUAL_NOVEL": "Visual novel"
+    }
   },
   "auth": {
     "login": "Sign in",

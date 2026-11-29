@@ -15,12 +15,15 @@ import type { Route } from "./+types/root";
 import { I18nProvider } from "./i18n/I18nProvider";
 import "./app.css";
 import { initialLanguage } from "./i18n/preferences";
+import { cookieChatStyle } from "./features/chat/style/chatStyle";
+import { ChatStyleProvider } from "./features/chat/style/ChatStyleProvider";
 export function loader({ request }: Route.LoaderArgs) {
+  const cookie = request.headers.get("Cookie");
   return data(
-    initialLanguage(
-      request.headers.get("Cookie"),
-      request.headers.get("Accept-Language"),
-    ),
+    {
+      ...initialLanguage(cookie, request.headers.get("Accept-Language")),
+      chatStyle: cookieChatStyle(cookie),
+    },
     {
       headers: {
         "Cache-Control": "private, no-store",
@@ -34,11 +37,13 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const initial =
-    useRouteLoaderData<typeof loader>("root") ?? initialLanguage(null, null);
+  const loaded = useRouteLoaderData<typeof loader>("root");
+  const initial = loaded ?? initialLanguage(null, null);
   return (
     <I18nProvider initial={initial}>
-      <Document>{children}</Document>
+      <ChatStyleProvider initial={loaded?.chatStyle ?? "CLASSIC"}>
+        <Document>{children}</Document>
+      </ChatStyleProvider>
     </I18nProvider>
   );
 }

@@ -208,6 +208,139 @@ html {
   }
 }
 
+/* Visual novel chat style (Settings > Chat style): warm paper, a portrait
+   stage beside the story, serif prose and nameplates instead of bubbles.
+   Mood light still applies: its tint mixes over the paper base. */
+.mood-scope[data-chat-style="VISUAL_NOVEL"] {
+  --font-stage:
+    "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif SC",
+    "Source Han Serif SC", "Songti SC", "STSong", serif;
+  --canvas-base: #f6f1e7;
+  --color-canvas: var(--canvas-base);
+  --color-user-bubble: #fffaf1;
+  --color-surface-raised: #fffcf6;
+  --stage-ink: #2e2721;
+  --stage-narration: #6f604b;
+  --stage-line: #e2d6c1;
+}
+
+@media (prefers-color-scheme: dark) {
+  .mood-scope[data-chat-style="VISUAL_NOVEL"] {
+    --canvas-base: #17151c;
+    --color-user-bubble: #24212b;
+    --color-surface-raised: #1d1a22;
+    --stage-ink: #ece3d3;
+    --stage-narration: #b2a590;
+    --stage-line: #34303d;
+  }
+}
+
+[data-chat-style="VISUAL_NOVEL"] .character-bubble {
+  border-left: 3px solid var(--color-character-bubble);
+  border-radius: 0;
+  background: transparent;
+  padding: 0.125rem 0 0.125rem 0.875rem;
+  color: var(--stage-ink);
+  font-family: var(--font-stage);
+  font-size: 1.0625rem;
+  line-height: 1.8;
+}
+
+[data-chat-style="VISUAL_NOVEL"] .character-narration {
+  padding-left: 0;
+  color: var(--stage-narration);
+  font-family: var(--font-stage);
+  font-size: 1.0625rem;
+  line-height: 1.8;
+}
+
+[data-chat-style="VISUAL_NOVEL"] .bg-user-bubble {
+  border: 1px solid var(--stage-line);
+}
+
+.stage-nameplate {
+  margin: 0 0 0.5rem;
+  color: color-mix(
+    in srgb,
+    var(--color-character-bubble) 70%,
+    var(--stage-ink)
+  );
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.stage-portrait {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .stage-portrait {
+    display: flex;
+    width: clamp(220px, 30%, 340px);
+    flex-shrink: 0;
+    flex-direction: column;
+    gap: 1rem;
+    overflow-y: auto;
+    border-right: 1px solid var(--stage-line);
+    padding: 1.5rem 1.25rem;
+  }
+}
+
+.stage-portrait-frame {
+  display: flex;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: color-mix(
+    in srgb,
+    var(--color-character-bubble) 12%,
+    var(--color-canvas)
+  );
+}
+
+.stage-portrait-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  animation: stage-portrait-in 400ms ease both;
+}
+
+.stage-portrait-icon {
+  color: var(--color-character-bubble);
+}
+
+.stage-portrait-name {
+  margin: 0;
+  color: var(--stage-ink);
+  font-family: var(--font-stage);
+  font-size: 1.5rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.stage-portrait-mood {
+  margin: 0.25rem 0 0;
+  color: var(--stage-narration);
+  font-size: 0.75rem;
+}
+
+@keyframes stage-portrait-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-portrait-image {
+    animation: none;
+  }
+}
+
 /* Interrupted stream feedback is scoped to the chat status card. */
 .interrupted-reply-card {
   background: color-mix(in srgb, var(--color-brand-soft) 6%, var(--color-card));

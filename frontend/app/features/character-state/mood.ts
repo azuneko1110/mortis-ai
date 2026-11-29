@@ -9,7 +9,8 @@ export function newerState(
   live: StateView | null | undefined,
   characterId: string | null | undefined,
 ) {
-  const current = initial?.characterId === characterId ? initial : null;
+  const current =
+    initial && initial.characterId === characterId ? initial : null;
   if (!live || live.characterId !== characterId) return current;
   return !current || revision(live) >= revision(current) ? live : current;
 }

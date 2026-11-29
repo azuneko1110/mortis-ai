@@ -6,6 +6,12 @@ import { InterruptedReplyNotice } from "./components/InterruptedReplyNotice";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessageList } from "./components/ChatMessageList";
 import { useChat } from "./hooks/useChat";
+import { useLoaderData } from "react-router";
+import type { loader } from "~/routes/home";
+import { useChatStyle } from "./style/ChatStyleProvider";
+import { StagePortrait } from "./components/StagePortrait";
+import { useCharacterMood } from "~/features/character-state/useCharacterMood";
+import { stagePortraitSources } from "~/features/portraits/model";
 
 export function ChatPanel() {
   const { t } = useTranslation();
@@ -34,7 +40,10 @@ export function ChatPanel() {
     cancellation,
   } = useChat();
   const interrupted = error?.kind === "interrupted" && !historyError;
-  return (
+  const history = useLoaderData<typeof loader>();
+  const state = useCharacterMood(history.characterId, history.state);
+  const stage = useChatStyle().style === "VISUAL_NOVEL" && character;
+  const column = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {conversationId && (hasOlder || hasNewer || browsing) && (
         <nav
@@ -120,6 +129,18 @@ export function ChatPanel() {
         canStop={isGenerating}
         cancelling={cancellation === "pending"}
       />
+    </div>
+  );
+  if (!stage) return column;
+  return (
+    <div className="stage-layout flex min-h-0 flex-1 overflow-hidden">
+      <StagePortrait
+        name={character.name}
+        avatar={character.avatar}
+        sources={stagePortraitSources(history.portraits, state?.emotion.mood)}
+        state={state}
+      />
+      {column}
     </div>
   );
 }

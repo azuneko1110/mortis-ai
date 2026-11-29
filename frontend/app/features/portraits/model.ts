@@ -111,6 +111,28 @@ export function portraitSources(
     ),
   ];
 }
+/**
+ * Full-size portraits for the visual novel stage, best first: the current
+ * mood's portrait when expression variants are on, then the server's
+ * selection, then the default.
+ */
+export function stagePortraitSources(
+  view: PortraitView | null | undefined,
+  mood?: PortraitSlot | null,
+): string[] {
+  if (!view) return [];
+  const slots = view.expressionVariantsEnabled
+    ? [mood, view.selectedExpression, "DEFAULT"]
+    : ["DEFAULT"];
+  return [
+    ...new Set(
+      slots.flatMap((slot) => {
+        const p = slot && view.portraits.find((p) => p.expression === slot);
+        return p ? [portraitUrl(p)] : [];
+      }),
+    ),
+  ];
+}
 export function validUpload(file: Pick<File, "size">) {
   return file.size > 0 && file.size <= 5 * 1024 * 1024;
 }
