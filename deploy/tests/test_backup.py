@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import subprocess
@@ -353,7 +354,11 @@ class BackupTests(unittest.TestCase):
         def query(container, sql):
             self.assertEqual(container, identity)
             if "string_agg" in sql:
-                return [",".join(str(i) for i in range(1, 16))]
+                return [",".join(str(i) for i in range(1, 20))]
+            if "information_schema.tables" in sql:
+                return [str(len(restore.REQUIRED_TABLES))]
+            if "information_schema.columns" in sql:
+                return [str(len(restore.REQUIRED_COLUMNS))]
             if "NOT success" in sql:
                 return ["0"]
             if "SELECT state" in sql:
@@ -370,6 +375,26 @@ class BackupTests(unittest.TestCase):
         self.assertNotIn("--publish", create)
         self.assertNotIn("--volume", create)
         self.assertEqual(json.loads((self.base / "restore/restore-report.json").read_text())["missing_or_wrong_size_portraits"], 0)
+
+    def test_restore_drill_expects_the_latest_backend_migration(self):
+        migrations = ROOT.parent / "backend/src/main/resources/db"
+        versions = sorted(int(re.match(r"V(\d+)__", path.name).group(1)) for path in migrations.glob("*/V*__*.sql"))
+        self.assertEqual(versions, list(range(1, restore.SCHEMA_VERSION + 1)),
+                         "A new migration needs restore-test.py SCHEMA_VERSION and its schema checks updated")
+
+    def test_restore_drill_rejects_an_older_schema(self):
+        bundle = self.fixture_archive()
+        identity = "c" * 64
+        calls = []
+        def docker(*args, **kwargs):
+            calls.append(args)
+            return identity.encode() if args[0] == "create" else b""
+        def query(container, sql):
+            return [",".join(str(i) for i in range(1, 16))] if "string_agg" in sql else ["0"]
+        with patch.object(restore, "wait_database"), patch.object(restore, "assert_isolated"), patch.object(restore, "inspect_owned"), patch.object(restore, "docker", side_effect=docker), patch.object(restore, "query", side_effect=query):
+            with self.assertRaises(RuntimeError):
+                restore.drill(bundle, self.base / "restore", IMAGE, socket.gethostname())
+        self.assertEqual(calls[-1], ("rm", "--force", "--volumes", identity))
 
     def test_restore_failure_still_checks_ownership_before_cleanup(self):
         bundle = self.fixture_archive()

@@ -318,11 +318,12 @@ def exercise(base, project, postgres_image, unit):
         '{argon2}$argon2id$v=19$fixture-only-not-a-login','Fixture','ADMIN','ACTIVE');
         UPDATE installation_state SET initial_admin_id='00000000-0000-0000-0000-000000000001',
         state='BACKFILLED',bootstrapped_at=now(),backfilled_at=now();""")
-    for location, version in (("ownership-finalization", 13), ("authentication", 14), ("migration", 15)):
+    later = tuple(("migration", version) for version in range(15, recovery.SCHEMA_VERSION + 1))
+    for location, version in (("ownership-finalization", 13), ("authentication", 14), *later):
         sql("BEGIN;\n" + next((migrations / location).glob(f"V{version}__*.sql")).read_text() + "\nCOMMIT;")
     # This fixture exercises real application DDL, not the Flyway migration engine/checksums.
-    sql("""CREATE TABLE flyway_schema_history(installed_rank integer,version text,success boolean);
-        INSERT INTO flyway_schema_history SELECT i,i::text,true FROM generate_series(1,15) i;
+    sql(f"""CREATE TABLE flyway_schema_history(installed_rank integer,version text,success boolean);
+        INSERT INTO flyway_schema_history SELECT i,i::text,true FROM generate_series(1,{recovery.SCHEMA_VERSION}) i;
         INSERT INTO characters(id,name,owner_id,created_at,updated_at) VALUES
         ('00000000-0000-0000-0000-000000000002','Fixture','00000000-0000-0000-0000-000000000001',now(),now());
         INSERT INTO character_portraits(id,character_id,expression,storage_key,original_filename,content_type,file_size,width,height)
@@ -359,7 +360,7 @@ def exercise(base, project, postgres_image, unit):
     with (extracted / "database.dump").open("rb") as source:
         docker("exec", "-i", fresh, "pg_restore", "--exit-on-error", "--single-transaction", "--no-owner", "--no-privileges",
                "-h", "127.0.0.1", "-U", "restore_operator", "-d", "mortis_restore", stdin=source)
-    require(recovery.query(fresh, "SELECT count(*) FROM flyway_schema_history WHERE success;") == ["15"])
+    require(recovery.query(fresh, "SELECT count(*) FROM flyway_schema_history WHERE success;") == [str(recovery.SCHEMA_VERSION)])
     require(recovery.query(fresh, "SELECT count(*) FROM character_portraits;") == ["1"])
     recovery.query(fresh, "SELECT validate_workspace_ownership();")
     run(as_deploy + [str(runner), "check-full"])
