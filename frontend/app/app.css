@@ -217,12 +217,12 @@ html {
   --font-stage: "Noto Sans SC", var(--font-sans);
   --canvas-base: #f6f1e7;
   --color-canvas: var(--canvas-base);
-  --color-user-bubble: #fffaf1;
   --color-surface-raised: #fffcf6;
   --color-muted: #6b5f50;
   --stage-ink: #2a231d;
   --stage-narration: #5c5246;
   --stage-line: #e2d6c1;
+  --user-wash: 13%;
   font-synthesis: none;
   text-autospace: normal;
 }
@@ -230,12 +230,12 @@ html {
 @media (prefers-color-scheme: dark) {
   .mood-scope[data-chat-style="VISUAL_NOVEL"] {
     --canvas-base: #17151c;
-    --color-user-bubble: #24212b;
     --color-surface-raised: #1d1a22;
     --color-muted: #9d927f;
     --stage-ink: #efe7d8;
     --stage-narration: #bdb3a4;
     --stage-line: #34303d;
+    --user-wash: 17%;
   }
 }
 
@@ -268,8 +268,15 @@ html {
   line-height: 1.85;
 }
 
+/* The reader's lines take a soft wash of the character's accent, so they
+   follow mood light too. Text stays at 11:1 or more on the wash. */
 [data-chat-style="VISUAL_NOVEL"] .bg-user-bubble {
-  border: 1px solid var(--stage-line);
+  background-color: color-mix(
+    in srgb,
+    var(--color-character-bubble) var(--user-wash),
+    var(--color-canvas)
+  );
+  color: var(--stage-ink);
 }
 
 .stage-nameplate {
