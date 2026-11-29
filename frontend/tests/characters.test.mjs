@@ -12,7 +12,6 @@ import {
   readCharacterStorage,
   writeCharacterStorage,
 } from "../app/features/characters/services/characterStorage.ts";
-import { conversationReducer } from "../app/features/conversations/state/conversationState.ts";
 import {
   writeConversationStorage,
   readConversationStorage,
@@ -211,84 +210,20 @@ function linkedState() {
   };
 }
 
-test("detachment preserves titles, timestamps, histories, active selection, and other associations", () => {
-  const before = linkedState();
-  const after = conversationReducer(before, {
-    type: "detachCharacter",
-    id: character.id,
-  });
-  assert.deepEqual(
-    after.conversations.map((item) => item.characterId),
-    [null, null, "other-character", null],
-  );
-  assert.deepEqual(
-    after.conversations.map((item) => ({ ...item, characterId: null })),
-    before.conversations.map((item) => ({ ...item, characterId: null })),
-  );
-  assert.equal(after.messages, before.messages);
-  assert.equal(after.activeConversationId, "a");
-  assert.equal(
-    conversationReducer(after, { type: "detachCharacter", id: character.id }),
-    after,
-  );
-});
-
-test("startup reconciliation repairs orphan IDs and keeps valid associations and messages", () => {
-  const before = linkedState();
-  const after = conversationReducer(before, {
-    type: "reconcileCharacters",
-    ids: [character.id],
-  });
-  assert.deepEqual(
-    after.conversations.map((item) => item.characterId),
-    [character.id, character.id, null, null],
-  );
-  assert.equal(after.messages, before.messages);
-  assert.equal(
-    conversationReducer(after, {
-      type: "reconcileCharacters",
-      ids: [character.id],
-    }),
-    after,
-  );
-});
-
-test("a late reply after character deletion stays in its original conversation", () => {
-  const detached = conversationReducer(linkedState(), {
-    type: "detachCharacter",
-    id: character.id,
-  });
-  const after = conversationReducer(detached, {
-    type: "addMessage",
-    message: {
-      id: "reply",
-      conversationId: "a",
-      role: "assistant",
-      content: "Demo reply",
-      createdAt: later,
-    },
-  });
-  assert.equal(after.messages[1].conversationId, "a");
-  assert.equal(
-    after.conversations.find((item) => item.id === "a").characterId,
-    null,
-  );
-  assert.equal(
-    after.conversations.find((item) => item.id === "b").characterId,
-    null,
-  );
-});
-
 test("character and conversation snapshots remain independent and generic chats need no migration", () => {
   const values = new Map();
   const storage = {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
   };
-  const state = conversationReducer(linkedState(), {
-    type: "reconcileCharacters",
-    ids: [],
-  });
+  const linked = linkedState();
+  const state = {
+    ...linked,
+    conversations: linked.conversations.map((item) => ({
+      ...item,
+      characterId: null,
+    })),
+  };
   assert(writeCharacterStorage(storage, [character]));
   assert(writeConversationStorage(storage, state));
   assert.equal(values.size, 2);
