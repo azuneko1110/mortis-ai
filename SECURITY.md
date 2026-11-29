@@ -15,7 +15,6 @@ amount of time for a fix before any public disclosure.
 ## Scope
 
 Only the latest commit on `main` is supported. The deployment tooling under
-`deploy/` is provided for reference; its rehearsal and automation modules are not
-production services.
+`deploy/` is provided for reference and is not a hosted production service.
 
 Never include real API keys, passwords or personal data in a report.
