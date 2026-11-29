@@ -5,7 +5,7 @@ import com.mortisai.common.exception.ResourceNotFoundException;
 import java.util.*;
 import org.springframework.stereotype.Component;
 
-/** Immutable registration through trusted Definition beans. The production catalog is initially empty. */
+/** Immutable registration through trusted Definition beans. Generic milestones are opt-in. */
 @Component
 public class CharacterEventRegistry {
     private final Map<String, Definition> definitions;
@@ -49,15 +49,26 @@ public class CharacterEventRegistry {
 
     public List<Definition> forCharacter(UUID character) {
         return definitions.values().stream()
-                .filter(definition -> definition.appliesTo(character))
+                .filter(definition -> visible(definition, character))
                 .toList();
     }
 
     public Definition require(UUID character, String id) {
         var definition = id == null ? null : definitions.get(id);
-        if (definition == null || !definition.appliesTo(character))
+        if (definition == null || !visible(definition, character))
             throw new ResourceNotFoundException("Character event");
         return definition;
+    }
+
+    /** A character-scoped progression story replaces any generic milestone for the same stage. */
+    private boolean visible(Definition definition, UUID character) {
+        if (!definition.appliesTo(character)) return false;
+        if (definition.characterId() != null || definition.type() != CharacterEvent.Type.RELATIONSHIP_PROGRESSION)
+            return true;
+        return definitions.values().stream()
+                .noneMatch(other -> character.equals(other.characterId())
+                        && other.type() == CharacterEvent.Type.RELATIONSHIP_PROGRESSION
+                        && other.requiredStage() == definition.requiredStage());
     }
     /** An existing attempt pins its registered definition; missing archives retain mismatch safeguards. */
     public Definition forVersion(UUID character, String id, int version) {
