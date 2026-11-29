@@ -72,7 +72,8 @@
       "pending": "已停止本地接收，正在等待取消确认…",
       "acknowledged": "取消请求已获确认。",
       "failed": "已停止本地接收，但远程取消未获确认。"
-    }
+    },
+    "stage": "角色舞台"
   },
   "errors": {
     "title": "出了点问题",
@@ -615,7 +616,14 @@
   },
   "settings": {
     "general": "常规",
-    "languageDescription": "跟随浏览器语言，或为此应用指定语言。"
+    "languageDescription": "跟随浏览器语言，或为此应用指定语言。",
+    "chat": "聊天",
+    "chatStyle": "聊天样式",
+    "chatStyleDescription": "经典样式以气泡显示消息。视觉小说样式会把角色立绘放在故事旁边。",
+    "chatStyles": {
+      "CLASSIC": "经典",
+      "VISUAL_NOVEL": "视觉小说"
+    }
   },
   "auth": {
     "login": "登录",

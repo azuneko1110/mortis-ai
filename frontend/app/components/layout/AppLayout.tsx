@@ -10,6 +10,7 @@ import {
 import { useRouteLoaderData } from "react-router";
 import type { loader as chatLoader } from "~/routes/home";
 import { useCharacterMood } from "~/features/character-state/useCharacterMood";
+import { useChatStyle } from "~/features/chat/style/ChatStyleProvider";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AppHeader } from "./AppHeader";
@@ -28,6 +29,7 @@ export function AppLayout({
   const drawer = useRef<HTMLDialogElement>(null);
   const chat = useRouteLoaderData<typeof chatLoader>("routes/home");
   const characterState = useCharacterMood(chat?.characterId, chat?.state);
+  const chatStyle = useChatStyle().style;
 
   useEffect(() => {
     const breakpoint = window.matchMedia("(min-width: 768px)");
@@ -79,6 +81,7 @@ export function AppLayout({
         <div
           className="mood-scope flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
           data-mood={characterState?.emotion.mood}
+          data-chat-style={chat?.characterId ? chatStyle : undefined}
           style={
             characterState
               ? ({

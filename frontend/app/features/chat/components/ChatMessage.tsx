@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next";
 import type { ChatMessage as Message } from "../types/chat";
 import { ChatAvatar } from "./ChatAvatar";
 import type { AvatarPreset } from "../../characters/types/character";
+import { useChatStyle } from "../style/ChatStyleProvider";
+import { StageNameplate } from "./StagePortrait";
 
 const subscribe = () => () => {};
 const clientSnapshot = () => true;
@@ -18,14 +20,17 @@ export function ChatMessage({
   avatar,
   portrait,
   characterResponse,
+  characterName,
 }: {
   message: Message;
   targeted?: boolean;
   avatar?: AvatarPreset | null;
   portrait?: PortraitAvatar;
   characterResponse?: boolean;
+  characterName?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const stage = useChatStyle().style === "VISUAL_NOVEL";
   // SSR and initial hydration agree; subsequent renders preserve local time.
   const hydrated = useSyncExternalStore(
     subscribe,
@@ -59,8 +64,11 @@ export function ChatMessage({
       {!isUser && <ChatAvatar avatar={avatar} portrait={portrait} />}
       <article
         aria-label={t(isUser ? "chat.userMessage" : "chat.assistantMessage")}
-        className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${isUser ? "text-right" : "text-left"}`}
+        className={`min-w-0 ${stage && !isUser && characterLayout ? "max-w-full" : "max-w-[85%] sm:max-w-[80%]"} ${isUser ? "text-right" : "text-left"}`}
       >
+        {stage && !isUser && characterLayout && (
+          <StageNameplate name={characterName} />
+        )}
         {/* HTML parsing normalizes CR and CRLF in server-rendered text. Restore
             authored line endings when hydrating a message containing CR. */}
         <div

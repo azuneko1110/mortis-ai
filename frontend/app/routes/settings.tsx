@@ -3,6 +3,7 @@ export { authHeaders as headers } from "~/lib/auth/headers";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "~/components/common/LanguageSwitcher";
+import { ChatStyleSwitcher } from "~/components/common/ChatStyleSwitcher";
 export default function Settings() {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -31,6 +32,10 @@ export default function Settings() {
           {t("settings.general")}
         </h2>
         <LanguageSwitcher />
+        <h2 className="mt-4 border-b border-line pb-3 text-sm font-semibold">
+          {t("settings.chat")}
+        </h2>
+        <ChatStyleSwitcher />
       </div>
     </section>
   );

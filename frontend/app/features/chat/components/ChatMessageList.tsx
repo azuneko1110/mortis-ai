@@ -7,6 +7,8 @@ import type { ChatMessage as Message } from "../types/chat";
 import { ChatMessage } from "./ChatMessage";
 import { ChatAvatar } from "./ChatAvatar";
 import { TypingIndicator } from "./TypingIndicator";
+import { StageNameplate } from "./StagePortrait";
+import { useChatStyle } from "../style/ChatStyleProvider";
 import type { AvatarPreset } from "../../characters/types/character";
 
 interface ChatMessageListProps {
@@ -37,6 +39,7 @@ export function ChatMessageList({
   streamingCharacter = characterResponse,
 }: ChatMessageListProps) {
   const { t } = useTranslation();
+  const stage = useChatStyle().style === "VISUAL_NOVEL";
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(!browsing);
@@ -115,6 +118,7 @@ export function ChatMessageList({
               avatar={avatar}
               portrait={portrait}
               characterResponse={characterResponse}
+              characterName={characterName}
             />
           ))}
           {streamingText && (
@@ -123,9 +127,12 @@ export function ChatMessageList({
               <article
                 aria-label={t("chat.streamingResponse")}
                 aria-busy="true"
-                className={`min-w-0 max-w-[85%] sm:max-w-[80%] ${streamingCharacter ? "" : "message-bubble bg-assistant-bubble"}`}
+                className={`min-w-0 ${stage && streamingCharacter ? "max-w-full" : "max-w-[85%] sm:max-w-[80%]"} ${streamingCharacter ? "" : "message-bubble bg-assistant-bubble"}`}
                 aria-live="off"
               >
+                {stage && streamingCharacter && (
+                  <StageNameplate name={characterName} />
+                )}
                 <ExpressionRenderer
                   segments={streamingSegments}
                   characterResponse={streamingCharacter}
