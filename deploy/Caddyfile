@@ -3,6 +3,10 @@
 	request_body {
 		max_size 6MiB
 	}
+	# Compress only hashed static build assets. Never widen this matcher to
+	# application routes: the generation SSE stream must stay uncompressed.
+	@assets path /assets/*
+	encode @assets zstd gzip
 	reverse_proxy frontend:3000 {
 		# No replay of generation POSTs or any other request.
 		lb_retries 0

@@ -1,5 +1,5 @@
 import type { PortraitAvatar } from "../../portraits/model";
-import { useMemo, useSyncExternalStore } from "react";
+import { memo, useMemo, useSyncExternalStore } from "react";
 import { ExpressionRenderer } from "../expression/ExpressionRenderer";
 import { displaySegments } from "../expression/presentation";
 import { readLegacyMessage } from "../expression/blocks";
@@ -14,7 +14,8 @@ const subscribe = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
-export function ChatMessage({
+// Memoized: while a reply streams, only the streaming bubble should re-render.
+export const ChatMessage = memo(function ChatMessage({
   message,
   targeted,
   avatar,
@@ -47,11 +48,16 @@ export function ChatMessage({
       return displaySegments(message.content, message.presentation.segments);
     return readLegacyMessage(message.content, !!characterLayout);
   }, [isUser, message.content, message.presentation, characterLayout]);
-  const time = new Intl.DateTimeFormat(i18n.resolvedLanguage ?? "en", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: hydrated ? undefined : "UTC",
-  }).format(new Date(message.createdAt));
+  const language = i18n.resolvedLanguage ?? "en";
+  const time = useMemo(
+    () =>
+      new Intl.DateTimeFormat(language, {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: hydrated ? undefined : "UTC",
+      }).format(new Date(message.createdAt)),
+    [language, hydrated, message.createdAt],
+  );
 
   return (
     <li
@@ -101,4 +107,4 @@ export function ChatMessage({
       </article>
     </li>
   );
-}
+});

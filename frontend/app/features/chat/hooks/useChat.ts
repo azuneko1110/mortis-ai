@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import { portraitSources } from "../../portraits/model";
 import { useTranslation } from "react-i18next";
 import { useLoaderData, useNavigation, useNavigate } from "react-router";
@@ -25,6 +25,16 @@ export function useChat() {
       ? history.characterId
       : manager.conversations.find((item) => item.id === id)?.characterId;
   const stream = !missing ? manager.streams[id] : undefined;
+  const portraitAlt = t("portraits.avatarAlt", {
+    name: characterId
+      ? (characters.getCharacter(characterId)?.name ?? "")
+      : t("app.name"),
+  });
+  // Stable identity lets memoized messages skip re-rendering while a reply streams.
+  const portrait = useMemo(
+    () => ({ sources: portraitSources(history.portraits), alt: portraitAlt }),
+    [history.portraits, portraitAlt],
+  );
   const messages = [...history.messages];
   for (const confirmed of [stream?.user, stream?.assistant])
     if (confirmed && !messages.some((item) => item.id === confirmed.id))
@@ -36,14 +46,7 @@ export function useChat() {
     hasOlder: history.hasOlder,
     hasNewer: history.hasNewer,
     character: characterId ? characters.getCharacter(characterId) : undefined,
-    portrait: {
-      sources: portraitSources(history.portraits),
-      alt: t("portraits.avatarAlt", {
-        name: characterId
-          ? (characters.getCharacter(characterId)?.name ?? "")
-          : t("app.name"),
-      }),
-    },
+    portrait,
     messages,
     isGenerating: !missing && manager.responding.includes(id),
     cancellation: !missing ? manager.cancellations[id] : undefined,
