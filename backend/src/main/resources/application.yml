@@ -80,6 +80,17 @@ mortis:
     base-url: ${XAI_BASE_URL:https://api.x.ai/v1}
     timeout-seconds: ${XAI_TIMEOUT_SECONDS:120}
     max-output-tokens: ${XAI_MAX_OUTPUT_TOKENS:1024}
+  anthropic:
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: ${ANTHROPIC_MODEL:claude-opus-5-5}
+    base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    timeout-seconds: ${ANTHROPIC_TIMEOUT_SECONDS:120}
+    # Includes adaptive thinking tokens as well as the visible reply.
+    max-output-tokens: ${ANTHROPIC_MAX_OUTPUT_TOKENS:8192}
+    # low, medium, high, xhigh or max; blank omits it (needed for models without effort support).
+    effort: ${ANTHROPIC_EFFORT:medium}
+    # Server-side refusal fallbacks (beta). Set false for models without them, e.g. Claude Haiku.
+    fallbacks: ${ANTHROPIC_FALLBACKS:true}
   openai:
     api-key: ${OPENAI_API_KEY:}
     model: ${OPENAI_MODEL:gpt-4.1-mini}

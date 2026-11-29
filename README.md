@@ -93,9 +93,10 @@ From `backend/`, run `./mvnw test` for unit/MVC tests or
 required). The [backend README](backend/README.md) covers environment variables,
 architecture, API contracts, installation, backup/recovery, testing, and operations.
 
-For real replies, set `LLM_PROVIDER=openai` and `OPENAI_API_KEY`, or
-`LLM_PROVIDER=xai` and `XAI_API_KEY`, in the root `.env`. Export it and restart
-the backend. OpenAI remains the default; the unused provider needs no key.
+For real replies, set `LLM_PROVIDER=openai` and `OPENAI_API_KEY`,
+`LLM_PROVIDER=xai` and `XAI_API_KEY`, or `LLM_PROVIDER=anthropic` and
+`ANTHROPIC_API_KEY` (Claude, default model `claude-opus-5-5`), in the root `.env`.
+Export it and restart the backend. OpenAI remains the default; the unused providers need no key.
 CRUD and legacy import remain usable without a key. Provider API
 usage may incur charges; no paid calls are made by automated tests. See the
 [streaming setup and contract](backend/README.md#conversation-and-ai-generation) for configuration, limits,
