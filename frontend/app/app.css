@@ -209,19 +209,22 @@ html {
 }
 
 /* Visual novel chat style (Settings > Chat style): warm paper, a portrait
-   stage beside the story, serif prose and nameplates instead of bubbles.
-   Mood light still applies: its tint mixes over the paper base. */
+   stage beside the story, Noto Sans SC prose and nameplates instead of bubbles.
+   Mood light still applies: its tint mixes over the paper base. Narration is
+   set apart by size and colour, never by a synthetic CJK italic; all text
+   colours keep 4.5:1 or more against the paper at full mood tint. */
 .mood-scope[data-chat-style="VISUAL_NOVEL"] {
-  --font-stage:
-    "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif SC",
-    "Source Han Serif SC", "Songti SC", "STSong", serif;
+  --font-stage: "Noto Sans SC", var(--font-sans);
   --canvas-base: #f6f1e7;
   --color-canvas: var(--canvas-base);
   --color-user-bubble: #fffaf1;
   --color-surface-raised: #fffcf6;
-  --stage-ink: #2e2721;
-  --stage-narration: #6f604b;
+  --color-muted: #6b5f50;
+  --stage-ink: #2a231d;
+  --stage-narration: #5c5246;
   --stage-line: #e2d6c1;
+  font-synthesis: none;
+  text-autospace: normal;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -229,29 +232,40 @@ html {
     --canvas-base: #17151c;
     --color-user-bubble: #24212b;
     --color-surface-raised: #1d1a22;
-    --stage-ink: #ece3d3;
-    --stage-narration: #b2a590;
+    --color-muted: #9d927f;
+    --stage-ink: #efe7d8;
+    --stage-narration: #bdb3a4;
     --stage-line: #34303d;
   }
 }
 
+/* About 34 CJK characters per line. */
+[data-chat-style="VISUAL_NOVEL"] .character-reply {
+  max-width: 34rem;
+  gap: 0.875rem;
+}
+
 [data-chat-style="VISUAL_NOVEL"] .character-bubble {
+  gap: 0.375rem;
   border-left: 3px solid var(--color-character-bubble);
   border-radius: 0;
   background: transparent;
   padding: 0.125rem 0 0.125rem 0.875rem;
   color: var(--stage-ink);
   font-family: var(--font-stage);
-  font-size: 1.0625rem;
-  line-height: 1.8;
+  font-size: 1rem;
+  line-height: 1.85;
 }
 
+/* Narration shares the dialogue's text edge (3px bar + 0.875rem padding). */
 [data-chat-style="VISUAL_NOVEL"] .character-narration {
-  padding-left: 0;
+  padding-left: calc(0.875rem + 3px);
   color: var(--stage-narration);
   font-family: var(--font-stage);
-  font-size: 1.0625rem;
-  line-height: 1.8;
+  font-size: 0.9375rem;
+  font-style: normal;
+  letter-spacing: 0.02em;
+  line-height: 1.85;
 }
 
 [data-chat-style="VISUAL_NOVEL"] .bg-user-bubble {
