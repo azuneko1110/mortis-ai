@@ -431,7 +431,9 @@ The [Character Event Engine Foundation](CHARACTER_EVENTS.md) documents the authe
 event/choice APIs, lifecycle, validated outcomes, idempotency, reset epochs, and
 explicit development fixture. A character-scoped Chat event panel presents choices
 and results. The [First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)
-requires an explicit enable flag and exact character UUID; the default catalog stays
+requires an explicit enable flag and exact character UUID. Opt-in
+[relationship milestones](CHARACTER_EVENTS.md#relationship-milestones-all-characters)
+give every character a path to Acquaintance, Familiar and Close; the default catalog stays
 empty. Contextual invitations require a separate default-disabled owner preference; see
 [invitation setup, API and limits](EVENT_INVITATIONS.md).
 The [deterministic conversation progression guide](CONVERSATION_PROGRESSION.md)

@@ -284,7 +284,8 @@ and +1 trust; `reflect` gives +1 familiarity and +2 trust. Both promote to
 Acquaintance through existing validation. It is a development fixture, not a
 production character story or an automatic trigger.
 
-Code-based registration remains immutable per process. Custom-character authoring
+Code-based registration remains immutable per process. Production also offers the opt-in
+[relationship milestones](#relationship-milestones-all-characters). Custom-character authoring
 will need a validated, versioned definition loader and ownership policy; there is
 no authoring endpoint or runtime definition editing.
 
@@ -481,6 +482,33 @@ an attempt. See [discovery behavior and storage limitations](../frontend/README.
 Version 3 adds authored bilingual invitation metadata. Offers require separate,
 default-off consent and explicit acceptance. See the [invitation guide](EVENT_INVITATIONS.md)
 for trigger policy, V19 schema, API and retry behavior.
+
+## Relationship milestones (all characters)
+
+`RelationshipMilestoneEvents` registers three generic `RELATIONSHIP_PROGRESSION`
+events with no character UUID, so every owned character, including user-created
+ones, has a path through every stage. Authored bilingual text uses "对方 / they"
+and never assumes a character's hobbies, appearance or gender. Unlock thresholds
+are the shared `CharacterState.promotionMinimum` values.
+
+| Event ID                 | Title                                  | Requires     | Minimum F/T | Promotes to  |
+| ------------------------ | -------------------------------------- | ------------ | ----------- | ------------ |
+| `milestone-acquaintance` | 聊着聊着 / Talking a While Longer      | STRANGER     | 10 / 5      | ACQUAINTANCE |
+| `milestone-familiar`     | 一点小烦恼 / A Small Worry             | ACQUAINTANCE | 35 / 25     | FAMILIAR     |
+| `milestone-close`        | 很少对人说的话 / Something Rarely Said | FAMILIAR     | 70 / 60     | CLOSE        |
+
+Each event has three successful choices; every choice ID equals its outcome ID and
+awards +1..+4 Familiarity/Trust with the promotion. Each choice has a fixed recall
+summary for **Verified shared experiences**. Milestones have no invitation metadata;
+they are found through the availability hint and the Character Events list.
+
+Enable with `--mortis.events.milestones.enabled=true` (or
+`MORTIS_EVENTS_MILESTONES_ENABLED=true`); the flag is absent by default. A
+character-scoped progression event for the same required stage replaces the generic
+milestone for that character: with the First Practice Together pilot enabled, its
+character uses the pilot instead of `milestone-acquaintance` and still receives the
+Familiar and Close milestones. Disabling the flag hides milestones without undoing
+rewards, promotions or receipts.
 
 ## First-event pacing (Step 6G)
 

@@ -18,8 +18,20 @@ public class CharacterEventMemoryResolver {
 
     record Memory(String eventId, Instant completedAt, String summary) {}
 
-    private static final Map<String, Map<Outcome, String>> SUMMARIES =
-            Map.of(FirstPracticeCharacterEvent.ID, firstPracticeSummaries());
+    private static final Map<String, Map<Outcome, String>> SUMMARIES = summaries();
+
+    private static Map<String, Map<Outcome, String>> summaries() {
+        var all = new HashMap<String, Map<Outcome, String>>();
+        all.put(FirstPracticeCharacterEvent.ID, firstPracticeSummaries());
+        // Milestone version 1 choices map to identically named outcomes. A future version must opt in.
+        RelationshipMilestoneEvents.SUMMARIES.forEach((event, byChoice) -> {
+            var summaries = new HashMap<Outcome, String>();
+            byChoice.forEach((choice, summary) ->
+                    summaries.put(new Outcome(RelationshipMilestoneEvents.VERSION, choice, choice), summary));
+            all.put(event, Map.copyOf(summaries));
+        });
+        return Map.copyOf(all);
+    }
 
     private static Map<Outcome, String> firstPracticeSummaries() {
         var summaries = new HashMap<Outcome, String>();
