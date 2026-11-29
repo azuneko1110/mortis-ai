@@ -21,6 +21,14 @@ DOCKER = ["/usr/bin/sudo", "-n", "--", "/usr/bin/docker", "--host", "unix:///var
           "--config", "/etc/mortis-backup/docker"]
 STAGE = "preflight"
 PROJECT = "mortis-ai-production"
+# Highest Flyway version the drill accepts. Bump it, and the checks below, with every new migration.
+SCHEMA_VERSION = 19
+# Tables and columns added by V16-V19 (character events, event choices, progression, invitations).
+REQUIRED_TABLES = ("character_event_epochs", "character_event_progress", "character_progression_controls",
+                   "character_turn_progression", "character_event_invitation_turns", "character_event_invitations")
+REQUIRED_COLUMNS = (("characters", "example_dialogues"), ("character_event_progress", "choice_id"),
+                    ("chat_generations", "progression_enabled"),
+                    ("character_state_settings", "natural_event_invitations_enabled"))
 
 
 def require(condition):
@@ -213,12 +221,17 @@ def drill(bundle, output, image, confirmed_host):
                    "--exit-on-error", "--single-transaction", "-h", "127.0.0.1", "-U", "restore_operator", "-d", "mortis_restore", stdin=source)
         STAGE = "data_verification"
         require(query(identity, "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success;") ==
-                [",".join(str(i) for i in range(1, 16))])
+                [",".join(str(i) for i in range(1, SCHEMA_VERSION + 1))])
         require(query(identity, "SELECT count(*) FROM flyway_schema_history WHERE NOT success;") == ["0"])
         require(query(identity, "SELECT state FROM installation_state WHERE singleton;") == ["COMPLETE"])
         require(query(identity, "SELECT count(*) FROM app_users WHERE role='ADMIN' AND status='ACTIVE';")[0] != "0")
         query(identity, "SELECT validate_workspace_ownership();")
-        require(query(identity, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='characters' AND column_name='example_dialogues';") == ["1"])
+        tables = ",".join(f"'{name}'" for name in REQUIRED_TABLES)
+        require(query(identity, "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' "
+                                f"AND table_name IN ({tables});") == [str(len(REQUIRED_TABLES))])
+        columns = ",".join(f"('{table}','{column}')" for table, column in REQUIRED_COLUMNS)
+        require(query(identity, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                                f"AND (table_name, column_name) IN ({columns});") == [str(len(REQUIRED_COLUMNS))])
         missing = 0
         for row in query(identity, "SELECT storage_key || '|' || file_size FROM character_portraits;"):
             key, size = row.split("|")
@@ -227,12 +240,12 @@ def drill(bundle, output, image, confirmed_host):
             if not portrait.is_file() or portrait.stat().st_size != int(size):
                 missing += 1
         counts = query(identity, "SELECT (SELECT count(*) FROM app_users), (SELECT count(*) FROM characters), (SELECT count(*) FROM conversations), (SELECT count(*) FROM messages);")
-        report = {"database_restore": "passed", "flyway": "V1-V15", "ownership": "passed",
+        report = {"database_restore": "passed", "flyway": f"V1-V{SCHEMA_VERSION}", "ownership": "passed",
                   "counts_accounts_characters_conversations_messages": counts,
                   "missing_or_wrong_size_portraits": missing, "source_started_at": metadata["started_at"]}
         (output / "restore-report.json").write_text(json.dumps(report, indent=2) + "\n")
         require(missing == 0)
-        print("Isolated restore passed: V15, ownership and all referenced portrait sizes verified.")
+        print(f"Isolated restore passed: V{SCHEMA_VERSION}, ownership and all referenced portrait sizes verified.")
     finally:
         if identity:
             previous_stage = STAGE

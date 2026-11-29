@@ -4,16 +4,13 @@ This is an operator-installed workflow, not a deployment hook. Nothing is enable
 by committing these files. Normal backups leave PostgreSQL and the application
 running. Never run the production collector from a development/full-stack harness.
 
-**V19 recovery limitation.** A successful backup records a snapshot. The
-[isolated restore drill](restore-test.py) runs `pg_restore` into an empty test
-database, then requires the successful Flyway history to be exactly V1–V15 in
-order. Even if PostgreSQL restores a V19 dump successfully, its V1–V19 history
-fails this check before ownership and portrait verification. The current drill therefore
-cannot establish V19 restore success or satisfy the recovery acceptance gate
-for a V19 snapshot.
+**Schema coverage.** The [isolated restore drill](restore-test.py) runs `pg_restore`
+into an empty test database, then requires the successful Flyway history to be exactly
+V1–V19 in order and checks the tables and columns V16–V19 added. A backup from any other
+schema version fails the drill. When a backend migration is added, update
+`SCHEMA_VERSION` and the schema checks in `restore-test.py`; `deploy/tests/test_backup.py`
+fails until they match the backend's migrations.
 
-A separate offline compatibility task should exercise a disposable V19 backup
-and restore, including rejection of missing, failed, or unexpected migrations.
 Full application recovery also requires the matching backend’s schema and
 startup checks and a smoke test of authentication, data, and portraits with the
 recorded application images.
@@ -238,7 +235,7 @@ staging directories are cleared of payloads. Do not run the collector directly t
 the terminal: its stdout is a private archive. Do not enable destructive retention.
 
 Complete the isolated restore drill below and record its snapshot ID/results.
-For V19 this prerequisite remains open. Enable the timer only after acceptance:
+Enable the timer only after acceptance:
 
 ```sh
 sudo systemctl enable --now mortis-backup.timer
@@ -324,7 +321,7 @@ expires during a long drill, the command fails rather than prompting or broadeni
 privileges; reauthorize and inspect the uniquely labeled test container for cleanup.
 
 It runs `pg_restore --exit-on-error --single-transaction --no-owner --no-privileges`
-into the new database, checks V1–V15 success, COMPLETE installation, an ACTIVE ADMIN,
+into the new database, checks V1–V19 success, the V16–V19 tables and columns, COMPLETE installation, an ACTIVE ADMIN,
 workspace ownership validation, example-dialogue schema, aggregate data counts,
 and every database-referenced portrait's presence/size. Review the private
 `extracted/restore-report.json` and counts against expectations; no messages,
@@ -539,7 +536,7 @@ stop timeout and `KillMode=control-group`.
 
 The harness restores the actual custom dump into a fresh network-isolated PostgreSQL
 17/pgvector container, and checks real database/portrait preservation. Extraction is
-performed as deploy. It uses the application's V1–V15 SQL with a synthetic migration
+performed as deploy. It uses the application's V1–V19 SQL with a synthetic migration
 history fixture: **it does not validate Flyway checksums or the installer engine**.
 
 Cleanup first stops the exact owned transient unit, including failure, timeout,
