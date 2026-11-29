@@ -18,7 +18,7 @@ export function ExpressionRenderer({
   const { t } = useTranslation();
   if (characterResponse) {
     return (
-      <div className="flex min-w-0 flex-col items-start gap-3">
+      <div className="character-reply flex min-w-0 flex-col items-start gap-3">
         {groupBlocks(segments).map((block, index) => (
           <div
             key={index}

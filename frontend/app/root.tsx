@@ -13,6 +13,7 @@ import {
 } from "react-router";
 import type { Route } from "./+types/root";
 import { I18nProvider } from "./i18n/I18nProvider";
+import "@fontsource/noto-sans-sc/400.css";
 import "./app.css";
 import { initialLanguage } from "./i18n/preferences";
 import { cookieChatStyle } from "./features/chat/style/chatStyle";
