@@ -39,7 +39,7 @@ class RuntimeStartupIT {
         process.environment().put("SESSION_COOKIE_SECURE", "true");
         process.environment()
                 .put("PORTRAIT_STORAGE_DIR", directory.resolve("portraits").toString());
-        for (String key : java.util.List.of("OPENAI_API_KEY", "XAI_API_KEY", "EMBEDDING_API_KEY"))
+        for (String key : java.util.List.of("OPENAI_API_KEY", "XAI_API_KEY", "ANTHROPIC_API_KEY", "EMBEDDING_API_KEY"))
             process.environment().put(key, "");
         process.environment().put("MEMORY_SEMANTIC_ENABLED", "false");
         return process.start();

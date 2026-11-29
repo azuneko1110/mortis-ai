@@ -80,12 +80,19 @@ the backend environment, never frontend configuration or model input.
 | `SESSION_COOKIE_SECURE`                             | `true`; false requires explicit `127.0.0.1` or `::1` bind                     |
 | `CORS_ALLOWED_ORIGINS`                              | Empty; optional exact trusted origins, no wildcard                            |
 | `PORTRAIT_STORAGE_DIR`                              | `./.mortis-ai/portraits`, relative to JVM working directory                   |
-| `LLM_PROVIDER`                                      | `openai` or `xai`; default `openai`, no automatic fallback                    |
+| `LLM_PROVIDER`                                      | `openai`, `xai` or `anthropic`; default `openai`, no switching between them   |
 | `OPENAI_API_KEY`, `XAI_API_KEY`                     | Empty; only the selected provider requires its key                            |
 | `OPENAI_MODEL`, `XAI_MODEL`                         | `gpt-4.1-mini`, `grok-4.7`; account/model access is operator responsibility   |
 | `OPENAI_BASE_URL`, `XAI_BASE_URL`                   | `https://api.openai.com/v1`, `https://api.x.ai/v1`                            |
 | `OPENAI_TIMEOUT_SECONDS`, `XAI_TIMEOUT_SECONDS`     | `60`, `120`; each clamped to 5–180                                            |
 | `OPENAI_MAX_OUTPUT_TOKENS`, `XAI_MAX_OUTPUT_TOKENS` | `1024` each; clamped to 64–4096                                               |
+| `ANTHROPIC_API_KEY`                                 | Empty; required only when `LLM_PROVIDER=anthropic`                            |
+| `ANTHROPIC_MODEL`                                   | `claude-opus-5-5`; any Messages API model id your account can use             |
+| `ANTHROPIC_BASE_URL`                                | `https://api.anthropic.com` (no `/v1`; the SDK adds it)                       |
+| `ANTHROPIC_TIMEOUT_SECONDS`                         | `120`; clamped to 5–180                                                       |
+| `ANTHROPIC_MAX_OUTPUT_TOKENS`                       | `8192`; clamped to 1024–64000; includes adaptive thinking tokens              |
+| `ANTHROPIC_EFFORT`                                  | `medium`; `low`/`medium`/`high`/`xhigh`/`max`, blank omits it                 |
+| `ANTHROPIC_FALLBACKS`                               | `true`; server-side refusal fallback (beta); set `false` for Claude Haiku     |
 | `LLM_HISTORY_LIMIT`                                 | Falls back to `OPENAI_HISTORY_LIMIT`, then 20; clamped to 1–100 messages      |
 | `LLM_CONTEXT_CHARACTERS`                            | Falls back to `OPENAI_CONTEXT_CHARACTERS`, then 32000; clamped to 16000–64000 |
 | `GENERATION_MAX_CONCURRENT`                         | `16`; streamed replies at once across all users, clamped to 1–256             |
@@ -498,8 +505,19 @@ after newer turns is rejected. Stored keys are user-namespaced; public request I
 remain unchanged. Restart marks orphan running receipts failed, without paid replay.
 Coordination is single-instance; in-flight context can retain an earlier snapshot.
 
-Both providers use Responses HTTP/SSE, `store:false`, and visible output-text events
-only. Malformed UTF-8 fails generation. A correctly encoded U+FFFD is ordinary text. Reasoning events/encrypted content are excluded. A valid provider completion
+The OpenAI and xAI providers use Responses HTTP/SSE, `store:false`, and visible
+output-text events only. The Anthropic provider uses the official `anthropic-java` SDK
+and the streaming Messages API: application rules and character guidance go in the
+top-level `system` field (with the same text and section labels as xAI), and the
+transcript becomes user/assistant messages. Thinking, signature and fallback-boundary
+blocks never reach the UI; `refusal`, `max_tokens` or a stream without `message_stop`
+cannot commit. SDK retries are disabled, so `GenerationPermits` and Retry stay in
+charge. Structured jobs (memory, summaries, character state) use
+`output_config.format`; schema limits the Messages API does not accept
+(`maxLength`, `maxItems`, `minimum`, `maximum`) move into field descriptions, and
+the application still validates every parsed value. With `ANTHROPIC_FALLBACKS=true`,
+Anthropic may retry a declined request on another Claude model it recommends,
+on the same stream and within the same provider. Malformed UTF-8 fails generation. A correctly encoded U+FFFD is ordinary text. Reasoning events/encrypted content are excluded. A valid provider completion
 and nonblank output are required; refusal, truncation or EOF alone cannot commit.
 Visible output is capped at 16000 characters to fit the persisted message contract.
 Context combines application rules, subordinate character guidance/state/initiative/
@@ -509,7 +527,8 @@ USER appears once. Generic chats have no character-specific enrichment.
 Chat context/output character bounds are not token or currency budgets. Structured
 optional jobs can cost separate requests. `store:false` is not a zero-retention
 promise; provider policies apply. Grok reasoning and work before cancellation may
-still be billed. No paid operation is automatically retried or switched providers.
+still be billed, as may Claude's adaptive thinking. No paid operation is automatically
+retried or switched to another provider.
 
 ## Memory, lorebook, and summaries
 
