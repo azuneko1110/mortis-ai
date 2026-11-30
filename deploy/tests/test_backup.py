@@ -354,10 +354,13 @@ class BackupTests(unittest.TestCase):
         def query(container, sql):
             self.assertEqual(container, identity)
             if "string_agg" in sql:
-                return [",".join(str(i) for i in range(1, 20))]
+                return [",".join(str(i) for i in range(1, restore.SCHEMA_VERSION + 1))]
             if "information_schema.tables" in sql:
+                self.assertIn("'character_event_scenes'", sql)
                 return [str(len(restore.REQUIRED_TABLES))]
             if "information_schema.columns" in sql:
+                for column in ("attempt_id", "scene", "outcomes", "recall"):
+                    self.assertIn(f"('character_event_scenes','{column}')", sql)
                 return [str(len(restore.REQUIRED_COLUMNS))]
             if "NOT success" in sql:
                 return ["0"]
@@ -390,7 +393,8 @@ class BackupTests(unittest.TestCase):
             calls.append(args)
             return identity.encode() if args[0] == "create" else b""
         def query(container, sql):
-            return [",".join(str(i) for i in range(1, 16))] if "string_agg" in sql else ["0"]
+            self.assertIn("string_agg", sql)
+            return [",".join(str(i) for i in range(1, restore.SCHEMA_VERSION))]
         with patch.object(restore, "wait_database"), patch.object(restore, "assert_isolated"), patch.object(restore, "inspect_owned"), patch.object(restore, "docker", side_effect=docker), patch.object(restore, "query", side_effect=query):
             with self.assertRaises(RuntimeError):
                 restore.drill(bundle, self.base / "restore", IMAGE, socket.gethostname())
