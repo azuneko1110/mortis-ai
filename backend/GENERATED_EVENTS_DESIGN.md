@@ -1,6 +1,7 @@
 # 设计：随机生成的里程碑事件（第一步）
 
-> 状态：第 1 阶段（槽位化、场景表、模版路径）已实现；第 2～4 阶段待做。本文只覆盖第一步——让三个关系里程碑事件
+> 状态：第 1 阶段（槽位化、场景表、模版路径）和第 2 阶段（主题牌组、模型生成、校验、日限额）已实现；
+> 第 3、4 阶段待做。第 2 阶段与本文的差异见 §15。本文只覆盖第一步——让三个关系里程碑事件
 > （[relationship milestones](CHARACTER_EVENTS.md#relationship-milestones-all-characters)）
 > 每次触发时都有不同的剧情。可重复的随机小事件是第二步，不在本文范围内。
 
@@ -299,3 +300,21 @@ POST /characters/{id}/events/{eventId}/start   { definitionVersion, epoch, attem
 3. 生成输入里带不带长期记忆？带上会更贴合，但场景可能引用到用户不想再提的记忆。
 4. 重置后是否清空主题历史（当前设计：清空）？
 5. 日限额默认 10 次是否合适？
+
+## 15. 第 2 阶段实现说明（与上文的差异）
+
+- **入口**：`CharacterEventController.start` 先调用 `EventSceneGenerator.prepare`（无事务、无锁），
+  再调用原有的 `@Transactional start`。无锁预检查在 `CharacterEventGameplayService.sceneRequest`。
+- **记忆与世界观**：§14 第 3 个问题未定，第 2 阶段**不**把长期记忆放进生成输入，只发送名字、描述、性格、
+  系统提示、阶段、心情和主题。输入超过 12000 字符时只截短系统提示。
+- **日限额**：按用户、滚动 24 小时、存在内存中（和聊天并发许可相同），重启会清零。
+  原因：重置会删除场景行，若按场景行计数，反复重置就能绕过限额。另有全局 4 个并发生成的上限，
+  超出时走模版（`busy`）。
+- **失败代码**：`timeout`、`provider`、`invalid.<规则>`（如 `invalid.markup`、`invalid.system-word`、
+  `invalid.choices`、`invalid.shape`）、`daily-limit`、`busy`、`no-theme`。
+- **系统词过滤**：英文的阶段名（familiar、close）是常用词，不做过滤；只过滤 familiarity、
+  trust score/level、affinity、level up、promotion、relationship stage、milestone，以及
+  好感度、信任度、熟悉度、亲密度、升级、升阶、关系阶段。
+- **回忆**：模型写的 `recall` 已存储，但在第 3 阶段之前不进入上下文；生成的场景不出现在
+  Verified shared experiences 里。
+- **主题牌组**：30 张，每个里程碑 10 张，心情权重 1～3。

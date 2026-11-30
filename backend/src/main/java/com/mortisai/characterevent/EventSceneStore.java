@@ -141,13 +141,18 @@ public class EventSceneStore {
                 definition.version(),
                 epoch,
                 theme,
-                LANGUAGES.contains(language) ? language : "zh-CN",
+                language(language),
                 source.name(),
                 failure,
                 json.writeValueAsString(scene),
                 json.writeValueAsString(outcomes),
                 recall == null ? null : json.writeValueAsString(recall),
                 Timestamp.from(now));
+    }
+
+    /** A supported scene language; anything else (including none) is the default zh-CN. */
+    public static String language(String requested) {
+        return LANGUAGES.contains(requested) ? requested : "zh-CN";
     }
 
     /** The playable presentation for one attempt: fixed slot IDs, scene-specific text. */

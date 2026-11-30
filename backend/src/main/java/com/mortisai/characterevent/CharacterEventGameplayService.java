@@ -69,6 +69,49 @@ public class CharacterEventGameplayService {
                 receipts(character).get(eventId));
     }
 
+    /**
+     * Lock-free read for scene generation: present only when {@code input} would start a brand-new attempt of a slot
+     * definition that has no stored scene yet. Every check is repeated by {@link #start} under the lock.
+     */
+    public Optional<EventSceneGenerator.Request> sceneRequest(UUID character, String eventId, StartRequest input) {
+        states.require(character, false);
+        definition(character, eventId);
+        var availability = engine.get(character, eventId);
+        var definition = pinned(character, eventId, availability);
+        if (definition.generation() == null
+                || availability.status() != Status.AVAILABLE
+                || availability.progress() != null
+                || availability.epoch() != input.epoch()
+                || definition.version() != input.definitionVersion()
+                || scenes.find(input.attemptId()).isPresent()) return Optional.empty();
+        var state = states.get(character);
+        var profile = jdbc.queryForObject(
+                "SELECT name,description,personality,system_prompt FROM characters WHERE id=?",
+                (rs, row) -> new EventSceneGenerator.Profile(
+                        rs.getString("name"),
+                        rs.getString("description"),
+                        rs.getString("personality"),
+                        rs.getString("system_prompt")),
+                character);
+        var recent = jdbc.queryForList(
+                "SELECT theme_id FROM character_event_scenes WHERE character_id=? AND theme_id<>? ORDER BY created_at DESC LIMIT ?",
+                String.class,
+                character,
+                EventSceneStore.TEMPLATE_THEME,
+                EventThemes.RECENT);
+        return Optional.of(new EventSceneGenerator.Request(
+                character,
+                definition,
+                input.epoch(),
+                input.attemptId(),
+                EventSceneStore.language(input.language()),
+                state.relationship().stage().name(),
+                state.emotion().mood().name(),
+                state.emotion().intensity(),
+                profile,
+                recent));
+    }
+
     @Transactional
     public Detail start(UUID character, String eventId, StartRequest input) {
         states.require(character, true);

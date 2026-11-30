@@ -508,13 +508,51 @@ is also its outcome ID, and rewards are set per event on the server:
 
 Every version 2 attempt stores its own scene in `character_event_scenes` (V20),
 keyed by attempt ID, when it starts. Retries, reads and the completion receipt use
-that stored scene, so a scene never changes during an attempt. Today every stored
-scene is the authored template (`source=TEMPLATE`, theme `template`), which reuses
-the version 1 scenes with renamed choices plus one new Close choice. Per-attempt
-generated scenes are planned in [the generated events design](GENERATED_EVENTS_DESIGN.md).
-The optional `language` (`en` or `zh-CN`) on start records the UI language for a
-newly stored scene and is ignored when the attempt already has one. A rejected start
-stores no scene. Reset deletes the character's scenes with its event progress.
+that stored scene, so a scene never changes during an attempt. By default every
+stored scene is the authored template (`source=TEMPLATE`, theme `template`), which
+reuses the version 1 scenes with renamed choices plus one new Close choice.
+The optional `language` (`en` or `zh-CN`, default `zh-CN`) on start records the UI
+language for a newly stored scene and is ignored when the attempt already has one.
+Without generation, a rejected start stores no scene. Reset deletes the character's
+scenes with its event progress.
+
+### Generated scenes (optional)
+
+With `--mortis.events.generation.enabled=true` (`MORTIS_EVENTS_GENERATION_ENABLED`),
+starting a brand-new version 2 attempt first writes a scene with the configured chat
+provider's structured output, before the locking start transaction (see
+[the design](GENERATED_EVENTS_DESIGN.md)):
+
+1. A lock-free check confirms the attempt would start (available, matching epoch and
+   version, no running attempt, no stored scene). Otherwise nothing is generated.
+2. A theme is drawn from the server-owned deck in `EventThemes` (ten per milestone),
+   weighted by the current mood and skipping the character's last five themes.
+3. The model receives the stage, mood, theme, slot directions and the character's
+   name, description, personality and system prompt as untrusted data, in the start
+   `language` only. Long-term memories and lore are not sent.
+4. `GeneratedScene` rebuilds the output into authored-content records: exact shape and
+   slots, bounded lengths and block counts, distinct choices, no markup, links,
+   expression markers, control characters or progression vocabulary. The scene is
+   stored with `source=GENERATED`, its theme and the model's per-slot `recall`.
+5. Any failure stores the template instead, with a `failure` code: `timeout`,
+   `provider`, `invalid.<rule>`, `daily-limit`, `busy` or `no-theme`. The event is
+   always playable, and the start transaction then rechecks everything as usual. A
+   scene left by a start that is then rejected is removed after 24 hours.
+
+Choices are always the fixed slot IDs, so rewards, eligibility and promotions never
+depend on model text. Model-written `recall` is stored but not yet used: generated
+scenes are left out of **Verified shared experiences**.
+
+| Property                                   | Default | Notes                                    |
+| ------------------------------------------ | ------- | ---------------------------------------- |
+| `mortis.events.generation.enabled`         | `false` | Requires milestones; otherwise templates |
+| `mortis.events.generation.timeout-seconds` | `20`    | 5–60, capped by the provider timeout     |
+| `mortis.events.generation.daily-limit`     | `10`    | Provider calls per user per rolling 24 h |
+
+The daily limit and the cap of four concurrent generations are kept in memory, like
+chat permits, so a restart clears them. `EventThemesTest`, `GeneratedSceneTest`,
+`EventSceneGeneratorTest` and `EventSceneGenerationIT` cover theme selection,
+validation, limits, timeouts, fallbacks, retries, receipts and reset.
 
 Version 1 (choices `linger`/`next-time`/`ask-back`, `listen`/`share-own`/`lighten`,
 `stay`/`thank`/`honest`) stays registered so in-progress attempts and receipts keep
