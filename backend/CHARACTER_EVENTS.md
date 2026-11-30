@@ -144,7 +144,7 @@ owned character instance and removes its epoch with it.
 
 Existing databases require the normal explicit, backed-up `upgrade-schema` and
 `verify-schema` maintenance procedure in [the backend guide](README.md#explicit-installation-and-upgrades).
-The current application schema is V19, including default-disabled deterministic
+The current application schema is V20 (per-attempt event scenes; see [relationship milestones](#relationship-milestones-all-characters)), including default-disabled deterministic
 conversation progression and contextual invitations. Normal HTTP startup rejects
 older databases and does not migrate them. Previously applied migrations are unchanged.
 See [conversation progression](CONVERSATION_PROGRESSION.md) for the shared reset
@@ -497,10 +497,32 @@ are the shared `CharacterState.promotionMinimum` values.
 | `milestone-familiar`     | 一点小烦恼 / A Small Worry             | ACQUAINTANCE | 35 / 25     | FAMILIAR     |
 | `milestone-close`        | 很少对人说的话 / Something Rarely Said | FAMILIAR     | 70 / 60     | CLOSE        |
 
-Each event has three successful choices; every choice ID equals its outcome ID and
-awards +1..+4 Familiarity/Trust with the promotion. Each choice has a fixed recall
-summary for **Verified shared experiences**. Milestones have no invitation metadata;
-they are found through the availability hint and the Character Events list.
+Version 2 (current) uses three fixed choice **slots** in every milestone; each slot ID
+is also its outcome ID, and rewards are set per event on the server:
+
+| Slot         | Direction                         | Acquaintance F/T | Familiar F/T | Close F/T |
+| ------------ | --------------------------------- | ---------------- | ------------ | --------- |
+| `supportive` | Caring, attentive, gives room     | +1 / +2          | +1 / +3      | +2 / +4   |
+| `playful`    | Light and humorous                | +2 / +1          | +3 / +1      | +3 / +2   |
+| `honest`     | Candid, shares the player's own   | +2 / +2          | +2 / +2      | +3 / +3   |
+
+Every version 2 attempt stores its own scene in `character_event_scenes` (V20),
+keyed by attempt ID, when it starts. Retries, reads and the completion receipt use
+that stored scene, so a scene never changes during an attempt. Today every stored
+scene is the authored template (`source=TEMPLATE`, theme `template`), which reuses
+the version 1 scenes with renamed choices plus one new Close choice. Per-attempt
+generated scenes are planned in [the generated events design](GENERATED_EVENTS_DESIGN.md).
+The optional `language` (`en` or `zh-CN`) on start records the UI language for a
+newly stored scene and is ignored when the attempt already has one. A rejected start
+stores no scene. Reset deletes the character's scenes with its event progress.
+
+Version 1 (choices `linger`/`next-time`/`ask-back`, `listen`/`share-own`/`lighten`,
+`stay`/`thank`/`honest`) stays registered so in-progress attempts and receipts keep
+working; new attempts use version 2. Both versions have fixed recall summaries for
+**Verified shared experiences**. A version 2 summary is used only when the attempt's
+stored scene is a template, so text from any other scene is never recalled as fact.
+Milestones have no invitation metadata; they are found through the availability hint
+and the Character Events list.
 
 Enable with `--mortis.events.milestones.enabled=true` (or
 `MORTIS_EVENTS_MILESTONES_ENABLED=true`); the flag is absent by default. A

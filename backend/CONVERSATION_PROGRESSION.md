@@ -263,7 +263,7 @@ refreshing the dashboard. There is no continuous polling or push subscription.
 V6 introduced character state and evaluation records. V16 added event progress
 and reset epochs, V17 added choice receipts, V18 added progression controls,
 generation scope and the durable ledger, and V19 added contextual invitations.
-The current backend validates V19 before serving HTTP.
+The current backend validates V20 before serving HTTP.
 Existing installations require the explicit backed-up, writers-stopped
 [`upgrade-schema` / `verify-schema` procedure](README.md#explicit-installation-and-upgrades).
 Run integration tests only against their disposable database.

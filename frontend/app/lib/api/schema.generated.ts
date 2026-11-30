@@ -933,6 +933,7 @@ export interface components {
             definitionVersion: number;
             /** Format: int64 */
             epoch: number;
+            language?: string;
         };
         "EventGameplay.Summary": {
             /** Format: uuid */

@@ -155,6 +155,24 @@ public final class CharacterEvent {
                     throw new IllegalArgumentException("Invitation content cannot contain event choices.");
         }
     }
+    /**
+     * Marks a definition whose attempts each get their own stored scene. Every choice is a fixed slot whose ID is
+     * also its outcome ID, so scene text can vary per attempt while rewards stay server-owned.
+     */
+    public record Generation(Map<String, String> slotGuidance, Set<String> themeTags) {
+        public Generation {
+            slotGuidance = Map.copyOf(slotGuidance);
+            themeTags = Set.copyOf(themeTags);
+            if (slotGuidance.isEmpty() || slotGuidance.size() > 8 || themeTags.isEmpty() || themeTags.size() > 8)
+                throw new IllegalArgumentException("Invalid scene generation bounds.");
+            slotGuidance.forEach((slot, guidance) -> {
+                identifier(slot);
+                content(guidance, 200);
+            });
+            themeTags.forEach(CharacterEvent::identifier);
+        }
+    }
+
     /** A null characterId applies to any owned character. Definitions contain no executable client input. */
     public record Definition(
             String id,
@@ -167,7 +185,35 @@ public final class CharacterEvent {
             Type type,
             Map<String, Outcome> outcomes,
             Presentation presentation,
-            Invitation invitation) {
+            Invitation invitation,
+            Generation generation) {
+        public Definition(
+                String id,
+                int version,
+                UUID characterId,
+                Stage requiredStage,
+                int minimumFamiliarity,
+                int minimumTrust,
+                Set<String> prerequisites,
+                Type type,
+                Map<String, Outcome> outcomes,
+                Presentation presentation,
+                Invitation invitation) {
+            this(
+                    id,
+                    version,
+                    characterId,
+                    requiredStage,
+                    minimumFamiliarity,
+                    minimumTrust,
+                    prerequisites,
+                    type,
+                    outcomes,
+                    presentation,
+                    invitation,
+                    null);
+        }
+
         public Definition(
                 String id,
                 int version,
@@ -232,6 +278,17 @@ public final class CharacterEvent {
                     || outcomes.size() > 32) throw new IllegalArgumentException("Invalid event definition bounds.");
             if (invitation != null && presentation == null)
                 throw new IllegalArgumentException("Invitations require a playable event.");
+            if (generation != null) {
+                var choiceIds = presentation == null
+                        ? null
+                        : presentation.choices().stream().map(Choice::id).collect(java.util.stream.Collectors.toSet());
+                if (presentation == null
+                        || presentation.sceneContent() == null
+                        || !generation.slotGuidance().keySet().equals(outcomes.keySet())
+                        || !outcomes.keySet().equals(choiceIds)
+                        || presentation.choices().stream().anyMatch(c -> !c.id().equals(c.outcomeKey())))
+                    throw new IllegalArgumentException("Scene slots must match choices and outcomes one to one.");
+            }
             if (presentation != null) {
                 for (var choice : presentation.choices())
                     if (!outcomes.containsKey(choice.outcomeKey()))

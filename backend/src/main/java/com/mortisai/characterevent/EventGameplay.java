@@ -15,7 +15,14 @@ public final class EventGameplay {
     public record StartRequest(
             @NotNull @Min(1) Integer definitionVersion,
             @NotNull @Min(0) Long epoch,
-            @NotNull UUID attemptId) {}
+            @NotNull UUID attemptId,
+
+            /** UI language for a newly stored scene; ignored when the attempt already has one. */
+            @Pattern(regexp = "en|zh-CN") String language) {
+        public StartRequest(Integer definitionVersion, Long epoch, UUID attemptId) {
+            this(definitionVersion, epoch, attemptId, null);
+        }
+    }
 
     public record ChoiceRequest(
             @NotNull @Min(1) Integer definitionVersion,
