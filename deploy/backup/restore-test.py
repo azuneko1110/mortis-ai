@@ -191,6 +191,15 @@ def query(identity, sql):
                   input=("BEGIN READ ONLY;\n" + sql + "\nROLLBACK;\n").encode()).decode().splitlines()[1:-1]
 
 
+def verify_scene_index(identity):
+    rows = query(identity, """SELECT i.indisvalid, i.indisready, pg_catalog.pg_get_indexdef(i.indexrelid)
+        FROM pg_catalog.pg_index i
+        WHERE i.indexrelid = pg_catalog.to_regclass('public.character_event_scenes_recent')
+          AND i.indrelid = pg_catalog.to_regclass('public.character_event_scenes');""")
+    require(rows == ["t|t|CREATE INDEX character_event_scenes_recent ON public.character_event_scenes "
+                     "USING btree (character_id, created_at DESC)"])
+
+
 def drill(bundle, output, image, confirmed_host):
     global STAGE
     unprivileged()
@@ -235,6 +244,7 @@ def drill(bundle, output, image, confirmed_host):
         columns = ",".join(f"('{table}','{column}')" for table, column in REQUIRED_COLUMNS)
         require(query(identity, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
                                 f"AND (table_name, column_name) IN ({columns});") == [str(len(REQUIRED_COLUMNS))])
+        verify_scene_index(identity)
         missing = 0
         for row in query(identity, "SELECT storage_key || '|' || file_size FROM character_portraits;"):
             key, size = row.split("|")

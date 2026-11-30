@@ -65,7 +65,7 @@ class ProductionTarget:
           AND current_setting('server_version_num')::int / 10000=17
           AND (SELECT state='COMPLETE' FROM public.installation_state WHERE singleton)
           AND bool_and(success AND checksum IS NOT NULL AND type='SQL')
-          AND array_agg(version ORDER BY installed_rank)=ARRAY(SELECT i::varchar FROM generate_series(1,19) i)
+          AND array_agg(version ORDER BY installed_rank)=ARRAY(SELECT i::varchar FROM generate_series(1,{{version}}) i)
           FROM public.flyway_schema_history;"""
 
 
@@ -283,11 +283,12 @@ class Host:
 
     def schema(self, backend):
         # This additional live gate also protects the reviewed pre-Phase-1 V19 installer.
+        legacy = backend == {"ref": ProductionTarget.legacy_backend, "commit": ProductionTarget.legacy_revision}
+        version = 19 if legacy else 20
         result = self.compose("exec", "-T", "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=15000",
                               "postgres", "sh", "-ec", ProductionTarget.psql_command,
-                              stdin=ProductionTarget.schema_sql, stage="read live PostgreSQL/Flyway history")
-        require(result == "t", "Expected complete PG17 public V1-V19 history; manual schema review required")
-        legacy = backend == {"ref": ProductionTarget.legacy_backend, "commit": ProductionTarget.legacy_revision}
+                              stdin=ProductionTarget.schema_sql.format(version=version), stage="read live PostgreSQL/Flyway history")
+        require(result == "t", f"Expected complete PG17 public V1-V{version} history; manual schema review required")
         command = "verify-schema" if legacy else "verify-release-schema"
         override = json.dumps({"services": {"installer": {"image": backend["ref"]}}})
         self.require_verifier_absent()

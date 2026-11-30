@@ -25,7 +25,7 @@ LEGACY_REF = "ghcr.io/azuneko1110/mortis-ai-backend@sha256:f014f60300f2ec136f2c6
 LEGACY_REVISION = "a8e2c45efbe625aab63a58871e7ba15f8ee51e64"
 OLD = {s: {"ref": f"ghcr.io/azuneko1110/mortis-ai-{s}@sha256:" + "1"*64,
            "commit": LEGACY_REVISION} for s in release.APPS}
-OLD["backend"]["ref"] = LEGACY_REF
+LEGACY = {"ref": LEGACY_REF, "commit": LEGACY_REVISION}
 NEW = {s: {"ref": f"ghcr.io/azuneko1110/mortis-ai-{s}@sha256:" + "2"*64,
            "commit": "b"*40} for s in release.APPS}
 MANIFEST = {"run": SOURCE + "/actions/runs/123/attempts/1", "commit": "b"*40,
@@ -62,7 +62,8 @@ class DockerFixture(release.Host):
         self.residual_verifier = False
         self.database_internal = True
         self.started, self.pulled, self.verified = [], [], []
-        self.sql_result = "t"
+        self.history = list(range(1, 21))
+        self.failed = False
         self.needs_migration = self.start_failure = self.unhealthy = self.broken_https = False
         self.extra_change = False
 
@@ -116,8 +117,10 @@ class DockerFixture(release.Host):
             check("default_transaction_read_only=on" in cmd[3] and cmd[4] == "postgres"
                   and "current_database()='mortis_ai_production' AND current_schema()='public'" in stdin
                   and "current_setting('server_version_num')::int / 10000=17" in stdin
-                  and "public.flyway_schema_history" in stdin and "generate_series(1,19)" in stdin)
-            return self.sql_result
+                  and "public.flyway_schema_history" in stdin and "bool_and(success AND checksum IS NOT NULL AND type='SQL')" in stdin)
+            end = 19 if "generate_series(1,19)" in stdin else 20
+            check(f"generate_series(1,{end})" in stdin)
+            return "t" if self.history == list(range(1, end + 1)) and not self.failed else "f"
         if cmd[:2] == ("-f", "-"):
             check(cmd[2:10] == ("--profile", "maintenance", "run", "--rm", "-T", "--no-deps", "--pull", "never"))
             check(cmd[10:13] == ("--name", "mortis-ai-production-release-verifier", "installer") and len(cmd) == 15 and cmd[-1] == "--confirm-database=postgres:5432/mortis_ai_production")
@@ -213,7 +216,7 @@ class ReleaseTest(unittest.TestCase):
         with patch.object(release, "staged", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()) as output:
             release.plan_release(self.host, self.base, OLD, release.APPS, False, expect_noop=True)
         self.assertEqual(output.getvalue().strip(), "Verified application changes: none")
-        self.assertEqual(self.host.verified, [LEGACY_REF])
+        self.assertEqual(self.host.verified, [OLD["backend"]["ref"]])
         self.assertFalse(self.host.started or self.host.pulled or self.records())
 
     def test_baseline_drift_stops_before_verifier(self):
@@ -268,17 +271,41 @@ class ReleaseTest(unittest.TestCase):
         record = self.records()[0]
         self.deploy(rollback=record["id"])
         self.assertEqual(self.host.started, list(release.APPS)*2)
-        self.assertEqual(self.host.verified[-1], LEGACY_REF)
+        self.assertEqual(self.host.verified[-1], OLD["backend"]["ref"])
         self.assertEqual(self.env.read_bytes(), self.original)
         with self.assertRaises(release.Refused):
             self.deploy(rollback=record["id"])
 
     def test_incompatible_rollback(self):
         self.deploy()
-        self.host.sql_result = "f"
+        self.host.history.pop()
         with self.assertRaises(release.Refused):
             self.deploy(rollback=self.records()[0]["id"])
         self.assertEqual(self.host.started, list(release.APPS))
+
+    def test_rollback_to_legacy_image_on_v20_is_refused(self):
+        self.deploy()
+        record = self.records()[0]
+        record["previous"]["backend"] = LEGACY
+        (self.base / ".releases" / (record["id"] + ".json")).write_text(json.dumps(record))
+        image = dict(self.host.images[OLD["backend"]["ref"]], RepoDigests=[LEGACY_REF])
+        self.host.images[LEGACY_REF] = image
+        active = self.env.read_bytes()
+        with self.assertRaisesRegex(release.Refused, "V1-V19"):
+            self.deploy(rollback=record["id"])
+        self.assertEqual(self.env.read_bytes(), active)
+        self.assertEqual(self.host.started, list(release.APPS))
+
+    def test_schema_image_matrix(self):
+        for version in (19, 20):
+            self.host.history = list(range(1, version + 1))
+            for backend, expected in ((LEGACY, 19), (NEW["backend"], 20)):
+                with self.subTest(version=version, expected=expected):
+                    if version == expected:
+                        self.host.schema(backend)
+                    else:
+                        with self.assertRaises(release.Refused):
+                            self.host.schema(backend)
 
     def test_invalid_inputs(self):
         for field, value in (("commit", "main"), ("run", "https://example.com/1"),
@@ -312,7 +339,7 @@ class ReleaseTest(unittest.TestCase):
         self.reject_before_edit()
 
     def test_wrong_schema(self):
-        self.host.sql_result = "f"
+        self.host.failed = True
         self.reject_before_edit()
         self.assertFalse(self.host.verified)
 
@@ -509,8 +536,8 @@ class ReleaseTest(unittest.TestCase):
 
     def test_legacy_schema_exception_requires_both_digest_and_revision(self):
         host = release.Host(self.base)
-        for backend, command in ((OLD["backend"], "verify-schema"),
-                                 (dict(OLD["backend"], commit="b"*40), "verify-release-schema"),
+        for backend, command in ((LEGACY, "verify-schema"),
+                                 (dict(LEGACY, commit="b"*40), "verify-release-schema"),
                                  (dict(NEW["backend"], commit=LEGACY_REVISION), "verify-release-schema")):
             with self.subTest(backend=backend), patch.object(host, "require_verifier_absent"), \
                  patch.object(host, "compose", side_effect=["t", f"Installation {command} succeeded. State: COMPLETE."]) as compose:

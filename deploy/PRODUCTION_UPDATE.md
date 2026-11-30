@@ -4,7 +4,7 @@
 
 Backend CI runs Java 25 Maven verification, including disposable PostgreSQL integration tests. Frontend CI runs pnpm checks, Chromium, and the offline deployment tests. The manual publisher on canonical main builds both Linux AMD64 images, records their immutable GHCR digests and source revision, and produces one paired release.json. Publication and deployment have separate operator approvals. The release tool uses the existing Caddy, Compose, PostgreSQL 17/pgvector, application volumes and production environment.
 
-The release tool supports application-only changes against the reviewed V19 installation on mortis-ai-prod-01. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
+The release tool supports application-only changes against an already verified V20 installation, plus the exact legacy V19 backend on mortis-ai-prod-01. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
 
 For the first authorized tool check on the original V19 image pair, follow the [guarded baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md). For a fresh installation, start with the [production setup guide](README.md).
 
@@ -21,6 +21,98 @@ A routine manual update has three stages.
 - Obtain release.json from the successful canonical **Publish production images** run. Verify both CI successes on the exact commit and compare both refs and the run URL with the authenticated Actions artifact. Manifest syntax and OCI labels alone do not authenticate an artifact. Keep the release file private and retain both previous images. Use the current backup/recovery decision for the workspace.
 - Serialize manual configuration edits and maintenance with releases. The tool takes a nonblocking flock on the deployment directory inode. It rechecks the original environment bytes and live fleet before replacing the environment file. External tools must honor the same maintenance window.
 
+## Verify each newly installed tool
+
+On an independent trusted checkout review the complete release script and its tests at the approved immutable revision. Record the revision and digest in the operator approval record. Obtain the expected digest through that independent channel. On the workstation:
+
+```bash
+set -euo pipefail
+git show "${REVIEWED_REV:?}:deploy/scripts/deploy-release.py" | sha256sum
+```
+
+On the VPS use a new deploy-owned 0700 directory and install the reviewed file there as deploy, mode 0400. Supply its absolute path and the independently recorded hash. Repeat this check before running the tool:
+
+```bash
+set -euo pipefail
+[[ "$EXPECTED_TOOL_SHA256" =~ ^[a-f0-9]{64}$ ]]
+test -f "$RELEASE_TOOL" && test ! -L "$RELEASE_TOOL" || exit 1
+test "$(stat -c '%U:%a' "$RELEASE_TOOL")" = deploy:400
+printf '%s  %s\n' "$EXPECTED_TOOL_SHA256" "$RELEASE_TOOL" | sha256sum --check --strict
+```
+
+The historical preflight's tool hash applies only to its original bytes. Its Compose and Caddyfile hashes also differ from the current script's file pins. Confirm the actual host files pass the reviewed tool's baseline check. Stop for separate configuration review on any mismatch.
+
+## Manual V19 to V20 maintenance window
+
+1. Obtain distinct approvals for the migration and for starting V20 writers. Review V20 DDL, the published pair and its CI/provenance. Retain both legacy digests, the old private environment and the reviewed V19 recovery checkout at `7648595500038ee68de16ed6757646d1392e5817`. Verify recent V19 collector media by isolated restore with that checkout. The collector expects a running fleet and copies portraits after its online SQL snapshot. Its remote verified tag and archive inventory alone cannot establish a rollback checkpoint.
+2. As deploy on mortis-ai-prod-01, exclude releases, backup jobs and other operators throughout maintenance. Start a clean Bash session without Compose, Docker or image environment overrides. Keep command tracing disabled. Verify the original healthy pair using the hash-checked tool with the authenticated legacy manifest and `--expect-noop`. Verify source, revision, Linux/amd64 and RepoDigests for both cached candidate images against the authenticated V20 manifest, using the image checks in the preflight procedure with **candidate** values. Rehearse the migration and recovery on a separate restored copy first.
+3. Prepare a private checkpoint outside the volumes and a candidate env in the deployment filesystem. In the following commands `V20_MANIFEST` names the authenticated paired artifact. Keep the same shell and abort on any failed check.
+
+```bash
+set -euo pipefail
+umask 077
+cd /opt/mortis-ai/deploy
+base=$PWD
+checkpoint=$(mktemp -d "$HOME/mortis-v19-checkpoint.XXXXXXXX")
+candidate=$(mktemp "$base/.env.v20.XXXXXXXX")
+cp --preserve=mode,ownership .env "$candidate"
+cp .env compose.yaml Caddyfile "$checkpoint/"
+chmod 600 "$checkpoint"/{.env,compose.yaml,Caddyfile}
+be=$(jq -er '.images.BACKEND' "$V20_MANIFEST")
+fe=$(jq -er '.images.FRONTEND' "$V20_MANIFEST")
+# Edit only BACKEND_IMAGE and FRONTEND_IMAGE in the candidate to those literal refs.
+# Review the image-only change privately; never print or source a rendered env.
+d() { sudo -n -H /usr/bin/docker --host unix:///var/run/docker.sock "$@"; }
+cenv() { local envfile=$1; shift; d compose -p mortis-ai-production --env-file "$envfile" -f "$base/compose.yaml" "$@"; }
+c() { cenv "$base/.env" "$@"; }
+v() { cenv "$candidate" "$@"; }
+v --profile maintenance config --format json | jq -e --arg be "$be" --arg fe "$fe" '
+  .name=="mortis-ai-production" and .services.installer.image==$be and
+  .services.backend.image==$be and .services.frontend.image==$fe' >/dev/null
+# Compare full models privately after substituting only the approved refs.
+c --profile maintenance config --format json | jq -S --arg be "$be" --arg fe "$fe"   '.services.installer.image=$be | .services.backend.image=$be | .services.frontend.image=$fe' > "$checkpoint/expected.json"
+v --profile maintenance config --format json | jq -S . > "$checkpoint/candidate.json"
+cmp "$checkpoint/expected.json" "$checkpoint/candidate.json"
+c stop frontend backend
+```
+
+4. Verify both application containers are stopped, PostgreSQL remains healthy and all other writers, including imports, cleanup and direct SQL clients, are quiesced. Keep writers stopped. After verifying the live portrait mount and volume project labels, capture the coordinated checkpoint:
+
+```bash
+pg=$(c ps -q postgres)
+pgimage=$(d inspect -f '{{.Image}}' "$pg")
+c exec -T postgres sh -ec 'exec pg_dump -Fc -w -h /var/run/postgresql -U "$POSTGRES_USER" -d mortis_ai_production' > "$checkpoint/database.dump"
+d run --rm --pull never --network none --read-only --user 0:0 \
+  --mount type=volume,src=mortis-ai-production_portraits,dst=/portraits,readonly \
+  --entrypoint tar "$pgimage" -C /portraits -cf - . > "$checkpoint/portraits.tar"
+(cd "$checkpoint" && sha256sum database.dump portraits.tar .env compose.yaml Caddyfile > SHA256SUMS && sha256sum -c SHA256SUMS)
+```
+
+   Record the legacy image refs/revisions, PostgreSQL digest, volume identities and checksums privately off-host. Verify the transferred checkpoint by restoring the dump with exit-on-error into an empty isolated PG17/pgvector database and extracting portraits into a new directory. Check exact V19 history, ownership validation, active administrator, data counts and every referenced portrait key/size against restored files. Use V19 tooling for a V19 collector bundle. This manually captured dump/tar pair has a different format. Proceed only with a demonstrated recoverable checkpoint and matching legacy runtime settings.
+5. With writers still stopped, invoke the **candidate** installer against the confirmed production database. Record success for both commands:
+
+```bash
+installer() { v --profile maintenance run --rm -T --no-deps --pull never installer "$@" --confirm-database=postgres:5432/mortis_ai_production; }
+installer --installation-command=upgrade-schema --acknowledge-backup=true
+installer --installation-command=verify-release-schema
+```
+
+   Check exact ordered successful V1–V20 SQL history and the physical index using the catalog checks in the release and restore tools. Confirm backup media and the legacy recovery plan are still available. On failure keep writers stopped and inspect state before attempting recovery.
+6. After separate writer-start approval, confirm the active .env still matches the checkpoint and candidate permissions/group match the original. Atomically activate the candidate and start the reviewed pair:
+
+```bash
+cmp .env "$checkpoint/.env"
+test "$(stat -c '%U:%G:%a' "$candidate")" = "$(stat -c '%U:%G:%a' .env)"
+mv -T "$candidate" .env
+c up -d --no-deps --no-build --pull never --wait --wait-timeout 180 backend
+c up -d --no-deps --no-build --pull never --wait --wait-timeout 180 frontend
+/usr/bin/python3 -I "$RELEASE_TOOL" --manifest "$V20_MANIFEST" --expect-noop
+```
+
+   Verify external HTTPS, login, existing conversations and portraits. Capture and drill a V20 backup using this reviewed V20 restore tool. Resume routine releases with the procedure below.
+
+Before V20 writer startup, recovery to V19 requires restoring the verified coordinated checkpoint into clean storage, including portraits, private configuration and matching V19 image pair, then verifying V19 before serving traffic. Once a V20 writer starts, restoring that checkpoint discards subsequent changes including session/background writes. Quiesce again, preserve the V20 database and files, prefer reviewed forward recovery, and obtain explicit data-loss or reconciliation approval for point-in-time recovery. An application rollback record cannot downgrade the database.
+
 ## Commands for a future authorized release
 
 The default is preflight. It requires cached candidate images, runs a named verification-only installer on the existing database network, checks its removal and probes HTTPS. A changed pair requires a temporary private candidate environment; a matching pair uses the existing file. The baseline option `--expect-noop` rejects a changed pair before launching the verifier. For an uncached candidate, an authorized operator may pre-pull the digest refs from the verified manifest, or use apply, which pulls and then performs the full preflight before activation.
@@ -35,7 +127,7 @@ For an approved frontend-only or backend-only release, add `--only frontend` or 
 
 ## Schema evidence
 
-1. A read-only psql session checks the live database identity, public schema, PG17, installation COMPLETE and the complete ordered successful V1–V19 SQL history.
+1. A read-only psql session checks the live database identity, public schema, PG17, installation COMPLETE and the complete ordered successful SQL history from V1 through V20 (through V19 only for the pinned legacy backend).
 2. The installer uses the **actual selected backend digest** and the existing production database connection. Its new verify-release-schema command configures read-only JDBC connections, uses the packaged Flyway resolvers and validates checksums with an empty ignore-pattern list. It requires every resolved/applied migration to be successful, the current version to equal the application's required version, and installation/ownership validation to pass. The default Flyway target exposes pending migrations even if a developer forgot to raise the application version.
 3. The single previously verified backend digest from commit a8e2c45efbe625aab63a58871e7ba15f8ee51e64 (the source label inside that image, from the original private history; `6cb113a` in this repository) predates this command. Only that exact digest and revision may use its packaged V19 verify-schema alongside the exact live V19 history check. Any other backend without strict verification requires manual review.
 

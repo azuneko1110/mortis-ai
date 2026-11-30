@@ -362,6 +362,9 @@ class BackupTests(unittest.TestCase):
                 for column in ("attempt_id", "scene", "outcomes", "recall"):
                     self.assertIn(f"('character_event_scenes','{column}')", sql)
                 return [str(len(restore.REQUIRED_COLUMNS))]
+            if "pg_catalog.pg_index" in sql:
+                return ["t|t|CREATE INDEX character_event_scenes_recent ON public.character_event_scenes "
+                        "USING btree (character_id, created_at DESC)"]
             if "NOT success" in sql:
                 return ["0"]
             if "SELECT state" in sql:
@@ -378,6 +381,14 @@ class BackupTests(unittest.TestCase):
         self.assertNotIn("--publish", create)
         self.assertNotIn("--volume", create)
         self.assertEqual(json.loads((self.base / "restore/restore-report.json").read_text())["missing_or_wrong_size_portraits"], 0)
+
+    def test_restore_rejects_missing_invalid_unready_or_wrong_scene_index(self):
+        ddl = ("CREATE INDEX character_event_scenes_recent ON public.character_event_scenes "
+               "USING btree (character_id, created_at DESC)")
+        for rows in ([], ["f|t|" + ddl], ["t|f|" + ddl], ["t|t|" + ddl.replace(" DESC", "")],
+                     ["t|t|" + ddl.replace("ON public.character_event_scenes ", "ON public.other ")]):
+            with self.subTest(rows=rows), patch.object(restore, "query", return_value=rows), self.assertRaises(RuntimeError):
+                restore.verify_scene_index("fixture")
 
     def test_restore_drill_expects_the_latest_backend_migration(self):
         migrations = ROOT.parent / "backend/src/main/resources/db"

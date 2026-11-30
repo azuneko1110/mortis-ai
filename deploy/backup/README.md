@@ -4,6 +4,8 @@ This is an operator-installed workflow, not a deployment hook. Nothing is enable
 by committing these files. Normal backups leave PostgreSQL and the application
 running. Never run the production collector from a development/full-stack harness.
 
+For V19 collector bundles use the complete recovery tooling checkout at `7648595500038ee68de16ed6757646d1392e5817`. For V20 bundles use the reviewed V20 tooling including the physical scene-index check. Select by backup schema and retain both revisions independently. See the [manual migration and checkpoint procedure](../PRODUCTION_UPDATE.md#manual-v19-to-v20-maintenance-window).
+
 **Schema coverage.** The [isolated restore drill](restore-test.py) runs `pg_restore`
 into an empty test database, then requires the successful Flyway history to be exactly
 V1–V20 in order and checks application tables and columns, including the per-attempt
