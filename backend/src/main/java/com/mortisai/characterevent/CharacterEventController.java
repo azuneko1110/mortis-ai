@@ -9,9 +9,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/characters/{characterId}/events")
 public class CharacterEventController {
     private final CharacterEventGameplayService gameplay;
+    private final EventSceneGenerator generator;
 
-    public CharacterEventController(CharacterEventGameplayService gameplay) {
+    public CharacterEventController(CharacterEventGameplayService gameplay, EventSceneGenerator generator) {
         this.gameplay = gameplay;
+        this.generator = generator;
     }
 
     @GetMapping
@@ -29,6 +31,8 @@ public class CharacterEventController {
             @PathVariable UUID characterId,
             @PathVariable String eventId,
             @Valid @RequestBody EventGameplay.StartRequest input) {
+        // Outside any transaction: a model call must never hold the character lock taken by start.
+        generator.prepare(characterId, eventId, input);
         return gameplay.start(characterId, eventId, input);
     }
 
