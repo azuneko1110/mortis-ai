@@ -141,7 +141,7 @@ reuse the typed event renderer and locale fallback; generic labels are translate
 
 ## Schema and isolated verification
 
-Normal startup validates schema **V19** and never automatically migrates an existing
+Normal startup validates schema **V20** and never automatically migrates an existing
 database. V1–V18 are unchanged. For an operator-authorized target, follow the full
 [stopped-writer, verified-backup procedure](README.md#explicit-installation-and-upgrades) before upgrading and verifying the target.
 

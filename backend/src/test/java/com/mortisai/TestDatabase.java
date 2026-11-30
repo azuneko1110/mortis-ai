@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 final class TestDatabase {
     /** Parents first, matching the application's character -> child lock order. */
     private static final String TABLES =
-            "characters,conversations,messages,chat_generations,character_event_invitations,character_event_invitation_turns,character_turn_progression,character_progression_controls,character_event_progress,character_event_epochs,portrait_cleanup,character_portraits,character_lore_entries,conversation_summary_jobs,conversation_summaries,character_state_evaluation_turns,character_state_evaluations,character_state_settings,character_emotions,character_relationships,memory_llm_turns,memory_llm_jobs,memory_embeddings,memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings";
+            "characters,conversations,messages,chat_generations,character_event_invitations,character_event_invitation_turns,character_turn_progression,character_progression_controls,character_event_scenes,character_event_progress,character_event_epochs,portrait_cleanup,character_portraits,character_lore_entries,conversation_summary_jobs,conversation_summaries,character_state_evaluation_turns,character_state_evaluations,character_state_settings,character_emotions,character_relationships,memory_llm_turns,memory_llm_jobs,memory_embeddings,memory_extraction_receipts,memory_exclusions,character_memories,character_memory_settings";
 
     private static final int ATTEMPTS = 5;
 

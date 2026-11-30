@@ -16,7 +16,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** No application context: no web server, scheduled work, AI providers or cleanup. */
 public final class InstallationCommand {
-    public static final String APPLICATION_SCHEMA_VERSION = "19";
+    public static final String APPLICATION_SCHEMA_VERSION = "20";
     private static final Set<String> COMMANDS = Set.of(
             "prepare",
             "bootstrap",

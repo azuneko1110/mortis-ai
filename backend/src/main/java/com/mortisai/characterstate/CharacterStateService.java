@@ -139,6 +139,7 @@ public class CharacterStateService {
                 "INSERT INTO character_event_epochs(character_id,revision) VALUES (?,1) ON CONFLICT(character_id) DO UPDATE SET revision=character_event_epochs.revision+1",
                 character);
         jdbc.update("DELETE FROM character_event_progress WHERE character_id=?", character);
+        jdbc.update("DELETE FROM character_event_scenes WHERE character_id=?", character);
         return get(character);
     }
     /** Validated relationship-only outcome; caller and receipt participate in the same transaction. */

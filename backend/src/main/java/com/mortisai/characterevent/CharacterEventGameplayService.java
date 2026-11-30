@@ -23,18 +23,21 @@ public class CharacterEventGameplayService {
     private final CharacterStateService states;
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    private final EventSceneStore scenes;
 
     public CharacterEventGameplayService(
             CharacterEventService engine,
             CharacterEventRegistry registry,
             CharacterStateService states,
             JdbcTemplate jdbc,
-            ObjectMapper json) {
+            ObjectMapper json,
+            EventSceneStore scenes) {
         this.engine = engine;
         this.registry = registry;
         this.states = states;
         this.jdbc = jdbc;
         this.json = json;
+        this.scenes = scenes;
     }
 
     public List<Summary> list(UUID character) {
@@ -45,6 +48,9 @@ public class CharacterEventGameplayService {
                                 .presentation()
                         != null)
                 .map(item -> summary(
+                        presentation(
+                                registry.forVersion(character, item.eventId(), item.definitionVersion()),
+                                item.progress()),
                         registry.forVersion(character, item.eventId(), item.definitionVersion()),
                         item,
                         receipts.get(item.eventId())))
@@ -55,8 +61,10 @@ public class CharacterEventGameplayService {
         states.require(character, false);
         var definition = definition(character, eventId);
         var availability = engine.get(character, eventId);
+        var pinned = pinned(character, eventId, availability);
         return detail(
-                pinned(character, eventId, availability),
+                presentation(pinned, availability.progress()),
+                pinned,
                 availability,
                 receipts(character).get(eventId));
     }
@@ -72,13 +80,20 @@ public class CharacterEventGameplayService {
         if (active != null && active.status() == Status.COMPLETED) {
             if (!active.attemptId().equals(input.attemptId())) throw new EventProblem(ALREADY_COMPLETED);
             checkVersion(input.definitionVersion(), active.definitionVersion());
-            return detail(definition, availability, receipts(character).get(eventId));
+            return detail(
+                    presentation(definition, active),
+                    definition,
+                    availability,
+                    receipts(character).get(eventId));
         }
         checkVersion(input.definitionVersion(), definition.version());
         if (active != null) {
             checkVersion(active.definitionVersion(), definition.version());
             if (!active.attemptId().equals(input.attemptId())) throw new EventProblem(STALE_ATTEMPT);
         } else if (availability.status() != Status.AVAILABLE) throw new EventProblem(LOCKED);
+        // Inside this transaction, so a rejected start also discards a scene stored for it here.
+        if (definition.generation() != null)
+            scenes.ensure(character, definition, input.epoch(), input.attemptId(), input.language());
         try {
             engine.start(character, eventId, input.epoch(), input.attemptId());
         } catch (EventConflict conflict) {
@@ -86,7 +101,8 @@ public class CharacterEventGameplayService {
         } catch (InvalidReferenceException locked) {
             throw new EventProblem(LOCKED);
         }
-        return detail(definition, engine.get(character, eventId), null);
+        var started = engine.get(character, eventId);
+        return detail(presentation(definition, started.progress()), definition, started, null);
     }
 
     @Transactional
@@ -122,22 +138,23 @@ public class CharacterEventGameplayService {
             throw new EventProblem(PROGRESSION_INVALID);
         }
         var relationship = states.get(character).relationship();
+        var shown = presentation(definition, active);
         var receipt = new Resolution(
                 character,
                 eventId,
-                definition.presentation().title(),
+                shown.title(),
                 active.definitionVersion(),
                 input.epoch(),
                 active.attemptId(),
                 Status.COMPLETED,
                 choice.id(),
                 choice.outcomeKey(),
-                definition.presentation().outcomeNarration().get(choice.outcomeKey()),
+                shown.outcomeNarration().get(choice.outcomeKey()),
                 relationship.familiarity() - before.relationship().familiarity(),
                 relationship.trust() - before.relationship().trust(),
                 relationship,
                 progress.completedAt(),
-                definition.presentation().outcomeContent().get(choice.outcomeKey()));
+                shown.outcomeContent().get(choice.outcomeKey()));
         // Joining the engine transaction makes receipt failure roll back completion and rewards too.
         if (jdbc.update(
                         "UPDATE character_event_progress SET choice_id=?,resolution=?::jsonb WHERE character_id=? AND event_id=? AND epoch=? AND attempt_id=? AND status='COMPLETED' AND choice_id IS NULL AND resolution IS NULL",
@@ -149,6 +166,15 @@ public class CharacterEventGameplayService {
                         input.attemptId())
                 != 1) throw new EventProblem(RESOLUTION_CONFLICT);
         return receipt;
+    }
+
+    /** The text shown for an attempt: its stored scene for slot definitions, else the authored presentation. */
+    private Presentation presentation(Definition definition, Progress progress) {
+        if (definition.generation() == null || progress == null) return definition.presentation();
+        return scenes.find(progress.attemptId())
+                .filter(scene -> scene.matches(progress.characterId(), definition, progress.epoch()))
+                .map(scene -> EventSceneStore.presentation(definition, scene))
+                .orElse(definition.presentation());
     }
 
     private Definition pinned(UUID character, String eventId, Availability availability) {
@@ -208,10 +234,11 @@ public class CharacterEventGameplayService {
         return receipts;
     }
 
-    private static Summary summary(Definition definition, Availability availability, Resolution receipt) {
+    private static Summary summary(
+            Presentation presentation, Definition definition, Availability availability, Resolution receipt) {
         return new Summary(
                 definition.id(),
-                receipt == null ? definition.presentation().title() : receipt.title(),
+                receipt == null ? presentation.title() : receipt.title(),
                 availability.definitionVersion(),
                 availability.epoch(),
                 availability.status(),
@@ -222,13 +249,14 @@ public class CharacterEventGameplayService {
                         ? (receipt.content() == null
                                 ? Map.of()
                                 : receipt.content().titles())
-                        : (definition.presentation().sceneContent() == null
+                        : (presentation.sceneContent() == null
                                 ? Map.of()
-                                : definition.presentation().sceneContent().titles()));
+                                : presentation.sceneContent().titles()));
     }
 
-    private static Detail detail(Definition definition, Availability availability, Resolution receipt) {
-        var summary = summary(definition, availability, receipt);
+    private static Detail detail(
+            Presentation presentation, Definition definition, Availability availability, Resolution receipt) {
+        var summary = summary(presentation, definition, availability, receipt);
         if (availability.status() == Status.COMPLETED) {
             if (receipt == null) throw new EventProblem(ALREADY_COMPLETED);
             return new Detail(summary, null, List.of(), receipt);
@@ -237,11 +265,11 @@ public class CharacterEventGameplayService {
         checkVersion(availability.definitionVersion(), definition.version());
         return new Detail(
                 summary,
-                definition.presentation().introduction(),
-                definition.presentation().choices().stream()
+                presentation.introduction(),
+                presentation.choices().stream()
                         .map(choice -> new ChoiceView(choice.id(), choice.text()))
                         .toList(),
                 null,
-                definition.presentation().sceneContent());
+                presentation.sceneContent());
     }
 }

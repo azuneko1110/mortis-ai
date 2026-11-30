@@ -23,14 +23,24 @@ public class CharacterEventMemoryResolver {
     private static Map<String, Map<Outcome, String>> summaries() {
         var all = new HashMap<String, Map<Outcome, String>>();
         all.put(FirstPracticeCharacterEvent.ID, firstPracticeSummaries());
-        // Milestone version 1 choices map to identically named outcomes. A future version must opt in.
-        RelationshipMilestoneEvents.SUMMARIES.forEach((event, byChoice) -> {
+        // Milestone choices map to identically named outcomes. A future version must opt in.
+        RelationshipMilestoneEvents.LEGACY_SUMMARIES.forEach((event, byChoice) -> {
             var summaries = new HashMap<Outcome, String>();
             byChoice.forEach((choice, summary) ->
-                    summaries.put(new Outcome(RelationshipMilestoneEvents.VERSION, choice, choice), summary));
+                    summaries.put(new Outcome(RelationshipMilestoneEvents.LEGACY_VERSION, choice, choice), summary));
+            RelationshipMilestoneEvents.TEMPLATE_SUMMARIES
+                    .get(event)
+                    .forEach((slot, summary) ->
+                            summaries.put(new Outcome(RelationshipMilestoneEvents.VERSION, slot, slot), summary));
             all.put(event, Map.copyOf(summaries));
         });
         return Map.copyOf(all);
+    }
+
+    /** Scene-backed versions whose fixed summaries describe only the authored template scene. */
+    private static boolean requiresTemplateScene(String eventId, int version) {
+        return version == RelationshipMilestoneEvents.VERSION
+                && RelationshipMilestoneEvents.TEMPLATE_SUMMARIES.containsKey(eventId);
     }
 
     private static Map<Outcome, String> firstPracticeSummaries() {
@@ -57,12 +67,13 @@ public class CharacterEventMemoryResolver {
     }
 
     public String context(UUID character) {
-        // The primary key bounds this query to one row per supported event ID. No story text is selected.
+        // The primary keys bound this query to one row per supported event ID. No story text is selected.
         var memories = jdbc.sql("""
                 SELECT p.event_id, p.definition_version, p.choice_id, p.outcome_key,
-                       p.completed_at, p.resolution->>'completedAt' AS receipt_time
+                       p.completed_at, p.resolution->>'completedAt' AS receipt_time, s.source AS scene_source
                 FROM character_event_progress p
                 JOIN characters c ON c.id = p.character_id
+                LEFT JOIN character_event_scenes s ON s.attempt_id = p.attempt_id AND s.character_id = c.id
                 LEFT JOIN character_event_epochs e ON e.character_id = c.id
                 WHERE c.id = :character AND c.owner_id = :owner AND p.epoch = COALESCE(e.revision, 0)
                   AND p.event_id IN (:events) AND p.status = 'COMPLETED' AND p.choice_id IS NOT NULL
@@ -78,7 +89,10 @@ public class CharacterEventMemoryResolver {
                     String eventId = rs.getString("event_id");
                     var key = new Outcome(
                             rs.getInt("definition_version"), rs.getString("choice_id"), rs.getString("outcome_key"));
-                    String summary = SUMMARIES.get(eventId).get(key);
+                    String summary = requiresTemplateScene(eventId, key.version())
+                                    && !"TEMPLATE".equals(rs.getString("scene_source"))
+                            ? null
+                            : SUMMARIES.get(eventId).get(key);
                     Instant completed = rs.getTimestamp("completed_at").toInstant();
                     return summary != null && matchesCompletionTime(rs.getString("receipt_time"), completed)
                             ? new Memory(eventId, completed, summary)

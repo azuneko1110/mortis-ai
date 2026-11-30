@@ -703,6 +703,10 @@
             "format" : "int64",
             "minimum" : 0,
             "type" : "integer"
+          },
+          "language" : {
+            "pattern" : "en|zh-CN",
+            "type" : "string"
           }
         },
         "required" : [ "attemptId", "definitionVersion", "epoch" ],
