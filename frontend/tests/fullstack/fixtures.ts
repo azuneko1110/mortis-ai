@@ -62,7 +62,6 @@ export async function fixtureData(request: APIRequestContext) {
   ) as {
     accounts: Account[];
     pool: Account[][];
-    pilotCharacter: string | null;
   };
   return { ...value, directory: dir };
 }

@@ -37,7 +37,6 @@ export interface StateView {
     version: number;
     basicProgressionEnabled: boolean;
     basicProgressionEffective: boolean;
-    naturalEventInvitationsEnabled: boolean;
   };
 }
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -72,7 +71,6 @@ export function stateView(value: unknown): StateView {
     (e.mood === "NEUTRAL") !== (e.intensity === 0) ||
     !stateModes.includes(s.mode as StateMode) ||
     !version(s.version) ||
-    typeof s.naturalEventInvitationsEnabled !== "boolean" ||
     typeof s.basicProgressionEnabled !== "boolean" ||
     typeof s.basicProgressionEffective !== "boolean" ||
     s.basicProgressionEffective !==
@@ -99,7 +97,6 @@ export function stateView(value: unknown): StateView {
       version: s.version,
       basicProgressionEnabled: s.basicProgressionEnabled,
       basicProgressionEffective: s.basicProgressionEffective,
-      naturalEventInvitationsEnabled: s.naturalEventInvitationsEnabled,
     },
   };
 }
@@ -124,7 +121,6 @@ export function evaluations(value: unknown): Evaluation[] {
 }
 export interface StateInput {
   basicProgressionEnabled: boolean;
-  naturalEventInvitationsEnabled: boolean;
   familiarity: number;
   trust: number;
   stage: Stage;

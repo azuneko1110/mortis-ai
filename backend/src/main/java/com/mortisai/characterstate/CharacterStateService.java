@@ -51,7 +51,7 @@ public class CharacterStateService {
 
     private View read(UUID character) {
         var rows = jdbc.query(
-                "SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version,COALESCE(p.basic_enabled,FALSE) AS basic_enabled,COALESCE(s.natural_event_invitations_enabled,FALSE) AS natural_invitations FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id WHERE c.id=?",
+                "SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version,COALESCE(p.basic_enabled,FALSE) AS basic_enabled FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id WHERE c.id=?",
                 (rs, n) -> {
                     var relationshipAt = rs.getTimestamp("relationship_at");
                     var emotionAt = rs.getTimestamp("emotion_at");
@@ -74,8 +74,7 @@ public class CharacterStateService {
                                     Mode.valueOf(rs.getString("mode")),
                                     rs.getLong("settings_version"),
                                     rs.getBoolean("basic_enabled"),
-                                    rs.getBoolean("basic_enabled") && !"OFF".equals(rs.getString("mode")),
-                                    rs.getBoolean("natural_invitations")));
+                                    rs.getBoolean("basic_enabled") && !"OFF".equals(rs.getString("mode"))));
                 },
                 character);
         if (rows.isEmpty()) throw new ResourceNotFoundException("Character");
@@ -120,11 +119,6 @@ public class CharacterStateService {
         // write() already advanced the control boundary and invalidated pending work.
         // An absent optional field preserves the saved preference for older clients.
         if (input.basicProgressionEnabled() != null) progression.preference(character, input.basicProgressionEnabled());
-        if (input.naturalEventInvitationsEnabled() != null)
-            jdbc.update(
-                    "UPDATE character_state_settings SET natural_event_invitations_enabled=? WHERE character_id=?",
-                    input.naturalEventInvitationsEnabled(),
-                    character);
         return get(character);
     }
 
@@ -135,37 +129,11 @@ public class CharacterStateService {
         var before = get(character);
         check(before, versions.relationshipVersion(), versions.emotionVersion(), versions.settingsVersion());
         write(character, before, 0, 0, Stage.STRANGER, Mood.NEUTRAL, 0, Mode.MANUAL, false, true);
+        // The reset revision, which progression captures to discard work from before a reset. The table keeps its
+        // historical name from the retired event feature.
         jdbc.update(
                 "INSERT INTO character_event_epochs(character_id,revision) VALUES (?,1) ON CONFLICT(character_id) DO UPDATE SET revision=character_event_epochs.revision+1",
                 character);
-        jdbc.update("DELETE FROM character_event_progress WHERE character_id=?", character);
-        jdbc.update("DELETE FROM character_event_scenes WHERE character_id=?", character);
-        return get(character);
-    }
-    /** Validated relationship-only outcome; caller and receipt participate in the same transaction. */
-    @Transactional
-    public View applyEventProgression(
-            UUID character,
-            Versions versions,
-            Stage requiredStage,
-            int familiarityDelta,
-            int trustDelta,
-            Stage promotion) {
-        require(character, true);
-        ensure(character);
-        var before = get(character);
-        check(before, versions.relationshipVersion(), versions.emotionVersion(), versions.settingsVersion());
-        if (before.relationship().stage() != requiredStage
-                || familiarityDelta < -100
-                || familiarityDelta > 100
-                || trustDelta < -100
-                || trustDelta > 100) throw new InvalidReferenceException("Invalid event relationship outcome.");
-        Stage stage = promotion == null ? before.relationship().stage() : promotion;
-        if (promotion != null
-                && promotion.ordinal() != before.relationship().stage().ordinal() + 1)
-            throw new InvalidReferenceException("Event promotion must advance exactly one stage.");
-        writeRelationship(character, before.relationship(), familiarityDelta, trustDelta, stage, true);
-        progression.invalidate(character, false);
         return get(character);
     }
 
@@ -192,25 +160,20 @@ public class CharacterStateService {
                         rs.getLong(5)),
                 character);
         if (before.version() != version) throw new StateConflict();
-        return writeRelationship(character, before, familiarityDelta, trustDelta, before.stage(), false);
+        return writeRelationship(character, before, familiarityDelta, trustDelta);
     }
 
-    private BasicResult writeRelationship(
-            UUID character,
-            Relationship before,
-            int familiarityDelta,
-            int trustDelta,
-            Stage stage,
-            boolean forceVersion) {
+    private BasicResult writeRelationship(UUID character, Relationship before, int familiarityDelta, int trustDelta) {
         int familiarity = (int) Math.clamp((long) before.familiarity() + familiarityDelta, 0L, 100L);
         int trust = (int) Math.clamp((long) before.trust() + trustDelta, 0L, 100L);
+        var stage = promoted(before.stage(), familiarity, trust);
         try {
             validate(familiarity, trust, stage, Mood.NEUTRAL, 0);
             transition(before.stage(), stage, familiarity, trust);
         } catch (IllegalArgumentException error) {
             throw new InvalidReferenceException(error.getMessage());
         }
-        if (!forceVersion && familiarity == before.familiarity() && trust == before.trust())
+        if (familiarity == before.familiarity() && trust == before.trust() && stage == before.stage())
             return new BasicResult(0, 0, before.version());
         if (jdbc.update(
                         "UPDATE character_relationships SET familiarity=?,trust=?,stage=?,updated_at=?,version=version+1 WHERE character_id=? AND version=?",
@@ -285,14 +248,6 @@ public class CharacterStateService {
                         character,
                         before.settings().version())
                 != 1) throw new StateConflict();
-        if (reset)
-            jdbc.update(
-                    "UPDATE character_state_settings SET natural_event_invitations_enabled=FALSE WHERE character_id=?",
-                    character);
-        jdbc.update(
-                "UPDATE character_event_invitations SET status='EXPIRED',updated_at=? WHERE character_id=? AND status='OFFERED'",
-                now,
-                character);
         progression.invalidate(character, reset);
     }
 }

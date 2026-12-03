@@ -25,7 +25,6 @@ const sample = {
     version: 0,
     basicProgressionEnabled: false,
     basicProgressionEffective: false,
-    naturalEventInvitationsEnabled: false,
   },
 };
 test("character state response preserves distinct relationship emotion and mode while dropping unknown metadata", () => {
@@ -178,39 +177,4 @@ test("aborts, foreign character reads and failed reads never publish fabricated 
     else await run;
     assert.equal(reads, 1);
   }
-});
-test("independent invitation consent keeps bounded completion checks even while scoring is OFF", async () => {
-  let reads = 0;
-  const waits = [];
-  const value = {
-    ...sample,
-    settings: {
-      ...sample.settings,
-      mode: "OFF",
-      naturalEventInvitationsEnabled: true,
-    },
-  };
-  await refreshCompletedTurn({
-    characterId: sample.characterId,
-    signal: new AbortController().signal,
-    read: async () => {
-      reads++;
-      return value;
-    },
-    publish: () => {},
-    wait: async (ms) => waits.push(ms),
-  });
-  assert.equal(reads, 3);
-  assert.deepEqual(waits, [1500, 2500]);
-  assert.equal(stateView(value).settings.naturalEventInvitationsEnabled, true);
-  for (const invalid of [undefined, null, "true", 1])
-    assert.throws(() =>
-      stateView({
-        ...value,
-        settings: {
-          ...value.settings,
-          naturalEventInvitationsEnabled: invalid,
-        },
-      }),
-    );
 });

@@ -56,8 +56,7 @@ import tools.jackson.databind.node.ObjectNode;
             "springdoc.api-docs.version=openapi_3_1",
             "springdoc.paths-to-match=/api/**",
             "springdoc.writer-with-order-by-keys=true",
-            "mortis.progression.worker.enabled=false",
-            "mortis.events.invitations.worker.enabled=false"
+            "mortis.progression.worker.enabled=false"
         })
 @TestExecutionListeners(
         listeners = AuthenticatedFixture.class,

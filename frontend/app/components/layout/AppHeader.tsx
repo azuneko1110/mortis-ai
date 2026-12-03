@@ -8,12 +8,11 @@ import { useConversations } from "~/features/conversations/ConversationProvider"
 import { ConversationList } from "~/features/conversations/components/ConversationList";
 import { CharacterAvatar } from "~/features/characters/components/CharacterAvatar";
 import { portraitSources } from "~/features/portraits/model";
-import { CharacterEventEntry } from "~/features/character-events/CharacterEventEntry";
 import type { StateView } from "~/features/character-state/model";
 import { hasMoodToShow } from "~/features/character-state/mood";
+import { CompletedTurnRefresh } from "~/features/character-state/CompletedTurnRefresh";
 
 interface AppHeaderProps {
-  accountId: string;
   characterState?: StateView | null;
   sidebarOpen: boolean;
   mobileOpen: boolean;
@@ -22,7 +21,6 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({
-  accountId,
   characterState = null,
   sidebarOpen,
   mobileOpen,
@@ -138,11 +136,7 @@ export function AppHeader({
         )}
       </div>
       {character && history?.conversationId && !history.error && (
-        <CharacterEventEntry
-          key={`${accountId}:${character.id}`}
-          accountId={accountId}
-          characterId={character.id}
-        />
+        <CompletedTurnRefresh key={character.id} characterId={character.id} />
       )}
       <ConversationList
         actionsFor={history?.conversationId ?? null}

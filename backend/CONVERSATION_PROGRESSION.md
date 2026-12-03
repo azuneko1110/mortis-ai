@@ -2,7 +2,7 @@
 
 ## Relationship state persistence and lifecycle
 
-Familiarity, Trust, stage, mood, settings, event progress and progression history
+Familiarity, Trust, stage, mood, settings and progression history
 belong to the authenticated owner’s character. All conversations associated with
 that character share this state. The [state service](src/main/java/com/mortisai/characterstate/CharacterStateService.java)
 checks ownership through `OwnerAccess.character`. The [state tables](src/main/resources/db/migration/V6__add_character_state.sql)
@@ -17,40 +17,40 @@ can decay on read without changing the stored emotion, version or timestamp.
 - **[Delete a conversation](src/main/java/com/mortisai/conversation/ConversationService.java).** Its messages and generation receipts are removed.
   Source-turn reservations linked to those receipts also disappear. Completed
   evaluations and their applied changes survive. Deletion leaves the character’s
-  state rows, versions and timestamps intact, along with event receipts, invitations,
-  queued progression work and credited turns. The worker can finish eligible work
+  state rows, versions and timestamps intact, along with queued progression work
+  and credited turns. The worker can finish eligible work
   from derived facts after deletion.
 - **Reset character state.** The owner supplies the current relationship, emotion
   and settings versions. One transaction advances all three versions and restores
   Familiarity/Trust to 0/0, stage to STRANGER, mood/intensity to NEUTRAL/0 and
-  evaluation mode to MANUAL. It disables basic progression and invitations,
-  expires outstanding offers, clears event progress and advances the event reset
-  epoch. Old attempts cannot earn rewards in the new epoch. A previously
-  completed event can be played again once eligible. Trust pairing starts over.
-  Rolling credit limits, cooldown, recent repetition history and invitation rate
-  limits still apply.
+  evaluation mode to MANUAL. It disables basic progression and advances the reset
+  revision (stored in `character_event_epochs`, a name kept from the removed event
+  feature), so work captured before the reset cannot earn credit. Trust pairing
+  starts over. Rolling credit limits, cooldown and recent repetition history still
+  apply.
   The character, chats, memories, evaluation checkpoints and progression receipts
   survive. An in-flight generation retains its original scope, so it cannot restore
   pre-reset scores even if its reply completes later.
 - **Delete the character.** Its relationship, emotion, settings, memories,
-  evaluations, progression controls and ledger, event epoch and progress (including
-  choice receipts), invitation turns and offers cascade. Conversations detach
+  evaluations, progression controls, ledger and reset revision cascade. Conversations detach
   from the character and keep their message history.
 
 ## Ways relationship state can change
 
 | Mechanism               | Trigger and effect                                                                                                                                                                                           |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Manual adjustment       | The owner saves a versioned state edit. Scores, mood and stage changes are validated, including stage-transition rules.                                                                                      |
-| Basic progression       | With separate owner opt-in, eligible completed turns can earn Familiarity and Trust under deterministic rules. Scoring runs without a provider call and preserves stage and mood. OFF pauses it.             |
-| LLM-assisted evaluation | The owner explicitly requests a paid evaluation in saved LLM_ASSISTED mode. A validated proposal may adjust scores and mood. Ordinary chat completion never schedules semantic evaluation.                   |
-| Event completion        | A validated authored outcome can award scores or promote the stage. Replaying the same completed choice returns its receipt without awarding it twice.                                                       |
-| Natural invitation      | Separate owner consent, disabled by default, permits eligible turns to trigger an offer for a registered event in any evaluation mode. The owner chooses whether to accept. The offer itself awards nothing. |
+| Mechanism               | Trigger and effect                                                                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Manual adjustment       | The owner saves a versioned state edit. Scores, mood and stage changes are validated, including stage-transition rules.                                                                  |
+| Basic progression       | With separate owner opt-in, eligible completed turns can earn Familiarity and Trust under deterministic rules. Scoring runs without a provider call and preserves mood. OFF pauses it. |
+| LLM-assisted evaluation | The owner explicitly requests a paid evaluation in saved LLM_ASSISTED mode. A validated proposal may adjust scores and mood. Ordinary chat completion never schedules semantic evaluation. |
 
-The [event engine](CHARACTER_EVENTS.md#persistence-and-idempotency) owns attempt
-identity and replay rules. The [invitation guide](EVENT_INVITATIONS.md) covers
-consent, eligibility and acceptance. The chat event panel presents authored choices
-and results outside the conversation transcript.
+After a basic-progression credit or an applied LLM-assisted proposal, the stage
+advances one step when the new scores meet the next stage's minimum (10/5
+Acquaintance, 35/25 Familiar, 70/60 Close; see `CharacterState.promoted`).
+Automatic changes never demote and never skip a stage, so scores far above several
+minimums promote one stage per change. Manual edits keep explicit control and
+follow the same minimums through `CharacterState.transition`.
 
 ## Enablement and scope
 
@@ -229,15 +229,11 @@ of extending private representation retention. Polling must run for cleanup; an
 administratively paused worker delays physical cleanup until processing resumes.
 Routine diagnostics log exception classes only, without conversation content.
 
-## Event eligibility and dashboard updates
+## Stage promotion and dashboard updates
 
-Scores alone never change Stage or start/complete events. Existing event eligibility
-reads current scores, required Stage and prerequisites when queried. Thresholds
-remain 10/5 Acquaintance, 35/25 Familiar, 70/60 Close. Progression event completion
-remains the normal gameplay promotion path; existing advanced manual selection is
-still an explicit override. The default production catalog remains empty. The
-[First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)
-can be registered explicitly for one character UUID, without changing scoring rules.
+Scores promote the stage as described in
+[ways relationship state can change](#ways-relationship-state-can-change). Advanced
+manual selection remains an explicit override.
 
 The dashboard switch participates in its existing dirty-draft, Save/Refresh,
 conflict and Reset lifecycle. The saved status (Disabled / Enabled / Paused by OFF)

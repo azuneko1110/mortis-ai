@@ -48,7 +48,6 @@ import tools.jackson.databind.ObjectMapper;
         properties = {
             "mortis.security.cookie-secure=false",
             "mortis.progression.worker.enabled=false",
-            "mortis.events.invitations.worker.enabled=false",
             "mortis.memory.semantic-enabled=false",
             "mortis.llm.provider=anthropic",
             "mortis.anthropic.api-key=anthropic-fixture-only",

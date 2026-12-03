@@ -65,23 +65,10 @@ test("saved opt-in drives real asynchronous progression without extra provider c
       "Exploring ancient ruins beneath the silver desert reveals buried stories.",
     );
   await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Character Events", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Character events",
-    exact: true,
-  });
-  await expect(
-    dialog.getByRole("region", { name: "Current relationship" }),
-  ).toContainText("Familiarity: 10 · Trust: 10", { timeout: 10_000 });
-  await expect(
-    dialog.getByRole("region", { name: "Current relationship" }),
-  ).toContainText("Stranger");
-  await expect(dialog).toContainText(
-    "No character events are currently assigned to this character.",
-  );
-  await page.keyboard.press("Escape");
+  // Reaching the Acquaintance minimum (10/5) promotes the stage automatically.
+  await expect
+    .poll(async () => (await read()).relationship, { timeout: 10_000 })
+    .toMatchObject({ familiarity: 10, trust: 10, stage: "ACQUAINTANCE" });
   await expect(
     page.getByRole("article", { name: "Assistant message", exact: true }),
   ).toHaveCount(1);
@@ -137,13 +124,10 @@ test("saved opt-in drives real asynchronous progression without extra provider c
     })
   ).json();
   await page.goto(`/?conversation=${second.id}`);
-  await page
-    .getByRole("button", { name: "Character Events", exact: true })
-    .click();
-  await expect(
-    dialog.getByRole("region", { name: "Current relationship" }),
-  ).toContainText("Familiarity: 10 · Trust: 10");
-  await page.keyboard.press("Escape");
+  expect((await read()).relationship).toMatchObject({
+    familiarity: 10,
+    trust: 10,
+  });
   await page.goto(`/characters/${character.id}/state`);
   await expect(toggle).toBeChecked();
   await toggle.uncheck();
@@ -154,7 +138,7 @@ test("saved opt-in drives real asynchronous progression without extra provider c
   expect((await read()).relationship).toMatchObject({
     familiarity: 10,
     trust: 10,
-    stage: "STRANGER",
+    stage: "ACQUAINTANCE",
   });
   await toggle.check();
   await page.getByLabel("State evaluation mode").selectOption("OFF");

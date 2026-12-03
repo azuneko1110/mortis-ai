@@ -397,7 +397,8 @@ class CharacterStateIT {
         var committed = states.get(character);
         assertThat(committed.relationship().familiarity()).isEqualTo(10);
         assertThat(committed.relationship().trust()).isEqualTo(10);
-        assertThat(committed.relationship().stage()).isEqualTo(Stage.STRANGER);
+        // An applied evaluation that reaches the Acquaintance minimum (10/5) promotes one stage.
+        assertThat(committed.relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);
         var persisted = persistedState(character);
         jobs.complete(character, evaluation, proposal);
         assertThat(persistedState(character)).isEqualTo(persisted);

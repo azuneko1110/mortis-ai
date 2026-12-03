@@ -427,15 +427,9 @@ prompt assembly and rendering, while prose quality requires reviewing generated 
 
 See the [relationship state persistence and lifecycle contract](CONVERSATION_PROGRESSION.md#relationship-state-persistence-and-lifecycle)
 for ownership, cross-conversation persistence, reset, and evaluation guarantees.
-The [Character Event Engine Foundation](CHARACTER_EVENTS.md) documents the authenticated
-event/choice APIs, lifecycle, validated outcomes, idempotency, reset epochs, and
-explicit development fixture. A character-scoped Chat event panel presents choices
-and results. The [First Practice Together pilot](CHARACTER_EVENTS.md#first-practice-together-pilot-step-6a)
-requires an explicit enable flag and exact character UUID. Opt-in
-[relationship milestones](CHARACTER_EVENTS.md#relationship-milestones-all-characters)
-give every character a path to Acquaintance, Familiar and Close; the default catalog stays
-empty. Contextual invitations require a separate default-disabled owner preference; see
-[invitation setup, API and limits](EVENT_INVITATIONS.md).
+The stage advances automatically, one step at a time, when progression or an applied
+evaluation reaches the next stage's minimum scores; see
+[ways relationship state can change](CONVERSATION_PROGRESSION.md#ways-relationship-state-can-change).
 The [deterministic conversation progression guide](CONVERSATION_PROGRESSION.md)
 documents the durable scoring ledger, participation/anti-farming policy, reset/lock
 guarantees and default-disabled owner opt-in. Character State settings expose
@@ -703,7 +697,12 @@ V13 seals owner constraints and completion; V14 provides JDBC session tables;
 V15 adds optional character example dialogues; V16 adds character event progress
 and reset epochs; V17 adds stable choice resolution receipts; V18 adds opt-in
 deterministic conversation progression; V19 adds contextual event invitations;
-V20 adds per-attempt character event scenes.
+V20 adds per-attempt character event scenes. The character event feature was later
+removed without a migration: its V16–V20 tables and the
+`natural_event_invitations_enabled` column stay in the schema unused, except
+`character_event_epochs`, which still holds the reset revision, and
+`character_event_invitation_turns`, which still records generation request IDs retired
+by a complete reset.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
 COMPLETE ownership, a valid recorded initial administrator, constraints, and V20
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.

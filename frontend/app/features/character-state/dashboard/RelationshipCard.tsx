@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { Heart } from "lucide-react";
 import { Select } from "~/components/common/Select";
 import { BasicProgressionSettings } from "../BasicProgressionSettings";
-import { NaturalInvitationSettings } from "../NaturalInvitationSettings";
 import { stages, type Stage, type StateView } from "../model";
 import { card, type Draft, type UpdateDraft } from "./draft";
 
@@ -119,11 +118,6 @@ export function RelationshipCard({
         mode={draft.mode}
         saved={baseline.settings}
         onChange={(value) => update("basicProgressionEnabled", value)}
-      />
-      <NaturalInvitationSettings
-        enabled={draft.naturalEventInvitationsEnabled}
-        saved={baseline.settings.naturalEventInvitationsEnabled}
-        onChange={(value) => update("naturalEventInvitationsEnabled", value)}
       />
     </fieldset>
   );

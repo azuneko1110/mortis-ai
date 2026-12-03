@@ -228,5 +228,4 @@ test("the e2e REST fixture follows the backend API contract", async (t) => {
   await call("GET", `/api/v1/characters/${character.id}/state`);
   await call("GET", `/api/v1/conversations/${conversation.id}/summary`);
   await call("GET", `/api/v1/characters/${character.id}/portraits`);
-  await call("GET", `/api/v1/characters/${character.id}/events`);
 });

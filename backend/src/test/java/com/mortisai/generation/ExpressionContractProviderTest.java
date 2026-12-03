@@ -125,8 +125,7 @@ class ExpressionContractProviderTest {
                                 message("*Historical narration*\n\nHISTORY_ASSISTANT_KEEP", MessageRole.ASSISTANT),
                                 message("Just dialogue, please.", MessageRole.USER)),
                         "MEMORY_KEEP",
-                        state,
-                        "EVENT_KEEP")
+                        state)
                 .withSummary("SUMMARY_KEEP")
                 .withLore("LORE_KEEP");
         var before = List.copyOf(context.input());
@@ -192,7 +191,6 @@ class ExpressionContractProviderTest {
                                 "Relationship stage: " + stage,
                                 "Mood: CALM",
                                 "Respect boundaries",
-                                "EVENT_KEEP",
                                 "flat, matching tag pairs");
                 if (monologue) assertThat(instructions).contains("[thought]fictional thought[/thought]");
                 else

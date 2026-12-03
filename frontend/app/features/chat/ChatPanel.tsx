@@ -1,4 +1,3 @@
-import { CharacterEventHint } from "~/features/character-events/CharacterEventHint";
 import { Link } from "react-router";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useTranslation } from "react-i18next";
@@ -111,7 +110,6 @@ export function ChatPanel() {
           {t("chat.retryResponse")}
         </button>
       )}
-      <CharacterEventHint busy={isGenerating || loading} />
       {interrupted && (
         <InterruptedReplyNotice
           canRetry={canRetry}

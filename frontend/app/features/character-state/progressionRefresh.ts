@@ -63,10 +63,6 @@ export async function refreshCompletedTurn({
     const state = await read(signal);
     if (signal.aborted || state.characterId !== characterId) return;
     publish(state);
-    if (
-      !state.settings.basicProgressionEffective &&
-      !state.settings.naturalEventInvitationsEnabled
-    )
-      return;
+    if (!state.settings.basicProgressionEffective) return;
   }
 }

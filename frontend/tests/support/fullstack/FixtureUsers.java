@@ -32,12 +32,6 @@ public final class FixtureUsers {
                     jdbc.update("INSERT INTO app_users(id,email,normalized_email,password_hash,display_name,role,status) VALUES (?,?,?,?,?,?,'ACTIVE')", UUID.randomUUID(), email, email, InstallationPasswords.encoder().encode(new String(password)), name, email.startsWith("fullstack-a-") ? "ADMIN" : "MEMBER");
                 } finally { Arrays.fill(password, '\0'); }
             }
-            String pilot = System.getenv("MORTIS_FULLSTACK_PILOT_CHARACTER");
-            if (pilot != null) {
-                UUID id = UUID.fromString(pilot);
-                if (!id.toString().replace("-", "").equals(run)) throw new IllegalStateException();
-                jdbc.update("INSERT INTO characters(id,owner_id,name,description,personality,system_prompt,created_at,updated_at) SELECT ?,initial_admin_id,'Practice companion','','Enjoys patient guitar practice','Speak thoughtfully',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM installation_state WHERE singleton",id);
-            }
             new InstallationService(source).validate(true);
             System.out.println("Disposable fixture identity prepared.");
         } catch (Exception ignored) {
