@@ -37,8 +37,12 @@ public record CharacterResponse(String source, Format format, int headerEnd, Lis
         }
     }
 
-    public CharacterResponse {
-        segments = List.copyOf(segments);
+    // Eclipse JDT's workspace builder crashes when compiling the compact form of this constructor.
+    public CharacterResponse(String source, Format format, int headerEnd, List<Segment> segments) {
+        this.source = source;
+        this.format = format;
+        this.headerEnd = headerEnd;
+        this.segments = List.copyOf(segments);
     }
 
     public String visibleText() {
