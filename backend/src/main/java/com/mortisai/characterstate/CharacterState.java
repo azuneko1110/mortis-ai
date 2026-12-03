@@ -34,15 +34,7 @@ public final class CharacterState {
     public record Emotion(Mood mood, int intensity, Instant updatedAt, long version) {}
 
     public record Settings(
-            Mode mode,
-            long version,
-            boolean basicProgressionEnabled,
-            boolean basicProgressionEffective,
-            boolean naturalEventInvitationsEnabled) {
-        public Settings(Mode mode, long version, boolean enabled, boolean effective) {
-            this(mode, version, enabled, effective, false);
-        }
-
+            Mode mode, long version, boolean basicProgressionEnabled, boolean basicProgressionEffective) {
         public Settings(Mode mode, long version) {
             this(mode, version, false, false);
         }
@@ -65,33 +57,7 @@ public final class CharacterState {
             @NotNull @PositiveOrZero Long relationshipVersion,
             @NotNull @PositiveOrZero Long emotionVersion,
             @NotNull @PositiveOrZero Long settingsVersion,
-            Boolean basicProgressionEnabled,
-            Boolean naturalEventInvitationsEnabled) {
-        public Input(
-                Integer familiarity,
-                Integer trust,
-                Stage stage,
-                Mood mood,
-                Integer intensity,
-                Mode mode,
-                Long relationshipVersion,
-                Long emotionVersion,
-                Long settingsVersion,
-                Boolean basicProgressionEnabled) {
-            this(
-                    familiarity,
-                    trust,
-                    stage,
-                    mood,
-                    intensity,
-                    mode,
-                    relationshipVersion,
-                    emotionVersion,
-                    settingsVersion,
-                    basicProgressionEnabled,
-                    null);
-        }
-
+            Boolean basicProgressionEnabled) {
         public Input(
                 Integer familiarity,
                 Integer trust,
@@ -146,13 +112,24 @@ public final class CharacterState {
         };
     }
 
+    /**
+     * The stage after an automatic score change: one step up when the next stage's minimum is met, otherwise
+     * unchanged. Automatic changes never demote; manual edits use {@link #transition} instead.
+     */
+    public static Stage promoted(Stage stage, int familiarity, int trust) {
+        if (stage == Stage.CLOSE) return stage;
+        var next = Stage.values()[stage.ordinal() + 1];
+        var minimum = promotionMinimum(next);
+        return familiarity >= minimum.familiarity() && trust >= minimum.trust() ? next : stage;
+    }
+
     public static void transition(Stage before, Stage after, int familiarity, int trust) {
         if (Math.abs(before.ordinal() - after.ordinal()) > 1)
             throw new IllegalArgumentException("Stages change one step at a time");
         if (after.ordinal() <= before.ordinal()) return;
         var minimum = promotionMinimum(after);
         if (familiarity < minimum.familiarity() || trust < minimum.trust())
-            throw new IllegalArgumentException("Stage requires sufficient familiarity and trust plus manual selection");
+            throw new IllegalArgumentException("Stage requires sufficient familiarity and trust");
     }
 
     public static String context(View state) {
@@ -175,7 +152,7 @@ public final class CharacterState {
                 + "\nUse this recorded stage regardless of scores or dialogue. " + guidance
                 + "\nWithin this stage, familiarity shapes conversational ease; trust independently shapes willingness to confide."
                 + " Mood colors this moment only. Ground shared experiences in supplied history or memories."
-                + " Never enact or foreshadow gameplay events, grant rewards or change stage in dialogue."
+                + " Never grant rewards or change stage in dialogue."
                 + " These are fictional cues, not consciousness or a psychological assessment of the user."
                 + " Closeness never implies romance, exclusivity, sexual consent or obligations. Respect boundaries; avoid pressure or dependence.";
     }

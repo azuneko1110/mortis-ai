@@ -1,7 +1,6 @@
 package com.mortisai.generation;
 
 import com.mortisai.character.CharacterRepository;
-import com.mortisai.characterevent.CharacterEventMemoryResolver;
 import com.mortisai.characterstate.CharacterState;
 import com.mortisai.common.exception.ResourceNotFoundException;
 import com.mortisai.conversation.ConversationRepository;
@@ -16,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GenerationStore {
-    // Both marker types reserve the same owner-scoped generation identity.
+    // Both marker types reserve the same owner-scoped generation identity. Complete reset writes the first kind into
+    // character_event_invitation_turns, a table kept from the retired event feature as the retired-key registry.
     private static final String RETIRED_KEY = """
             SELECT generation_id FROM character_event_invitation_turns
                 WHERE generation_id=? AND owner_id=? AND status='DONE' AND completed_sequence IS NULL
@@ -58,7 +58,6 @@ public class GenerationStore {
             ConversationContextBuilder.Context context,
             UUID characterId) {}
 
-    private final com.mortisai.characterevent.EventInvitationService invitations;
     private final ConversationRepository conversations;
     private final CharacterRepository characters;
     private final MessageRepository messages;
@@ -70,7 +69,6 @@ public class GenerationStore {
     private final LlmSettings settings;
     private final com.mortisai.memory.MemoryService memories;
     private final com.mortisai.characterstate.CharacterStateService states;
-    private final CharacterEventMemoryResolver eventMemories;
 
     public GenerationStore(
             ConversationRepository conversations,
@@ -83,11 +81,7 @@ public class GenerationStore {
             com.mortisai.memory.MemoryService memories,
             com.mortisai.characterstate.CharacterStateService states,
             com.mortisai.progression.ProgressionScope progression,
-            com.mortisai.progression.ConversationProgressionStore progressionStore,
-            com.mortisai.characterevent.EventInvitationService invitations,
-            CharacterEventMemoryResolver eventMemories) {
-        this.eventMemories = eventMemories;
-        this.invitations = invitations;
+            com.mortisai.progression.ConversationProgressionStore progressionStore) {
         this.progression = progression;
         this.progressionStore = progressionStore;
         this.conversations = conversations;
@@ -140,7 +134,6 @@ public class GenerationStore {
             if (jdbc.queryForObject(
                     "SELECT EXISTS(" + RETIRED_KEY + ")", Boolean.class, requestId, owner, requestId, owner))
                 throw new GenerationFailure("stale");
-            invitations.capture(conversation.getCharacterId(), com.mortisai.security.CurrentUser.id(), requestId);
             var scope = progression.capture(conversation.getCharacterId(), com.mortisai.security.CurrentUser.id());
             user = service.create(conversationId, new MessageRequest(MessageRole.USER, content));
             messages.flush();
@@ -173,8 +166,7 @@ public class GenerationStore {
                         character,
                         history,
                         memories.context(character.getId()),
-                        CharacterState.context(states.get(character.getId())),
-                        eventMemories.context(character.getId()));
+                        CharacterState.context(states.get(character.getId())));
         return new Start(user, null, context, character == null ? null : character.getId());
     }
 
@@ -225,15 +217,6 @@ public class GenerationStore {
                 saved.createdAt(),
                 user.getContent(),
                 characterReply ? reply.participationText() : content);
-        long sequence = jdbc.queryForObject(
-                "SELECT completed_sequence FROM chat_generations WHERE request_id=?", Long.class, requestId);
-        invitations.completed(
-                conversation.getCharacterId(),
-                com.mortisai.security.CurrentUser.id(),
-                requestId,
-                sequence,
-                saved.createdAt(),
-                user.getContent());
         return saved.withPresentation(ReplyPresentation.from(reply, characterReply));
     }
     /** Discover without a conversation lock, then lock character -> conversation and recheck the association. */
@@ -253,17 +236,15 @@ public class GenerationStore {
 
     @Transactional
     public void fail(UUID conversationId, UUID requestId, boolean cancelled) {
-        int changed = jdbc.update(
+        jdbc.update(
                 "UPDATE chat_generations SET status=? WHERE request_id=? AND conversation_id=? AND status='running'",
                 cancelled ? "cancelled" : "failed",
                 requestId,
                 conversationId);
-        if (changed == 1) invitations.failed(requestId);
     }
 
     @Transactional
     public void recoverInterrupted() {
         jdbc.update("UPDATE chat_generations SET status='failed' WHERE status='running'");
-        invitations.recover();
     }
 }

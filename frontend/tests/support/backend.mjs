@@ -10,11 +10,6 @@ const memorySettings = new Map();
 const summaryRows = new Map(),
   summaryJobRows = new Map(),
   summaryEligible = new Map();
-const invitationRows = new Map();
-const eventCatalogs = new Map(),
-  eventProgress = new Map(),
-  eventEpochs = new Map();
-let eventRequests = [];
 const characterStates = new Map(),
   stateJobs = new Map();
 let characters = [],
@@ -155,11 +150,6 @@ createServer(async (req, res) => {
       summaryRows.clear();
       summaryJobRows.clear();
       summaryEligible.clear();
-      eventCatalogs.clear();
-      invitationRows.clear();
-      eventProgress.clear();
-      eventEpochs.clear();
-      eventRequests = [];
       characterStates.clear();
       stateJobs.clear();
       conversations = [];
@@ -174,15 +164,6 @@ createServer(async (req, res) => {
       summaryEligible.set(body.conversationId, body.count);
       return reply(200, {});
     }
-    if (path === "/__invitations" && req.method === "POST") {
-      invitationRows.set(body.characterId, body.invitation);
-      return reply(200, {});
-    }
-    if (path === "/__events" && req.method === "POST") {
-      eventCatalogs.set(body.characterId, body.events);
-      return reply(200, {});
-    }
-    if (path === "/__event-requests") return reply(200, eventRequests);
     if (path === "/__fault" && req.method === "POST") {
       faults.push(body);
       return reply(200, {});
@@ -685,197 +666,6 @@ createServer(async (req, res) => {
         selectedExpression,
       });
     }
-    const invitationRoute = path.match(
-      /^\/api\/v1\/characters\/([^/]+)\/events\/invitations(?:\/([^/]+)\/(accept|dismiss))?$/,
-    );
-    if (invitationRoute) {
-      const [, id, invitationId, action] = invitationRoute;
-      if (!characters.some((c) => c.id === id))
-        return fail(404, "resource_not_found");
-      const row = invitationRows.get(id),
-        epoch = eventEpochs.get(id) ?? 0;
-      const enabled =
-        characterStates.get(id)?.settings.naturalEventInvitationsEnabled;
-      if (!action && req.method === "GET")
-        return reply(200, {
-          invitation:
-            enabled && row?.epoch === epoch && row.status === "OFFERED"
-              ? row
-              : null,
-        });
-      if (req.method !== "POST" || Object.keys(body).length)
-        return fail(400, "validation_failed");
-      if (!row || row.id !== invitationId)
-        return fail(404, "resource_not_found");
-      if (row.epoch !== epoch || (!enabled && row.status === "OFFERED"))
-        return fail(409, "event_invitation_stale");
-      eventRequests.push({
-        characterId: id,
-        eventId: row.eventId,
-        action,
-        body,
-        invitationId,
-      });
-      if (action === "dismiss") {
-        if (!["OFFERED", "DISMISSED"].includes(row.status))
-          return fail(409, "event_invitation_stale");
-        row.status = "DISMISSED";
-        if (lateFault) return fail(lateFault.status, lateFault.code);
-        return reply(200, row);
-      }
-      const definition = (eventCatalogs.get(id) ?? []).find(
-        (d) => d.eventId === row.eventId,
-      );
-      const key = `${id}:${row.eventId}`,
-        old = eventProgress.get(key);
-      if (
-        !definition ||
-        !["OFFERED", "ACCEPTED"].includes(row.status) ||
-        (old && old.attemptId !== row.attemptId)
-      )
-        return fail(409, "event_invitation_stale");
-      if (!old)
-        eventProgress.set(key, {
-          status: "IN_PROGRESS",
-          attemptId: row.attemptId,
-        });
-      row.status = "ACCEPTED";
-      if (lateFault) return fail(lateFault.status, lateFault.code);
-      return reply(200, {
-        event: {
-          eventId: row.eventId,
-          title: definition.title,
-          definitionVersion: definition.definitionVersion ?? 1,
-          epoch,
-          status: "IN_PROGRESS",
-          available: false,
-          completed: false,
-          attemptId: row.attemptId,
-        },
-        introduction: definition.introduction,
-        choices: definition.choices.map(({ id, text }) => ({ id, text })),
-        resolution: null,
-        ...(definition.content ? { content: definition.content } : {}),
-      });
-    }
-    const eventRoute = path.match(
-      /^\/api\/v1\/characters\/([^/]+)\/events(?:\/([^/]+)(?:\/(start|choices))?)?$/,
-    );
-    if (eventRoute) {
-      const [, id, eventId, action] = eventRoute;
-      if (!characters.some((c) => c.id === id))
-        return fail(404, "resource_not_found");
-      const catalog = eventCatalogs.get(id) ?? [];
-      const epoch = eventEpochs.get(id) ?? 0;
-      const view = (definition) => {
-        const progress = eventProgress.get(`${id}:${definition.eventId}`);
-        const status = progress?.status ?? definition.status ?? "AVAILABLE";
-        return {
-          eventId: definition.eventId,
-          title: definition.title,
-          ...(definition.content
-            ? {
-                titles: Object.fromEntries(
-                  Object.entries(definition.content.locales).map(
-                    ([key, value]) => [key, value.title],
-                  ),
-                ),
-              }
-            : {}),
-          definitionVersion: definition.definitionVersion ?? 1,
-          epoch,
-          status,
-          available: status === "AVAILABLE",
-          completed: status === "COMPLETED",
-          attemptId: progress?.attemptId ?? null,
-        };
-      };
-      if (!eventId && req.method === "GET")
-        return reply(200, catalog.map(view));
-      const definition = catalog.find((item) => item.eventId === eventId);
-      if (!definition) return fail(404, "event_not_found");
-      const event = view(definition),
-        progress = eventProgress.get(`${id}:${eventId}`);
-      const detail = () => ({
-        event: view(definition),
-        introduction:
-          view(definition).status === "IN_PROGRESS"
-            ? definition.introduction
-            : null,
-        choices:
-          view(definition).status === "IN_PROGRESS"
-            ? definition.choices.map(({ id, text }) => ({ id, text }))
-            : [],
-        resolution: progress?.resolution ?? null,
-        ...(view(definition).status === "IN_PROGRESS" && definition.content
-          ? { content: definition.content }
-          : {}),
-      });
-      if (!action && req.method === "GET") return reply(200, detail());
-      eventRequests.push({ characterId: id, eventId, action, body });
-      if (body.epoch !== epoch) return fail(409, "event_stale_attempt");
-      if (body.definitionVersion !== event.definitionVersion)
-        return fail(409, "event_definition_mismatch");
-      if (action === "start") {
-        if (progress && progress.attemptId !== body.attemptId)
-          return fail(409, "event_stale_attempt");
-        if (!progress && event.status !== "AVAILABLE")
-          return fail(409, "event_locked");
-        if (!progress)
-          eventProgress.set(`${id}:${eventId}`, {
-            status: "IN_PROGRESS",
-            attemptId: body.attemptId,
-          });
-        if (lateFault) return fail(lateFault.status, lateFault.code);
-        return reply(200, { ...detail(), event: view(definition) });
-      }
-      if (!progress || progress.attemptId !== body.attemptId)
-        return fail(409, "event_stale_attempt");
-      if (progress.resolution) {
-        if (progress.resolution.choiceId !== body.choiceId)
-          return fail(409, "event_resolution_conflict");
-        return reply(200, progress.resolution);
-      }
-      const choice = definition.choices.find(
-        (choice) => choice.id === body.choiceId,
-      );
-      if (!choice) return fail(400, "event_invalid_choice");
-      const before = characterStates.get(id);
-      const relationship = {
-        ...before.relationship,
-        familiarity: Math.min(
-          100,
-          before.relationship.familiarity + choice.familiarity,
-        ),
-        trust: Math.min(100, before.relationship.trust + choice.trust),
-        stage: choice.stage ?? before.relationship.stage,
-        updatedAt: now(),
-        version: before.relationship.version + 1,
-      };
-      characterStates.set(id, { ...before, relationship });
-      const receipt = {
-        characterId: id,
-        eventId,
-        title: definition.title,
-        definitionVersion: event.definitionVersion,
-        epoch,
-        attemptId: progress.attemptId,
-        status: "COMPLETED",
-        choiceId: choice.id,
-        outcomeId: choice.outcomeId,
-        narration: choice.narration ?? null,
-        ...(choice.content ? { content: choice.content } : {}),
-        familiarityChange:
-          relationship.familiarity - before.relationship.familiarity,
-        trustChange: relationship.trust - before.relationship.trust,
-        relationship,
-        completedAt: now(),
-      };
-      progress.status = "COMPLETED";
-      progress.resolution = receipt;
-      if (lateFault) return fail(lateFault.status, lateFault.code);
-      return reply(200, receipt);
-    }
     const stateRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations))?$/,
     );
@@ -904,7 +694,6 @@ createServer(async (req, res) => {
           version: 0,
           basicProgressionEnabled: false,
           basicProgressionEffective: false,
-          naturalEventInvitationsEnabled: false,
         },
       });
       const current = characterStates.get(id) ?? initial();
@@ -923,11 +712,6 @@ createServer(async (req, res) => {
       )
         return fail(409, "state_conflict");
       const reset = resource === "reset" || Boolean(completeReset);
-      if (reset) {
-        eventEpochs.set(id, (eventEpochs.get(id) ?? 0) + 1);
-        for (const key of eventProgress.keys())
-          if (key.startsWith(id + ":")) eventProgress.delete(key);
-      }
       if (
         !reset &&
         ((body.mood === "NEUTRAL") !== (body.intensity === 0) ||
@@ -954,10 +738,6 @@ createServer(async (req, res) => {
         settings: {
           mode: reset ? "MANUAL" : body.mode,
           version: current.settings.version + 1,
-          naturalEventInvitationsEnabled: reset
-            ? false
-            : (body.naturalEventInvitationsEnabled ??
-              current.settings.naturalEventInvitationsEnabled),
           basicProgressionEnabled: reset
             ? false
             : (body.basicProgressionEnabled ??
@@ -988,7 +768,6 @@ createServer(async (req, res) => {
         memories = memories.filter((memory) => memory.characterId !== id);
         memorySettings.delete(id);
         stateJobs.delete(id);
-        invitationRows.delete(id);
         return reply(200, removed);
       }
       return reply(200, saved);

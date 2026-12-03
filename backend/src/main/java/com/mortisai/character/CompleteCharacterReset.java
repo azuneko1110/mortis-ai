@@ -30,8 +30,9 @@ public class CompleteCharacterReset {
                 character,
                 owner);
 
-        // Reuse the unique generation identity on invitation captures. A DONE capture
-        // without a completion sequence is a retired key: no work, matches or cooldown.
+        // Retire this character's generation identities so their request IDs cannot be replayed. The registry is the
+        // invitation-capture table kept from the retired event feature: a DONE row without a completion sequence is a
+        // retired key. The UPDATE below also retires any capture rows written before events were removed.
         jdbc.update("""
                 INSERT INTO character_event_invitation_turns
                     (generation_id, character_id, owner_id, epoch, settings_version, enabled, status)
@@ -48,7 +49,6 @@ public class CompleteCharacterReset {
                     epoch=0, settings_version=0, completed_sequence=NULL, completed_at=NULL
                 WHERE character_id=? AND owner_id=? AND (status<>'DONE' OR completed_sequence IS NOT NULL)
                 """, character, owner);
-        jdbc.update("DELETE FROM character_event_invitations WHERE character_id=? AND owner_id=?", character, owner);
         // Only discard a progression identity after its own retired capture is durable.
         // A different character may already own the unique invitation capture for this key.
         jdbc.update("""

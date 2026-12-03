@@ -6,7 +6,6 @@ import static org.awaitility.Awaitility.await;
 
 import com.mortisai.character.CharacterService;
 import com.mortisai.character.dto.CharacterRequest;
-import com.mortisai.characterevent.*;
 import com.mortisai.characterstate.*;
 import com.mortisai.common.exception.*;
 import com.mortisai.conversation.*;
@@ -122,20 +121,6 @@ class ConversationProgressionIT {
                 }
             };
         }
-
-        @Bean
-        CharacterEvent.Definition progressionEvent() {
-            return new CharacterEvent.Definition(
-                    "basic-threshold",
-                    1,
-                    null,
-                    Stage.STRANGER,
-                    10,
-                    10,
-                    Set.of(),
-                    CharacterEvent.Type.RELATIONSHIP_PROGRESSION,
-                    Map.of("done", new CharacterEvent.Outcome(1, 1, Stage.ACQUAINTANCE)));
-        }
     }
 
     static class Calls implements LlmProvider {
@@ -183,9 +168,6 @@ class ConversationProgressionIT {
 
     @Autowired
     StateEvaluationStore evaluations;
-
-    @Autowired
-    CharacterEventService events;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -379,8 +361,6 @@ class ConversationProgressionIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression", Integer.class))
                 .isZero();
         scores(c, 10, 10, Mode.MANUAL);
-        var event = events.start(c, "basic-threshold", 0, UUID.randomUUID());
-        events.complete(c, "basic-threshold", 0, event.attemptId(), "done");
         turn(c, 1);
         drain();
         var earned = states.get(c).relationship();
@@ -391,7 +371,7 @@ class ConversationProgressionIT {
         assertThat(store.process(claim)).isFalse();
         assertThat(row(pending).get("status")).isEqualTo("STALE");
         assertThat(states.get(c).relationship().familiarity()).isEqualTo(earned.familiarity());
-        assertThat(events.get(c, "basic-threshold").status()).isEqualTo(CharacterEvent.Status.COMPLETED);
+        assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);
         savePreference(c, true, Mode.MANUAL);
         drain();
         assertThat(states.get(c).relationship().familiarity()).isEqualTo(earned.familiarity());
@@ -544,11 +524,16 @@ class ConversationProgressionIT {
         assertThat(states.get(c).relationship().trust()).isEqualTo(100);
         assertThat(row(second).get("familiarity_change")).isEqualTo(0);
         assertThat(row(second).get("trust_change")).isEqualTo(1);
+        // Each credit at the caps can still promote one stage until CLOSE.
+        later();
+        turn(c, 2);
+        drain();
+        assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.CLOSE);
         long version = states.get(c).relationship().version();
         later();
-        UUID third = turn(c, 2);
+        UUID fourth = turn(c, 3);
         drain();
-        assertThat(row(third).get("credited")).isEqualTo(true);
+        assertThat(row(fourth).get("credited")).isEqualTo(true);
         assertThat(states.get(c).relationship().version()).isEqualTo(version);
     }
 
@@ -810,38 +795,44 @@ class ConversationProgressionIT {
     }
 
     @Test
-    void manualWritesAndEventRewardsInvalidateOlderPendingWork() {
+    void manualWritesInvalidateOlderPendingWork() {
         UUID c = character();
         enabled(c, true);
         UUID id = turn(c, 0);
         scores(c, 10, 10, Mode.MANUAL);
         drain();
         assertThat(row(id).get("status")).isEqualTo("STALE");
+        assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.STRANGER);
         UUID next = turn(c, 1);
-        var event = events.start(c, "basic-threshold", 0, UUID.randomUUID());
-        events.complete(c, "basic-threshold", 0, event.attemptId(), "done");
         drain();
-        assertThat(row(next).get("status")).isEqualTo("STALE");
+        assertThat(row(next).get("credited")).isEqualTo(true);
         assertThat(states.get(c).relationship().familiarity()).isEqualTo(11);
         assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);
     }
 
     @Test
-    void basicThresholdsOnlyUnlockEventsAndPromotionStillRequiresEventCompletion() {
+    void basicProgressionPromotesOneStageWhenTheNextMinimumIsReached() {
         UUID c = character();
-        scores(c, 9, 9, Mode.MANUAL);
+        scores(c, 8, 9, Mode.MANUAL);
         enabled(c, true);
         turn(c, 0);
         drain();
-        assertThat(events.get(c, "basic-threshold").status()).isEqualTo(CharacterEvent.Status.LOCKED);
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(9);
+        assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.STRANGER);
         later();
         turn(c, 1);
         drain();
-        assertThat(events.get(c, "basic-threshold").status()).isEqualTo(CharacterEvent.Status.AVAILABLE);
-        assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.STRANGER);
-        var event = events.start(c, "basic-threshold", 0, UUID.randomUUID());
-        events.complete(c, "basic-threshold", 0, event.attemptId(), "done");
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(10);
         assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);
+
+        // Scores far above every minimum still advance one stage per change.
+        var view = states.get(c);
+        states.update(c, input(view, 99, 99, Stage.ACQUAINTANCE, Mode.MANUAL));
+        enabled(c, true);
+        later();
+        turn(c, 2);
+        drain();
+        assertThat(states.get(c).relationship().stage()).isEqualTo(Stage.FAMILIAR);
     }
 
     @Test
@@ -1098,27 +1089,6 @@ class ConversationProgressionIT {
     }
 
     @Test
-    void eventRewardRacingBasicProcessingIsNeverOverwrittenOrDuplicated() throws Exception {
-        UUID c = character();
-        scores(c, 10, 10, Mode.MANUAL);
-        enabled(c, true);
-        turn(c, 0);
-        var work = store.claimNext();
-        var event = events.start(c, "basic-threshold", 0, UUID.randomUUID());
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = pool.submit(() -> store.process(work));
-            var second = pool.submit(
-                    CurrentUser.callable(() -> events.complete(c, "basic-threshold", 0, event.attemptId(), "done")));
-            first.get(10, TimeUnit.SECONDS);
-            second.get(10, TimeUnit.SECONDS);
-        }
-        var after = states.get(c);
-        assertThat(after.relationship().stage()).isEqualTo(Stage.ACQUAINTANCE);
-        assertThat(after.relationship().trust()).isEqualTo(11);
-        assertThat(after.relationship().familiarity()).isBetween(11, 12);
-    }
-
-    @Test
     void actualStreamingCompletionQueuesBasicWorkAndReplayMakesNoAdditionalProviderRequest() {
         UUID c = character();
         enabled(c, true);
@@ -1235,8 +1205,6 @@ class ConversationProgressionIT {
                 portrait.toString());
 
         scores(c, 10, 10, Mode.MANUAL);
-        var attempt = events.start(c, "basic-threshold", 0, UUID.randomUUID());
-        events.complete(c, "basic-threshold", 0, attempt.attemptId(), "done");
         enabled(c, true);
         UUID credited = turn(c, 0);
         drain();
@@ -1273,8 +1241,6 @@ class ConversationProgressionIT {
         assertThat(store.process(claim)).isFalse();
         assertThatThrownBy(() -> generations.complete(old, inFlight, ASSISTANT))
                 .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> events.complete(c, "basic-threshold", 0, attempt.attemptId(), "done"))
-                .isInstanceOf(EventConflict.class);
         UUID fresh = conversation(c);
         assertThat(http.postForEntity(path, expected, String.class)
                         .getStatusCode()
@@ -1344,14 +1310,12 @@ class ConversationProgressionIT {
     }
 
     @Test
-    void completeResetRetiresCreditWhenAnotherCharacterOwnsTheInvitationCapture() {
+    void completeResetRetiresAKeyFirstUsedByAnotherCharacter() {
         UUID a = character(), b = character(), client = UUID.randomUUID();
         UUID first = conversation(a), key = generations.key(first, client);
         generations.begin(first, key, TEXTS.get(0));
         generations.complete(first, key, ASSISTANT);
         conversations.delete(first);
-        var originalCapture =
-                jdbc.queryForMap("SELECT * FROM character_event_invitation_turns WHERE generation_id=?", key);
 
         enabled(b, true);
         UUID second = conversation(b);
@@ -1361,8 +1325,12 @@ class ConversationProgressionIT {
         drain();
         assertThat(row(key).get("credited")).isEqualTo(true);
         completeReset.reset(b, versions(states.get(b)));
-        assertThat(jdbc.queryForMap("SELECT * FROM character_event_invitation_turns WHERE generation_id=?", key))
-                .isEqualTo(originalCapture);
+        assertThat(jdbc.queryForMap(
+                        "SELECT character_id,status,completed_sequence FROM character_event_invitation_turns WHERE generation_id=?",
+                        key))
+                .containsEntry("character_id", b)
+                .containsEntry("status", "DONE")
+                .containsEntry("completed_sequence", null);
         enabled(b, true);
         UUID fresh = conversation(b);
         assertThatThrownBy(() -> generations.begin(fresh, generations.key(fresh, client), TEXTS.get(1)))

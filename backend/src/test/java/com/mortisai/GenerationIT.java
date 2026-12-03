@@ -53,11 +53,7 @@ import tools.jackson.databind.ObjectMapper;
         classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-            "mortis.openai.timeout-seconds=5",
-            "mortis.progression.worker.enabled=false",
-            "mortis.events.invitations.worker.enabled=false"
-        })
+        properties = {"mortis.openai.timeout-seconds=5", "mortis.progression.worker.enabled=false"})
 @Import({GenerationIT.Fakes.class, AuthTestConfiguration.class})
 class GenerationIT {
     @Container
@@ -299,11 +295,6 @@ class GenerationIT {
                         Integer.class,
                         internal))
                 .isZero();
-        assertThat(jdbc.queryForMap(
-                        "SELECT status,completed_sequence FROM character_event_invitation_turns WHERE generation_id=?",
-                        internal))
-                .containsEntry("status", "STALE")
-                .containsEntry("completed_sequence", null);
         org.mockito.Mockito.verify(memoryWorker, org.mockito.Mockito.never()).submit(internal);
 
         provider.chunks = List.of("[[mortis-expression:v1]]\n[narration]雨。❤️[/narration]");

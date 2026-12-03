@@ -9,7 +9,7 @@ import {
   type CompletedTurn,
 } from "./progressionRefresh";
 
-/** Mounted in the current character's header entry, independent of dialog visibility. */
+/** Mounted once per current character conversation through `CompletedTurnRefresh` in the header. */
 export function useProgressionRefresh(characterId: string) {
   const session = useProtectedSession();
   const scope = session?.signal;
@@ -51,8 +51,8 @@ export function useProgressionRefresh(characterId: string) {
         },
         publish: (state) => notifyConfirmedState({ state, scope }),
       }).catch(() => {
-        // Scoring delay/failure is not a chat failure. Opening Events or the
-        // dashboard still performs an authoritative read and offers normal retry.
+        // Scoring delay/failure is not a chat failure. Opening the dashboard
+        // still performs an authoritative read and offers normal retry.
       });
     };
     window.addEventListener(completedCharacterTurn, listener);

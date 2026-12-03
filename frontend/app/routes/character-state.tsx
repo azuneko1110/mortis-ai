@@ -118,12 +118,6 @@ export async function action({ params, request }: Route.ActionArgs) {
             !stateModes.includes(mode)
           )
             throw new ApiError("validation", 400);
-          const naturalValues = form.getAll("naturalEventInvitationsEnabled");
-          if (
-            naturalValues.length !== 1 ||
-            !["true", "false"].includes(naturalValues[0])
-          )
-            throw new ApiError("validation", 400);
           const basicValues = form.getAll("basicProgressionEnabled");
           if (
             basicValues.length !== 1 ||
@@ -135,7 +129,6 @@ export async function action({ params, request }: Route.ActionArgs) {
             {
               ...versions,
               basicProgressionEnabled: basicValues[0] === "true",
-              naturalEventInvitationsEnabled: naturalValues[0] === "true",
               familiarity: integer("familiarity", 100),
               trust: integer("trust", 100),
               stage,

@@ -21,10 +21,6 @@ export default [
     "routes/character-state-read.ts",
   ),
   route(
-    "resources/character-events/:characterId",
-    "routes/character-events.ts",
-  ),
-  route(
     "resources/conversations/:conversationId/export",
     "routes/conversation-export.ts",
   ),

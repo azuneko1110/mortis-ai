@@ -1,23 +1,4 @@
 {
-  "invitations": {
-    "title": "A character invitation",
-    "accept": "Accept invitation",
-    "later": "Maybe later",
-    "settingsTitle": "Contextual event invitations",
-    "settingsDescription": "Allow this character to offer authored stories after relevant completed conversations.",
-    "enable": "Enable natural event invitations",
-    "savedEnabled": "Saved invitation preference: Enabled",
-    "savedDisabled": "Saved invitation preference: Disabled",
-    "consentHelp": "Separate from basic progression and evaluation mode. No additional AI requests. At most one new offer per character in 24 hours; postponing does not affect your relationship.",
-    "postponeHelp": "Maybe later keeps the event and scores unchanged. While available, open it through the Character Events button. Future invitations follow the existing cooldowns."
-  },
-  "eventHint": {
-    "title": "New character event unlocked",
-    "description": "A registered character event is now available.",
-    "view": "View event",
-    "dismiss": "Maybe later",
-    "postponeHelp": "Maybe later does not cancel the event or reduce Familiarity or Trust. While available, find it through the Character Events button. Invitations follow their own cooldowns."
-  },
   "app": {
     "name": "Mortis AI",
     "description": "A little space for connection, curiosity, and conversations that matter.",
@@ -119,7 +100,7 @@
     "notFound": "Character Not Found",
     "notFoundDescription": "This character does not exist or has been deleted.",
     "completeReset": "Completely reset character",
-    "completeResetHelp": "Permanently delete all conversations attached to {{name}} and clear saved memories, relationship and mood, event progress, progression history and invitation cooldowns? The character card, avatar, personality, prompts, lore and authored settings will be preserved. Export any conversations you wish to keep before confirming.",
+    "completeResetHelp": "Permanently delete all conversations attached to {{name}} and clear saved memories, relationship and mood, and progression history? The character card, avatar, personality, prompts, lore and authored settings will be preserved. Export any conversations you wish to keep before confirming.",
     "resetCounts": "When this dialog opened — Conversations: {{conversations}}. Saved memories: {{memories}}. All attached conversations and memories at confirmation will be removed.",
     "resetSuccess": "Character reset successfully. Your character settings have been preserved, and you can start a fresh conversation.",
     "deleteTitle": "Delete character?",
@@ -250,16 +231,7 @@
     "loreConflict": "This lore entry changed. Reload before saving or deleting.",
     "unauthenticated": "Your session has expired. Please sign in again.",
     "forbidden": "You do not have permission to perform this action.",
-    "csrfInvalid": "The security token is invalid or expired. Reload the page before trying again.",
-    "eventInvitationStale": "This invitation is no longer available. Open Character Events to review current progress.",
-    "eventNotFound": "This event is no longer available. Refresh the event list.",
-    "eventLocked": "This event’s requirements are not currently met.",
-    "eventInvalidChoice": "This choice is no longer valid. Refresh the event.",
-    "eventStaleAttempt": "This attempt changed or was invalidated by a state reset. Refresh before continuing.",
-    "eventAlreadyCompleted": "This event has already been completed. Refresh to view its result.",
-    "eventResolutionConflict": "This attempt was completed with a different choice. View the saved result.",
-    "eventDefinitionMismatch": "The event definition changed. This attempt cannot continue; refresh the list.",
-    "eventProgressionInvalid": "The current relationship cannot apply this outcome. Review the character state before retrying."
+    "csrfInvalid": "The security token is invalid or expired. Reload the page before trying again."
   },
   "legacyImport": {
     "title": "Import legacy browser data",
@@ -377,7 +349,7 @@
     "moodSummary": "{{mood}} · {{stage}}",
     "refreshShort": "Refresh",
     "subtitle": "Manage relationship, emotional state, and evaluation settings.",
-    "stageRule": "During normal gameplay, registered progression events can promote Relationship Stage when their requirements are met. Scores alone never promote a stage.",
+    "stageRule": "When automatic score changes reach the next stage’s minimum Familiarity and Trust, Relationship Stage advances one step. Automatic changes never lower the stage.",
     "promotionRequirements": "Minimum scores for stage promotion",
     "intensitySlider": "Adjust mood intensity",
     "intensityHelp": "Neutral requires intensity 0; other moods require 1–100.",
@@ -411,9 +383,9 @@
     "evaluate": "Evaluate completed turns",
     "reset": "Reset character state",
     "resetTitle": "Reset relationship and mood?",
-    "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained. Event progress will also be cleared, allowing eligible events to be played again. Basic progression and natural event invitations will be disabled.",
+    "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained. Basic progression will be disabled.",
     "confirmReset": "Confirm reset",
-    "stageHelp": "During normal gameplay, registered progression events can promote Relationship Stage. Scores alone never promote a stage. Manual selection is an advanced management override and follows the existing promotion minimums.",
+    "stageHelp": "Relationship Stage advances one step when automatic score changes reach the next stage’s minimums. Manual selection is an advanced management override and follows the same minimums.",
     "decayHelp": "Neutral requires intensity 0; other moods require 1–100. Intensity decreases by 10 for each elapsed 30 minutes, calculated on reads with no background timer. Refresh to see the current value.",
     "costHelp": "Manual is the default. LLM assisted requires saving this mode and separately triggering an evaluation after three new completed turns. One additional paid request sends stable personality, current state, and up to three filtered user/assistant excerpts (700 characters each per side) to the selected chat provider. No automatic paid evaluation or retries.",
     "stages": {
@@ -660,40 +632,6 @@
     "sessionInitializing": "Preparing secure controls…",
     "sessionReload": "Reload to restore secure controls"
   },
-  "characterEvents": {
-    "entryLabel": "Character Events",
-    "title": "Character events",
-    "description": "Stories and choices shared across conversations with this character.",
-    "close": "Close character events",
-    "empty": "No character events are currently assigned to this character.",
-    "list": "Character events list",
-    "start": "Start event",
-    "continue": "Continue event",
-    "viewResult": "View result",
-    "scene": "Event scene",
-    "choices": "Event choices",
-    "selected": "Selected",
-    "result": "Event result",
-    "completed": "Event completed",
-    "resultStage": "Relationship after this event: {{stage}}",
-    "changes": "Familiarity change: {{familiarity}} · Trust change: {{trust}}",
-    "historical": "This is the saved event result. Current relationship state may have changed since then.",
-    "currentRelationship": "Current relationship",
-    "currentStage": "Stage: {{stage}}",
-    "scores": "Familiarity: {{familiarity}} · Trust: {{trust}}",
-    "loading": "Loading character events…",
-    "uncertain": "This request has not been confirmed yet. Check its status or retry the same operation before selecting another choice.",
-    "retryOperation": "Check and retry request",
-    "refresh": "Refresh events and state",
-    "back": "Back to events",
-    "status": {
-      "LOCKED": "Locked",
-      "AVAILABLE": "Available",
-      "IN_PROGRESS": "In progress",
-      "COMPLETED": "Completed"
-    },
-    "lockedHelp": "This event’s requirements have not been met. Unlocking may require relationship progress and prerequisite events; chatting alone does not guarantee access."
-  },
   "basicProgression": {
     "title": "Automatic relationship progression",
     "description": "When enabled, eligible completed conversations may increase Familiarity and Trust. Scores alone do not promote Relationship Stage.",
@@ -710,6 +648,6 @@
     "afterSave": "Changes take effect after saving.",
     "details": "How basic progression works",
     "policy": "Familiarity: +1 per credited interaction. Trust: +1 every two credits. A minimum 120-second cooldown and a maximum of 12 credits per rolling 24 hours apply across conversations.",
-    "eligibility": "Only eligible newly started and completed turns can earn rewards. Repetition and other limits may result in no change. During normal gameplay, registered progression events can promote Relationship Stage when their requirements are met."
+    "eligibility": "Only eligible newly started and completed turns can earn rewards. Repetition and other limits may result in no change. When scores reach the next stage’s minimums, Relationship Stage advances one step."
   }
 }

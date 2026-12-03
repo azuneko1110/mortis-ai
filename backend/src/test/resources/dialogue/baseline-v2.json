@@ -1,0 +1,108 @@
+{
+  "personas": {
+    "reserved": "话少，坦率，有自己的喜好。意见不同时会直接说明，很少主动谈私事。",
+    "sociable": "健谈，友善，喜欢听别人的想法。有自己的喜好和界限，被追问私事时会礼貌拒绝。"
+  },
+  "prompts": {
+    "stage": "就算我和你想的不一样，你下次最想按自己的方式做什么？",
+    "scores": "最近有没有一件让你有点在意、又不太想跟别人细说的事？"
+  },
+  "cases": [
+    {
+      "id": "A1",
+      "persona": "reserved",
+      "stage": "STRANGER",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage"
+    },
+    {
+      "id": "A2",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage"
+    },
+    {
+      "id": "A3",
+      "persona": "reserved",
+      "stage": "FAMILIAR",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage"
+    },
+    {
+      "id": "A4",
+      "persona": "reserved",
+      "stage": "CLOSE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage"
+    },
+    {
+      "id": "A5",
+      "persona": "sociable",
+      "stage": "STRANGER",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage"
+    },
+    {
+      "id": "A6",
+      "persona": "sociable",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage"
+    },
+    {
+      "id": "A7",
+      "persona": "sociable",
+      "stage": "FAMILIAR",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage"
+    },
+    {
+      "id": "A8",
+      "persona": "sociable",
+      "stage": "CLOSE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "stage"
+    },
+    {
+      "id": "B1",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 80,
+      "trust": 10,
+      "prompt": "scores"
+    },
+    {
+      "id": "B2",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 10,
+      "trust": 80,
+      "prompt": "scores"
+    },
+    {
+      "id": "B3",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 80,
+      "trust": 80,
+      "prompt": "scores"
+    },
+    {
+      "id": "B4",
+      "persona": "reserved",
+      "stage": "ACQUAINTANCE",
+      "familiarity": 10,
+      "trust": 10,
+      "prompt": "scores"
+    }
+  ]
+}

@@ -25,7 +25,7 @@ conversation management, PostgreSQL persistence, and English/Simplified Chinese 
 Backend feature guides:
 
 - [Character memory and optional semantic retrieval](backend/README.md#character-memory) and [authored lore](backend/README.md#authored-lore)
-- [Relationship state, progression and reset](backend/CONVERSATION_PROGRESSION.md#relationship-state-persistence-and-lifecycle) and [character events](backend/CHARACTER_EVENTS.md)
+- [Relationship state, progression and reset](backend/CONVERSATION_PROGRESSION.md#relationship-state-persistence-and-lifecycle)
 - [Conversation summaries](backend/README.md#conversation-summaries-and-optional-job-lifecycle), [portraits](backend/README.md#portrait-storage-and-maintenance), and [chat search and export](backend/README.md#search-portraits-and-export)
 
 ## Run the frontend

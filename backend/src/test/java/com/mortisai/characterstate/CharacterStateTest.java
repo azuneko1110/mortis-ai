@@ -142,4 +142,22 @@ class CharacterStateTest {
         assertThatThrownBy(() -> transition(Stage.FAMILIAR, Stage.CLOSE, 70, 59))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "STRANGER,9,5,STRANGER",
+        "STRANGER,10,4,STRANGER",
+        "STRANGER,10,5,ACQUAINTANCE",
+        "STRANGER,100,100,ACQUAINTANCE",
+        "ACQUAINTANCE,35,24,ACQUAINTANCE",
+        "ACQUAINTANCE,35,25,FAMILIAR",
+        "FAMILIAR,70,60,CLOSE",
+        "CLOSE,100,100,CLOSE",
+        "FAMILIAR,0,0,FAMILIAR"
+    })
+    void automaticPromotionAdvancesOneStepAtTheNextMinimumAndNeverDemotes(
+            Stage stage, int familiarity, int trust, Stage expected) {
+        assertThat(promoted(stage, familiarity, trust)).isEqualTo(expected);
+        transition(stage, promoted(stage, familiarity, trust), familiarity, trust);
+    }
 }

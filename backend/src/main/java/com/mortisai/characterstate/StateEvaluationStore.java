@@ -161,7 +161,7 @@ public class StateEvaluationStore {
                 current,
                 familiarity,
                 trust,
-                current.relationship().stage(),
+                CharacterState.promoted(current.relationship().stage(), familiarity, trust),
                 proposal.mood(),
                 proposal.intensity(),
                 current.settings().mode(),

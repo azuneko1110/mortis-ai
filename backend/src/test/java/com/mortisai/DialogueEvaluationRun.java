@@ -20,7 +20,7 @@ record DialogueEvaluationRun(
     static final int OUTPUT_TOKENS = 384;
 
     DialogueEvaluationRun {
-        if (maxRequests < 1 || maxRequests > 21 || budgetUsd.signum() < 0 || reserveUsd.signum() < 0)
+        if (maxRequests < 1 || maxRequests > 12 || budgetUsd.signum() < 0 || reserveUsd.signum() < 0)
             throw new IllegalArgumentException("Invalid evaluation limits");
         if (!provider.equals("fake") && reserveUsd.signum() == 0)
             throw new IllegalArgumentException("Live dispatch requires a positive worst-case USD reservation");

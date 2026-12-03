@@ -28,7 +28,7 @@ class DialogueEvaluationRunTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1.00,0.40", "21,0.79,0.40"})
+    @CsvSource({"1,1.00,0.40", "12,0.79,0.40"})
     void stopsBeforeTheNextOverLimitDispatch(int max, String budget, String reservation) {
         begin(max, budget, reservation);
         gate.arm(context -> {});
@@ -41,7 +41,7 @@ class DialogueEvaluationRunTest {
 
     @Test
     void anUncertainRequestCannotUseTheSamePermissionTwice() {
-        begin(21, "1", "0.50");
+        begin(12, "1", "0.50");
         assertThatIllegalStateException().isThrownBy(this::dispatch);
         doThrow(new IllegalStateException("ambiguous")).when(delegate).generate(any(), any(), any());
         gate.arm(context -> {});
@@ -53,9 +53,9 @@ class DialogueEvaluationRunTest {
 
     @Test
     void invalidLimitsAndFailedPreflightNeverDispatch() {
-        assertThatIllegalArgumentException().isThrownBy(() -> begin(22, "2", "0.10"));
-        assertThatIllegalArgumentException().isThrownBy(() -> begin(21, "2", "0"));
-        begin(21, "2", "0.10");
+        assertThatIllegalArgumentException().isThrownBy(() -> begin(13, "2", "0.10"));
+        assertThatIllegalArgumentException().isThrownBy(() -> begin(12, "2", "0"));
+        begin(12, "2", "0.10");
         gate.arm(context -> {
             throw new IllegalStateException("fixture mismatch");
         });
