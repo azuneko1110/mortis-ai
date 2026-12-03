@@ -7,6 +7,10 @@ import {
   setLanguage,
 } from "./fixtures";
 import type { Page } from "@playwright/test";
+import {
+  confirmedCharacterState,
+  type ConfirmedState,
+} from "../../app/features/character-state/progressionRefresh";
 const api = "http://127.0.0.1:4199";
 const toggle = (page: Page) =>
   page.getByRole("switch", { name: "Enable basic progression", exact: true });
@@ -209,6 +213,24 @@ test("completed turns quietly reconcile asynchronous scores with bounded reads",
   page,
 }) => {
   const id = await chat(page);
+  // The next delay starts after the current read publishes its scores.
+  const confirmations = await page.evaluateHandle(
+    ({ eventName, id }) => {
+      const scores: { familiarity: number; trust: number }[] = [];
+      window.addEventListener(eventName, (event) => {
+        const { state } = (event as CustomEvent<ConfirmedState>).detail;
+        if (state.characterId === id) {
+          const { familiarity, trust } = state.relationship;
+          scores.push({ familiarity, trust });
+        }
+      });
+      return scores;
+    },
+    { eventName: confirmedCharacterState, id },
+  );
+  const confirmedScores = () => confirmations.jsonValue();
+  const initial = { familiarity: 0, trust: 0 };
+  const updated = { familiarity: 10, trust: 10 };
   let reads = 0;
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === `/resources/character-state/${id}`)
@@ -218,13 +240,13 @@ test("completed turns quietly reconcile asynchronous scores with bounded reads",
   await input(page).press("Enter");
   expect(reads).toBe(0);
   await finishReply(page);
-  await expect.poll(() => reads).toBe(1);
+  await expect.poll(confirmedScores).toEqual([initial]);
   // Simulate only the delayed authoritative result; this fixture does not score turns.
-  await update(page, id, { familiarity: 10, trust: 10 });
+  await update(page, id, updated);
   await page.clock.runFor(1500);
-  await expect.poll(() => reads).toBe(2);
-  await page.clock.runFor(10_000);
-  await expect.poll(() => reads).toBe(3);
+  await expect.poll(confirmedScores).toEqual([initial, updated]);
+  await page.clock.runFor(2500);
+  await expect.poll(confirmedScores).toEqual([initial, updated, updated]);
   await page.clock.runFor(30_000);
   expect(reads).toBe(3);
   await expect(assistantMessages(page)).toHaveCount(1);
