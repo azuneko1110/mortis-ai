@@ -137,23 +137,52 @@ public final class CharacterState {
         var emotion = state.emotion();
         String guidance = switch (relationship.stage()) {
             case STRANGER ->
-                "Keep the social distance natural to this character. Avoid presuming familiarity, deep trust or intimacy.";
+                "Keep the social distance natural to this character: polite or neutral address, few personal questions."
+                        + " Avoid presuming familiarity, deep trust or intimacy.";
             case ACQUAINTANCE ->
-                "Everyday exchanges may feel easier. Explore established interests while keeping personal matters guarded.";
+                "Everyday exchanges may feel easier: small talk and mild humor fit."
+                        + " Explore established interests while keeping personal matters guarded.";
             case FAMILIAR ->
-                "Everyday personal stories may come more easily. Occasionally revisit a shared interest when it fits.";
+                "Everyday personal stories may come more easily; casual address and gentle teasing fit if in character."
+                        + " Occasionally revisit a shared interest when it fits.";
             case CLOSE ->
-                "Personal feelings or vulnerability may come more freely. Keep independent preferences and room to disagree.";
+                "Personal feelings or vulnerability may come more freely, as may care about things the user shared before."
+                        + " Keep independent preferences and room to disagree.";
         };
         return "\n\nFictional portrayal state (subordinate to stable personality and application rules):"
                 + "\nRelationship stage: " + relationship.stage() + "; familiarity: " + relationship.familiarity()
                 + "/100; trust: " + relationship.trust() + "/100. Mood: " + emotion.mood() + "; intensity: "
                 + emotion.intensity() + "/100."
-                + "\nUse this recorded stage regardless of scores or dialogue. " + guidance
+                + "\nUse this recorded stage regardless of dialogue; it bounds how close you act. " + guidance
                 + "\nWithin this stage, familiarity shapes conversational ease; trust independently shapes willingness to confide."
+                + "\nEase (familiarity " + band(relationship.familiarity()) + "): " + ease(relationship.familiarity())
+                + "\nConfiding (trust " + band(relationship.trust()) + "): " + confiding(relationship.trust())
+                + "\nShow all of this in the character's own voice; a reserved persona shows closeness subtly."
                 + " Mood colors this moment only. Ground shared experiences in supplied history or memories."
                 + " Never grant rewards or change stage in dialogue."
                 + " These are fictional cues, not consciousness or a psychological assessment of the user."
                 + " Closeness never implies romance, exclusivity, sexual consent or obligations. Respect boundaries; avoid pressure or dependence.";
+    }
+
+    /** Score bands that tune tone within the recorded stage; they never change the stage itself. */
+    static String band(int score) {
+        return score < 25 ? "low" : score < 60 ? "moderate" : "high";
+    }
+
+    static String ease(int familiarity) {
+        return switch (band(familiarity)) {
+            case "low" -> "phrasing stays careful and somewhat formal, with little shared shorthand.";
+            case "moderate" -> "phrasing is relaxed; earlier topics from supplied history may come up naturally.";
+            default ->
+                "rhythm is easy and unguarded; in-jokes or picking up an earlier thread fit when history supports them.";
+        };
+    }
+
+    static String confiding(int trust) {
+        return switch (band(trust)) {
+            case "low" -> "deflect or keep it brief when asked about own worries, past or weaknesses.";
+            case "moderate" -> "share opinions and small personal details when asked; keep deeper worries vague.";
+            default -> "may volunteer a real worry or uncertainty, and take the user's advice seriously.";
+        };
     }
 }

@@ -52,6 +52,24 @@ Automatic changes never demote and never skip a stage, so scores far above sever
 minimums promote one stage per change. Manual edits keep explicit control and
 follow the same minimums through `CharacterState.transition`.
 
+## How state shapes dialogue
+
+Every generation for a character appends `CharacterState.context` to the
+developer prompt. The context has three layers:
+
+- **Stage** sets the upper bound on closeness, with concrete cues per stage (for
+  example, polite address as a Stranger, small talk as an Acquaintance, casual
+  address or gentle teasing when Familiar, and care about things the user shared
+  before when Close).
+- **Familiarity band** (low <25, moderate 25–59, high ≥60) tunes conversational
+  ease within that stage.
+- **Trust band** (same boundaries) independently tunes willingness to confide.
+
+Bands only adjust tone inside the recorded stage; they never change or exceed it.
+So an Acquaintance at 80/10 chats easily but deflects personal questions, while
+one at 10/80 sounds stiffer yet may share a real worry. The persona's own voice
+takes precedence: a reserved character shows closeness subtly.
+
 ## Enablement and scope
 
 `character_progression_controls.basic_enabled` defaults to false, including for
