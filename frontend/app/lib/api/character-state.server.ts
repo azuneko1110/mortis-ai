@@ -37,6 +37,17 @@ export const stateApi = {
       body: input,
       signal,
     }),
+  endRomance: (
+    id: string,
+    input: Versions,
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(`${base(id)}/romance/end`, stateView, {
+      method: "POST",
+      body: input,
+      signal,
+    }),
   evaluate: (
     id: string,
     requestId: string,

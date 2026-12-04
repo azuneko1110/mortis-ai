@@ -10,6 +10,7 @@ import type { loader } from "~/routes/home";
 import { useChatStyle } from "./style/ChatStyleProvider";
 import { StagePortrait } from "./components/StagePortrait";
 import { useCharacterMood } from "~/features/character-state/useCharacterMood";
+import { confessionOption } from "~/features/character-state/model";
 import { stagePortraitSources } from "~/features/portraits/model";
 
 export function ChatPanel() {
@@ -123,6 +124,12 @@ export function ChatPanel() {
         isResponding={isResponding || Boolean(historyError)}
         loading={loading}
         onSend={sendMessage}
+        confession={
+          character && state?.characterId === character.id
+            ? confessionOption(state)
+            : "hidden"
+        }
+        confessionAvailableAt={state?.romance.confessionAvailableAt ?? null}
         onStop={stopGeneration}
         canStop={isGenerating}
         cancelling={cancellation === "pending"}

@@ -47,6 +47,8 @@ export interface StateView {
     disposition: Disposition;
     affection: number;
     status: RomanceStatus;
+    /** When the confession cooldown ends; null when the user may confess now. */
+    confessionAvailableAt: string | null;
   };
 }
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -91,7 +93,8 @@ export function stateView(value: unknown): StateView {
     !dispositions.includes(m.disposition as Disposition) ||
     !score(m.affection) ||
     !romanceStatuses.includes(m.status as RomanceStatus) ||
-    (!m.enabled && m.status !== "NONE")
+    (!m.enabled && m.status !== "NONE") ||
+    (m.confessionAvailableAt != null && !date(m.confessionAvailableAt))
   )
     throw new Error("Invalid character state");
   return {
@@ -120,8 +123,21 @@ export function stateView(value: unknown): StateView {
       disposition: m.disposition as Disposition,
       affection: m.affection,
       status: m.status as RomanceStatus,
+      confessionAvailableAt: (m.confessionAvailableAt as string | null) ?? null,
     },
   };
+}
+
+/**
+ * The chat's confession option for a read state: hidden without romance or while dating, "cooldown" while the
+ * read reported a future end (the server only sends one then), otherwise "ready". The server still decides.
+ */
+export function confessionOption(
+  state: StateView | null | undefined,
+): "hidden" | "cooldown" | "ready" {
+  const romance = state?.romance;
+  if (!romance?.enabled || romance.status === "DATING") return "hidden";
+  return romance.confessionAvailableAt ? "cooldown" : "ready";
 }
 export interface Evaluation {
   id: string;

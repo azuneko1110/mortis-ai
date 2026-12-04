@@ -264,4 +264,39 @@ class CharacterStateTest {
                 new Romance(true, Disposition.NEVER, 40, RomanceStatus.NONE)));
         assertThat(friend).contains("does not pursue romance", "No romantic feelings have developed");
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "OPEN, CLOSE, 60, ACCEPT",
+        "OPEN, CLOSE, 59, NOT_YET",
+        "OPEN, FAMILIAR, 100, NOT_YET",
+        "OPEN, CLOSE, 40, NOT_YET",
+        "OPEN, CLOSE, 39, DECLINE",
+        "OPEN, ACQUAINTANCE, 100, DECLINE",
+        "SLOW, CLOSE, 75, ACCEPT",
+        "SLOW, CLOSE, 74, NOT_YET",
+        "SLOW, CLOSE, 54, DECLINE",
+        "NEVER, CLOSE, 100, DECLINE",
+    })
+    void confessionOutcomeComesFromStageAffectionAndDisposition(
+            Disposition disposition, Stage stage, int affection, ConfessionOutcome expected) {
+        assertThat(confessionOutcome(new Romance(true, disposition, affection, RomanceStatus.INTERESTED), stage))
+                .isEqualTo(expected);
+    }
+
+    @Test
+    void aDecidedConfessionAddsAOneTurnDirectiveAfterTheState() {
+        var view = new View(
+                UUID.randomUUID(),
+                new Relationship(80, 70, Stage.CLOSE, Instant.EPOCH, 1),
+                new Emotion(Mood.NEUTRAL, 0, Instant.EPOCH, 1),
+                new Settings(Mode.MANUAL, 1),
+                new Romance(true, Disposition.OPEN, 70, RomanceStatus.DATING));
+        assertThat(context(view)).isEqualTo(context(view, null)).doesNotContain("romantic confession");
+        for (var outcome : ConfessionOutcome.values())
+            assertThat(context(view, outcome))
+                    .startsWith(context(view))
+                    .contains("decided the answer: " + outcome, "overrides the general confession guidance")
+                    .hasSizeLessThan(2400);
+    }
 }

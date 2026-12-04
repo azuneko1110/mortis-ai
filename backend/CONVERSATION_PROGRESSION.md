@@ -80,7 +80,7 @@ relationship version guards it. It is off by default for every character.
 | `enabled`     | Owner opt-in; disabling always clears the status to `NONE`     |
 | `disposition` | `OPEN`, `SLOW` (default) or `NEVER` (friends only)             |
 | `affection`   | 0–100, separate from Familiarity and Trust                     |
-| `status`      | `NONE`, `INTERESTED` (feelings developing) or `DATING` (later) |
+| `status`      | `NONE`, `INTERESTED` (feelings developing) or `DATING`         |
 
 - **Growth.** With romance and basic progression enabled, each credited
   interaction adds 1 affection once the (promoted) stage is at least FAMILIAR.
@@ -89,8 +89,8 @@ relationship version guards it. It is off by default for every character.
 - **Status.** `CharacterState.romanceStatus` derives `INTERESTED` from
   enabled romance, a non-`NEVER` disposition, stage FAMILIAR or above, and
   affection of at least 30; it falls back to `NONE` when those stop holding,
-  including after manual edits. `DATING` is reserved for an explicit
-  confession outcome and is never derived.
+  including after manual edits. `DATING` comes only from an accepted
+  confession and is never derived; disabling romance ends it.
 - **Dialogue.** With romance disabled, the prompt keeps the rule that closeness
   never implies romance. When enabled, it states disposition, affection and
   status: `INTERESTED` shows feelings subtly without confessing, and a user
@@ -100,8 +100,30 @@ relationship version guards it. It is off by default for every character.
 - **API.** `GET/PUT /characters/{id}/state` return `romance`; PUT accepts
   optional `romanceEnabled`, `romanceDisposition` and `affection`, and an omitted
   field preserves the saved value. Status is read-only.
-- **Reset.** Resetting character state zeroes affection, disables romance and
-  keeps the disposition.
+- **Confession.** A generation request with `confession: true` is decided in
+  `GenerationStore.begin`, before the user message is saved, by
+  `CharacterState.confessionOutcome` from saved values only:
+
+  | Outcome   | Condition                                                               |
+  | --------- | ----------------------------------------------------------------------- |
+  | `ACCEPT`  | Stage CLOSE and affection ≥ 60 (`OPEN`) or ≥ 75 (`SLOW`)               |
+  | `NOT_YET` | Not accepted, stage ≥ FAMILIAR and affection within 20 of the threshold |
+  | `DECLINE` | Otherwise, and always for `NEVER`                                       |
+
+  The outcome is stored in `character_romance_events`, keyed by the generation
+  request, and added to that turn's prompt as a one-time directive. `ACCEPT`
+  sets `DATING` at once (advancing the relationship version). Other outcomes
+  change no values but start a 72-hour cooldown, reported as
+  `romance.confessionAvailableAt` while it runs. A retry of the same request
+  reuses the stored outcome whatever flag it sends. A confession is refused
+  with `validation` (and no message is saved) without romance, while dating,
+  during the cooldown, or outside a character chat. If the reply then fails,
+  the decided outcome stands.
+- **Break-up.** `POST /characters/{id}/state/romance/end` with the current
+  versions ends `DATING`: status `NONE`, affection lowered to at most 20 so
+  feelings must grow again. It records a `BREAKUP` event.
+- **Reset.** Resetting character state zeroes affection, disables romance,
+  deletes romance events (clearing the cooldown) and keeps the disposition.
 
 ## Enablement and scope
 
@@ -317,8 +339,8 @@ refreshing the dashboard. There is no continuous polling or push subscription.
 V6 introduced character state and evaluation records. V16 added event progress
 and reset epochs, V17 added choice receipts, V18 added progression controls,
 generation scope and the durable ledger, and V19 added contextual invitations.
-V21 added the romance columns and the ledger's `affection_change`. The current
-backend validates V21 before serving HTTP.
+V21 added the romance columns and the ledger's `affection_change`, and V22 the
+romance events. The current backend validates V22 before serving HTTP.
 Existing installations require the explicit backed-up, writers-stopped
 [`upgrade-schema` / `verify-schema` procedure](README.md#explicit-installation-and-upgrades).
 Run integration tests only against their disposable database.

@@ -33,7 +33,8 @@ export function CharacterStateDashboard({
   const { t } = useTranslation();
   const id = useId();
   const saveForm = `${id}-save`,
-    evaluateForm = `${id}-evaluate`;
+    evaluateForm = `${id}-evaluate`,
+    endRomanceForm = `${id}-end-romance`;
   const navigation = useNavigation();
   const submit = useSubmit();
   const { token } = useCsrf();
@@ -212,6 +213,15 @@ export function CharacterStateDashboard({
             <input type="hidden" name="intent" value="evaluate" />
             <input type="hidden" name="requestId" value={requestId} />
           </Form>
+          <Form
+            id={endRomanceForm}
+            method="post"
+            className="contents"
+            onSubmit={guard}
+          >
+            <input type="hidden" name="intent" value="endRomance" />
+            {versions}
+          </Form>
           <div className="grid gap-4 sm:gap-6">
             <Form
               id={saveForm}
@@ -234,6 +244,8 @@ export function CharacterStateDashboard({
                 draft={draft}
                 baseline={baseline}
                 update={update}
+                endRomanceForm={endRomanceForm}
+                endDisabled={disabled || !token || dirty}
               />
               <EmotionCard
                 id={id}

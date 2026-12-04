@@ -308,6 +308,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/characters/{characterId}/state/romance/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endRomance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/characters/{id}": {
         parameters: {
             query?: never;
@@ -643,6 +659,8 @@ export interface components {
         "CharacterState.Romance": {
             /** Format: int32 */
             affection: number;
+            /** Format: date-time */
+            confessionAvailableAt: string;
             /** @enum {string} */
             disposition: "OPEN" | "SLOW" | "NEVER";
             enabled: boolean;
@@ -769,6 +787,7 @@ export interface components {
             user: string;
         };
         "GenerationController.Request": {
+            confession?: boolean;
             content: string;
             /** Format: uuid */
             requestId: string;
@@ -1680,6 +1699,32 @@ export interface operations {
         };
     };
     reset_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CharacterState.Versions"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CharacterState.View"];
+                };
+            };
+        };
+    };
+    endRomance: {
         parameters: {
             query?: never;
             header?: never;

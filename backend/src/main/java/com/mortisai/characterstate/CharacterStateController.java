@@ -38,6 +38,12 @@ public class CharacterStateController {
         return service.reset(characterId, input);
     }
 
+    @PostMapping("/romance/end")
+    public CharacterState.View endRomance(
+            @PathVariable UUID characterId, @Valid @RequestBody CharacterState.Versions input) {
+        return service.breakUp(characterId, input);
+    }
+
     @GetMapping("/evaluations")
     public List<StateEvaluationStore.Job> latest(@PathVariable UUID characterId) {
         service.require(characterId, false);

@@ -10,9 +10,15 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RestController
 @RequestMapping("/api/v1/conversations/{conversationId}")
 public class GenerationController {
+    /** {@code confession} marks a new message as a romantic confession; omitted means an ordinary message. */
     public record Request(
             @NotNull UUID requestId,
-            @NotBlank @Size(max = 16000) String content) {
+            @NotBlank @Size(max = 16000) String content,
+            Boolean confession) {
+        public Request(UUID requestId, String content) {
+            this(requestId, content, null);
+        }
+
         public Request {
             content = content == null ? null : content.strip();
         }
@@ -26,7 +32,8 @@ public class GenerationController {
 
     @PostMapping(value = "/generate", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter generate(@PathVariable UUID conversationId, @Valid @RequestBody Request request) {
-        return service.start(conversationId, request.requestId(), request.content());
+        return service.start(
+                conversationId, request.requestId(), request.content(), Boolean.TRUE.equals(request.confession()));
     }
 
     @DeleteMapping("/generations/{requestId}")

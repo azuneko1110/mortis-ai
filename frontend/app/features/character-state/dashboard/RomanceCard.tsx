@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Sparkles } from "lucide-react";
 import { Select } from "~/components/common/Select";
@@ -19,14 +20,19 @@ export function RomanceCard({
   draft,
   baseline,
   update,
+  endRomanceForm,
+  endDisabled,
 }: {
   id: string;
   disabled: boolean;
   draft: Draft;
   baseline: StateView;
   update: UpdateDraft;
+  endRomanceForm: string;
+  endDisabled: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
   const saved = baseline.romance;
   const unsaved =
     draft.romanceEnabled !== saved.enabled ||
@@ -68,6 +74,56 @@ export function RomanceCard({
             : t("romance.off"),
         })}
       </p>
+      {saved.confessionAvailableAt && (
+        <p className="mt-1 text-sm text-text-secondary">
+          {t("romance.cooldown", {
+            time: new Date(saved.confessionAvailableAt).toLocaleString(
+              i18n.language,
+              { dateStyle: "medium", timeStyle: "short" },
+            ),
+          })}
+        </p>
+      )}
+      {saved.status === "DATING" && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {confirmingEnd ? (
+            <>
+              <span className="text-sm text-text-secondary">
+                {t("romance.endConfirm")}
+              </span>
+              <button
+                type="submit"
+                form={endRomanceForm}
+                disabled={endDisabled}
+                className="secondary-button destructive-outline-button min-h-11"
+              >
+                {t("romance.endConfirmAction")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingEnd(false)}
+                className="min-h-11 px-2 text-sm text-text-secondary hover:text-text-primary"
+              >
+                {t("romance.endCancel")}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={endDisabled}
+              onClick={() => setConfirmingEnd(true)}
+              className="secondary-button min-h-11"
+            >
+              {t("romance.end")}
+            </button>
+          )}
+          {endDisabled && !disabled && (
+            <span className="text-sm text-text-secondary">
+              {t("romance.endNeedsSave")}
+            </span>
+          )}
+        </div>
+      )}
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <div>
           <label
@@ -130,6 +186,7 @@ export function RomanceCard({
           {t("romance.details")}
         </summary>
         <p className="leading-6">{t("romance.rules")}</p>
+        <p className="mt-2 leading-6">{t("romance.confessionRules")}</p>
         <p className="mt-2 leading-6">{t("romance.boundaries")}</p>
       </details>
     </fieldset>

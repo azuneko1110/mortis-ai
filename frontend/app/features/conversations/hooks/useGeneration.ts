@@ -62,7 +62,10 @@ export function useGeneration({
   const [errors, setErrors] = useState<Record<string, UiError>>({});
   const [streams, setStreams] = useState<Record<string, GenerationStream>>({});
   const tokens = useRef(
-    new Map<string, { requestId: string; content: string }>(),
+    new Map<
+      string,
+      { requestId: string; content: string; confession: boolean }
+    >(),
   );
   const pending = useRef(new Map<string, AbortController>());
   useEffect(() => {
@@ -171,6 +174,7 @@ export function useGeneration({
   async function sendMessage(
     content: string,
     target: string,
+    confession = false,
   ): Promise<boolean> {
     if (
       !isLive() ||
@@ -212,10 +216,15 @@ export function useGeneration({
       (item) => item.id === target,
     )?.characterId;
     const previous = tokens.current.get(target);
+    // A retry keeps its request and confession flag; the server reuses the decided outcome.
     const token =
       previous?.content === content.trim()
         ? previous
-        : { requestId: crypto.randomUUID(), content: content.trim() };
+        : {
+            requestId: crypto.randomUUID(),
+            content: content.trim(),
+            confession,
+          };
     tokens.current.set(target, token);
     setResponding((items) => [...new Set([...items, target])]);
     setStreams((items) => ({
@@ -358,6 +367,7 @@ export function useGeneration({
               }
             },
             csrfToken,
+            token.confession,
           );
         } catch (error) {
           if (isLive() && !signal.aborted)
@@ -398,7 +408,7 @@ export function useGeneration({
   function retryGeneration(id: string) {
     const token = tokens.current.get(id);
     if (token && isLive() && !stopping.current.has(id))
-      void sendMessage(token.content, id);
+      void sendMessage(token.content, id, token.confession);
   }
   return {
     isLive,

@@ -240,6 +240,10 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "confessionAvailableAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "disposition" : {
             "enum" : [ "OPEN", "SLOW", "NEVER" ],
             "type" : "string"
@@ -252,7 +256,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "affection", "disposition", "enabled", "status" ],
+        "required" : [ "affection", "confessionAvailableAt", "disposition", "enabled", "status" ],
         "type" : "object"
       },
       "CharacterState.Settings" : {
@@ -568,6 +572,9 @@
       },
       "GenerationController.Request" : {
         "properties" : {
+          "confession" : {
+            "type" : "boolean"
+          },
           "content" : {
             "maxLength" : 16000,
             "minLength" : 0,
@@ -2070,6 +2077,43 @@
     "/api/v1/characters/{characterId}/state/reset" : {
       "post" : {
         "operationId" : "reset_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CharacterState.Versions"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterState.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-state-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/state/romance/end" : {
+      "post" : {
+        "operationId" : "endRomance",
         "parameters" : [ {
           "in" : "path",
           "name" : "characterId",

@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, input, finishReply } from "./fixtures";
 import type { Page } from "@playwright/test";
 const api = "http://127.0.0.1:4199";
 const toggle = (page: Page) =>
@@ -44,6 +44,7 @@ test("romance is off by default and its settings save with the character state",
     disposition: "OPEN",
     affection: 20,
     status: "NONE",
+    confessionAvailableAt: null,
   });
   await page.reload();
   await expect(toggle(page)).toBeChecked();
@@ -58,4 +59,111 @@ test("romance is off by default and its settings save with the character state",
     affection: 20,
     status: "NONE",
   });
+});
+
+async function romance(page: Page, id: string, affection: number) {
+  const state = await stored(page, id);
+  const response = await page.request.put(
+    `${api}/__seed/api/v1/characters/${id}/state`,
+    {
+      data: {
+        familiarity: 80,
+        trust: 70,
+        stage: "CLOSE",
+        mood: state.emotion.mood,
+        intensity: state.emotion.intensity,
+        mode: state.settings.mode,
+        relationshipVersion: state.relationship.version,
+        emotionVersion: state.emotion.version,
+        settingsVersion: state.settings.version,
+        romanceEnabled: true,
+        romanceDisposition: "OPEN",
+        affection,
+      },
+    },
+  );
+  expect(response.ok()).toBe(true);
+}
+
+test("a confession is sent from chat and the relationship can be ended on the state page", async ({
+  page,
+}) => {
+  const id = await create(page);
+  await romance(page, id, 70);
+  const conv = await (
+    await page.request.post(`${api}/__seed/api/v1/conversations`, {
+      data: { title: "Romance chat", characterId: id },
+    })
+  ).json();
+  const sent: unknown[] = [];
+  page.on("request", (request) => {
+    if (
+      new URL(request.url()).pathname === "/resources/generate" &&
+      request.method() === "POST"
+    )
+      sent.push(request.postDataJSON());
+  });
+  await page.goto(`/?conversation=${conv.id}`);
+  const heart = page.getByRole("button", {
+    name: "Confession mode: send the next message as a confession",
+    exact: true,
+  });
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await heart.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await expect(input(page)).toHaveAttribute(
+    "placeholder",
+    "Write what you want to tell Romance companion…",
+  );
+  await input(page).fill("I have feelings for you.");
+  await page
+    .getByRole("button", { name: "Send confession", exact: true })
+    .click();
+  await finishReply(page);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ confession: true });
+  expect((await stored(page, id)).romance.status).toBe("DATING");
+  // Dating hides the confession offer once the chat reads the new state.
+  await expect(heart).toHaveCount(0);
+
+  await page.goto(`/characters/${id}/state`);
+  await expect(
+    page.getByText("Saved status: Dating", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "End the relationship", exact: true })
+    .click();
+  await page.getByRole("button", { name: "End it", exact: true }).click();
+  await expect(
+    page.getByText("Saved status: Seems fond of you", { exact: true }),
+  ).toBeVisible();
+  expect((await stored(page, id)).romance).toMatchObject({
+    status: "NONE",
+    affection: 20,
+  });
+});
+
+test("ordinary messages never carry the confession flag", async ({ page }) => {
+  const id = await create(page);
+  await romance(page, id, 10);
+  const conv = await (
+    await page.request.post(`${api}/__seed/api/v1/conversations`, {
+      data: { title: "Plain chat", characterId: id },
+    })
+  ).json();
+  const sent: unknown[] = [];
+  page.on("request", (request) => {
+    if (
+      new URL(request.url()).pathname === "/resources/generate" &&
+      request.method() === "POST"
+    )
+      sent.push(request.postDataJSON());
+  });
+  await page.goto(`/?conversation=${conv.id}`);
+  await input(page).fill("How was your day?");
+  await input(page).press("Enter");
+  await finishReply(page);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).not.toHaveProperty("confession");
+  expect((await stored(page, id)).romance.status).toBe("NONE");
 });

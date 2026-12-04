@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   stateView,
   evaluations,
+  confessionOption,
 } from "../app/features/character-state/model.ts";
 import { refreshCompletedTurn } from "../app/features/character-state/progressionRefresh.ts";
 const sample = {
@@ -31,6 +32,7 @@ const sample = {
     disposition: "SLOW",
     affection: 0,
     status: "NONE",
+    confessionAvailableAt: null,
   },
 };
 test("character state response preserves distinct relationship emotion and mode while dropping unknown metadata", () => {
@@ -71,9 +73,39 @@ test("enabled romance keeps its disposition affection and status", () => {
       disposition: "OPEN",
       affection: 45,
       status: "INTERESTED",
+      confessionAvailableAt: "2026-12-07T00:00:00Z",
     },
   };
   assert.deepEqual(stateView(value), value);
+  assert.throws(() =>
+    stateView({
+      ...value,
+      romance: { ...value.romance, confessionAvailableAt: "soon" },
+    }),
+  );
+});
+
+test("the chat offers a confession only with romance on and not dating", () => {
+  const romance = (patch) => ({
+    ...sample,
+    romance: { ...sample.romance, ...patch },
+  });
+  assert.equal(confessionOption(null), "hidden");
+  assert.equal(confessionOption(sample), "hidden");
+  assert.equal(
+    confessionOption(romance({ enabled: true, status: "INTERESTED" })),
+    "ready",
+  );
+  assert.equal(
+    confessionOption(
+      romance({ enabled: true, confessionAvailableAt: "2026-12-07T00:00:00Z" }),
+    ),
+    "cooldown",
+  );
+  assert.equal(
+    confessionOption(romance({ enabled: true, status: "DATING" })),
+    "hidden",
+  );
 });
 test("evaluation response only accepts bounded safe statuses and UUID references", () => {
   for (const value of [
