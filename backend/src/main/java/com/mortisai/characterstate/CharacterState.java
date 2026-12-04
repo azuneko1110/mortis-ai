@@ -29,7 +29,30 @@ public final class CharacterState {
         LLM_ASSISTED
     }
 
+    /** How readily the character opens up romantically; NEVER keeps the relationship a friendship. */
+    public enum Disposition {
+        OPEN,
+        SLOW,
+        NEVER
+    }
+
+    public enum RomanceStatus {
+        NONE,
+        INTERESTED,
+        DATING
+    }
+
+    /** Affection at which developing feelings start to show, once the stage is at least FAMILIAR. */
+    public static final int INTEREST_AFFECTION = 30;
+    /** Automatic affection never passes this for a NEVER character: fond, but only as a friend. */
+    public static final int NEVER_AFFECTION_CAP = 40;
+
     public record Relationship(int familiarity, int trust, Stage stage, Instant updatedAt, long version) {}
+
+    /** Opt-in fictional romance track, guarded by the relationship version. */
+    public record Romance(boolean enabled, Disposition disposition, int affection, RomanceStatus status) {
+        public static final Romance DISABLED = new Romance(false, Disposition.SLOW, 0, RomanceStatus.NONE);
+    }
 
     public record Emotion(Mood mood, int intensity, Instant updatedAt, long version) {}
 
@@ -40,7 +63,12 @@ public final class CharacterState {
         }
     }
 
-    public record View(UUID characterId, Relationship relationship, Emotion emotion, Settings settings) {}
+    public record View(
+            UUID characterId, Relationship relationship, Emotion emotion, Settings settings, Romance romance) {
+        public View(UUID characterId, Relationship relationship, Emotion emotion, Settings settings) {
+            this(characterId, relationship, emotion, settings, Romance.DISABLED);
+        }
+    }
 
     public record Versions(
             @NotNull @PositiveOrZero Long relationshipVersion,
@@ -57,7 +85,38 @@ public final class CharacterState {
             @NotNull @PositiveOrZero Long relationshipVersion,
             @NotNull @PositiveOrZero Long emotionVersion,
             @NotNull @PositiveOrZero Long settingsVersion,
-            Boolean basicProgressionEnabled) {
+            Boolean basicProgressionEnabled,
+            Boolean romanceEnabled,
+            Disposition romanceDisposition,
+            @Min(0) @Max(100) Integer affection) {
+        /** Romance fields are optional: an absent field preserves the saved value for older clients. */
+        public Input(
+                Integer familiarity,
+                Integer trust,
+                Stage stage,
+                Mood mood,
+                Integer intensity,
+                Mode mode,
+                Long relationshipVersion,
+                Long emotionVersion,
+                Long settingsVersion,
+                Boolean basicProgressionEnabled) {
+            this(
+                    familiarity,
+                    trust,
+                    stage,
+                    mood,
+                    intensity,
+                    mode,
+                    relationshipVersion,
+                    emotionVersion,
+                    settingsVersion,
+                    basicProgressionEnabled,
+                    null,
+                    null,
+                    null);
+        }
+
         public Input(
                 Integer familiarity,
                 Integer trust,
@@ -78,6 +137,9 @@ public final class CharacterState {
                     relationshipVersion,
                     emotionVersion,
                     settingsVersion,
+                    null,
+                    null,
+                    null,
                     null);
         }
     }
@@ -132,6 +194,28 @@ public final class CharacterState {
             throw new IllegalArgumentException("Stage requires sufficient familiarity and trust");
     }
 
+    /**
+     * The romance status implied by the current values. Developing feelings appear and fade with affection and stage;
+     * disabling romance always clears the status. DATING is only entered by an explicit outcome, never derived.
+     */
+    public static RomanceStatus romanceStatus(
+            RomanceStatus current, boolean enabled, Disposition disposition, Stage stage, int affection) {
+        if (!enabled) return RomanceStatus.NONE;
+        if (current == RomanceStatus.DATING) return current;
+        return disposition != Disposition.NEVER
+                        && stage.compareTo(Stage.FAMILIAR) >= 0
+                        && affection >= INTEREST_AFFECTION
+                ? RomanceStatus.INTERESTED
+                : RomanceStatus.NONE;
+    }
+
+    /** Affection one credited interaction adds: only with romance enabled and from the FAMILIAR stage on. */
+    public static int affectionGain(Romance romance, Stage stage) {
+        if (!romance.enabled() || stage.compareTo(Stage.FAMILIAR) < 0) return 0;
+        int cap = romance.disposition() == Disposition.NEVER ? NEVER_AFFECTION_CAP : 100;
+        return romance.affection() < cap ? 1 : 0;
+    }
+
     public static String context(View state) {
         var relationship = state.relationship();
         var emotion = state.emotion();
@@ -161,7 +245,33 @@ public final class CharacterState {
                 + " Mood colors this moment only. Ground shared experiences in supplied history or memories."
                 + " Never grant rewards or change stage in dialogue."
                 + " These are fictional cues, not consciousness or a psychological assessment of the user."
-                + " Closeness never implies romance, exclusivity, sexual consent or obligations. Respect boundaries; avoid pressure or dependence.";
+                + romance(state.romance());
+    }
+
+    private static String romance(Romance romance) {
+        if (romance == null || !romance.enabled())
+            return " Closeness never implies romance, exclusivity, sexual consent or obligations. Respect boundaries; avoid pressure or dependence.";
+        String disposition = switch (romance.disposition()) {
+            case OPEN -> "Romantically, this character opens up relatively readily.";
+            case SLOW -> "Romantically, this character warms slowly and cautiously.";
+            case NEVER ->
+                "This character does not pursue romance with the user; meet romantic advances kindly, as a valued friend.";
+        };
+        String status = switch (romance.status()) {
+            case NONE ->
+                "No romantic feelings have developed yet; do not invent them. If the user confesses, respond kindly and honestly without returning feelings.";
+            case INTERESTED ->
+                "Undeclared romantic feelings are developing. Let them show subtly: noticing and remembering small things about the user,"
+                        + " occasional shyness or warmth, lingering on shared moments. Do not confess or ask the user out."
+                        + " If the user confesses, show the feelings are real but leave the answer open; never declare the relationship started.";
+            case DATING ->
+                "The user and this character are in a fictional romantic relationship. Affection, pet names and shared plans fit;"
+                        + " keep the character's own views and room to disagree.";
+        };
+        return "\nFictional romance (opt-in; affection: " + romance.affection() + "/100; status: " + romance.status()
+                + "). " + disposition + " " + status
+                + " Never change romance status in dialogue. Keep it healthy: no jealousy, possessiveness, demands for exclusivity,"
+                + " guilt about the user's absence, or discouraging the user's real-life relationships. Respect boundaries; avoid pressure or dependence.";
     }
 
     /** Score bands that tune tone within the recorded stage; they never change the stage itself. */

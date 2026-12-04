@@ -26,6 +26,12 @@ const sample = {
     basicProgressionEnabled: false,
     basicProgressionEffective: false,
   },
+  romance: {
+    enabled: false,
+    disposition: "SLOW",
+    affection: 0,
+    status: "NONE",
+  },
 };
 test("character state response preserves distinct relationship emotion and mode while dropping unknown metadata", () => {
   assert.deepEqual(stateView({ ...sample, privateField: "hidden" }), sample);
@@ -46,8 +52,28 @@ test("character state adapters reject invalid enums bounds versions and neutral 
     { ...sample, emotion: { ...sample.emotion, intensity: 1 } },
     { ...sample, settings: { mode: "AUTO", version: 0 } },
     { ...sample, settings: { mode: "MANUAL", version: 0.5 } },
+    { ...sample, romance: undefined },
+    { ...sample, romance: { ...sample.romance, affection: 101 } },
+    { ...sample, romance: { ...sample.romance, disposition: "ALWAYS" } },
+    { ...sample, romance: { ...sample.romance, status: "MARRIED" } },
+    { ...sample, romance: { ...sample.romance, enabled: "true" } },
+    // Disabled romance can never carry a status.
+    { ...sample, romance: { ...sample.romance, status: "INTERESTED" } },
   ])
     assert.throws(() => stateView(value));
+});
+
+test("enabled romance keeps its disposition affection and status", () => {
+  const value = {
+    ...sample,
+    romance: {
+      enabled: true,
+      disposition: "OPEN",
+      affection: 45,
+      status: "INTERESTED",
+    },
+  };
+  assert.deepEqual(stateView(value), value);
 });
 test("evaluation response only accepts bounded safe statuses and UUID references", () => {
   for (const value of [

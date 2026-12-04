@@ -193,4 +193,75 @@ class CharacterStateTest {
         assertThat(promoted(stage, familiarity, trust)).isEqualTo(expected);
         transition(stage, promoted(stage, familiarity, trust), familiarity, trust);
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true, SLOW, FAMILIAR, 30, NONE, INTERESTED",
+        "true, OPEN, CLOSE, 90, NONE, INTERESTED",
+        "true, SLOW, FAMILIAR, 29, INTERESTED, NONE",
+        "true, SLOW, ACQUAINTANCE, 100, NONE, NONE",
+        "true, NEVER, CLOSE, 100, NONE, NONE",
+        "false, OPEN, CLOSE, 100, INTERESTED, NONE",
+        "true, SLOW, STRANGER, 0, DATING, DATING",
+        "false, SLOW, CLOSE, 100, DATING, NONE",
+    })
+    void romanceStatusFollowsAffectionStageAndConsent(
+            boolean enabled,
+            Disposition disposition,
+            Stage stage,
+            int affection,
+            RomanceStatus current,
+            RomanceStatus expected) {
+        assertThat(romanceStatus(current, enabled, disposition, stage, affection))
+                .isEqualTo(expected);
+    }
+
+    @Test
+    void affectionGainsOnlyWithRomanceFromFamiliarAndUnderTheCap() {
+        var open = new Romance(true, Disposition.OPEN, 50, RomanceStatus.INTERESTED);
+        assertThat(affectionGain(open, Stage.FAMILIAR)).isEqualTo(1);
+        assertThat(affectionGain(open, Stage.ACQUAINTANCE)).isZero();
+        assertThat(affectionGain(new Romance(false, Disposition.OPEN, 50, RomanceStatus.NONE), Stage.CLOSE))
+                .isZero();
+        assertThat(affectionGain(new Romance(true, Disposition.NEVER, 39, RomanceStatus.NONE), Stage.CLOSE))
+                .isEqualTo(1);
+        assertThat(affectionGain(new Romance(true, Disposition.NEVER, 40, RomanceStatus.NONE), Stage.CLOSE))
+                .isZero();
+        assertThat(affectionGain(new Romance(true, Disposition.SLOW, 100, RomanceStatus.INTERESTED), Stage.CLOSE))
+                .isZero();
+    }
+
+    @Test
+    void romanceGuidanceReplacesTheNoRomanceRuleOnlyWhenEnabled() {
+        var relationship = new Relationship(50, 40, Stage.FAMILIAR, Instant.EPOCH, 1);
+        var emotion = new Emotion(Mood.NEUTRAL, 0, Instant.EPOCH, 1);
+        var settings = new Settings(Mode.MANUAL, 1);
+        var off = context(new View(UUID.randomUUID(), relationship, emotion, settings));
+        assertThat(off).contains("never implies romance").doesNotContain("Fictional romance");
+
+        var interested = context(new View(
+                UUID.randomUUID(),
+                relationship,
+                emotion,
+                settings,
+                new Romance(true, Disposition.SLOW, 45, RomanceStatus.INTERESTED)));
+        assertThat(interested)
+                .contains(
+                        "Fictional romance (opt-in; affection: 45/100; status: INTERESTED)",
+                        "warms slowly",
+                        "Undeclared romantic feelings",
+                        "Do not confess",
+                        "Never change romance status in dialogue",
+                        "no jealousy")
+                .doesNotContain("never implies romance")
+                .hasSizeLessThan(2000);
+
+        var friend = context(new View(
+                UUID.randomUUID(),
+                relationship,
+                emotion,
+                settings,
+                new Romance(true, Disposition.NEVER, 40, RomanceStatus.NONE)));
+        assertThat(friend).contains("does not pursue romance", "No romantic feelings have developed");
+    }
 }

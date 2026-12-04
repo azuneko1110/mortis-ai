@@ -9,6 +9,9 @@ export function draftOf(state: StateView) {
     intensity: String(state.emotion.intensity),
     mode: state.settings.mode,
     basicProgressionEnabled: state.settings.basicProgressionEnabled,
+    romanceEnabled: state.romance.enabled,
+    romanceDisposition: state.romance.disposition,
+    affection: String(state.romance.affection),
   };
 }
 export type Draft = ReturnType<typeof draftOf>;

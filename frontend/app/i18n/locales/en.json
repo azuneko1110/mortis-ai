@@ -367,7 +367,7 @@
     "resetUnsaved": "Your unsaved relationship, mood, and evaluation settings will also be discarded if the reset succeeds.",
     "title": "Relationship and mood",
     "back": "Back to character",
-    "description": "These controls shape fictional roleplay presentation. Stable personality remains authoritative. This is not consciousness or a psychological assessment. Closeness never implies romance, exclusivity, sexual consent, or obligations.",
+    "description": "These controls shape fictional roleplay presentation. Stable personality remains authoritative. This is not consciousness or a psychological assessment. Unless romance is enabled, closeness never implies romance; it never implies exclusivity, sexual consent, or obligations.",
     "relationship": "Relationship",
     "stage": "Relationship stage",
     "familiarity": "Familiarity",
@@ -649,5 +649,35 @@
     "details": "How basic progression works",
     "policy": "Familiarity: +1 per credited interaction. Trust: +1 per credit for the first 20 credits, then +1 every two credits. A minimum 60-second cooldown and a maximum of 20 credits per rolling 24 hours apply across conversations.",
     "eligibility": "Only eligible newly started and completed turns can earn rewards. Repetition and other limits may result in no change. When scores reach the next stage’s minimums, Relationship Stage advances one step."
+  },
+  "romance": {
+    "title": "Romance",
+    "description": "Optional fictional romance. When enabled, affection starts building once the character reaches the Familiar stage, and developing feelings show naturally once it is high enough. Off by default.",
+    "enable": "Enable romance",
+    "savedStatus": "Saved status: {{status}}",
+    "off": "Off",
+    "hint": {
+      "none": "No special feelings yet",
+      "warm": "Seems fond of you",
+      "interested": "Seems to care about you",
+      "smitten": "Clearly has feelings for you",
+      "dating": "Dating"
+    },
+    "disposition": "Romantic disposition",
+    "dispositions": {
+      "OPEN": "Open",
+      "SLOW": "Slow to warm",
+      "NEVER": "Friends only"
+    },
+    "dispositionHelp": {
+      "OPEN": "Falls for someone more readily and is more willing to show it.",
+      "SLOW": "Warms slowly and shows feelings subtly.",
+      "NEVER": "Friends only: automatic affection stops at 40, feelings never develop, and confessions are met kindly."
+    },
+    "affection": "Affection",
+    "afterSave": "Takes effect after saving.",
+    "details": "Romance rules",
+    "rules": "With romance and basic progression enabled, each credited interaction from the Familiar stage on adds 1 affection. At 30 affection and at least the Familiar stage, the character develops feelings and shows them subtly, without confessing. Manual edits to affection or stage update this status. Disabling romance or resetting character state clears romance status.",
+    "boundaries": "Affection is a fictional gameplay value, not real emotion. Even with romance enabled, the character will not be jealous, demand exclusivity, guilt you about being away, or interfere with your real-life relationships."
   }
 }
