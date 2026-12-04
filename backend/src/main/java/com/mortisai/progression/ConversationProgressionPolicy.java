@@ -12,17 +12,18 @@ import org.springframework.stereotype.Component;
 /** Versioned participation heuristics, not semantic judgments about the user. */
 @Component
 public class ConversationProgressionPolicy {
-    public static final int VERSION = 1,
+    public static final int VERSION = 2,
             MIN_LETTERS = 12,
             MIN_DISTINCT = 5,
             TEXT_LIMIT = 512,
             SHINGLE_LIMIT = 64,
             HISTORY_LIMIT = 50,
-            DAILY_CREDITS = 12,
+            DAILY_CREDITS = 20,
             TRUST_PAIR = 2,
+            EARLY_TRUST_CREDITS = 20,
             MAX_ATTEMPTS = 3,
             WORKER_BATCH = 16;
-    public static final Duration COOLDOWN = Duration.ofSeconds(120),
+    public static final Duration COOLDOWN = Duration.ofSeconds(60),
             WINDOW = Duration.ofHours(24),
             RETENTION = Duration.ofDays(7),
             LEASE = Duration.ofSeconds(30),
@@ -115,6 +116,15 @@ public class ConversationProgressionPolicy {
         if (lastCredit != null && completedAt.isBefore(lastCredit.plus(COOLDOWN)))
             return new Decision("COOLDOWN", false, 0, 0);
         if (rollingCredits >= DAILY_CREDITS) return new Decision("ROLLING_LIMIT", false, 0, 0);
-        return new Decision("CREDITED", true, 1, (epochCredits + 1) % TRUST_PAIR == 0 ? 1 : 0);
+        return new Decision("CREDITED", true, 1, trustFor(epochCredits + 1));
+    }
+
+    /**
+     * Trust earned by the given 1-based credit in the reset epoch: every credit during the early phase so first
+     * impressions move quickly, then one per {@link #TRUST_PAIR} credits so closer stages stay earned.
+     */
+    static int trustFor(long credit) {
+        if (credit <= EARLY_TRUST_CREDITS) return 1;
+        return (credit - EARLY_TRUST_CREDITS) % TRUST_PAIR == 0 ? 1 : 0;
     }
 }

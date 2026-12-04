@@ -153,10 +153,11 @@ class RuntimeStartupIT {
                         "A thoughtful discussion provides plenty of details for further reflection.",
                         new byte[32]);
         jdbc.update(
-                "INSERT INTO character_turn_progression(generation_id,owner_id,character_id,epoch,control_revision,policy_version,completed_sequence,completed_at,fingerprint,shingles,next_attempt_at) VALUES (?,?,?,0,0,1,nextval('completed_turn_sequence'),CURRENT_TIMESTAMP,?,?::jsonb,CURRENT_TIMESTAMP)",
+                "INSERT INTO character_turn_progression(generation_id,owner_id,character_id,epoch,control_revision,policy_version,completed_sequence,completed_at,fingerprint,shingles,next_attempt_at) VALUES (?,?,?,0,0,?,nextval('completed_turn_sequence'),CURRENT_TIMESTAMP,?,?::jsonb,CURRENT_TIMESTAMP)",
                 generation,
                 owner,
                 character,
+                com.mortisai.progression.ConversationProgressionPolicy.VERSION,
                 facts.fingerprint(),
                 new tools.jackson.databind.ObjectMapper().writeValueAsString(facts.shingles()));
         Path recovery = directory.resolve("progression-restart.log");
