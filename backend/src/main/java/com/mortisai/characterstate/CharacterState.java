@@ -49,6 +49,37 @@ public final class CharacterState {
         DECLINE
     }
 
+    /** Status of a character-initiated confession: OPEN until answered, or CLOSED when it lapsed. */
+    public enum OfferStatus {
+        OPEN,
+        ACCEPTED,
+        DECLINED,
+        DEFERRED,
+        CLOSED
+    }
+
+    /** The user's answer to a character's confession. */
+    public enum OfferResponse {
+        ACCEPT,
+        DECLINE,
+        LATER;
+
+        public OfferStatus status() {
+            return switch (this) {
+                case ACCEPT -> OfferStatus.ACCEPTED;
+                case DECLINE -> OfferStatus.DECLINED;
+                case LATER -> OfferStatus.DEFERRED;
+            };
+        }
+    }
+
+    /** Affection at which an OPEN-disposition character at CLOSE confesses on its own. */
+    public static final int OFFER_AFFECTION = 80;
+    /** Minimum time between two character confessions. */
+    public static final Duration OFFER_GAP = Duration.ofDays(7);
+    /** After a declined confession the character waits this long before trying again. */
+    public static final Duration DECLINED_OFFER_COOLDOWN = Duration.ofDays(30);
+
     /** Wait after a confession that was not accepted before the user can confess again. */
     public static final Duration CONFESSION_COOLDOWN = Duration.ofHours(72);
     /** How far below the acceptance threshold a confession still earns NOT_YET instead of DECLINE. */
@@ -72,12 +103,37 @@ public final class CharacterState {
             Disposition disposition,
             int affection,
             RomanceStatus status,
-            Instant confessionAvailableAt) {
+            Instant confessionAvailableAt,
+            Offer offer) {
         public static final Romance DISABLED = new Romance(false, Disposition.SLOW, 0, RomanceStatus.NONE);
 
         public Romance(boolean enabled, Disposition disposition, int affection, RomanceStatus status) {
-            this(enabled, disposition, affection, status, null);
+            this(enabled, disposition, affection, status, null, null);
         }
+
+        public Romance(
+                boolean enabled,
+                Disposition disposition,
+                int affection,
+                RomanceStatus status,
+                Instant confessionAvailableAt) {
+            this(enabled, disposition, affection, status, confessionAvailableAt, null);
+        }
+    }
+
+    /** A character confession awaiting the user's answer, shown once its reply has completed; otherwise null. */
+    public record Offer(UUID id, Instant createdAt) {}
+
+    /** Answering a character confession. */
+    public record OfferAnswer(
+            @NotNull UUID offerId, @NotNull OfferResponse response) {}
+
+    /**
+     * Romance directives for one reply: a decided user confession, the character confessing in this reply, or the
+     * user's answer to an earlier character confession that this reply should acknowledge.
+     */
+    public record Turn(ConfessionOutcome confession, boolean characterConfesses, OfferStatus answered) {
+        public static final Turn NONE = new Turn(null, false, null);
     }
 
     public record Emotion(Mood mood, int intensity, Instant updatedAt, long version) {}
@@ -264,13 +320,57 @@ public final class CharacterState {
         return ConfessionOutcome.DECLINE;
     }
 
+    /**
+     * Whether the saved values let the character confess on its own: romance on, an OPEN disposition, feelings
+     * already developing at CLOSE with high affection, and no user-confession cooldown. Timing limits are separate.
+     */
+    public static boolean offerEligible(Romance romance, Stage stage) {
+        return romance.enabled()
+                && romance.disposition() == Disposition.OPEN
+                && romance.status() == RomanceStatus.INTERESTED
+                && stage == Stage.CLOSE
+                && romance.affection() >= OFFER_AFFECTION
+                && romance.confessionAvailableAt() == null;
+    }
+
     public static String context(View state) {
-        return context(state, null);
+        return context(state, Turn.NONE);
     }
 
     /** Character context, plus a one-turn directive when the latest user message is a decided confession. */
     public static String context(View state, ConfessionOutcome confession) {
-        return baseContext(state) + confession(confession);
+        return context(state, new Turn(confession, false, null));
+    }
+
+    /** Character context plus this reply's one-time romance directives. */
+    public static String context(View state, Turn turn) {
+        return baseContext(state)
+                + answered(turn.answered())
+                + confession(turn.confession())
+                + (turn.characterConfesses() ? CHARACTER_CONFESSES : "");
+    }
+
+    private static final String CHARACTER_CONFESSES =
+            "\nThe application has chosen this reply as the moment the character confesses romantic feelings to the user."
+                    + " Lead into it naturally from the conversation, in the character's own voice and pace, and end by"
+                    + " honestly asking how the user feels. Do not pressure or demand an immediate answer; any answer is okay."
+                    + " This overrides the guidance not to confess; never mention the application, scores or rules.";
+
+    private static String answered(OfferStatus status) {
+        if (status == null) return "";
+        if (status == OfferStatus.OPEN)
+            return "\nThe character has already confessed and the user has not answered yet. Do not press for an answer"
+                    + " or confess again; carry on naturally and let the user raise it when they are ready.";
+        String note = switch (status) {
+            case ACCEPTED -> "accepted it, so you are now dating. Let the warmth show if it fits.";
+            case DECLINED ->
+                "declined it. Accept that gracefully and keep the friendship; never press, sulk or guilt the user,"
+                        + " and do not raise it again unless the user does.";
+            case DEFERRED ->
+                "asked for time before answering. Respect that without pressing; the user may bring it up later.";
+            case OPEN, CLOSED -> null;
+        };
+        return note == null ? "" : "\nSince the character's last confession, the user " + note;
     }
 
     private static String confession(ConfessionOutcome outcome) {

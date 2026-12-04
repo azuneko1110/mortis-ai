@@ -5,6 +5,7 @@ import {
   evaluations,
   type StateInput,
   type Versions,
+  type OfferResponse,
 } from "~/features/character-state/model";
 const base = (id: string) =>
   `/api/v1/characters/${encodeURIComponent(id)}/state`;
@@ -44,6 +45,17 @@ export const stateApi = {
     client?: ApiClient,
   ) =>
     (client?.request ?? apiRequest)(`${base(id)}/romance/end`, stateView, {
+      method: "POST",
+      body: input,
+      signal,
+    }),
+  respondToOffer: (
+    id: string,
+    input: { offerId: string; response: OfferResponse },
+    signal: AbortSignal,
+    client?: ApiClient,
+  ) =>
+    (client?.request ?? apiRequest)(`${base(id)}/romance/offer`, stateView, {
       method: "POST",
       body: input,
       signal,

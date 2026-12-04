@@ -292,11 +292,56 @@ class CharacterStateTest {
                 new Emotion(Mood.NEUTRAL, 0, Instant.EPOCH, 1),
                 new Settings(Mode.MANUAL, 1),
                 new Romance(true, Disposition.OPEN, 70, RomanceStatus.DATING));
-        assertThat(context(view)).isEqualTo(context(view, null)).doesNotContain("romantic confession");
+        assertThat(context(view))
+                .isEqualTo(context(view, (ConfessionOutcome) null))
+                .doesNotContain("romantic confession");
         for (var outcome : ConfessionOutcome.values())
             assertThat(context(view, outcome))
                     .startsWith(context(view))
                     .contains("decided the answer: " + outcome, "overrides the general confession guidance")
                     .hasSizeLessThan(2400);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true, OPEN, INTERESTED, CLOSE, 80, true",
+        "true, OPEN, INTERESTED, CLOSE, 79, false",
+        "true, OPEN, INTERESTED, FAMILIAR, 100, false",
+        "true, SLOW, INTERESTED, CLOSE, 100, false",
+        "true, OPEN, DATING, CLOSE, 100, false",
+        "true, OPEN, NONE, CLOSE, 100, false",
+        "false, OPEN, INTERESTED, CLOSE, 100, false",
+    })
+    void onlyAnOpenCharacterWithDevelopingFeelingsConfessesOnItsOwn(
+            boolean enabled,
+            Disposition disposition,
+            RomanceStatus status,
+            Stage stage,
+            int affection,
+            boolean expected) {
+        assertThat(offerEligible(new Romance(enabled, disposition, affection, status), stage))
+                .isEqualTo(expected);
+        assertThat(offerEligible(new Romance(enabled, disposition, affection, status, Instant.EPOCH), stage))
+                .isFalse();
+    }
+
+    @Test
+    void characterConfessionAndAnswersAddOneTurnDirectives() {
+        var view = new View(
+                UUID.randomUUID(),
+                new Relationship(80, 70, Stage.CLOSE, Instant.EPOCH, 1),
+                new Emotion(Mood.NEUTRAL, 0, Instant.EPOCH, 1),
+                new Settings(Mode.MANUAL, 1),
+                new Romance(true, Disposition.OPEN, 85, RomanceStatus.INTERESTED));
+        assertThat(context(view, Turn.NONE)).isEqualTo(context(view));
+        assertThat(context(view, new Turn(null, true, null)))
+                .startsWith(context(view))
+                .contains("chosen this reply as the moment the character confesses");
+        assertThat(context(view, new Turn(null, false, OfferStatus.OPEN))).contains("has not answered yet");
+        assertThat(context(view, new Turn(null, false, OfferStatus.ACCEPTED))).contains("now dating");
+        assertThat(context(view, new Turn(null, false, OfferStatus.DECLINED))).contains("gracefully");
+        assertThat(context(view, new Turn(null, false, OfferStatus.DEFERRED))).contains("asked for time");
+        assertThat(context(view, new Turn(null, false, OfferStatus.CLOSED))).isEqualTo(context(view));
+        assertThat(OfferResponse.LATER.status()).isEqualTo(OfferStatus.DEFERRED);
     }
 }
