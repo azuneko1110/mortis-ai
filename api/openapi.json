@@ -208,6 +208,34 @@
         "required" : [ "emotionVersion", "familiarity", "intensity", "mode", "mood", "relationshipVersion", "settingsVersion", "stage", "trust" ],
         "type" : "object"
       },
+      "CharacterState.Offer" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "id" ],
+        "type" : "object"
+      },
+      "CharacterState.OfferAnswer" : {
+        "properties" : {
+          "offerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "response" : {
+            "enum" : [ "ACCEPT", "DECLINE", "LATER" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "offerId", "response" ],
+        "type" : "object"
+      },
       "CharacterState.Relationship" : {
         "properties" : {
           "familiarity" : {
@@ -251,12 +279,15 @@
           "enabled" : {
             "type" : "boolean"
           },
+          "offer" : {
+            "$ref" : "#/components/schemas/CharacterState.Offer"
+          },
           "status" : {
             "enum" : [ "NONE", "INTERESTED", "DATING" ],
             "type" : "string"
           }
         },
-        "required" : [ "affection", "confessionAvailableAt", "disposition", "enabled", "status" ],
+        "required" : [ "affection", "confessionAvailableAt", "disposition", "enabled", "offer", "status" ],
         "type" : "object"
       },
       "CharacterState.Settings" : {
@@ -2128,6 +2159,43 @@
             "application/json" : {
               "schema" : {
                 "$ref" : "#/components/schemas/CharacterState.Versions"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterState.View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-state-controller" ]
+      }
+    },
+    "/api/v1/characters/{characterId}/state/romance/offer" : {
+      "post" : {
+        "operationId" : "respondToOffer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CharacterState.OfferAnswer"
               }
             }
           },

@@ -33,6 +33,7 @@ const sample = {
     affection: 0,
     status: "NONE",
     confessionAvailableAt: null,
+    offer: null,
   },
 };
 test("character state response preserves distinct relationship emotion and mode while dropping unknown metadata", () => {
@@ -74,9 +75,21 @@ test("enabled romance keeps its disposition affection and status", () => {
       affection: 45,
       status: "INTERESTED",
       confessionAvailableAt: "2026-12-07T00:00:00Z",
+      offer: {
+        id: "00000000-0000-0000-0000-000000000009",
+        createdAt: "2026-12-01T00:00:00Z",
+      },
     },
   };
   assert.deepEqual(stateView(value), value);
+  for (const offer of [
+    { id: "bad", createdAt: "2026-12-01T00:00:00Z" },
+    { id: value.romance.offer.id },
+    "offer",
+  ])
+    assert.throws(() =>
+      stateView({ ...value, romance: { ...value.romance, offer } }),
+    );
   assert.throws(() =>
     stateView({
       ...value,
