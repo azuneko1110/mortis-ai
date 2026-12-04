@@ -93,24 +93,53 @@ class ConversationProgressionPolicyTest {
     }
 
     @Test
-    void scoringUsesSeparatePairCountAndExactCooldownBoundary() {
+    void scoringUsesEarlyTrustThenPairsAndExactCooldownBoundary() {
         var f = facts("Painting a colorful landscape brings attention to changing shadows.");
         assertThat(policy.decide(f, List.of(), now, null, 0, 0))
-                .isEqualTo(new ConversationProgressionPolicy.Decision("CREDITED", true, 1, 0));
-        assertThat(policy.decide(f, List.of(), now.plusSeconds(120), now, 1, 1).trust())
+                .isEqualTo(new ConversationProgressionPolicy.Decision("CREDITED", true, 1, 1));
+        assertThat(policy.decide(f, List.of(), now.plusSeconds(60), now, 1, 1).trust())
                 .isEqualTo(1);
-        assertThat(policy.decide(f, List.of(), now.plusSeconds(119), now, 1, 1).reason())
+        assertThat(policy.decide(f, List.of(), now.plusSeconds(59), now, 1, 1).reason())
                 .isEqualTo("COOLDOWN");
         assertThat(policy.decide(f, List.of(), now.minusSeconds(1), now, 1, 1).reason())
                 .isEqualTo("CLOCK_ORDER");
     }
 
     @Test
+    void trustGrowsEveryCreditEarlyThenEveryOtherCredit() {
+        assertThat(java.util.stream.LongStream.rangeClosed(1, 20).map(ConversationProgressionPolicy::trustFor))
+                .containsOnly(1L);
+        assertThat(java.util.stream.LongStream.rangeClosed(21, 26).map(ConversationProgressionPolicy::trustFor))
+                .containsExactly(0L, 1L, 0L, 1L, 0L, 1L);
+        var f = facts("Observing constellations reveals patterns across the dark evening sky.");
+        assertThat(policy.decide(f, List.of(), now, null, 0, 20).trust()).isZero();
+        assertThat(policy.decide(f, List.of(), now, null, 0, 21).trust()).isEqualTo(1);
+    }
+
+    @Test
+    void stagePacingMatchesTheDesignedCurve() {
+        // Credits needed until both scores reach each stage minimum (see CharacterState.promotionMinimum).
+        assertThat(creditsToReach(10, 5)).isEqualTo(10);
+        assertThat(creditsToReach(35, 25)).isEqualTo(35);
+        assertThat(creditsToReach(70, 60)).isEqualTo(100);
+    }
+
+    private static int creditsToReach(int familiarity, int trust) {
+        int f = 0, t = 0, credits = 0;
+        while (f < familiarity || t < trust) {
+            credits++;
+            f++;
+            t += ConversationProgressionPolicy.trustFor(credits);
+        }
+        return credits;
+    }
+
+    @Test
     void rollingBudgetRejectsWithoutDeferringOrBankingReward() {
         var f = facts("Observing constellations reveals patterns across the dark evening sky.");
-        assertThat(policy.decide(f, List.of(), now, null, 12, 12).credited()).isFalse();
-        assertThat(policy.decide(f, List.of(), now, null, 12, 12).reason()).isEqualTo("ROLLING_LIMIT");
-        assertThat(policy.decide(f, List.of(), now, null, 11, 11).trust()).isEqualTo(1);
+        assertThat(policy.decide(f, List.of(), now, null, 20, 20).credited()).isFalse();
+        assertThat(policy.decide(f, List.of(), now, null, 20, 20).reason()).isEqualTo("ROLLING_LIMIT");
+        assertThat(policy.decide(f, List.of(), now, null, 19, 19).trust()).isEqualTo(1);
         assertThat(policy.decide(f, List.of(), now, null, 0, 0).familiarity()).isEqualTo(1);
     }
 }

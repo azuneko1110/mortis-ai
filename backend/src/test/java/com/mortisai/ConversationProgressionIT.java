@@ -205,7 +205,17 @@ class ConversationProgressionIT {
             "Choosing wool for a warm winter scarf involves comparing textures and colors.",
             "Restoring an old photograph preserves a family celebration beside a lighthouse.",
             "Planning a theatrical performance needs costumes and imaginative lighting.",
-            "Investigating a medieval marketplace uncovers interesting traditions of local merchants.");
+            "Investigating a medieval marketplace uncovers interesting traditions of local merchants.",
+            "Sketching harbor boats at dawn shows how fishermen prepare their nets.",
+            "Brewing herbal tea from garden mint creates a calming afternoon ritual.",
+            "Mapping hidden caves requires lanterns, rope and a reliable compass.",
+            "Translating old poems reveals how rhythm shifts between languages.",
+            "Organizing a neighborhood picnic means sharing recipes and folding chairs.",
+            "Carving a wooden flute teaches how hollow chambers shape each note.",
+            "Tracking monarch butterflies follows their journey over vast meadows.",
+            "Assembling a model airplane demands glue, tweezers and steady fingers.",
+            "Photographing city rooftops after rain captures reflections in puddles.",
+            "Cooking spicy noodle soup balances ginger, garlic and fresh scallions.");
     int expectedCalls;
 
     @Autowired
@@ -494,13 +504,13 @@ class ConversationProgressionIT {
         UUID first = turn(c, 0);
         drain();
         assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);
-        assertThat(states.get(c).relationship().trust()).isZero();
+        assertThat(states.get(c).relationship().trust()).isEqualTo(1);
         later();
         UUID second = turn(c, 1);
         drain();
         var after = states.get(c);
         assertThat(after.relationship().familiarity()).isEqualTo(2);
-        assertThat(after.relationship().trust()).isEqualTo(1);
+        assertThat(after.relationship().trust()).isEqualTo(2);
         assertThat(after.relationship().stage()).isEqualTo(Stage.STRANGER);
         assertThat(row(first).get("credited")).isEqualTo(true);
         assertThat(row(second).get("trust_change")).isEqualTo(1);
@@ -513,11 +523,12 @@ class ConversationProgressionIT {
     @Test
     void familiarityClampsAndTrustStillGrowsAfterFamiliarityReachesOneHundred() {
         UUID c = character();
-        scores(c, 99, 99, Mode.MANUAL);
+        scores(c, 99, 98, Mode.MANUAL);
         enabled(c, true);
         turn(c, 0);
         drain();
         assertThat(states.get(c).relationship().familiarity()).isEqualTo(100);
+        assertThat(states.get(c).relationship().trust()).isEqualTo(99);
         later();
         UUID second = turn(c, 1);
         drain();
@@ -675,39 +686,45 @@ class ConversationProgressionIT {
     }
 
     @Test
-    void twelveCreditsCapBothDimensionsAcrossConversationsAndResetDoesNotRefillTheBudget() {
+    void dailyCreditsCapBothDimensionsAcrossConversationsAndResetDoesNotRefillTheBudget() {
         UUID c = character();
         enabled(c, true);
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 20; i++) {
             turn(c, i);
             drain();
             later();
         }
-        assertThat(states.get(c).relationship().familiarity()).isEqualTo(12);
-        assertThat(states.get(c).relationship().trust()).isEqualTo(6);
-        UUID capped = turn(c, 12);
+        // The early trust phase credits trust on each of the first 20 credits.
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(20);
+        assertThat(states.get(c).relationship().trust()).isEqualTo(20);
+        UUID capped = turn(c, 20);
         drain();
         assertThat(row(capped).get("reason")).isEqualTo("ROLLING_LIMIT");
         reset(c);
         enabled(c, true);
         later();
-        UUID after = turn(c, 13);
+        UUID after = turn(c, 21);
         drain();
         assertThat(row(after).get("reason")).isEqualTo("ROLLING_LIMIT");
         assertThat(states.get(c).relationship().familiarity()).isZero();
         time.advance(Duration.ofHours(24).plusSeconds(1));
-        UUID renewed = turn(c, 14);
+        UUID renewed = turn(c, 22);
         drain();
         assertThat(row(renewed).get("credited")).isEqualTo(true);
-        assertThat(states.get(c).relationship().trust()).isZero();
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(1);
+        assertThat(states.get(c).relationship().trust()).isEqualTo(1);
     }
 
     @Test
-    void resetClearsPairingButPreservesCooldownAndFingerprintHistory() {
+    void resetRestartsTheEarlyTrustPhaseButPreservesCooldownAndFingerprintHistory() {
         UUID c = character();
         enabled(c, true);
-        turn(c, 0);
-        drain();
+        for (int i = 0; i < 20; i++) {
+            if (i > 0) later();
+            turn(c, i);
+            drain();
+        }
+        assertThat(states.get(c).relationship().trust()).isEqualTo(20);
         reset(c);
         assertThat(jdbc.queryForObject(
                         "SELECT basic_enabled FROM character_progression_controls WHERE character_id=?",
@@ -715,20 +732,21 @@ class ConversationProgressionIT {
                         c))
                 .isFalse();
         enabled(c, true);
-        UUID fast = turn(c, 1);
+        UUID fast = turn(c, 20);
         drain();
         assertThat(row(fast).get("reason")).isEqualTo("COOLDOWN");
-        later();
+        time.advance(Duration.ofHours(24).plusSeconds(1));
         UUID old = turn(c, 0);
         drain();
         assertThat(row(old).get("reason")).isEqualTo("REPEAT");
-        UUID fresh = turn(c, 2);
+        // Without the reset this would be credit 21, past the early phase, and earn no trust.
+        UUID fresh = turn(c, 21);
         drain();
-        assertThat(row(fresh).get("trust_change")).isEqualTo(0);
+        assertThat(row(fresh).get("trust_change")).isEqualTo(1);
         later();
-        turn(c, 3);
+        turn(c, 22);
         drain();
-        assertThat(states.get(c).relationship().trust()).isEqualTo(1);
+        assertThat(states.get(c).relationship().trust()).isEqualTo(2);
     }
 
     @Test
@@ -1155,20 +1173,20 @@ class ConversationProgressionIT {
     void aMultiDayWorkerBacklogCannotExceedTheAppliedRollingBudget() {
         UUID c = character();
         enabled(c, true);
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 20; i++) {
             turn(c, i);
             later();
         }
         time.advance(Duration.ofHours(24).plusSeconds(1));
-        for (int i = 12; i < 20; i++) {
+        for (int i = 20; i < 28; i++) {
             turn(c, i);
             later();
         }
         drain();
-        assertThat(states.get(c).relationship().familiarity()).isEqualTo(12);
-        assertThat(states.get(c).relationship().trust()).isEqualTo(6);
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(20);
+        assertThat(states.get(c).relationship().trust()).isEqualTo(20);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM character_turn_progression WHERE credited", Integer.class))
-                .isEqualTo(12);
+                .isEqualTo(20);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM character_turn_progression WHERE reason='ROLLING_LIMIT'", Integer.class))
                 .isEqualTo(8);

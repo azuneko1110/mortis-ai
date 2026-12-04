@@ -114,21 +114,28 @@ HTTP generation and state operations retain existing session/owner/CSRF protecti
 ## Policy and tuning
 
 All constants live in `ConversationProgressionPolicy`; this implementation is
-policy version 1. Scores are fictional gameplay values, not judgments about the
+policy version 2. Scores are fictional gameplay values, not judgments about the
 user's sincerity, respect, kindness, or psychological state.
 
 | Parameter                | Implemented value                                                              |
 | ------------------------ | ------------------------------------------------------------------------------ |
 | Familiarity              | +1 per credited interaction, clamped to 100                                    |
-| Trust                    | +1 for every second credited interaction in the reset epoch                    |
-| Cooldown                 | 120 seconds between credited completions, per character                        |
-| Rolling budget           | 12 credited interactions per rolling 24 hours, across conversations and resets |
-| Maximum basic growth     | +12 Familiarity / +6 Trust per rolling 24 hours                                |
+| Trust                    | +1 for each of the first 20 credits in the reset epoch, then every second credit |
+| Cooldown                 | 60 seconds between credited completions, per character                         |
+| Rolling budget           | 20 credited interactions per rolling 24 hours, across conversations and resets |
+| Maximum basic growth     | +20 Familiarity / +20 Trust per rolling 24 hours (+10 Trust after the early phase) |
 | Participation            | At least 12 Unicode letters, with 5 distinct letters, on both sides            |
 | Normalized input bound   | First 512 letters per message                                                  |
 | Repetition history       | Latest 50 relevant earlier candidates, within 7 days                           |
 | Near-duplicate threshold | Jaccard similarity >=0.80 on bounded keyed character trigrams                  |
 | Derived representation   | HMAC-SHA256 digest and at most 64 keyed shingle digests                        |
+
+Pacing at the full daily budget: Acquaintance after 10 credits (first session),
+Familiar after 35 credits (about two days) and Close after 100 credits (about five
+days). Early trust moves quickly so first impressions are felt; the later every-other
+credit rate keeps Close earned. Policy version 1 used +1 Trust per two credits, a
+120-second cooldown and 12 credits per day (about ten days to Close). Work captured
+under version 1 becomes STALE with reason POLICY_CHANGED.
 
 Normalization uses NFKC and root-locale lowercase, retaining letters across scripts.
 Whitespace, punctuation, formatting/ignorable characters, and digits do not create
@@ -153,7 +160,7 @@ Cooldown and source-window limits use the immutable persisted assistant completi
 timestamp, never a client timestamp. Work is processed in completed-sequence order
 per character, so a backlog cannot move fast exchanges into later earning windows.
 An additional 12-credit rolling application-time budget prevents a multi-day worker
-backlog from applying more than +12 Familiarity/+6 Trust within 24 hours. Work that
+backlog from applying more than 20 credits within 24 hours. Work that
 exceeds either budget is terminally skipped rather than banked for later.
 Clock regressions relative to the last credited completion receive no credit.
 
