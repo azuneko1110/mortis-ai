@@ -63,7 +63,7 @@ class CharacterStateTest {
                         new Settings(Mode.MANUAL, 1));
                 String prompt = context(view);
                 assertThat(prompt)
-                        .hasSizeLessThan(900)
+                        .hasSizeLessThan(1300)
                         .contains(
                                 "Relationship stage: " + stage + "; familiarity: " + familiarity + "/100; trust: "
                                         + trust + "/100",
@@ -82,6 +82,39 @@ class CharacterStateTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "0, low",
+        "24, low",
+        "25, moderate",
+        "59, moderate",
+        "60, high",
+        "100, high",
+    })
+    void scoresSelectBandsAtFixedBoundaries(int score, String band) {
+        assertThat(band(score)).isEqualTo(band);
+    }
+
+    @Test
+    void familiarityAndTrustTuneToneIndependentlyWithinTheStage() {
+        java.util.function.BiFunction<Integer, Integer, String> prompt = (familiarity, trust) -> context(new View(
+                UUID.randomUUID(),
+                new Relationship(familiarity, trust, Stage.ACQUAINTANCE, Instant.EPOCH, 1),
+                new Emotion(Mood.NEUTRAL, 0, Instant.EPOCH, 1),
+                new Settings(Mode.MANUAL, 1)));
+        var easyButGuarded = prompt.apply(80, 10);
+        assertThat(easyButGuarded)
+                .contains("Ease (familiarity high): " + ease(80), "Confiding (trust low): " + confiding(10))
+                .contains("personal matters guarded");
+        var stiffButOpen = prompt.apply(10, 80);
+        assertThat(stiffButOpen)
+                .contains("Ease (familiarity low): " + ease(10), "Confiding (trust high): " + confiding(80));
+        assertThat(ease(10)).isNotEqualTo(ease(40)).isNotEqualTo(ease(80));
+        assertThat(confiding(10)).isNotEqualTo(confiding(40)).isNotEqualTo(confiding(80));
+        assertThat(ease(40)).isNotEqualTo(ease(80));
+        assertThat(confiding(40)).isNotEqualTo(confiding(80));
+    }
+
     @Test
     void contextIsBoundedTypedAndSubordinateToPersonality() {
         var view = new View(
@@ -90,7 +123,7 @@ class CharacterStateTest {
                 new Emotion(Mood.HAPPY, 100, Instant.EPOCH, 1),
                 new Settings(Mode.MANUAL, 1));
         String context = CharacterState.context(view);
-        assertThat(context.length()).isLessThan(900);
+        assertThat(context.length()).isLessThan(1300);
         assertThat(context)
                 .contains(
                         "CLOSE",
