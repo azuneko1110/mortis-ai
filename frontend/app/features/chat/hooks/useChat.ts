@@ -71,10 +71,10 @@ export function useChat() {
     error: history.error ?? manager.errors[id],
     loading: navigation.state !== "idle" || manager.busy,
     historyError: history.error,
-    sendMessage: async (content: string) => {
+    sendMessage: async (content: string, confession = false) => {
       if (missing) return false;
       if (history.browsing) await navigate(`/?conversation=${id}`);
-      return manager.sendMessage(content, id);
+      return manager.sendMessage(content, id, confession);
     },
   };
 }

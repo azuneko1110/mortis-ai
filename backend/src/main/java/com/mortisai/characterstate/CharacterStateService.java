@@ -51,7 +51,7 @@ public class CharacterStateService {
 
     private View read(UUID character) {
         var rows = jdbc.query(
-                "SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version,COALESCE(p.basic_enabled,FALSE) AS basic_enabled,COALESCE(r.romance_enabled,FALSE) AS romance_enabled,COALESCE(r.romance_disposition,'SLOW') AS romance_disposition,COALESCE(r.affection,0) AS affection,COALESCE(r.romance_status,'NONE') AS romance_status FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id WHERE c.id=?",
+                "SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version,COALESCE(p.basic_enabled,FALSE) AS basic_enabled,COALESCE(r.romance_enabled,FALSE) AS romance_enabled,COALESCE(r.romance_disposition,'SLOW') AS romance_disposition,COALESCE(r.affection,0) AS affection,COALESCE(r.romance_status,'NONE') AS romance_status,(SELECT max(v.created_at) FROM character_romance_events v WHERE v.character_id=c.id AND v.kind='CONFESSION' AND v.outcome<>'ACCEPT') AS last_unaccepted FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id WHERE c.id=?",
                 (rs, n) -> {
                     var relationshipAt = rs.getTimestamp("relationship_at");
                     var emotionAt = rs.getTimestamp("emotion_at");
@@ -75,7 +75,7 @@ public class CharacterStateService {
                                     rs.getLong("settings_version"),
                                     rs.getBoolean("basic_enabled"),
                                     rs.getBoolean("basic_enabled") && !"OFF".equals(rs.getString("mode"))),
-                            romance(rs));
+                            withCooldown(romance(rs), rs.getTimestamp("last_unaccepted")));
                 },
                 character);
         if (rows.isEmpty()) throw new ResourceNotFoundException("Character");
@@ -88,6 +88,79 @@ public class CharacterStateService {
                 Disposition.valueOf(rs.getString("romance_disposition")),
                 rs.getInt("affection"),
                 RomanceStatus.valueOf(rs.getString("romance_status")));
+    }
+
+    private Romance withCooldown(Romance romance, Timestamp lastUnaccepted) {
+        if (lastUnaccepted == null) return romance;
+        var available = lastUnaccepted.toInstant().plus(CONFESSION_COOLDOWN);
+        return available.isAfter(clock.instant())
+                ? new Romance(
+                        romance.enabled(), romance.disposition(), romance.affection(), romance.status(), available)
+                : romance;
+    }
+
+    /**
+     * Decides and records a user confession inside the caller's generation transaction, before the user message
+     * exists. ACCEPT starts DATING at once; other outcomes change nothing but start the cooldown. Requires the
+     * current user to own the character.
+     */
+    @Transactional
+    public ConfessionOutcome confess(UUID character, UUID requestId) {
+        require(character, true);
+        ensure(character);
+        var view = read(character);
+        var romance = view.romance();
+        if (!romance.enabled() || romance.status() == RomanceStatus.DATING || romance.confessionAvailableAt() != null)
+            throw new IllegalStateException("Confession unavailable");
+        var outcome = confessionOutcome(romance, view.relationship().stage());
+        jdbc.update(
+                "INSERT INTO character_romance_events(id,character_id,kind,outcome,request_id,created_at) VALUES (?,?,'CONFESSION',?,?,?)",
+                UUID.randomUUID(),
+                character,
+                outcome.name(),
+                requestId,
+                Timestamp.from(clock.instant()));
+        if (outcome == ConfessionOutcome.ACCEPT
+                && jdbc.update(
+                                "UPDATE character_relationships SET romance_status='DATING',updated_at=?,version=version+1 WHERE character_id=? AND version=?",
+                                Timestamp.from(clock.instant()),
+                                character,
+                                view.relationship().version())
+                        != 1) throw new StateConflict();
+        return outcome;
+    }
+
+    /** The outcome already decided for a confession request, so a retried reply portrays the same answer. */
+    public ConfessionOutcome confession(UUID requestId) {
+        var rows = jdbc.queryForList(
+                "SELECT outcome FROM character_romance_events WHERE request_id=? AND kind='CONFESSION'",
+                String.class,
+                requestId);
+        return rows.isEmpty() ? null : ConfessionOutcome.valueOf(rows.getFirst());
+    }
+
+    /** The user ends a fictional relationship: status NONE, affection drops below the feelings threshold. */
+    @Transactional
+    public View breakUp(UUID character, Versions versions) {
+        require(character, true);
+        ensure(character);
+        var before = get(character);
+        check(before, versions.relationshipVersion(), versions.emotionVersion(), versions.settingsVersion());
+        if (before.romance().status() != RomanceStatus.DATING)
+            throw new InvalidReferenceException("No relationship to end.");
+        if (jdbc.update(
+                        "UPDATE character_relationships SET romance_status='NONE',affection=LEAST(affection,?),updated_at=?,version=version+1 WHERE character_id=? AND version=?",
+                        BREAKUP_AFFECTION,
+                        Timestamp.from(clock.instant()),
+                        character,
+                        before.relationship().version())
+                != 1) throw new StateConflict();
+        jdbc.update(
+                "INSERT INTO character_romance_events(id,character_id,kind,created_at) VALUES (?,?,'BREAKUP',?)",
+                UUID.randomUUID(),
+                character,
+                Timestamp.from(clock.instant()));
+        return get(character);
     }
 
     public void check(View current, long relationshipVersion, long emotionVersion, long settingsVersion) {
@@ -163,6 +236,8 @@ public class CharacterStateService {
                 new Romance(false, before.romance().disposition(), 0, RomanceStatus.NONE));
         // The reset revision, which progression captures to discard work from before a reset. The table keeps its
         // historical name from the retired event feature.
+        // Romance history and the confession cooldown start over with the relationship.
+        jdbc.update("DELETE FROM character_romance_events WHERE character_id=?", character);
         jdbc.update(
                 "INSERT INTO character_event_epochs(character_id,revision) VALUES (?,1) ON CONFLICT(character_id) DO UPDATE SET revision=character_event_epochs.revision+1",
                 character);

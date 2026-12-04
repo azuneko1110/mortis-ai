@@ -40,16 +40,16 @@ class GenerationMvcTest {
         })
             mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(invalid))
                     .andExpect(status().isBadRequest());
-        verify(service, never()).start(any(), any(), any());
+        verify(service, never()).start(any(), any(), any(), anyBoolean());
     }
 
     @Test
     void missingConfigurationAndConversationAreSafeHttpFailures() throws Exception {
-        when(service.start(any(), any(), any())).thenThrow(new GenerationFailure("configuration"));
+        when(service.start(any(), any(), any(), anyBoolean())).thenThrow(new GenerationFailure("configuration"));
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("generation_configuration"));
-        doThrow(new ResourceNotFoundException("Conversation")).when(service).start(any(), any(), any());
+        doThrow(new ResourceNotFoundException("Conversation")).when(service).start(any(), any(), any(), anyBoolean());
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isNotFound());
     }
@@ -60,7 +60,7 @@ class GenerationMvcTest {
         emitter.send(SseEmitter.event().name("started").data("one"));
         emitter.send(SseEmitter.event().name("delta").data("two"));
         emitter.complete();
-        when(service.start(any(), any(), any())).thenReturn(emitter);
+        when(service.start(any(), any(), any(), anyBoolean())).thenReturn(emitter);
         var result = mvc.perform(
                         post(path).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(request().asyncStarted())
@@ -69,5 +69,17 @@ class GenerationMvcTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("event:started")));
+        verify(service).start(any(), any(), eq("Hello"), eq(false));
+    }
+
+    @Test
+    void onlyAnExplicitTrueMarksAConfession() throws Exception {
+        when(service.start(any(), any(), any(), anyBoolean())).thenReturn(new SseEmitter());
+        mvc.perform(
+                post(path).contentType(MediaType.APPLICATION_JSON).content(body.replace("}", ",\"confession\":true}")));
+        verify(service).start(any(), any(), eq("Hello"), eq(true));
+        mvc.perform(
+                post(path).contentType(MediaType.APPLICATION_JSON).content(body.replace("}", ",\"confession\":null}")));
+        verify(service).start(any(), any(), eq("Hello"), eq(false));
     }
 }

@@ -744,4 +744,171 @@ class GenerationIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM messages WHERE conversation_id=?", Integer.class, chat))
                 .isZero();
     }
+
+    /** A character at CLOSE with romance on, reached through one-step manual stage changes. */
+    private UUID romanticCharacter(Disposition disposition, int affection) {
+        UUID character = characters
+                .create(new CharacterRequest("Romance character", "", "moon", "Warm", "Use Chinese"))
+                .id();
+        for (var stage : List.of(Stage.ACQUAINTANCE, Stage.FAMILIAR, Stage.CLOSE)) {
+            var view = states.get(character);
+            states.update(
+                    character,
+                    new Input(
+                            80,
+                            70,
+                            stage,
+                            Mood.NEUTRAL,
+                            0,
+                            Mode.MANUAL,
+                            view.relationship().version(),
+                            view.emotion().version(),
+                            view.settings().version(),
+                            null,
+                            true,
+                            disposition,
+                            affection));
+        }
+        return character;
+    }
+
+    private ResponseEntity<String> confess(UUID conversation, UUID request, String content) {
+        return http.postForEntity(
+                "/api/v1/conversations/" + conversation + "/generate",
+                new GenerationController.Request(request, content, true),
+                String.class);
+    }
+
+    private UUID chatWith(UUID character) {
+        return conversations
+                .create(new CreateConversationRequest("Romance chat", character))
+                .id();
+    }
+
+    private int romanceEvents(UUID character) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM character_romance_events WHERE character_id=?", Integer.class, character);
+    }
+
+    @Test
+    void anAcceptedConfessionStartsDatingAndThePromptPortraysTheAnswer() {
+        UUID character = romanticCharacter(Disposition.OPEN, 70), conversation = chatWith(character);
+        long version = states.get(character).relationship().version();
+        assertThat(confess(conversation, UUID.randomUUID(), "I love you.").getBody())
+                .contains("event:completed");
+        var after = states.get(character);
+        assertThat(after.romance().status()).isEqualTo(RomanceStatus.DATING);
+        assertThat(after.romance().confessionAvailableAt()).isNull();
+        assertThat(after.relationship().version()).isEqualTo(version + 1);
+        assertThat(provider.context.input().get(1).content())
+                .contains(
+                        "status: DATING",
+                        "The application has decided the answer: ACCEPT",
+                        "never mention the decision");
+        assertThat(jdbc.queryForObject(
+                        "SELECT outcome FROM character_romance_events WHERE character_id=?", String.class, character))
+                .isEqualTo("ACCEPT");
+        // Dating has no confession offer; a second confession is refused before any message is saved.
+        int saved = messages.list(conversation).size();
+        assertThat(confess(conversation, UUID.randomUUID(), "Again!").getBody()).contains("event:error", "validation");
+        assertThat(messages.list(conversation)).hasSize(saved);
+        assertThat(romanceEvents(character)).isEqualTo(1);
+    }
+
+    @Test
+    void anUnacceptedConfessionChangesNothingButStartsTheCooldown() {
+        UUID character = romanticCharacter(Disposition.OPEN, 45), conversation = chatWith(character);
+        var before = states.get(character);
+        assertThat(confess(conversation, UUID.randomUUID(), "Will you go out with me?")
+                        .getBody())
+                .contains("event:completed");
+        var after = states.get(character);
+        assertThat(after.romance().status()).isEqualTo(RomanceStatus.INTERESTED);
+        assertThat(after.romance().affection()).isEqualTo(45);
+        assertThat(after.relationship().version())
+                .isEqualTo(before.relationship().version());
+        assertThat(after.romance().confessionAvailableAt())
+                .isAfter(java.time.Instant.now().plus(Duration.ofHours(71)));
+        assertThat(provider.context.input().get(1).content()).contains("decided the answer: NOT_YET");
+        assertThat(confess(conversation, UUID.randomUUID(), "Please reconsider.")
+                        .getBody())
+                .contains("event:error", "validation");
+        assertThat(romanceEvents(character)).isEqualTo(1);
+        // An ordinary message still works during the cooldown and carries no decision.
+        assertThat(send(conversation, UUID.randomUUID(), "Let's just talk.").getBody())
+                .contains("event:completed");
+        assertThat(provider.context.input().get(1).content()).doesNotContain("decided the answer");
+    }
+
+    @Test
+    void aRetriedConfessionReusesTheDecidedOutcome() {
+        UUID character = romanticCharacter(Disposition.SLOW, 50), conversation = chatWith(character);
+        UUID request = UUID.randomUUID();
+        provider.mode = "fail";
+        assertThat(confess(conversation, request, "I like you.").getBody()).contains("event:error");
+        provider.mode = "success";
+        // The retry omits the flag; the stored outcome still decides the portrayal.
+        assertThat(send(conversation, request, "I like you.").getBody()).contains("event:completed");
+        assertThat(provider.context.input().get(1).content()).contains("decided the answer: DECLINE");
+        assertThat(romanceEvents(character)).isEqualTo(1);
+        assertThat(messages.list(conversation))
+                .extracting(m -> m.role())
+                .containsExactly(MessageRole.USER, MessageRole.ASSISTANT);
+    }
+
+    @Test
+    void confessionsNeedRomanceAndACharacterChat() {
+        UUID plain = characters
+                .create(new CharacterRequest("Plain character", "", null, "", ""))
+                .id();
+        UUID conversation = chatWith(plain);
+        assertThat(confess(conversation, UUID.randomUUID(), "I love you.").getBody())
+                .contains("event:error", "validation");
+        assertThat(messages.list(conversation)).isEmpty();
+        UUID generic = conversations
+                .create(new CreateConversationRequest("Generic", null))
+                .id();
+        assertThat(confess(generic, UUID.randomUUID(), "I love you.").getBody()).contains("event:error", "validation");
+        assertThat(messages.list(generic)).isEmpty();
+    }
+
+    @Test
+    void endingARelationshipDropsAffectionAndResetClearsRomanceHistory() {
+        UUID character = romanticCharacter(Disposition.OPEN, 70), conversation = chatWith(character);
+        String path = "/api/v1/characters/" + character + "/state";
+        var view = states.get(character);
+        var versions = new Versions(
+                view.relationship().version(),
+                view.emotion().version(),
+                view.settings().version());
+        assertThat(http.postForEntity(path + "/romance/end", versions, String.class)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        confess(conversation, UUID.randomUUID(), "I love you.");
+        view = states.get(character);
+        versions = new Versions(
+                view.relationship().version(),
+                view.emotion().version(),
+                view.settings().version());
+        var ended = http.postForEntity(path + "/romance/end", versions, View.class);
+        assertThat(ended.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(ended.getBody().romance()).isEqualTo(new Romance(true, Disposition.OPEN, 20, RomanceStatus.NONE));
+        assertThat(jdbc.queryForList(
+                        "SELECT kind FROM character_romance_events WHERE character_id=? ORDER BY created_at",
+                        String.class,
+                        character))
+                .containsExactly("CONFESSION", "BREAKUP");
+        // Stale versions conflict.
+        assertThat(http.postForEntity(path + "/romance/end", versions, String.class)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+        view = states.get(character);
+        states.reset(
+                character,
+                new Versions(
+                        view.relationship().version(),
+                        view.emotion().version(),
+                        view.settings().version()));
+        assertThat(romanceEvents(character)).isZero();
+    }
 }

@@ -81,6 +81,10 @@ public class ChatGenerationService {
     }
 
     public SseEmitter start(UUID conversationId, UUID requestId, String content) {
+        return start(conversationId, requestId, content, false);
+    }
+
+    public SseEmitter start(UUID conversationId, UUID requestId, String content, boolean confession) {
         if (!conversations.existsByIdAndOwnerId(conversationId, CurrentUser.id()))
             throw new ResourceNotFoundException("Conversation");
         provider.checkConfiguration();
@@ -97,7 +101,7 @@ public class ChatGenerationService {
         s.emitter.onTimeout(() -> s.stop("timeout"));
         s.emitter.onError(error -> s.stop("cancelled"));
         try {
-            workers.execute(CurrentUser.task(() -> run(s, content)));
+            workers.execute(CurrentUser.task(() -> run(s, content, confession)));
         } catch (RejectedExecutionException e) {
             s.permit.close();
             active.remove(conversationId, s);
@@ -121,12 +125,12 @@ public class ChatGenerationService {
         }
     }
 
-    private void run(Session s, String content) {
+    private void run(Session s, String content, boolean confession) {
         ScheduledFuture<?> deadline = null;
         try {
             accounts.verify(s.actor);
             if (s.cancellation.isCancelled()) return;
-            var start = store.begin(s.conversationId, s.requestId, content);
+            var start = store.begin(s.conversationId, s.requestId, content, confession);
             s.user = start.user();
             String mode = start.assistant() == null
                     ? (start.characterId() == null ? "generic" : "character")

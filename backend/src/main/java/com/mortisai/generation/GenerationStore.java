@@ -95,9 +95,20 @@ public class GenerationStore {
         this.states = states;
     }
 
+    // Transactional itself: the self-call below bypasses the proxy of the overload it delegates to.
     @Transactional
     public Start begin(UUID conversationId, UUID requestId, String content) {
+        return begin(conversationId, requestId, content, false);
+    }
+
+    /**
+     * Starts or resumes a generation. A new confession is decided and recorded before the user message is saved; a
+     * retry reuses the stored outcome whatever flag it sends, so the reply always portrays the same answer.
+     */
+    @Transactional
+    public Start begin(UUID conversationId, UUID requestId, String content, boolean confession) {
         var conversation = lockConversation(conversationId);
+        CharacterState.ConfessionOutcome outcome = null;
         var previous = jdbc.queryForList("SELECT * FROM chat_generations WHERE request_id=?", requestId);
         MessageResponse user = null;
         if (!previous.isEmpty()) {
@@ -135,6 +146,14 @@ public class GenerationStore {
                     "SELECT EXISTS(" + RETIRED_KEY + ")", Boolean.class, requestId, owner, requestId, owner))
                 throw new GenerationFailure("stale");
             var scope = progression.capture(conversation.getCharacterId(), com.mortisai.security.CurrentUser.id());
+            if (confession) {
+                if (conversation.getCharacterId() == null) throw new GenerationFailure("validation");
+                try {
+                    outcome = states.confess(conversation.getCharacterId(), requestId);
+                } catch (IllegalStateException unavailable) {
+                    throw new GenerationFailure("validation");
+                }
+            }
             user = service.create(conversationId, new MessageRequest(MessageRole.USER, content));
             messages.flush();
             jdbc.update(
@@ -148,7 +167,10 @@ public class GenerationStore {
                     scope == null ? null : scope.revision(),
                     scope == null ? null : scope.policy(),
                     scope != null && scope.enabled());
-        } else jdbc.update("UPDATE chat_generations SET status='running' WHERE request_id=?", requestId);
+        } else {
+            jdbc.update("UPDATE chat_generations SET status='running' WHERE request_id=?", requestId);
+            outcome = states.confession(requestId);
+        }
         var recent = new ArrayList<>(messages.findByConversationIdOrderByCreatedAtDescIdDesc(
                 conversationId, PageRequest.of(0, settings.historyLimit)));
         Collections.reverse(recent);
@@ -166,7 +188,7 @@ public class GenerationStore {
                         character,
                         history,
                         memories.context(character.getId()),
-                        CharacterState.context(states.get(character.getId())));
+                        CharacterState.context(states.get(character.getId()), outcome));
         return new Start(user, null, context, character == null ? null : character.getId());
     }
 

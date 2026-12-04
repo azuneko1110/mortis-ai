@@ -54,7 +54,14 @@
       "acknowledged": "Cancellation request acknowledged.",
       "failed": "Stream stopped locally. Remote cancellation was not acknowledged."
     },
-    "stage": "Character stage"
+    "stage": "Character stage",
+    "confession": {
+      "toggle": "Confession mode: send the next message as a confession",
+      "cooldown": "Confession cooldown: you can confess again after {{time}}",
+      "hint": "Confession mode is on: this message is sent to {{name}} as a confession. The answer depends on your current relationship.",
+      "placeholder": "Write what you want to tell {{name}}…",
+      "send": "Send confession"
+    }
   },
   "errors": {
     "title": "Something went wrong",
@@ -678,6 +685,13 @@
     "afterSave": "Takes effect after saving.",
     "details": "Romance rules",
     "rules": "With romance and basic progression enabled, each credited interaction from the Familiar stage on adds 1 affection. At 30 affection and at least the Familiar stage, the character develops feelings and shows them subtly, without confessing. Manual edits to affection or stage update this status. Disabling romance or resetting character state clears romance status.",
-    "boundaries": "Affection is a fictional gameplay value, not real emotion. Even with romance enabled, the character will not be jealous, demand exclusivity, guilt you about being away, or interfere with your real-life relationships."
+    "boundaries": "Affection is a fictional gameplay value, not real emotion. Even with romance enabled, the character will not be jealous, demand exclusivity, guilt you about being away, or interfere with your real-life relationships.",
+    "cooldown": "Confession cooldown: you can confess again after {{time}}.",
+    "end": "End the relationship",
+    "endConfirm": "End the relationship? Affection drops to 20.",
+    "endConfirmAction": "End it",
+    "endCancel": "Cancel",
+    "endNeedsSave": "Save or discard unsaved changes first.",
+    "confessionRules": "A heart button appears in the chat; turning it on sends the next message as a confession. The answer comes from your current relationship: at the Close stage with enough affection (60 for Open, 75 for Slow to warm) it is accepted and you start dating; within 20 of that it shows feelings but says not yet; otherwise it is a kind no. A confession that is not accepted starts a 72-hour cooldown and costs nothing. Once dating, you can end the relationship here, which drops affection to 20."
   }
 }

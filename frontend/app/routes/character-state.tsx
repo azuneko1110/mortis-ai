@@ -110,6 +110,13 @@ export async function action({ params, request }: Route.ActionArgs) {
             request.signal,
             client,
           );
+        else if (intent === "endRomance")
+          savedState = await stateApi.endRomance(
+            params.characterId,
+            versions,
+            request.signal,
+            client,
+          );
         else if (intent === "save") {
           const stage = form.get("stage") as Stage,
             mood = form.get("mood") as Mood,

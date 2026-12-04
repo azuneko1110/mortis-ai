@@ -59,13 +59,19 @@ export function generationAction(request: Request) {
       if (
         typeof input.content !== "string" ||
         !input.content.trim() ||
-        input.content.length > 16000
+        input.content.length > 16000 ||
+        (input.confession !== undefined &&
+          typeof input.confession !== "boolean")
       )
         throw new ApiError("validation", 400);
       const controller = new AbortController();
       const backend = await client.raw(`${path}/generate`, {
         method: "POST",
-        body: { requestId: input.requestId, content: input.content },
+        body: {
+          requestId: input.requestId,
+          content: input.content,
+          ...(input.confession === true ? { confession: true } : {}),
+        },
         headers: { Accept: "text/event-stream" },
         timeout: 200000,
         signal: controller.signal,

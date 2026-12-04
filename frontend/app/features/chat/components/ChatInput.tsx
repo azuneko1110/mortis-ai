@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Heart, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 interface ChatInputProps {
@@ -10,7 +10,10 @@ interface ChatInputProps {
   onStop: () => void;
   canStop: boolean;
   cancelling: boolean;
-  onSend: (content: string) => Promise<boolean>;
+  onSend: (content: string, confession?: boolean) => Promise<boolean>;
+  /** Romance confession offer for this chat's character; "hidden" shows nothing. */
+  confession?: "hidden" | "cooldown" | "ready";
+  confessionAvailableAt?: string | null;
 }
 
 export function ChatInput({
@@ -22,9 +25,20 @@ export function ChatInput({
   onStop,
   canStop,
   cancelling,
+  confession = "hidden",
+  confessionAvailableAt = null,
 }: ChatInputProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // Confession mode is per conversation and only while the offer is ready.
+  const [confessing, setConfessing] = useState<string | null>(null);
+  const confessMode = confession === "ready" && confessing === conversationId;
+  const cooldownEnds = confessionAvailableAt
+    ? new Date(confessionAvailableAt).toLocaleString(i18n.language, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : "";
   const value = drafts[conversationId] ?? "";
   const textarea = useRef<HTMLTextAreaElement>(null);
   const submitting = useRef(false);
@@ -56,7 +70,8 @@ export function ChatInput({
     submitting.current = true;
     setSaving(true);
     try {
-      if (await onSend(value)) {
+      if (await onSend(value, confessMode)) {
+        if (confessMode) setConfessing(null);
         setDrafts((current) =>
           current[conversationId] === value
             ? { ...current, [conversationId]: "" }
@@ -80,7 +95,41 @@ export function ChatInput({
       aria-label={t("chat.composer")}
       className="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pt-2 sm:px-8 sm:pb-6"
     >
+      {confessMode && (
+        <p
+          id="chat-confession-hint"
+          className="mb-2 px-1 text-sm text-text-secondary"
+        >
+          {t("chat.confession.hint", { name: characterName ?? "" })}
+        </p>
+      )}
       <div className="chat-composer flex items-end gap-2 rounded-composer border bg-surface-raised p-2.5">
+        {confession !== "hidden" && (
+          <button
+            type="button"
+            aria-pressed={confessMode}
+            disabled={confession === "cooldown" || saving || loading}
+            onClick={() => setConfessing(confessMode ? null : conversationId)}
+            aria-label={t(
+              confession === "cooldown"
+                ? "chat.confession.cooldown"
+                : "chat.confession.toggle",
+              { time: cooldownEnds },
+            )}
+            title={
+              confession === "cooldown"
+                ? t("chat.confession.cooldown", { time: cooldownEnds })
+                : undefined
+            }
+            className={`flex size-9 shrink-0 items-center justify-center rounded-round hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${confessMode ? "bg-active text-brand-primary" : "text-muted"}`}
+          >
+            <Heart
+              size={18}
+              fill={confessMode ? "currentColor" : "none"}
+              aria-hidden="true"
+            />
+          </button>
+        )}
         <label htmlFor="chat-message" className="sr-only">
           {t("chat.label")}
         </label>
@@ -105,17 +154,26 @@ export function ChatInput({
           maxLength={16000}
           readOnly={saving || loading}
           rows={1}
+          aria-describedby={confessMode ? "chat-confession-hint" : undefined}
           placeholder={
-            characterName
-              ? t("chat.characterPlaceholder", { name: characterName })
-              : t("chat.placeholder")
+            confessMode
+              ? t("chat.confession.placeholder", { name: characterName ?? "" })
+              : characterName
+                ? t("chat.characterPlaceholder", { name: characterName })
+                : t("chat.placeholder")
           }
           className="my-1.5 block max-h-40 min-h-6 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-0 text-base leading-6 text-ink placeholder:text-muted"
         />
         <button
           type={showStop ? "button" : "submit"}
           disabled={showStop ? cancelling : !canSend}
-          aria-label={t(showStop ? "chat.stop" : "chat.send")}
+          aria-label={t(
+            showStop
+              ? "chat.stop"
+              : confessMode
+                ? "chat.confession.send"
+                : "chat.send",
+          )}
           aria-busy={cancelling || undefined}
           onClick={
             showStop

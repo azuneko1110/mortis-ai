@@ -34,6 +34,7 @@ export async function generate(
   signal: AbortSignal,
   receive: (event: GenerationEvent) => void | Promise<void>,
   csrfToken: string,
+  confession = false,
 ) {
   if (!csrfToken?.trim()) throw new GenerationError("csrfInvalid");
   let response: Response;
@@ -44,7 +45,12 @@ export async function generate(
         "Content-Type": "application/json",
         "X-CSRF-TOKEN": csrfToken,
       },
-      body: JSON.stringify({ conversationId, requestId, content }),
+      body: JSON.stringify({
+        conversationId,
+        requestId,
+        content,
+        ...(confession ? { confession: true } : {}),
+      }),
       signal,
     });
   } catch {

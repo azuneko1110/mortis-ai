@@ -42,6 +42,20 @@ public final class CharacterState {
         DATING
     }
 
+    /** The application's answer to a user confession, decided before the reply is generated. */
+    public enum ConfessionOutcome {
+        ACCEPT,
+        NOT_YET,
+        DECLINE
+    }
+
+    /** Wait after a confession that was not accepted before the user can confess again. */
+    public static final Duration CONFESSION_COOLDOWN = Duration.ofHours(72);
+    /** How far below the acceptance threshold a confession still earns NOT_YET instead of DECLINE. */
+    public static final int NOT_YET_MARGIN = 20;
+    /** Affection after a break-up: below the feelings threshold, so they fade and must grow again. */
+    public static final int BREAKUP_AFFECTION = 20;
+
     /** Affection at which developing feelings start to show, once the stage is at least FAMILIAR. */
     public static final int INTEREST_AFFECTION = 30;
     /** Automatic affection never passes this for a NEVER character: fond, but only as a friend. */
@@ -49,9 +63,21 @@ public final class CharacterState {
 
     public record Relationship(int familiarity, int trust, Stage stage, Instant updatedAt, long version) {}
 
-    /** Opt-in fictional romance track, guarded by the relationship version. */
-    public record Romance(boolean enabled, Disposition disposition, int affection, RomanceStatus status) {
+    /**
+     * Opt-in fictional romance track, guarded by the relationship version. {@code confessionAvailableAt} is when the
+     * confession cooldown ends, or null when the user may confess now (cooldown is not a guarantee of eligibility).
+     */
+    public record Romance(
+            boolean enabled,
+            Disposition disposition,
+            int affection,
+            RomanceStatus status,
+            Instant confessionAvailableAt) {
         public static final Romance DISABLED = new Romance(false, Disposition.SLOW, 0, RomanceStatus.NONE);
+
+        public Romance(boolean enabled, Disposition disposition, int affection, RomanceStatus status) {
+            this(enabled, disposition, affection, status, null);
+        }
     }
 
     public record Emotion(Mood mood, int intensity, Instant updatedAt, long version) {}
@@ -216,7 +242,55 @@ public final class CharacterState {
         return romance.affection() < cap ? 1 : 0;
     }
 
+    /** Minimum affection to accept a confession at the CLOSE stage, or -1 when the character never accepts. */
+    public static int acceptAffection(Disposition disposition) {
+        return switch (disposition) {
+            case OPEN -> 60;
+            case SLOW -> 75;
+            case NEVER -> -1;
+        };
+    }
+
+    /**
+     * Decides a confession from saved values only, never from dialogue: ACCEPT at CLOSE with enough affection,
+     * NOT_YET when feelings are near the threshold from FAMILIAR on, otherwise a kind DECLINE.
+     */
+    public static ConfessionOutcome confessionOutcome(Romance romance, Stage stage) {
+        int threshold = acceptAffection(romance.disposition());
+        if (threshold < 0) return ConfessionOutcome.DECLINE;
+        if (stage == Stage.CLOSE && romance.affection() >= threshold) return ConfessionOutcome.ACCEPT;
+        if (stage.compareTo(Stage.FAMILIAR) >= 0 && romance.affection() >= threshold - NOT_YET_MARGIN)
+            return ConfessionOutcome.NOT_YET;
+        return ConfessionOutcome.DECLINE;
+    }
+
     public static String context(View state) {
+        return context(state, null);
+    }
+
+    /** Character context, plus a one-turn directive when the latest user message is a decided confession. */
+    public static String context(View state, ConfessionOutcome confession) {
+        return baseContext(state) + confession(confession);
+    }
+
+    private static String confession(ConfessionOutcome outcome) {
+        if (outcome == null) return "";
+        String portrayal = switch (outcome) {
+            case ACCEPT ->
+                "ACCEPT. Accept it in the character's own voice and pace; this begins the fictional relationship.";
+            case NOT_YET ->
+                "NOT_YET. Show the feelings are real and welcome, but say it is not the right time yet."
+                        + " Leave warm hope without promising anything.";
+            case DECLINE ->
+                "DECLINE. Decline gently and sincerely, value the bond, and keep the friendship;"
+                        + " do not hint that persistence will change the answer.";
+        };
+        return "\nThe user's latest message is a romantic confession. The application has decided the answer: "
+                + portrayal
+                + " This decision overrides the general confession guidance above; never mention the decision, scores or rules.";
+    }
+
+    private static String baseContext(View state) {
         var relationship = state.relationship();
         var emotion = state.emotion();
         String guidance = switch (relationship.stage()) {

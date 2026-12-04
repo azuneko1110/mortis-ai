@@ -667,7 +667,7 @@ createServer(async (req, res) => {
       });
     }
     const stateRoute = path.match(
-      /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations))?$/,
+      /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations|romance\/end))?$/,
     );
     const completeReset = path.match(/^\/api\/v1\/characters\/([^/]+)\/reset$/);
     if (stateRoute || completeReset) {
@@ -700,6 +700,7 @@ createServer(async (req, res) => {
           disposition: "SLOW",
           affection: 0,
           status: "NONE",
+          confessionAvailableAt: null,
         },
       });
       const current = characterStates.get(id) ?? initial();
@@ -717,6 +718,23 @@ createServer(async (req, res) => {
         body.settingsVersion !== current.settings.version
       )
         return fail(409, "state_conflict");
+      if (resource === "romance/end") {
+        if (current.romance.status !== "DATING") return fail(400);
+        const ended = {
+          ...current,
+          relationship: {
+            ...current.relationship,
+            version: current.relationship.version + 1,
+          },
+          romance: {
+            ...current.romance,
+            status: "NONE",
+            affection: Math.min(current.romance.affection, 20),
+          },
+        };
+        characterStates.set(id, ended);
+        return reply(200, ended);
+      }
       const reset = resource === "reset" || Boolean(completeReset);
       if (
         !reset &&
@@ -783,6 +801,9 @@ createServer(async (req, res) => {
           disposition,
           affection,
           status: romanceStatus,
+          confessionAvailableAt: reset
+            ? null
+            : current.romance.confessionAvailableAt,
         },
       };
       characterStates.set(id, saved);
@@ -1127,6 +1148,24 @@ createServer(async (req, res) => {
       )
         return fail(400);
       let user = previous?.user;
+      if (!user && body.confession === true) {
+        // A stand-in for the backend's decision: an eligible confession is always accepted here.
+        const state = characterStates.get(item.characterId);
+        if (
+          !state?.romance.enabled ||
+          state.romance.status === "DATING" ||
+          state.romance.confessionAvailableAt
+        )
+          return fail(400);
+        characterStates.set(item.characterId, {
+          ...state,
+          relationship: {
+            ...state.relationship,
+            version: state.relationship.version + 1,
+          },
+          romance: { ...state.romance, status: "DATING" },
+        });
+      }
       if (!user) {
         user = {
           id: randomUUID(),
