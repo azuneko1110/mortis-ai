@@ -143,6 +143,12 @@
       },
       "CharacterState.Input" : {
         "properties" : {
+          "affection" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "basicProgressionEnabled" : {
             "type" : "boolean"
           },
@@ -175,6 +181,13 @@
             "format" : "int64",
             "minimum" : 0,
             "type" : "integer"
+          },
+          "romanceDisposition" : {
+            "enum" : [ "OPEN", "SLOW", "NEVER" ],
+            "type" : "string"
+          },
+          "romanceEnabled" : {
+            "type" : "boolean"
           },
           "settingsVersion" : {
             "format" : "int64",
@@ -219,6 +232,27 @@
           }
         },
         "required" : [ "familiarity", "stage", "trust", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "CharacterState.Romance" : {
+        "properties" : {
+          "affection" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "disposition" : {
+            "enum" : [ "OPEN", "SLOW", "NEVER" ],
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "enum" : [ "NONE", "INTERESTED", "DATING" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "affection", "disposition", "enabled", "status" ],
         "type" : "object"
       },
       "CharacterState.Settings" : {
@@ -274,11 +308,14 @@
           "relationship" : {
             "$ref" : "#/components/schemas/CharacterState.Relationship"
           },
+          "romance" : {
+            "$ref" : "#/components/schemas/CharacterState.Romance"
+          },
           "settings" : {
             "$ref" : "#/components/schemas/CharacterState.Settings"
           }
         },
-        "required" : [ "characterId", "emotion", "relationship", "settings" ],
+        "required" : [ "characterId", "emotion", "relationship", "romance", "settings" ],
         "type" : "object"
       },
       "CharacterStateController.EvaluationRequest" : {

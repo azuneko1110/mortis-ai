@@ -225,9 +225,10 @@ public class ConversationProgressionStore {
         var after = states.applyBasicProgression(
                 work.character(), work.owner(), before, decision.familiarity(), decision.trust());
         jdbc.update(
-                "UPDATE character_turn_progression SET status='APPLIED',reason='CREDITED',credited=TRUE,familiarity_change=?,trust_change=?,relationship_version_before=?,relationship_version_after=?,claim_id=NULL,lease_until=NULL,processed_at=? WHERE generation_id=?",
+                "UPDATE character_turn_progression SET status='APPLIED',reason='CREDITED',credited=TRUE,familiarity_change=?,trust_change=?,affection_change=?,relationship_version_before=?,relationship_version_after=?,claim_id=NULL,lease_until=NULL,processed_at=? WHERE generation_id=?",
                 after.familiarityChange(),
                 after.trustChange(),
+                after.affectionChange(),
                 before,
                 after.version(),
                 at(clock.instant()),

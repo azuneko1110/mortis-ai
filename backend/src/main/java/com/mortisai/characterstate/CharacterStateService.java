@@ -51,7 +51,7 @@ public class CharacterStateService {
 
     private View read(UUID character) {
         var rows = jdbc.query(
-                "SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version,COALESCE(p.basic_enabled,FALSE) AS basic_enabled FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id WHERE c.id=?",
+                "SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version,COALESCE(p.basic_enabled,FALSE) AS basic_enabled,COALESCE(r.romance_enabled,FALSE) AS romance_enabled,COALESCE(r.romance_disposition,'SLOW') AS romance_disposition,COALESCE(r.affection,0) AS affection,COALESCE(r.romance_status,'NONE') AS romance_status FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id WHERE c.id=?",
                 (rs, n) -> {
                     var relationshipAt = rs.getTimestamp("relationship_at");
                     var emotionAt = rs.getTimestamp("emotion_at");
@@ -74,11 +74,20 @@ public class CharacterStateService {
                                     Mode.valueOf(rs.getString("mode")),
                                     rs.getLong("settings_version"),
                                     rs.getBoolean("basic_enabled"),
-                                    rs.getBoolean("basic_enabled") && !"OFF".equals(rs.getString("mode"))));
+                                    rs.getBoolean("basic_enabled") && !"OFF".equals(rs.getString("mode"))),
+                            romance(rs));
                 },
                 character);
         if (rows.isEmpty()) throw new ResourceNotFoundException("Character");
         return rows.getFirst();
+    }
+
+    private static Romance romance(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new Romance(
+                rs.getBoolean("romance_enabled"),
+                Disposition.valueOf(rs.getString("romance_disposition")),
+                rs.getInt("affection"),
+                RomanceStatus.valueOf(rs.getString("romance_status")));
     }
 
     public void check(View current, long relationshipVersion, long emotionVersion, long settingsVersion) {
@@ -101,12 +110,20 @@ public class CharacterStateService {
                 || input.settingsVersion() == null)
             throw new InvalidReferenceException("Character state fields are required.");
         check(before, input.relationshipVersion(), input.emotionVersion(), input.settingsVersion());
+        if (input.affection() != null && (input.affection() < 0 || input.affection() > 100))
+            throw new InvalidReferenceException("Invalid fictional state");
         try {
             validate(input.familiarity(), input.trust(), input.stage(), input.mood(), input.intensity());
             transition(before.relationship().stage(), input.stage(), input.familiarity(), input.trust());
         } catch (IllegalArgumentException e) {
             throw new InvalidReferenceException(e.getMessage());
         }
+        var saved = before.romance();
+        var romance = new Romance(
+                input.romanceEnabled() == null ? saved.enabled() : input.romanceEnabled(),
+                input.romanceDisposition() == null ? saved.disposition() : input.romanceDisposition(),
+                input.affection() == null ? saved.affection() : input.affection(),
+                saved.status());
         write(
                 character,
                 before,
@@ -115,7 +132,10 @@ public class CharacterStateService {
                 input.stage(),
                 input.mood(),
                 input.intensity(),
-                input.mode());
+                input.mode(),
+                false,
+                false,
+                romance);
         // write() already advanced the control boundary and invalidated pending work.
         // An absent optional field preserves the saved preference for older clients.
         if (input.basicProgressionEnabled() != null) progression.preference(character, input.basicProgressionEnabled());
@@ -128,7 +148,19 @@ public class CharacterStateService {
         ensure(character);
         var before = get(character);
         check(before, versions.relationshipVersion(), versions.emotionVersion(), versions.settingsVersion());
-        write(character, before, 0, 0, Stage.STRANGER, Mood.NEUTRAL, 0, Mode.MANUAL, false, true);
+        // Reset clears earned affection and turns romance off; the authored disposition survives.
+        write(
+                character,
+                before,
+                0,
+                0,
+                Stage.STRANGER,
+                Mood.NEUTRAL,
+                0,
+                Mode.MANUAL,
+                false,
+                true,
+                new Romance(false, before.romance().disposition(), 0, RomanceStatus.NONE));
         // The reset revision, which progression captures to discard work from before a reset. The table keeps its
         // historical name from the retired event feature.
         jdbc.update(
@@ -137,7 +169,11 @@ public class CharacterStateService {
         return get(character);
     }
 
-    public record BasicResult(int familiarityChange, int trustChange, long version) {}
+    public record BasicResult(int familiarityChange, int trustChange, int affectionChange, long version) {
+        public BasicResult(int familiarityChange, int trustChange, long version) {
+            this(familiarityChange, trustChange, 0, version);
+        }
+    }
     /** Internal durable-worker boundary. The owner comes from the ledger, never an HTTP payload. */
     @Transactional
     public BasicResult applyBasicProgression(
@@ -150,41 +186,57 @@ public class CharacterStateService {
                         owner)
                 .isEmpty()) throw new ResourceNotFoundException("Character");
         jdbc.update("INSERT INTO character_relationships(character_id) VALUES (?) ON CONFLICT DO NOTHING", character);
-        var before = jdbc.queryForObject(
-                "SELECT familiarity,trust,stage,updated_at,version FROM character_relationships WHERE character_id=?",
-                (rs, n) -> new Relationship(
-                        rs.getInt(1),
-                        rs.getInt(2),
-                        Stage.valueOf(rs.getString(3)),
-                        rs.getTimestamp(4).toInstant(),
-                        rs.getLong(5)),
+        record Row(Relationship relationship, Romance romance) {}
+        var row = jdbc.queryForObject(
+                "SELECT familiarity,trust,stage,updated_at,version,romance_enabled,romance_disposition,affection,romance_status FROM character_relationships WHERE character_id=?",
+                (rs, n) -> new Row(
+                        new Relationship(
+                                rs.getInt("familiarity"),
+                                rs.getInt("trust"),
+                                Stage.valueOf(rs.getString("stage")),
+                                rs.getTimestamp("updated_at").toInstant(),
+                                rs.getLong("version")),
+                        romance(rs)),
                 character);
-        if (before.version() != version) throw new StateConflict();
-        return writeRelationship(character, before, familiarityDelta, trustDelta);
+        if (row.relationship().version() != version) throw new StateConflict();
+        return writeRelationship(character, row.relationship(), row.romance(), familiarityDelta, trustDelta);
     }
 
-    private BasicResult writeRelationship(UUID character, Relationship before, int familiarityDelta, int trustDelta) {
+    private BasicResult writeRelationship(
+            UUID character, Relationship before, Romance romance, int familiarityDelta, int trustDelta) {
         int familiarity = (int) Math.clamp((long) before.familiarity() + familiarityDelta, 0L, 100L);
         int trust = (int) Math.clamp((long) before.trust() + trustDelta, 0L, 100L);
         var stage = promoted(before.stage(), familiarity, trust);
+        // A credited interaction is the only automatic source of affection; the promoted stage gates it.
+        int affection = romance.affection() + affectionGain(romance, stage);
+        var status = romanceStatus(romance.status(), romance.enabled(), romance.disposition(), stage, affection);
         try {
             validate(familiarity, trust, stage, Mood.NEUTRAL, 0);
             transition(before.stage(), stage, familiarity, trust);
         } catch (IllegalArgumentException error) {
             throw new InvalidReferenceException(error.getMessage());
         }
-        if (familiarity == before.familiarity() && trust == before.trust() && stage == before.stage())
-            return new BasicResult(0, 0, before.version());
+        if (familiarity == before.familiarity()
+                && trust == before.trust()
+                && stage == before.stage()
+                && affection == romance.affection()
+                && status == romance.status()) return new BasicResult(0, 0, 0, before.version());
         if (jdbc.update(
-                        "UPDATE character_relationships SET familiarity=?,trust=?,stage=?,updated_at=?,version=version+1 WHERE character_id=? AND version=?",
+                        "UPDATE character_relationships SET familiarity=?,trust=?,stage=?,affection=?,romance_status=?,updated_at=?,version=version+1 WHERE character_id=? AND version=?",
                         familiarity,
                         trust,
                         stage.name(),
+                        affection,
+                        status.name(),
                         Timestamp.from(clock.instant()),
                         character,
                         before.version())
                 != 1) throw new StateConflict();
-        return new BasicResult(familiarity - before.familiarity(), trust - before.trust(), before.version() + 1);
+        return new BasicResult(
+                familiarity - before.familiarity(),
+                trust - before.trust(),
+                affection - romance.affection(),
+                before.version() + 1);
     }
     // Only called by a transaction holding the character row lock.
     public void write(
@@ -202,7 +254,18 @@ public class CharacterStateService {
             int intensity,
             Mode mode,
             boolean preserveEmotion) {
-        write(character, before, familiarity, trust, stage, mood, intensity, mode, preserveEmotion, false);
+        write(
+                character,
+                before,
+                familiarity,
+                trust,
+                stage,
+                mood,
+                intensity,
+                mode,
+                preserveEmotion,
+                false,
+                before.romance());
     }
 
     private void write(
@@ -215,14 +278,22 @@ public class CharacterStateService {
             int intensity,
             Mode mode,
             boolean preserveEmotion,
-            boolean reset) {
+            boolean reset,
+            Romance romance) {
         require(character, false);
         var now = Timestamp.from(clock.instant());
+        // The status always follows the values being written, so a stage or affection edit re-derives it.
+        var status =
+                romanceStatus(romance.status(), romance.enabled(), romance.disposition(), stage, romance.affection());
         if (jdbc.update(
-                        "UPDATE character_relationships SET familiarity=?,trust=?,stage=?,updated_at=?,version=version+1 WHERE character_id=? AND version=?",
+                        "UPDATE character_relationships SET familiarity=?,trust=?,stage=?,romance_enabled=?,romance_disposition=?,affection=?,romance_status=?,updated_at=?,version=version+1 WHERE character_id=? AND version=?",
                         familiarity,
                         trust,
                         stage.name(),
+                        romance.enabled(),
+                        romance.disposition().name(),
+                        romance.affection(),
+                        status.name(),
                         now,
                         character,
                         before.relationship().version())

@@ -695,6 +695,12 @@ createServer(async (req, res) => {
           basicProgressionEnabled: false,
           basicProgressionEffective: false,
         },
+        romance: {
+          enabled: false,
+          disposition: "SLOW",
+          affection: 0,
+          status: "NONE",
+        },
       });
       const current = characterStates.get(id) ?? initial();
       if (resource === "evaluations") {
@@ -717,9 +723,33 @@ createServer(async (req, res) => {
         ((body.mood === "NEUTRAL") !== (body.intensity === 0) ||
           [body.familiarity, body.trust, body.intensity].some(
             (n) => !Number.isInteger(n) || n < 0 || n > 100,
-          ))
+          ) ||
+          (body.affection !== undefined &&
+            (!Number.isInteger(body.affection) ||
+              body.affection < 0 ||
+              body.affection > 100)) ||
+          (body.romanceDisposition !== undefined &&
+            !["OPEN", "SLOW", "NEVER"].includes(body.romanceDisposition)))
       )
         return fail(400);
+      // Mirrors CharacterState.romanceStatus: reset turns romance off and keeps the disposition.
+      const romanceEnabled =
+        !reset && (body.romanceEnabled ?? current.romance.enabled);
+      const disposition =
+        (!reset && body.romanceDisposition) || current.romance.disposition;
+      const affection = reset
+        ? 0
+        : (body.affection ?? current.romance.affection);
+      const stage = reset ? "STRANGER" : body.stage;
+      const romanceStatus = !romanceEnabled
+        ? "NONE"
+        : current.romance.status === "DATING"
+          ? "DATING"
+          : disposition !== "NEVER" &&
+              ["FAMILIAR", "CLOSE"].includes(stage) &&
+              affection >= 30
+            ? "INTERESTED"
+            : "NONE";
       const saved = {
         characterId: id,
         relationship: {
@@ -747,6 +777,12 @@ createServer(async (req, res) => {
             (body.basicProgressionEnabled ??
               current.settings.basicProgressionEnabled) &&
             body.mode !== "OFF",
+        },
+        romance: {
+          enabled: romanceEnabled,
+          disposition,
+          affection,
+          status: romanceStatus,
         },
       };
       characterStates.set(id, saved);

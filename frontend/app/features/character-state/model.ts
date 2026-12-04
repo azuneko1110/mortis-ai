@@ -14,6 +14,10 @@ export const moods = [
   "CALM",
 ] as const;
 export const stateModes = ["OFF", "MANUAL", "LLM_ASSISTED"] as const;
+export const dispositions = ["OPEN", "SLOW", "NEVER"] as const;
+export const romanceStatuses = ["NONE", "INTERESTED", "DATING"] as const;
+export type Disposition = (typeof dispositions)[number];
+export type RomanceStatus = (typeof romanceStatuses)[number];
 export type Stage = (typeof stages)[number];
 export type Mood = (typeof moods)[number];
 export type StateMode = (typeof stateModes)[number];
@@ -38,6 +42,12 @@ export interface StateView {
     basicProgressionEnabled: boolean;
     basicProgressionEffective: boolean;
   };
+  romance: {
+    enabled: boolean;
+    disposition: Disposition;
+    affection: number;
+    status: RomanceStatus;
+  };
 }
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -52,12 +62,14 @@ export function stateView(value: unknown): StateView {
     !isId(value.characterId) ||
     !object(value.relationship) ||
     !object(value.emotion) ||
-    !object(value.settings)
+    !object(value.settings) ||
+    !object(value.romance)
   )
     throw new Error("Invalid character state");
   const r = value.relationship,
     e = value.emotion,
-    s = value.settings;
+    s = value.settings,
+    m = value.romance;
   if (
     !score(r.familiarity) ||
     !score(r.trust) ||
@@ -74,7 +86,12 @@ export function stateView(value: unknown): StateView {
     typeof s.basicProgressionEnabled !== "boolean" ||
     typeof s.basicProgressionEffective !== "boolean" ||
     s.basicProgressionEffective !==
-      (s.basicProgressionEnabled && s.mode !== "OFF")
+      (s.basicProgressionEnabled && s.mode !== "OFF") ||
+    typeof m.enabled !== "boolean" ||
+    !dispositions.includes(m.disposition as Disposition) ||
+    !score(m.affection) ||
+    !romanceStatuses.includes(m.status as RomanceStatus) ||
+    (!m.enabled && m.status !== "NONE")
   )
     throw new Error("Invalid character state");
   return {
@@ -97,6 +114,12 @@ export function stateView(value: unknown): StateView {
       version: s.version,
       basicProgressionEnabled: s.basicProgressionEnabled,
       basicProgressionEffective: s.basicProgressionEffective,
+    },
+    romance: {
+      enabled: m.enabled,
+      disposition: m.disposition as Disposition,
+      affection: m.affection,
+      status: m.status as RomanceStatus,
     },
   };
 }
@@ -121,6 +144,9 @@ export function evaluations(value: unknown): Evaluation[] {
 }
 export interface StateInput {
   basicProgressionEnabled: boolean;
+  romanceEnabled: boolean;
+  romanceDisposition: Disposition;
+  affection: number;
   familiarity: number;
   trust: number;
   stage: Stage;

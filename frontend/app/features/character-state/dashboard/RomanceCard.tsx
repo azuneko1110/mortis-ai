@@ -1,0 +1,137 @@
+import { useTranslation } from "react-i18next";
+import { Sparkles } from "lucide-react";
+import { Select } from "~/components/common/Select";
+import { Switch } from "~/components/common/Switch";
+import { dispositions, type Disposition, type StateView } from "../model";
+import { card, type Draft, type UpdateDraft } from "./draft";
+
+/** A vague, in-fiction reading of saved affection, so the number is not the only signal. */
+export function affectionHint(romance: StateView["romance"]) {
+  if (romance.status === "DATING") return "dating";
+  if (romance.status === "INTERESTED")
+    return romance.affection >= 60 ? "smitten" : "interested";
+  return romance.affection >= 15 ? "warm" : "none";
+}
+
+export function RomanceCard({
+  id,
+  disabled,
+  draft,
+  baseline,
+  update,
+}: {
+  id: string;
+  disabled: boolean;
+  draft: Draft;
+  baseline: StateView;
+  update: UpdateDraft;
+}) {
+  const { t } = useTranslation();
+  const saved = baseline.romance;
+  const unsaved =
+    draft.romanceEnabled !== saved.enabled ||
+    draft.romanceDisposition !== saved.disposition ||
+    draft.affection !== String(saved.affection);
+  return (
+    <fieldset disabled={disabled} className={`${card} min-w-0`}>
+      <legend className="sr-only">{t("romance.title")}</legend>
+      <h2 className="mb-3 flex items-center gap-3 text-lg font-semibold text-text-primary">
+        <Sparkles size={20} className="text-brand-soft" aria-hidden="true" />
+        {t("romance.title")}
+      </h2>
+      <p
+        id={`${id}-romance-description`}
+        className="text-sm leading-6 text-text-secondary"
+      >
+        {t("romance.description")}
+      </p>
+      <div className="mt-3">
+        <Switch
+          name="romanceEnabled"
+          value="true"
+          checked={draft.romanceEnabled}
+          onChange={(event) =>
+            update("romanceEnabled", event.currentTarget.checked)
+          }
+          label={t("romance.enable")}
+          aria-describedby={`${id}-romance-description`}
+        />
+        {/* A checkbox omits its field when unchecked. The route requires exactly one true/false value. */}
+        {!draft.romanceEnabled && (
+          <input type="hidden" name="romanceEnabled" value="false" />
+        )}
+      </div>
+      <p className="mt-1 text-sm text-text-secondary">
+        {t("romance.savedStatus", {
+          status: saved.enabled
+            ? t(`romance.hint.${affectionHint(saved)}`)
+            : t("romance.off"),
+        })}
+      </p>
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label
+            className="mb-2 block text-sm font-medium"
+            htmlFor={`${id}-disposition`}
+          >
+            {t("romance.disposition")}
+          </label>
+          <Select
+            id={`${id}-disposition`}
+            name="romanceDisposition"
+            className="w-full"
+            value={draft.romanceDisposition}
+            onChange={(event) =>
+              update("romanceDisposition", event.target.value as Disposition)
+            }
+            aria-describedby={`${id}-disposition-help`}
+          >
+            {dispositions.map((value) => (
+              <option key={value} value={value}>
+                {t(`romance.dispositions.${value}`)}
+              </option>
+            ))}
+          </Select>
+          <p
+            id={`${id}-disposition-help`}
+            className="mt-2 text-sm leading-6 text-text-secondary"
+          >
+            {t(`romance.dispositionHelp.${draft.romanceDisposition}`)}
+          </p>
+        </div>
+        <div>
+          <label
+            className="mb-2 block text-sm font-medium"
+            htmlFor={`${id}-affection`}
+          >
+            {t("romance.affection")}
+          </label>
+          <input
+            id={`${id}-affection`}
+            name="affection"
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            required
+            value={draft.affection}
+            onChange={(event) => update("affection", event.target.value)}
+            className="state-field h-action"
+          />
+        </div>
+      </div>
+      {unsaved && (
+        <p className="mt-3 text-sm text-text-secondary">
+          {t("romance.afterSave")}
+        </p>
+      )}
+      <details className="mt-2 text-sm text-text-secondary">
+        <summary className="min-h-11 cursor-pointer py-3 font-medium text-brand-outline-text">
+          {t("romance.details")}
+        </summary>
+        <p className="leading-6">{t("romance.rules")}</p>
+        <p className="mt-2 leading-6">{t("romance.boundaries")}</p>
+      </details>
+    </fieldset>
+  );
+}

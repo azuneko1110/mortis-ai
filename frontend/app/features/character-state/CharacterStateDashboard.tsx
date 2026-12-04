@@ -8,6 +8,7 @@ import type { UiError } from "~/lib/api/types";
 import type { Evaluation, Mood, StateView } from "./model";
 import { draftOf } from "./dashboard/draft";
 import { RelationshipCard } from "./dashboard/RelationshipCard";
+import { RomanceCard } from "./dashboard/RomanceCard";
 import { EmotionCard } from "./dashboard/EmotionCard";
 import { EvaluationCard } from "./dashboard/EvaluationCard";
 import { ResetSection } from "./dashboard/ResetSection";
@@ -221,6 +222,13 @@ export function CharacterStateDashboard({
               <input type="hidden" name="intent" value="save" />
               {versions}
               <RelationshipCard
+                id={id}
+                disabled={disabled}
+                draft={draft}
+                baseline={baseline}
+                update={update}
+              />
+              <RomanceCard
                 id={id}
                 disabled={disabled}
                 draft={draft}

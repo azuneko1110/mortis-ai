@@ -1360,4 +1360,166 @@ class ConversationProgressionIT {
         assertThat(row(newKey).get("credited")).isEqualTo(true);
         assertThat(states.get(b).relationship().familiarity()).isEqualTo(1);
     }
+
+    /** Walks the stage up one manual step at a time to FAMILIAR, then saves the romance settings. */
+    View familiarWithRomance(UUID c, boolean romance, CharacterState.Disposition disposition, int affection) {
+        states.update(c, input(states.get(c), 40, 30, Stage.ACQUAINTANCE, Mode.MANUAL));
+        var view = states.get(c);
+        return states.update(
+                c,
+                new Input(
+                        40,
+                        30,
+                        Stage.FAMILIAR,
+                        view.emotion().mood(),
+                        view.emotion().intensity(),
+                        Mode.MANUAL,
+                        view.relationship().version(),
+                        view.emotion().version(),
+                        view.settings().version(),
+                        null,
+                        romance,
+                        disposition,
+                        affection));
+    }
+
+    @Test
+    void creditedTurnsBuildAffectionFromFamiliarAndFeelingsDevelopAtTheThreshold() {
+        UUID c = character();
+        var saved = familiarWithRomance(c, true, CharacterState.Disposition.SLOW, 29);
+        assertThat(saved.romance())
+                .isEqualTo(new CharacterState.Romance(
+                        true, CharacterState.Disposition.SLOW, 29, CharacterState.RomanceStatus.NONE));
+        enabled(c, true);
+        UUID first = turn(c, 0);
+        drain();
+        var after = states.get(c);
+        assertThat(after.romance().affection()).isEqualTo(30);
+        assertThat(after.romance().status()).isEqualTo(CharacterState.RomanceStatus.INTERESTED);
+        assertThat(row(first).get("affection_change")).isEqualTo(1);
+        assertThat(after.relationship().familiarity()).isEqualTo(41);
+    }
+
+    @Test
+    void affectionStaysPutWithoutRomanceOrBeforeFamiliar() {
+        UUID off = character();
+        familiarWithRomance(off, false, CharacterState.Disposition.OPEN, 10);
+        enabled(off, true);
+        UUID credited = turn(off, 0);
+        drain();
+        assertThat(row(credited).get("credited")).isEqualTo(true);
+        assertThat(row(credited).get("affection_change")).isEqualTo(0);
+        assertThat(states.get(off).romance().affection()).isEqualTo(10);
+
+        UUID early = character();
+        var view = states.get(early);
+        states.update(
+                early,
+                new Input(
+                        0,
+                        0,
+                        Stage.STRANGER,
+                        view.emotion().mood(),
+                        view.emotion().intensity(),
+                        Mode.MANUAL,
+                        view.relationship().version(),
+                        view.emotion().version(),
+                        view.settings().version(),
+                        null,
+                        true,
+                        CharacterState.Disposition.OPEN,
+                        50));
+        enabled(early, true);
+        later();
+        turn(early, 1);
+        drain();
+        var stranger = states.get(early);
+        assertThat(stranger.romance().affection()).isEqualTo(50);
+        // Affection alone never develops feelings below FAMILIAR.
+        assertThat(stranger.romance().status()).isEqualTo(CharacterState.RomanceStatus.NONE);
+    }
+
+    @Test
+    void friendsOnlyCharactersCapAffectionAndNeverDevelopFeelings() {
+        UUID c = character();
+        familiarWithRomance(c, true, CharacterState.Disposition.NEVER, 39);
+        enabled(c, true);
+        turn(c, 0);
+        drain();
+        later();
+        UUID capped = turn(c, 1);
+        drain();
+        assertThat(states.get(c).romance().affection()).isEqualTo(40);
+        assertThat(row(capped).get("affection_change")).isEqualTo(0);
+        assertThat(states.get(c).romance().status()).isEqualTo(CharacterState.RomanceStatus.NONE);
+    }
+
+    @Test
+    void manualEditsDeriveStatusOmittedFieldsPreserveAndResetClearsRomance() {
+        UUID c = character();
+        var saved = familiarWithRomance(c, true, CharacterState.Disposition.OPEN, 50);
+        assertThat(saved.romance().status()).isEqualTo(CharacterState.RomanceStatus.INTERESTED);
+        // A legacy save without romance fields keeps them.
+        var kept = states.update(c, input(saved, 40, 30, Stage.FAMILIAR, Mode.MANUAL));
+        assertThat(kept.romance()).isEqualTo(saved.romance());
+        var disabled = states.update(
+                c,
+                new Input(
+                        40,
+                        30,
+                        Stage.FAMILIAR,
+                        kept.emotion().mood(),
+                        kept.emotion().intensity(),
+                        Mode.MANUAL,
+                        kept.relationship().version(),
+                        kept.emotion().version(),
+                        kept.settings().version(),
+                        null,
+                        false,
+                        null,
+                        null));
+        assertThat(disabled.romance())
+                .isEqualTo(new CharacterState.Romance(
+                        false, CharacterState.Disposition.OPEN, 50, CharacterState.RomanceStatus.NONE));
+        var cleared = states.reset(c, versions(disabled));
+        assertThat(cleared.romance())
+                .isEqualTo(new CharacterState.Romance(
+                        false, CharacterState.Disposition.OPEN, 0, CharacterState.RomanceStatus.NONE));
+    }
+
+    @Test
+    void romanceSettingsRoundTripThroughTheHttpApi() {
+        UUID c = character();
+        var view = states.get(c);
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("familiarity", 0);
+        body.put("trust", 0);
+        body.put("stage", "STRANGER");
+        body.put("mood", "NEUTRAL");
+        body.put("intensity", 0);
+        body.put("mode", "MANUAL");
+        body.put("relationshipVersion", view.relationship().version());
+        body.put("emotionVersion", view.emotion().version());
+        body.put("settingsVersion", view.settings().version());
+        body.put("romanceEnabled", true);
+        body.put("romanceDisposition", "OPEN");
+        body.put("affection", 101);
+        var path = "/api/v1/characters/" + c + "/state";
+        var rejected = http.exchange(
+                path,
+                org.springframework.http.HttpMethod.PUT,
+                new org.springframework.http.HttpEntity<>(body),
+                String.class);
+        assertThat(rejected.getStatusCode().value()).isEqualTo(400);
+        body.put("affection", 20);
+        var response = http.exchange(
+                path,
+                org.springframework.http.HttpMethod.PUT,
+                new org.springframework.http.HttpEntity<>(body),
+                View.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody().romance())
+                .isEqualTo(new CharacterState.Romance(
+                        true, CharacterState.Disposition.OPEN, 20, CharacterState.RomanceStatus.NONE));
+    }
 }

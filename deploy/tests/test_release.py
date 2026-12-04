@@ -62,7 +62,7 @@ class DockerFixture(release.Host):
         self.residual_verifier = False
         self.database_internal = True
         self.started, self.pulled, self.verified = [], [], []
-        self.history = list(range(1, 21))
+        self.history = list(range(1, 22))
         self.failed = False
         self.needs_migration = self.start_failure = self.unhealthy = self.broken_https = False
         self.extra_change = False
@@ -118,7 +118,7 @@ class DockerFixture(release.Host):
                   and "current_database()='mortis_ai_production' AND current_schema()='public'" in stdin
                   and "current_setting('server_version_num')::int / 10000=17" in stdin
                   and "public.flyway_schema_history" in stdin and "bool_and(success AND checksum IS NOT NULL AND type='SQL')" in stdin)
-            end = 19 if "generate_series(1,19)" in stdin else 20
+            end = 19 if "generate_series(1,19)" in stdin else 21
             check(f"generate_series(1,{end})" in stdin)
             return "t" if self.history == list(range(1, end + 1)) and not self.failed else "f"
         if cmd[:2] == ("-f", "-"):
@@ -283,7 +283,7 @@ class ReleaseTest(unittest.TestCase):
             self.deploy(rollback=self.records()[0]["id"])
         self.assertEqual(self.host.started, list(release.APPS))
 
-    def test_rollback_to_legacy_image_on_v20_is_refused(self):
+    def test_rollback_to_legacy_image_on_current_schema_is_refused(self):
         self.deploy()
         record = self.records()[0]
         record["previous"]["backend"] = LEGACY
@@ -297,9 +297,9 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.host.started, list(release.APPS))
 
     def test_schema_image_matrix(self):
-        for version in (19, 20):
+        for version in (19, 20, 21):
             self.host.history = list(range(1, version + 1))
-            for backend, expected in ((LEGACY, 19), (NEW["backend"], 20)):
+            for backend, expected in ((LEGACY, 19), (NEW["backend"], 21)):
                 with self.subTest(version=version, expected=expected):
                     if version == expected:
                         self.host.schema(backend)

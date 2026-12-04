@@ -603,6 +603,8 @@ export interface components {
             version: number;
         };
         "CharacterState.Input": {
+            /** Format: int32 */
+            affection?: number;
             basicProgressionEnabled?: boolean;
             /** Format: int64 */
             emotionVersion: number;
@@ -616,6 +618,9 @@ export interface components {
             mood: "NEUTRAL" | "HAPPY" | "SAD" | "WORRIED" | "FRUSTRATED" | "CALM";
             /** Format: int64 */
             relationshipVersion: number;
+            /** @enum {string} */
+            romanceDisposition?: "OPEN" | "SLOW" | "NEVER";
+            romanceEnabled?: boolean;
             /** Format: int64 */
             settingsVersion: number;
             /** @enum {string} */
@@ -634,6 +639,15 @@ export interface components {
             updatedAt: string;
             /** Format: int64 */
             version: number;
+        };
+        "CharacterState.Romance": {
+            /** Format: int32 */
+            affection: number;
+            /** @enum {string} */
+            disposition: "OPEN" | "SLOW" | "NEVER";
+            enabled: boolean;
+            /** @enum {string} */
+            status: "NONE" | "INTERESTED" | "DATING";
         };
         "CharacterState.Settings": {
             basicProgressionEffective: boolean;
@@ -656,6 +670,7 @@ export interface components {
             characterId: string;
             emotion: components["schemas"]["CharacterState.Emotion"];
             relationship: components["schemas"]["CharacterState.Relationship"];
+            romance: components["schemas"]["CharacterState.Romance"];
             settings: components["schemas"]["CharacterState.Settings"];
         };
         "CharacterStateController.EvaluationRequest": {
