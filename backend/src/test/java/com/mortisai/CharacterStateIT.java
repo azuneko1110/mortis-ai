@@ -152,7 +152,9 @@ class CharacterStateIT {
                 .map(t -> new StateEvidence.Evidence(
                         t.requestId(), StateEvidence.Kind.SHARED_ACTIVITY, t.user(), t.assistant()))
                 .toList();
-        return new StateEvidence.Proposal(2, 0, Mood.HAPPY, 10, refs);
+        var first = batch.turns().getFirst();
+        return new StateEvidence.Proposal(
+                2, 0, Mood.HAPPY, 10, refs, List.of(new StateEvidence.MoodEvidence(first.requestId(), first.user())));
     }
 
     @Test
@@ -375,6 +377,25 @@ class CharacterStateIT {
     }
 
     @Test
+    void automaticEvaluationStartsOnlyWithThreeNewTurnsInLlmAssistedModeAndNoJobInFlight() {
+        UUID character = character();
+        UUID first = completed(character, "We completed a poem together.");
+        UUID conversation = jdbc.queryForObject(
+                "SELECT conversation_id FROM chat_generations WHERE request_id=?", UUID.class, first);
+        completed(character, "We solved a puzzle together.");
+        completed(character, "We planned a story together.");
+        assertThat(jobs.autoCandidate(conversation)).as("manual mode").isEmpty();
+        optIn(character);
+        completed(character, "I am so happy today!");
+        completed(character, "That joke made me laugh.");
+        assertThat(jobs.autoCandidate(conversation)).as("two new turns").isEmpty();
+        completed(character, "Thanks for cheering me up.");
+        assertThat(jobs.autoCandidate(conversation)).contains(character);
+        assertThat(jobs.prepare(character, UUID.randomUUID()).status()).isEqualTo("queued");
+        assertThat(jobs.autoCandidate(conversation)).as("job in flight").isEmpty();
+    }
+
+    @Test
     void committedEvaluationProgressAndIdempotencySurviveSourceConversationDeletion() {
         UUID character = character();
         states.update(
@@ -392,7 +413,14 @@ class CharacterStateIT {
                 .map(turn -> new StateEvidence.Evidence(
                         turn.requestId(), StateEvidence.Kind.REPAIR, turn.user(), turn.assistant()))
                 .toList();
-        var proposal = new StateEvidence.Proposal(2, 2, Mood.HAPPY, 10, evidence);
+        var first = batch.turns().getFirst();
+        var proposal = new StateEvidence.Proposal(
+                2,
+                2,
+                Mood.HAPPY,
+                10,
+                evidence,
+                List.of(new StateEvidence.MoodEvidence(first.requestId(), first.user())));
         jobs.complete(character, evaluation, proposal);
         var committed = states.get(character);
         assertThat(committed.relationship().familiarity()).isEqualTo(10);

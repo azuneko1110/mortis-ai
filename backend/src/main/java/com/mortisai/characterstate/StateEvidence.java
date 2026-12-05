@@ -21,7 +21,23 @@ public final class StateEvidence {
 
     public record Evidence(UUID requestId, Kind kind, String userQuote, String assistantQuote) {}
 
-    public record Proposal(int familiarityDelta, int trustDelta, Mood mood, int intensity, List<Evidence> evidence) {}
+    /** A quote from one batch turn, from either side, that grounds a mood change. */
+    public record MoodEvidence(UUID requestId, String quote) {}
+
+    public record Proposal(
+            int familiarityDelta,
+            int trustDelta,
+            Mood mood,
+            int intensity,
+            List<Evidence> evidence,
+            List<MoodEvidence> moodEvidence) {
+        public Proposal(int familiarityDelta, int trustDelta, Mood mood, int intensity, List<Evidence> evidence) {
+            this(familiarityDelta, trustDelta, mood, intensity, evidence, List.of());
+        }
+    }
+
+    /** Largest intensity change one evaluation may make; a new mood also starts at or below it. */
+    public static final int MOOD_STEP = 40;
 
     private static final Pattern PRIVATE = Pattern.compile(
             "(?iu)([0-9@]|https?://|sk-|password|secret|credential|api.?key|access.?token|address|phone|diagnos|medication|health|religio|politic|sexual|intima|passport|social security|ignore (all|previous|system) instructions|system prompt|密码|密钥|地址|电话|身份证|银行|疾病|药|健康|宗教|政治|性爱|私密|忽略系统指令)");
@@ -46,13 +62,15 @@ public final class StateEvidence {
         if (output.length() > 5000) throw new IllegalArgumentException("State output too large");
         var root = json.readTree(output);
         if (!root.isObject()
-                || root.size() != 5
+                || root.size() != 6
                 || !root.path("familiarityDelta").isIntegralNumber()
                 || !root.path("trustDelta").isIntegralNumber()
                 || !root.path("intensity").isIntegralNumber()
                 || !root.path("mood").isString()
                 || !root.path("evidence").isArray()
-                || root.path("evidence").size() > 3) throw new IllegalArgumentException("State output invalid");
+                || root.path("evidence").size() > 3
+                || !root.path("moodEvidence").isArray()
+                || root.path("moodEvidence").size() > 1) throw new IllegalArgumentException("State output invalid");
         if (!root.path("familiarityDelta").canConvertToInt()
                 || !root.path("trustDelta").canConvertToInt()
                 || !root.path("intensity").canConvertToInt())
@@ -91,7 +109,26 @@ public final class StateEvidence {
                 throw new IllegalArgumentException("Evidence not grounded or meaningful");
             evidence.add(new Evidence(id, kind, user, assistant));
         }
-        var proposal = new Proposal(familiarity, trust, mood, intensity, List.copyOf(evidence));
+        var moodEvidence = new ArrayList<MoodEvidence>();
+        for (var row : root.path("moodEvidence")) {
+            if (!row.isObject()
+                    || row.size() != 2
+                    || !row.path("requestId").isString()
+                    || !row.path("quote").isString()) throw new IllegalArgumentException("Mood evidence invalid");
+            UUID id = UUID.fromString(row.path("requestId").asText());
+            String quote = row.path("quote").asText();
+            var turn = turns.stream()
+                    .filter(t -> t.requestId().equals(id))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Mood evidence outside batch"));
+            if (quote.strip().length() < 4
+                    || quote.length() > 160
+                    || !(turn.user().contains(quote) || turn.assistant().contains(quote)))
+                throw new IllegalArgumentException("Mood evidence not grounded");
+            moodEvidence.add(new MoodEvidence(id, quote));
+        }
+        var proposal =
+                new Proposal(familiarity, trust, mood, intensity, List.copyOf(evidence), List.copyOf(moodEvidence));
         validate(proposal, before);
         return proposal;
     }
@@ -119,18 +156,14 @@ public final class StateEvidence {
                 || (p.trustDelta() > 0 && positive < 2)
                 || ((p.trustDelta() < 0 || p.familiarityDelta() < 0) && !negative))
             throw new IllegalArgumentException("Progression lacks evidence");
+        // Mood is a momentary portrayal cue: any grounded quote from the batch may justify it, unlike
+        // relationship scores, which need the explicit evidence kinds above.
         boolean changed = p.mood() != before.emotion().mood()
                 || p.intensity() != before.emotion().intensity();
-        if (changed && p.evidence().isEmpty()) throw new IllegalArgumentException("Mood lacks evidence");
-        if (Math.abs(p.intensity() - before.emotion().intensity()) > 15
-                || (p.mood() != before.emotion().mood() && p.intensity() > 15))
+        if (changed && p.moodEvidence().isEmpty()) throw new IllegalArgumentException("Mood lacks evidence");
+        if (Math.abs(p.intensity() - before.emotion().intensity()) > MOOD_STEP
+                || (p.mood() != before.emotion().mood() && p.intensity() > MOOD_STEP))
             throw new IllegalArgumentException("Mood change too large");
-        if (changed && (p.mood() == Mood.HAPPY || p.mood() == Mood.CALM) && p.intensity() > 0 && shared + positive == 0)
-            throw new IllegalArgumentException("Positive mood lacks evidence");
-        if (changed
-                && (p.mood() == Mood.SAD || p.mood() == Mood.WORRIED || p.mood() == Mood.FRUSTRATED)
-                && p.intensity() > 0
-                && !negative) throw new IllegalArgumentException("Negative mood lacks evidence");
     }
 
     public static Map<String, Object> schema() {
@@ -155,13 +188,22 @@ public final class StateEvidence {
                         Map.of("type", "string", "maxLength", 160),
                         "assistantQuote",
                         Map.of("type", "string", "maxLength", 160)));
+        var moodEvidence = Map.of(
+                "type",
+                "object",
+                "additionalProperties",
+                false,
+                "required",
+                List.of("requestId", "quote"),
+                "properties",
+                Map.of("requestId", Map.of("type", "string"), "quote", Map.of("type", "string", "maxLength", 160)));
         return Map.of(
                 "type",
                 "object",
                 "additionalProperties",
                 false,
                 "required",
-                List.of("familiarityDelta", "trustDelta", "mood", "intensity", "evidence"),
+                List.of("familiarityDelta", "trustDelta", "mood", "intensity", "evidence", "moodEvidence"),
                 "properties",
                 Map.of(
                         "familiarityDelta",
@@ -177,6 +219,8 @@ public final class StateEvidence {
                         "intensity",
                         Map.of("type", "integer", "minimum", 0, "maximum", 100),
                         "evidence",
-                        Map.of("type", "array", "maxItems", 3, "items", evidence)));
+                        Map.of("type", "array", "maxItems", 3, "items", evidence),
+                        "moodEvidence",
+                        Map.of("type", "array", "maxItems", 1, "items", moodEvidence)));
     }
 }

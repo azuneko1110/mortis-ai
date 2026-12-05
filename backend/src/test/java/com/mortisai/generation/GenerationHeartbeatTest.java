@@ -128,6 +128,7 @@ class GenerationHeartbeatTest {
                     store,
                     mock(ConversationRepository.class),
                     mock(MemoryExtractionWorker.class),
+                    mock(com.mortisai.characterstate.StateEvaluationWorker.class),
                     mock(MemoryRetrievalService.class),
                     mock(ConversationSummaryContextBuilder.class),
                     mock(LoreContextBuilder.class),

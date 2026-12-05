@@ -470,12 +470,14 @@ NEUTRAL intensity 0, MANUAL mode. Modes are OFF, MANUAL, LLM_ASSISTED.
 Scores are 0–100. Manual stage changes are adjacent; promotion requires minimum
 familiarity/trust: ACQUAINTANCE 10/5, FAMILIAR 35/25, CLOSE 70/60. Evaluation never
 promotes a stage. Mood is NEUTRAL/HAPPY/SAD/WORRIED/FRUSTRATED/CALM; nonneutral
-intensity is 1–100, decaying ten points per elapsed 30 minutes on reads without writes.
+intensity is 1–100, decaying five points per elapsed 30 minutes on reads without writes.
 Reset preserves chats/memories/checkpoints and returns mode to MANUAL.
 
-LLM evaluation needs explicit opt-in and an action `{requestId}` reserving three
-new completed turns. It uses bounded excerpts, exact evidence, score deltas at
-most ±2 and intensity changes at most 15; versions/consent/source changes invalidate
+LLM evaluation needs explicit opt-in. In saved LLM_ASSISTED mode it starts
+automatically after a completed turn once three new completed turns exist (and no
+evaluation is in flight); the action `{requestId}` can also start one. It uses
+bounded excerpts, exact evidence for score deltas of at most ±2, and one grounded
+quote from either side for a mood change of at most 40 intensity; versions/consent/source changes invalidate
 late results. It is fictional state, not a psychological assessment or consent.
 
 ## Conversation and AI generation

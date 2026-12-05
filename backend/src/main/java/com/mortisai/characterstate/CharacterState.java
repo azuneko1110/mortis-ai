@@ -231,7 +231,7 @@ public final class CharacterState {
 
     public static Emotion decay(Emotion value, Instant now) {
         long steps = Math.max(0, Duration.between(value.updatedAt(), now).toMinutes()) / 30;
-        int intensity = (int) Math.max(0, value.intensity() - Math.min(100, steps * 10));
+        int intensity = (int) Math.max(0, value.intensity() - Math.min(100, steps * 5));
         return new Emotion(intensity == 0 ? Mood.NEUTRAL : value.mood(), intensity, value.updatedAt(), value.version());
     }
 
