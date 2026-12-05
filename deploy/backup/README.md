@@ -4,13 +4,13 @@ This is an operator-installed workflow, not a deployment hook. Nothing is enable
 by committing these files. Normal backups leave PostgreSQL and the application
 running. Never run the production collector from a development/full-stack harness.
 
-For V19 collector bundles use the complete recovery tooling checkout at `7648595500038ee68de16ed6757646d1392e5817`. For V20 bundles use the reviewed V20 tooling including the physical scene-index check. For V21 bundles use the V21 tooling, which also checks the romance columns, for V22 bundles the V22 tooling, which also checks the romance events table, and for V23 bundles the V23 tooling, which also checks the romance offers table. Select by backup schema and retain each revision independently. See the [manual migration and checkpoint procedure](../PRODUCTION_UPDATE.md#manual-v19-to-v20-maintenance-window).
+For V19 collector bundles use the complete recovery tooling checkout at `7648595500038ee68de16ed6757646d1392e5817`. For V20 bundles use the reviewed V20 tooling including the physical scene-index check. For V21 bundles use the V21 tooling, which also checks the romance columns, for V22 bundles the V22 tooling, which also checks the romance events table, and for V23 bundles the V23 tooling, which also checks the romance style column. Select by backup schema and retain each revision independently. See the [manual migration and checkpoint procedure](../PRODUCTION_UPDATE.md#manual-v19-to-v20-maintenance-window).
 
 **Schema coverage.** The [isolated restore drill](restore-test.py) runs `pg_restore`
 into an empty test database, then requires the successful Flyway history to be exactly
 V1–V23 in order and checks application tables and columns, including the per-attempt
 event scenes added in V20, the romance columns added in V21, the romance events
-table added in V22 and the romance offers table added in V23. A backup from any other
+table added in V22 and the romance style column added in V23. A backup from any other
 schema version fails the drill. When a backend migration is added, update
 `SCHEMA_VERSION` and the schema checks in `restore-test.py`; `deploy/tests/test_backup.py`
 fails until they match the backend's migrations.

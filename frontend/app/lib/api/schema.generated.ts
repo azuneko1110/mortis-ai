@@ -324,22 +324,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/characters/{characterId}/state/romance/offer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["respondToOffer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/characters/{id}": {
         parameters: {
             query?: never;
@@ -653,24 +637,14 @@ export interface components {
             /** @enum {string} */
             romanceDisposition?: "OPEN" | "SLOW" | "NEVER";
             romanceEnabled?: boolean;
+            /** @enum {string} */
+            romanceStyle?: "AUTO" | "TSUNDERE" | "DIRECT" | "RESERVED" | "CLINGY";
             /** Format: int64 */
             settingsVersion: number;
             /** @enum {string} */
             stage: "STRANGER" | "ACQUAINTANCE" | "FAMILIAR" | "CLOSE";
             /** Format: int32 */
             trust: number;
-        };
-        "CharacterState.Offer": {
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: uuid */
-            id: string;
-        };
-        "CharacterState.OfferAnswer": {
-            /** Format: uuid */
-            offerId: string;
-            /** @enum {string} */
-            response: "ACCEPT" | "DECLINE" | "LATER";
         };
         "CharacterState.Relationship": {
             /** Format: int32 */
@@ -692,9 +666,10 @@ export interface components {
             /** @enum {string} */
             disposition: "OPEN" | "SLOW" | "NEVER";
             enabled: boolean;
-            offer: components["schemas"]["CharacterState.Offer"];
             /** @enum {string} */
             status: "NONE" | "INTERESTED" | "DATING";
+            /** @enum {string} */
+            style: "AUTO" | "TSUNDERE" | "DIRECT" | "RESERVED" | "CLINGY";
         };
         "CharacterState.Settings": {
             basicProgressionEffective: boolean;
@@ -1765,32 +1740,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CharacterState.Versions"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CharacterState.View"];
-                };
-            };
-        };
-    };
-    respondToOffer: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                characterId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CharacterState.OfferAnswer"];
             };
         };
         responses: {

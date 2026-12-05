@@ -3,7 +3,13 @@ import { useTranslation } from "react-i18next";
 import { Sparkles } from "lucide-react";
 import { Select } from "~/components/common/Select";
 import { Switch } from "~/components/common/Switch";
-import { dispositions, type Disposition, type StateView } from "../model";
+import {
+  dispositions,
+  romanceStyles,
+  type Disposition,
+  type RomanceStyle,
+  type StateView,
+} from "../model";
 import { card, type Draft, type UpdateDraft } from "./draft";
 
 /** A vague, in-fiction reading of saved affection, so the number is not the only signal. */
@@ -37,6 +43,7 @@ export function RomanceCard({
   const unsaved =
     draft.romanceEnabled !== saved.enabled ||
     draft.romanceDisposition !== saved.disposition ||
+    draft.romanceStyle !== saved.style ||
     draft.affection !== String(saved.affection);
   return (
     <fieldset disabled={disabled} className={`${card} min-w-0`}>
@@ -158,6 +165,36 @@ export function RomanceCard({
         <div>
           <label
             className="mb-2 block text-sm font-medium"
+            htmlFor={`${id}-style`}
+          >
+            {t("romance.style")}
+          </label>
+          <Select
+            id={`${id}-style`}
+            name="romanceStyle"
+            className="w-full"
+            value={draft.romanceStyle}
+            onChange={(event) =>
+              update("romanceStyle", event.target.value as RomanceStyle)
+            }
+            aria-describedby={`${id}-style-help`}
+          >
+            {romanceStyles.map((value) => (
+              <option key={value} value={value}>
+                {t(`romance.styles.${value}`)}
+              </option>
+            ))}
+          </Select>
+          <p
+            id={`${id}-style-help`}
+            className="mt-2 text-sm leading-6 text-text-secondary"
+          >
+            {t(`romance.styleHelp.${draft.romanceStyle}`)}
+          </p>
+        </div>
+        <div>
+          <label
+            className="mb-2 block text-sm font-medium"
             htmlFor={`${id}-affection`}
           >
             {t("romance.affection")}
@@ -187,7 +224,7 @@ export function RomanceCard({
         </summary>
         <p className="leading-6">{t("romance.rules")}</p>
         <p className="mt-2 leading-6">{t("romance.confessionRules")}</p>
-        <p className="mt-2 leading-6">{t("romance.offerRules")}</p>
+        <p className="mt-2 leading-6">{t("romance.expressionRules")}</p>
         <p className="mt-2 leading-6">{t("romance.boundaries")}</p>
       </details>
     </fieldset>

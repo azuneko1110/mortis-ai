@@ -11,6 +11,7 @@ export function draftOf(state: StateView) {
     basicProgressionEnabled: state.settings.basicProgressionEnabled,
     romanceEnabled: state.romance.enabled,
     romanceDisposition: state.romance.disposition,
+    romanceStyle: state.romance.style,
     affection: String(state.romance.affection),
   };
 }

@@ -436,7 +436,7 @@ guarantees and default-disabled owner opt-in. Character State settings expose
 `basicProgressionEnabled` and `basicProgressionEffective`; the atomic versioned PUT
 accepts the optional saved preference. OFF preserves consent but vetoes progression.
 The dashboard switch and bounded post-completion chat refresh add no provider calls
-or automatic semantic evaluation. V23 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and character-initiated confessions (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
+or automatic semantic evaluation. V23 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
 
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.
@@ -704,8 +704,7 @@ removed without a migration: its V16–V20 tables and the
 `character_event_invitation_turns`, which still records generation request IDs retired
 by a complete reset. V21 adds the opt-in romance columns on `character_relationships`
 and the `affection_change` progression ledger column; V22 adds `character_romance_events`
-for confessions and break-ups; V23 adds `character_romance_offers` for confessions the
-character makes and the user's answers.
+for confessions and break-ups; V23 adds `character_relationships.romance_style`.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
 COMPLETE ownership, a valid recorded initial administrator, constraints, and V23
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.

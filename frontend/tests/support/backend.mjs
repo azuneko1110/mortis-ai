@@ -11,8 +11,7 @@ const summaryRows = new Map(),
   summaryJobRows = new Map(),
   summaryEligible = new Map();
 const characterStates = new Map(),
-  stateJobs = new Map(),
-  offeredCharacters = new Set();
+  stateJobs = new Map();
 let characters = [],
   conversations = [],
   messages = [],
@@ -153,7 +152,6 @@ createServer(async (req, res) => {
       summaryEligible.clear();
       characterStates.clear();
       stateJobs.clear();
-      offeredCharacters.clear();
       conversations = [];
       messages = [];
       faults = [];
@@ -669,7 +667,7 @@ createServer(async (req, res) => {
       });
     }
     const stateRoute = path.match(
-      /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations|romance\/end|romance\/offer))?$/,
+      /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations|romance\/end))?$/,
     );
     const completeReset = path.match(/^\/api\/v1\/characters\/([^/]+)\/reset$/);
     if (stateRoute || completeReset) {
@@ -700,10 +698,10 @@ createServer(async (req, res) => {
         romance: {
           enabled: false,
           disposition: "SLOW",
+          style: "AUTO",
           affection: 0,
           status: "NONE",
           confessionAvailableAt: null,
-          offer: null,
         },
       });
       const current = characterStates.get(id) ?? initial();
@@ -715,29 +713,6 @@ createServer(async (req, res) => {
         return reply(202, job);
       }
       if (req.method === "GET") return reply(200, current);
-      if (resource === "romance/offer") {
-        // Mirrors CharacterStateService.respond: only the open offer can be answered.
-        const offer = current.romance.offer;
-        if (!offer || offer.id !== body.offerId)
-          return fail(409, "state_conflict");
-        if (!["ACCEPT", "DECLINE", "LATER"].includes(body.response))
-          return fail(400);
-        const accepted = body.response === "ACCEPT";
-        const answered = {
-          ...current,
-          relationship: {
-            ...current.relationship,
-            version: current.relationship.version + (accepted ? 1 : 0),
-          },
-          romance: {
-            ...current.romance,
-            status: accepted ? "DATING" : current.romance.status,
-            offer: null,
-          },
-        };
-        characterStates.set(id, answered);
-        return reply(200, answered);
-      }
       if (
         body.relationshipVersion !== current.relationship.version ||
         body.emotionVersion !== current.emotion.version ||
@@ -773,7 +748,11 @@ createServer(async (req, res) => {
               body.affection < 0 ||
               body.affection > 100)) ||
           (body.romanceDisposition !== undefined &&
-            !["OPEN", "SLOW", "NEVER"].includes(body.romanceDisposition)))
+            !["OPEN", "SLOW", "NEVER"].includes(body.romanceDisposition)) ||
+          (body.romanceStyle !== undefined &&
+            !["AUTO", "TSUNDERE", "DIRECT", "RESERVED", "CLINGY"].includes(
+              body.romanceStyle,
+            )))
       )
         return fail(400);
       // Mirrors CharacterState.romanceStatus: reset turns romance off and keeps the disposition.
@@ -825,15 +804,13 @@ createServer(async (req, res) => {
         romance: {
           enabled: romanceEnabled,
           disposition,
+          // Reset keeps the authored style, like the disposition.
+          style: (!reset && body.romanceStyle) || current.romance.style,
           affection,
           status: romanceStatus,
           confessionAvailableAt: reset
             ? null
             : current.romance.confessionAvailableAt,
-          offer:
-            romanceEnabled && romanceStatus === "INTERESTED"
-              ? (current.romance.offer ?? null)
-              : null,
         },
       };
       characterStates.set(id, saved);
@@ -1193,31 +1170,8 @@ createServer(async (req, res) => {
             ...state.relationship,
             version: state.relationship.version + 1,
           },
-          romance: { ...state.romance, status: "DATING", offer: null },
+          romance: { ...state.romance, status: "DATING" },
         });
-      } else if (!user && item.characterId) {
-        // Mirrors CharacterState.offerEligible: the character confesses once in this reply.
-        const state = characterStates.get(item.characterId);
-        const romance = state?.romance;
-        if (
-          romance?.enabled &&
-          romance.disposition === "OPEN" &&
-          romance.status === "INTERESTED" &&
-          state.relationship.stage === "CLOSE" &&
-          romance.affection >= 80 &&
-          !romance.confessionAvailableAt &&
-          !romance.offer &&
-          !offeredCharacters.has(item.characterId)
-        ) {
-          offeredCharacters.add(item.characterId);
-          characterStates.set(item.characterId, {
-            ...state,
-            romance: {
-              ...romance,
-              offer: { id: randomUUID(), createdAt: now() },
-            },
-          });
-        }
       }
       if (!user) {
         user = {

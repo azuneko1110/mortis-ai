@@ -31,6 +31,9 @@ test("romance is off by default and its settings save with the character state",
   ).toBeVisible();
   await toggle(page).check();
   await page.getByLabel("Romantic disposition").selectOption("OPEN");
+  await page
+    .getByLabel("Romantic style", { exact: true })
+    .selectOption("TSUNDERE");
   await page.getByLabel("Affection", { exact: true }).fill("20");
   await expect(
     page.getByText("Takes effect after saving.", { exact: true }),
@@ -42,14 +45,17 @@ test("romance is off by default and its settings save with the character state",
   expect((await stored(page, id)).romance).toEqual({
     enabled: true,
     disposition: "OPEN",
+    style: "TSUNDERE",
     affection: 20,
     status: "NONE",
     confessionAvailableAt: null,
-    offer: null,
   });
   await page.reload();
   await expect(toggle(page)).toBeChecked();
   await expect(page.getByLabel("Romantic disposition")).toHaveValue("OPEN");
+  await expect(page.getByLabel("Romantic style", { exact: true })).toHaveValue(
+    "TSUNDERE",
+  );
   await toggle(page).uncheck();
   await save(page).click();
   await expect(
@@ -168,38 +174,3 @@ test("ordinary messages never carry the confession flag", async ({ page }) => {
   expect(sent[0]).not.toHaveProperty("confession");
   expect((await stored(page, id)).romance.status).toBe("NONE");
 });
-
-for (const [label, status] of [
-  ["Accept", "DATING"],
-  ["Answer later", "INTERESTED"],
-] as const)
-  test(`a character confession is answered from chat: ${label}`, async ({
-    page,
-  }) => {
-    const id = await create(page);
-    await romance(page, id, 85);
-    const conv = await (
-      await page.request.post(`${api}/__seed/api/v1/conversations`, {
-        data: { title: "Offer chat", characterId: id },
-      })
-    ).json();
-    await page.goto(`/?conversation=${conv.id}`);
-    const card = page.getByRole("region", { name: "Confession", exact: true });
-    await expect(card).toHaveCount(0);
-    await input(page).fill("Good evening.");
-    await input(page).press("Enter");
-    await finishReply(page);
-    await expect(
-      card.getByText("Romance companion confessed their feelings to you.", {
-        exact: false,
-      }),
-    ).toBeVisible();
-    const offer = (await stored(page, id)).romance.offer;
-    expect(offer).not.toBeNull();
-    await card.getByRole("button", { name: label, exact: true }).click();
-    await expect(card).toHaveCount(0);
-    expect((await stored(page, id)).romance).toMatchObject({
-      status,
-      offer: null,
-    });
-  });

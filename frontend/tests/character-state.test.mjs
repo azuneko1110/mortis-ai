@@ -30,10 +30,10 @@ const sample = {
   romance: {
     enabled: false,
     disposition: "SLOW",
+    style: "AUTO",
     affection: 0,
     status: "NONE",
     confessionAvailableAt: null,
-    offer: null,
   },
 };
 test("character state response preserves distinct relationship emotion and mode while dropping unknown metadata", () => {
@@ -58,6 +58,8 @@ test("character state adapters reject invalid enums bounds versions and neutral 
     { ...sample, romance: undefined },
     { ...sample, romance: { ...sample.romance, affection: 101 } },
     { ...sample, romance: { ...sample.romance, disposition: "ALWAYS" } },
+    { ...sample, romance: { ...sample.romance, style: "YANDERE" } },
+    { ...sample, romance: { ...sample.romance, style: undefined } },
     { ...sample, romance: { ...sample.romance, status: "MARRIED" } },
     { ...sample, romance: { ...sample.romance, enabled: "true" } },
     // Disabled romance can never carry a status.
@@ -72,24 +74,13 @@ test("enabled romance keeps its disposition affection and status", () => {
     romance: {
       enabled: true,
       disposition: "OPEN",
+      style: "AUTO",
       affection: 45,
       status: "INTERESTED",
       confessionAvailableAt: "2026-12-07T00:00:00Z",
-      offer: {
-        id: "00000000-0000-0000-0000-000000000009",
-        createdAt: "2026-12-01T00:00:00Z",
-      },
     },
   };
   assert.deepEqual(stateView(value), value);
-  for (const offer of [
-    { id: "bad", createdAt: "2026-12-01T00:00:00Z" },
-    { id: value.romance.offer.id },
-    "offer",
-  ])
-    assert.throws(() =>
-      stateView({ ...value, romance: { ...value.romance, offer } }),
-    );
   assert.throws(() =>
     stateView({
       ...value,

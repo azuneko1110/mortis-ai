@@ -44,12 +44,6 @@ public class CharacterStateController {
         return service.breakUp(characterId, input);
     }
 
-    @PostMapping("/romance/offer")
-    public CharacterState.View respondToOffer(
-            @PathVariable UUID characterId, @Valid @RequestBody CharacterState.OfferAnswer input) {
-        return service.respond(characterId, input);
-    }
-
     @GetMapping("/evaluations")
     public List<StateEvaluationStore.Job> latest(@PathVariable UUID characterId) {
         service.require(characterId, false);

@@ -3,7 +3,6 @@ import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useTranslation } from "react-i18next";
 import { InterruptedReplyNotice } from "./components/InterruptedReplyNotice";
 import { ChatInput } from "./components/ChatInput";
-import { ConfessionOffer } from "./components/ConfessionOffer";
 import { ChatMessageList } from "./components/ChatMessageList";
 import { useChat } from "./hooks/useChat";
 import { useLoaderData } from "react-router";
@@ -119,18 +118,6 @@ export function ChatPanel() {
           onRetry={retryGeneration}
         />
       )}
-      {character &&
-        state?.characterId === character.id &&
-        state.romance.offer &&
-        !browsing && (
-          <ConfessionOffer
-            key={state.romance.offer.id}
-            characterId={character.id}
-            characterName={character.name}
-            offerId={state.romance.offer.id}
-            disabled={isResponding}
-          />
-        )}
       <ChatInput
         conversationId={conversationId}
         characterName={character?.name}

@@ -108,7 +108,7 @@ public class GenerationStore {
     @Transactional
     public Start begin(UUID conversationId, UUID requestId, String content, boolean confession) {
         var conversation = lockConversation(conversationId);
-        var turn = CharacterState.Turn.NONE;
+        CharacterState.ConfessionOutcome outcome = null;
         var previous = jdbc.queryForList("SELECT * FROM chat_generations WHERE request_id=?", requestId);
         MessageResponse user = null;
         if (!previous.isEmpty()) {
@@ -149,8 +149,7 @@ public class GenerationStore {
             if (confession) {
                 if (conversation.getCharacterId() == null) throw new GenerationFailure("validation");
                 try {
-                    turn = new CharacterState.Turn(
-                            states.confess(conversation.getCharacterId(), requestId), false, null);
+                    outcome = states.confess(conversation.getCharacterId(), requestId);
                 } catch (IllegalStateException unavailable) {
                     throw new GenerationFailure("validation");
                 }
@@ -168,12 +167,9 @@ public class GenerationStore {
                     scope == null ? null : scope.revision(),
                     scope == null ? null : scope.policy(),
                     scope != null && scope.enabled());
-            // After the generation row exists, so the offer it may create is tied to a running reply.
-            if (!confession && conversation.getCharacterId() != null)
-                turn = states.prepareTurn(conversation.getCharacterId(), requestId);
         } else {
             jdbc.update("UPDATE chat_generations SET status='running' WHERE request_id=?", requestId);
-            if (conversation.getCharacterId() != null) turn = states.turn(conversation.getCharacterId(), requestId);
+            outcome = states.confession(requestId);
         }
         var recent = new ArrayList<>(messages.findByConversationIdOrderByCreatedAtDescIdDesc(
                 conversationId, PageRequest.of(0, settings.historyLimit)));
@@ -192,7 +188,7 @@ public class GenerationStore {
                         character,
                         history,
                         memories.context(character.getId()),
-                        CharacterState.context(states.get(character.getId()), turn));
+                        CharacterState.context(states.get(character.getId()), outcome));
         return new Start(user, null, context, character == null ? null : character.getId());
     }
 

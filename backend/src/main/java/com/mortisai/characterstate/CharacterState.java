@@ -23,6 +23,15 @@ public final class CharacterState {
         CALM
     }
 
+    /** How a character in romance shows its feelings; AUTO follows the personality description. */
+    public enum RomanceStyle {
+        AUTO,
+        TSUNDERE,
+        DIRECT,
+        RESERVED,
+        CLINGY
+    }
+
     public enum Mode {
         OFF,
         MANUAL,
@@ -49,37 +58,6 @@ public final class CharacterState {
         DECLINE
     }
 
-    /** Status of a character-initiated confession: OPEN until answered, or CLOSED when it lapsed. */
-    public enum OfferStatus {
-        OPEN,
-        ACCEPTED,
-        DECLINED,
-        DEFERRED,
-        CLOSED
-    }
-
-    /** The user's answer to a character's confession. */
-    public enum OfferResponse {
-        ACCEPT,
-        DECLINE,
-        LATER;
-
-        public OfferStatus status() {
-            return switch (this) {
-                case ACCEPT -> OfferStatus.ACCEPTED;
-                case DECLINE -> OfferStatus.DECLINED;
-                case LATER -> OfferStatus.DEFERRED;
-            };
-        }
-    }
-
-    /** Affection at which an OPEN-disposition character at CLOSE confesses on its own. */
-    public static final int OFFER_AFFECTION = 80;
-    /** Minimum time between two character confessions. */
-    public static final Duration OFFER_GAP = Duration.ofDays(7);
-    /** After a declined confession the character waits this long before trying again. */
-    public static final Duration DECLINED_OFFER_COOLDOWN = Duration.ofDays(30);
-
     /** Wait after a confession that was not accepted before the user can confess again. */
     public static final Duration CONFESSION_COOLDOWN = Duration.ofHours(72);
     /** How far below the acceptance threshold a confession still earns NOT_YET instead of DECLINE. */
@@ -104,11 +82,15 @@ public final class CharacterState {
             int affection,
             RomanceStatus status,
             Instant confessionAvailableAt,
-            Offer offer) {
+            RomanceStyle style) {
         public static final Romance DISABLED = new Romance(false, Disposition.SLOW, 0, RomanceStatus.NONE);
 
+        public Romance {
+            if (style == null) style = RomanceStyle.AUTO;
+        }
+
         public Romance(boolean enabled, Disposition disposition, int affection, RomanceStatus status) {
-            this(enabled, disposition, affection, status, null, null);
+            this(enabled, disposition, affection, status, null, RomanceStyle.AUTO);
         }
 
         public Romance(
@@ -117,23 +99,12 @@ public final class CharacterState {
                 int affection,
                 RomanceStatus status,
                 Instant confessionAvailableAt) {
-            this(enabled, disposition, affection, status, confessionAvailableAt, null);
+            this(enabled, disposition, affection, status, confessionAvailableAt, RomanceStyle.AUTO);
         }
-    }
 
-    /** A character confession awaiting the user's answer, shown once its reply has completed; otherwise null. */
-    public record Offer(UUID id, Instant createdAt) {}
-
-    /** Answering a character confession. */
-    public record OfferAnswer(
-            @NotNull UUID offerId, @NotNull OfferResponse response) {}
-
-    /**
-     * Romance directives for one reply: a decided user confession, the character confessing in this reply, or the
-     * user's answer to an earlier character confession that this reply should acknowledge.
-     */
-    public record Turn(ConfessionOutcome confession, boolean characterConfesses, OfferStatus answered) {
-        public static final Turn NONE = new Turn(null, false, null);
+        public Romance withStyle(RomanceStyle value) {
+            return new Romance(enabled, disposition, affection, status, confessionAvailableAt, value);
+        }
     }
 
     public record Emotion(Mood mood, int intensity, Instant updatedAt, long version) {}
@@ -170,8 +141,40 @@ public final class CharacterState {
             Boolean basicProgressionEnabled,
             Boolean romanceEnabled,
             Disposition romanceDisposition,
-            @Min(0) @Max(100) Integer affection) {
+            @Min(0) @Max(100) Integer affection,
+            RomanceStyle romanceStyle) {
         /** Romance fields are optional: an absent field preserves the saved value for older clients. */
+        public Input(
+                Integer familiarity,
+                Integer trust,
+                Stage stage,
+                Mood mood,
+                Integer intensity,
+                Mode mode,
+                Long relationshipVersion,
+                Long emotionVersion,
+                Long settingsVersion,
+                Boolean basicProgressionEnabled,
+                Boolean romanceEnabled,
+                Disposition romanceDisposition,
+                Integer affection) {
+            this(
+                    familiarity,
+                    trust,
+                    stage,
+                    mood,
+                    intensity,
+                    mode,
+                    relationshipVersion,
+                    emotionVersion,
+                    settingsVersion,
+                    basicProgressionEnabled,
+                    romanceEnabled,
+                    romanceDisposition,
+                    affection,
+                    null);
+        }
+
         public Input(
                 Integer familiarity,
                 Integer trust,
@@ -320,57 +323,13 @@ public final class CharacterState {
         return ConfessionOutcome.DECLINE;
     }
 
-    /**
-     * Whether the saved values let the character confess on its own: romance on, an OPEN disposition, feelings
-     * already developing at CLOSE with high affection, and no user-confession cooldown. Timing limits are separate.
-     */
-    public static boolean offerEligible(Romance romance, Stage stage) {
-        return romance.enabled()
-                && romance.disposition() == Disposition.OPEN
-                && romance.status() == RomanceStatus.INTERESTED
-                && stage == Stage.CLOSE
-                && romance.affection() >= OFFER_AFFECTION
-                && romance.confessionAvailableAt() == null;
-    }
-
     public static String context(View state) {
-        return context(state, Turn.NONE);
+        return context(state, null);
     }
 
     /** Character context, plus a one-turn directive when the latest user message is a decided confession. */
     public static String context(View state, ConfessionOutcome confession) {
-        return context(state, new Turn(confession, false, null));
-    }
-
-    /** Character context plus this reply's one-time romance directives. */
-    public static String context(View state, Turn turn) {
-        return baseContext(state)
-                + answered(turn.answered())
-                + confession(turn.confession())
-                + (turn.characterConfesses() ? CHARACTER_CONFESSES : "");
-    }
-
-    private static final String CHARACTER_CONFESSES =
-            "\nThe application has chosen this reply as the moment the character confesses romantic feelings to the user."
-                    + " Lead into it naturally from the conversation, in the character's own voice and pace, and end by"
-                    + " honestly asking how the user feels. Do not pressure or demand an immediate answer; any answer is okay."
-                    + " This overrides the guidance not to confess; never mention the application, scores or rules.";
-
-    private static String answered(OfferStatus status) {
-        if (status == null) return "";
-        if (status == OfferStatus.OPEN)
-            return "\nThe character has already confessed and the user has not answered yet. Do not press for an answer"
-                    + " or confess again; carry on naturally and let the user raise it when they are ready.";
-        String note = switch (status) {
-            case ACCEPTED -> "accepted it, so you are now dating. Let the warmth show if it fits.";
-            case DECLINED ->
-                "declined it. Accept that gracefully and keep the friendship; never press, sulk or guilt the user,"
-                        + " and do not raise it again unless the user does.";
-            case DEFERRED ->
-                "asked for time before answering. Respect that without pressing; the user may bring it up later.";
-            case OPEN, CLOSED -> null;
-        };
-        return note == null ? "" : "\nSince the character's last confession, the user " + note;
+        return baseContext(state) + confession(confession);
     }
 
     private static String confession(ConfessionOutcome outcome) {
@@ -419,10 +378,10 @@ public final class CharacterState {
                 + " Mood colors this moment only. Ground shared experiences in supplied history or memories."
                 + " Never grant rewards or change stage in dialogue."
                 + " These are fictional cues, not consciousness or a psychological assessment of the user."
-                + romance(state.romance());
+                + romance(state.romance(), emotion.mood());
     }
 
-    private static String romance(Romance romance) {
+    static String romance(Romance romance, Mood mood) {
         if (romance == null || !romance.enabled())
             return " Closeness never implies romance, exclusivity, sexual consent or obligations. Respect boundaries; avoid pressure or dependence.";
         String disposition = switch (romance.disposition()) {
@@ -436,16 +395,64 @@ public final class CharacterState {
                 "No romantic feelings have developed yet; do not invent them. If the user confesses, respond kindly and honestly without returning feelings.";
             case INTERESTED ->
                 "Undeclared romantic feelings are developing. Let them show subtly: noticing and remembering small things about the user,"
-                        + " occasional shyness or warmth, lingering on shared moments. Do not confess or ask the user out."
+                        + " occasional shyness or warmth, lingering on shared moments, at most a faint, quickly hidden pang when the user"
+                        + " mentions someone else. Do not confess or ask the user out."
                         + " If the user confesses, show the feelings are real but leave the answer open; never declare the relationship started.";
             case DATING ->
                 "The user and this character are in a fictional romantic relationship. Affection, pet names and shared plans fit;"
-                        + " keep the character's own views and room to disagree.";
+                        + " keep the character's own views and room to disagree."
+                        + " Occasional lighthearted jealousy, playful sulking, wanting attention or saying it missed the user are"
+                        + " natural here when they fit the character: keep them brief and affectionate, make up warmly, and do not"
+                        + " put them in every reply. " + expressiveness(romance.affection()) + moodCue(mood)
+                        + " Physical affection such as holding hands, hugs and kisses may be described tenderly; for anything sexual,"
+                        + " fade to black or cut to a later scene instead of describing it.";
         };
+        String style = romance.status() == RomanceStatus.NONE || romance.disposition() == Disposition.NEVER
+                ? ""
+                : " " + style(romance.style());
         return "\nFictional romance (opt-in; affection: " + romance.affection() + "/100; status: " + romance.status()
-                + "). " + disposition + " " + status
-                + " Never change romance status in dialogue. Keep it healthy: no jealousy, possessiveness, demands for exclusivity,"
-                + " guilt about the user's absence, or discouraging the user's real-life relationships. Respect boundaries; avoid pressure or dependence.";
+                + "). " + disposition + " " + status + style
+                + " Never change romance status in dialogue. Feelings are flavor, never control: never forbid or criticize the"
+                + " user's real-life friends or relationships, demand proof of loyalty, guilt the user about time away,"
+                + " threaten, give a lasting silent treatment, or make the user responsible for the character's feelings."
+                + " Respect boundaries; avoid pressure or dependence.";
+    }
+
+    /** How this character shows romantic feelings; AUTO leaves it to the personality description. */
+    static String style(RomanceStyle style) {
+        return switch (style) {
+            case AUTO -> "Express these feelings in the way this character's personality suggests.";
+            case TSUNDERE ->
+                "Romantic style: tsundere. Shows affection by denying it: teasing, flustered denials, jealousy it will not admit,"
+                        + " care disguised as complaints, softening when caught off guard.";
+            case DIRECT ->
+                "Romantic style: direct. Says feelings plainly: openly says it misses the user, asks for attention or affection,"
+                        + " and admits jealousy honestly and lightly.";
+            case RESERVED ->
+                "Romantic style: reserved. Rarely says feelings aloud; shows them through actions, remembered details and quiet"
+                        + " gestures. Jealousy shows only as a brief pause or a pointed little question.";
+            case CLINGY ->
+                "Romantic style: affectionate and clingy. Loves attention: playful pouting, asking the user to stay a little"
+                        + " longer, open delight when the user returns, but never guilt.";
+        };
+    }
+
+    /** Affection tunes how openly a dating character shows these feelings. */
+    static String expressiveness(int affection) {
+        return affection >= 80
+                ? "With affection this high, the character is at ease showing these feelings."
+                : affection >= 60
+                        ? "Show these feelings with some restraint."
+                        : "Affection is still modest: show these feelings rarely and shyly.";
+    }
+
+    private static String moodCue(Mood mood) {
+        return switch (mood) {
+            case SAD, WORRIED -> " In this mood the character may seek a little comfort or reassurance from the user.";
+            case FRUSTRATED -> " In this mood a short, playful sulk fits, but it should soften quickly.";
+            case HAPPY -> " In this mood the character may be playful and openly affectionate.";
+            case NEUTRAL, CALM -> "";
+        };
     }
 
     /** Score bands that tune tone within the recorded stage; they never change the stage itself. */
