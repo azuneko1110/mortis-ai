@@ -24,7 +24,34 @@ public record CharacterRequest(
 
         @Size(max = 10)
         java.util.List<@jakarta.validation.constraints.NotNull @jakarta.validation.Valid ExampleDialogue>
-                exampleDialogues) {
+                exampleDialogues,
+
+        java.time.Instant expectedUpdatedAt) {
+    public CharacterRequest(
+            String name,
+            String description,
+            String avatar,
+            String personality,
+            String systemPrompt,
+            InitiativeLevel initiative,
+            ExpressionStyle expressionStyle,
+            ResponseLength responseLength,
+            Boolean internalMonologueEnabled,
+            java.util.List<ExampleDialogue> exampleDialogues) {
+        this(
+                name,
+                description,
+                avatar,
+                personality,
+                systemPrompt,
+                initiative,
+                expressionStyle,
+                responseLength,
+                internalMonologueEnabled,
+                exampleDialogues,
+                null);
+    }
+
     public CharacterRequest(
             String name,
             String description,

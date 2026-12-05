@@ -174,6 +174,7 @@
       "disabled": "未启用"
     },
     "editor": {
+      "reload": "重新加载角色",
       "basic": {
         "title": "基础资料",
         "short": "基础",
@@ -233,6 +234,7 @@
     "modelUnavailable": "此 API 账户无法使用配置的模型。请检查所选服务的模型设置和访问权限。",
     "permissionDenied": "AI 服务拒绝了此请求。请检查账户权限以及地区或组织限制。",
     "providerRequest": "AI 服务拒绝了生成请求。请检查后端模型配置及请求兼容性。",
+    "characterConflict": "角色已在其他编辑页中更改。当前草稿已保留，请重新加载角色后再保存。",
     "stateConflict": "角色状态已发生变化，请刷新后再保存。",
     "summaryConflict": "对话摘要已发生变化，请刷新后再保存。",
     "loreConflict": "此设定条目已更改。请重新加载后再保存或删除。",

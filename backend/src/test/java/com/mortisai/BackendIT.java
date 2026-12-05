@@ -70,6 +70,21 @@ class BackendIT {
     }
 
     @Test
+    void staleCharacterEditorCannotOverwriteAnotherEditorsChanges() {
+        var original = createCharacter();
+        var url = "/api/v1/characters/" + original.id();
+        var edit = new HttpEntity<>(java.util.Map.of(
+                "name", original.name(), "personality", "New personality", "expectedUpdatedAt", original.updatedAt()));
+        var saved = http.exchange(url, HttpMethod.PUT, edit, CharacterResponse.class);
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var stale = new HttpEntity<>(java.util.Map.of(
+                "name", "Renamed", "personality", original.personality(), "expectedUpdatedAt", original.updatedAt()));
+        assertThat(http.exchange(url, HttpMethod.PUT, stale, String.class).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+        assertThat(http.getForObject(url, CharacterResponse.class)).isEqualTo(saved.getBody());
+    }
+
+    @Test
     void characterCrudPersistsAndDetachesMultipleConversationsWithoutChangingHistory() {
         var character = createCharacter();
         assertThat(http.getForObject("/api/v1/characters/" + character.id(), CharacterResponse.class))

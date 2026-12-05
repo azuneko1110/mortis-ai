@@ -10,7 +10,7 @@ The root `compose.yaml` remains development-only.
 Manual deployment is the supported production workflow. Automatic deployment experiments are paused.
 
 - **Setting up a fresh server?** Configure the production environment, initialize the empty database, then start the services and check HTTPS. Start with [Architecture and configuration](#architecture-and-configuration) and [Explicit fresh-database installation](#explicit-fresh-database-installation).
-- **Updating the running V19 application?** Publish and verify the image pair, then use the reviewed release tool on the VPS to check and apply the approved change. Follow [Application releases on the production VPS](PRODUCTION_UPDATE.md).
+- **Updating an existing installation?** Publish and verify the image pair, then use the reviewed release tool on the VPS to check and apply the approved change. Follow [Application releases on the production VPS](PRODUCTION_UPDATE.md).
 - **Checking the original V19 installation for the first time?** The [historical baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md) uses one specific release and tool version to verify the running pair without replacing it.
 
 ## Architecture and configuration
@@ -86,7 +86,7 @@ Build tools run on Docker's `BUILDPLATFORM`, avoiding native-tool crashes under
 AMD64 emulation on ARM hosts. Only portable SSR/client output crosses that boundary;
 production dependencies are installed separately for the target architecture.
 
-The backend Dockerfile uses Temurin Java 25.0.5+8 and Maven Wrapper 3.9.11. It
+The backend Dockerfile uses Temurin Java 25.0.5+8 and Maven Wrapper 3.10.2. It
 packages without tests, then copies only the executable JAR into a full JRE image.
 The JRE retains ImageIO/java.desktop, TLS certificates, and Linux filesystem support.
 Runtime UID/GID 10001 owns the private portrait directory. Java is the direct
@@ -293,7 +293,9 @@ The disposable verification harness supplies its own file.
 
 V12 prepares ownership, V13 seals it, V14 creates JDBC sessions, V15 adds example
 dialogues, V16 adds character event progress and reset epochs, V17 adds stable
-choice receipts, V18 adds deterministic progression, and V19 adds invitations.
+choice receipts, V18 adds deterministic progression, V19 adds invitations, and V20
+adds event scenes. V21–V23 add romance progression, confession and break-up events,
+and romantic expression style. The current backend requires V23.
 Subsequent application-schema verification/upgrade does not repeat bootstrap/backfill.
 See the [backend installation and recovery guide](../backend/README.md#explicit-installation-and-upgrades).
 
@@ -382,8 +384,10 @@ local driver with three 10 MB files per container.
 
 The [production backup and recovery runbook](backup/README.md) provides an online
 PostgreSQL logical dump, portrait/configuration collection, encrypted off-server
-Restic snapshots, a daily systemd timer and an isolated restore drill limited to V1–V15.
-V19 recovery remains unverified by that drill. Installation
+Restic snapshots, a daily systemd timer and an isolated restore drill. The current drill requires
+the exact successful Flyway history V1–V23 and verifies ownership and referenced
+portrait files. Use the matching historical recovery tool for older snapshots.
+Installation
 and the first production backup remain manual operator actions. Restic runs as
 `deploy`; a fixed root collector handles Docker/private volume access without Docker
 group membership. Retention is non-destructive until backup/restore approval.
@@ -400,7 +404,7 @@ snapshot alone is not an off-server backup. Keep recovery credentials independen
 Earlier disposable image checks exercised a V16 installation on ARM64 under
 AMD64 emulation. The frontend builds portable assets on `BUILDPLATFORM` to avoid
 emulated build-tool failures. Verify each release image against its required
-schema (currently V19) and on native AMD64 under the target resource budget.
+schema (currently V23) and on native AMD64 under the target resource budget.
 
 Check that normal startup rejects an empty database and leaves migration history
 unchanged after installation and recreation. Verify JDBC sessions, Secure cookies

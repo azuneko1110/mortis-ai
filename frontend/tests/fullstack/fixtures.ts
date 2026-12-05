@@ -26,13 +26,12 @@ export function isBackendRequest(url: string) {
 export type Account = { email: string; password: string; name: string };
 let nextFixtureLogin = 0;
 export async function login(request: APIRequestContext, account: Account) {
-  // All HTTPS BFF logins share an IP. Pace fixture setup below the unchanged
-  // production 30/minute limit; never retry a rejected login or mutation.
-  if (httpsOrigin) {
-    const delay = Math.max(0, nextFixtureLogin - Date.now());
-    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-    nextFixtureLogin = Date.now() + 2500;
-  }
+  // Local and HTTPS BFF logins share the backend's per-IP limit of 30 per minute.
+  const now = Date.now();
+  const slot = Math.max(now, nextFixtureLogin);
+  nextFixtureLogin = slot + 2500;
+  if (slot > now)
+    await new Promise((resolve) => setTimeout(resolve, slot - now));
   const initial = await (await request.get("/auth/csrf")).json();
   const response = await request.post("/auth/login", {
     headers: { "X-CSRF-TOKEN": initial.token },

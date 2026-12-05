@@ -55,7 +55,10 @@ function Editor({
   const saving = useRef<AbortController | null>(null);
   useEffect(() => () => saving.current?.abort(), []);
   const [initial] = useState(character);
-  const [savedFields, setSavedFields] = useState<CharacterInput | null>(null);
+  const [savedFields, setSavedFields] = useState<{
+    input: CharacterInput;
+    updatedAt: string;
+  } | null>(null);
   const [edit, setEdit] = useState<DefaultPortraitEdit>(null);
   const [confirmedPortrait, setConfirmedPortrait] = useState<Portrait | null>();
   const [portraitError, setPortraitError] = useState<UiError | null>(null);
@@ -79,6 +82,15 @@ function Editor({
       feedback={
         <>
           <ApiFeedback error={manager.error} />
+          {manager.error?.kind === "characterConflict" && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => window.location.reload()}
+            >
+              {t("characters.editor.reload")}
+            </button>
+          )}
           {portraitError && (
             <p role="alert" className="my-2 text-sm">
               {t(
@@ -92,7 +104,7 @@ function Editor({
       onSaved={() => {
         void navigate(detailPath);
       }}
-      initial={savedFields ?? initial}
+      initial={savedFields?.input ?? initial}
       disabled={!manager.isReady}
       cancelTo={detailPath}
       onSave={async (input, fieldsDirty) => {
@@ -105,12 +117,13 @@ function Editor({
         setPortraitError(null);
         try {
           if (fieldsDirty) {
-            if (
-              !(await manager.updateCharacter(character.id, input)) ||
-              signal.aborted
-            )
-              return false;
-            setSavedFields(input);
+            const saved = await manager.updateCharacter(
+              character.id,
+              input,
+              savedFields?.updatedAt ?? initial.updatedAt,
+            );
+            if (!saved || signal.aborted) return false;
+            setSavedFields({ input, updatedAt: saved.updatedAt });
           }
           if (!edit) return true;
           const result = await saveDefaultPortrait(

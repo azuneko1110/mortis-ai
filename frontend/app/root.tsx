@@ -56,7 +56,7 @@ function Document({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" type="image/png" href="/mortis.png" />
+        <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
         <meta name="description" content={t("app.description")} />
         <title>{t("app.name")}</title>
         <Meta />

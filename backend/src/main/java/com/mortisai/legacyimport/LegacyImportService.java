@@ -160,6 +160,29 @@ public class LegacyImportService {
     }
 
     private void validateReplay(UUID owner, ImportReceipt receipt) {
+        // A deleted target keeps its mapping. A surviving target must still belong to the receipt owner.
+        var stored = jdbc.query(
+                """
+                SELECT i.entity_type,i.source_id,i.entity_id,COALESCE(ch.owner_id,c.owner_id,mc.owner_id) AS live_owner
+                FROM legacy_import_items i
+                LEFT JOIN characters ch ON i.entity_type='character' AND ch.id=i.entity_id
+                LEFT JOIN conversations c ON i.entity_type='conversation' AND c.id=i.entity_id
+                LEFT JOIN messages m ON i.entity_type='message' AND m.id=i.entity_id
+                LEFT JOIN conversations mc ON mc.id=m.conversation_id
+                WHERE i.owner_id=? AND i.import_fingerprint=?
+                """,
+                rs -> {
+                    var groups = new HashMap<String, Set<IdMapping>>();
+                    while (rs.next()) {
+                        UUID liveOwner = rs.getObject("live_owner", UUID.class);
+                        if (liveOwner != null && !owner.equals(liveOwner)) throw overlap();
+                        groups.computeIfAbsent(rs.getString("entity_type"), unused -> new HashSet<>())
+                                .add(new IdMapping(rs.getString("source_id"), rs.getObject("entity_id", UUID.class)));
+                    }
+                    return groups;
+                },
+                owner,
+                receipt.fingerprint());
         for (var group : Map.of(
                         "character",
                         receipt.characters(),
@@ -167,24 +190,10 @@ public class LegacyImportService {
                         receipt.conversations(),
                         "message",
                         receipt.messages())
-                .entrySet())
-            for (var item : group.getValue()) {
-                if (jdbc.queryForObject(
-                                "SELECT count(*) FROM legacy_import_items WHERE owner_id=? AND entity_type=? AND source_id=? AND entity_id=? AND import_fingerprint=?",
-                                Long.class,
-                                owner,
-                                group.getKey(),
-                                item.sourceId(),
-                                item.id(),
-                                receipt.fingerprint())
-                        != 1) throw overlap();
-                String table = group.getKey().equals("character") ? "characters" : "conversations";
-                String sql = group.getKey().equals("message")
-                        ? "SELECT c.owner_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.id=?"
-                        : "SELECT owner_id FROM " + table + " WHERE id=?";
-                if (jdbc.queryForList(sql, UUID.class, item.id()).stream().anyMatch(id -> !owner.equals(id)))
-                    throw overlap();
-            }
+                .entrySet()) {
+            var mappings = stored.getOrDefault(group.getKey(), Set.of());
+            if (mappings.size() != group.getValue().size() || !mappings.containsAll(group.getValue())) throw overlap();
+        }
     }
 
     private void rejectOverlap(String type, List<String> ids) {

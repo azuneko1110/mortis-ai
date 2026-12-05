@@ -55,7 +55,11 @@ public class CharacterService {
 
     @Transactional
     public CharacterResponse update(UUID id, CharacterRequest request) {
-        var character = find(id);
+        var character = repository
+                .findLockedByIdAndOwnerId(id, com.mortisai.security.CurrentUser.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Character"));
+        if (request.expectedUpdatedAt() != null && !request.expectedUpdatedAt().equals(character.getUpdatedAt()))
+            throw new CharacterConflict();
         character.update(
                 request.name(),
                 request.description(),

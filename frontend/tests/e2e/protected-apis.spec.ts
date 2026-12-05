@@ -24,6 +24,7 @@ test("authenticated feature CRUD and search use the caller session and CSRF", as
     data: {
       operation: "character.update",
       id: character.id,
+      expectedUpdatedAt: character.updatedAt,
       input: { ...input, name: "Renamed" },
     },
   });
@@ -82,6 +83,7 @@ test("every non-streaming resource and page action denies anonymous requests as 
   for (const path of [
     "/resources/chat-search?q=fixture",
     `/resources/portraits/${id}/DEFAULT`,
+    `/resources/conversations/${id}/window`,
     `/resources/conversations/${id}/export?format=json`,
   ]) {
     const response = await page.request.get(path, { maxRedirects: 0 });

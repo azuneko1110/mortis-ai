@@ -50,13 +50,14 @@ export const charactersApi = {
     input: CharacterInput,
     signal?: AbortSignal,
     client?: ApiClient,
+    expectedUpdatedAt?: string,
   ) =>
     (client?.request ?? apiRequest)(
       `/api/v1/characters/${encodeURIComponent(id)}`,
       character,
       {
         method: "PUT",
-        body: requestBody(input),
+        body: { ...requestBody(input), expectedUpdatedAt },
         signal,
       },
     ),

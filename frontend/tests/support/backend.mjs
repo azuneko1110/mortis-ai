@@ -1287,12 +1287,20 @@ createServer(async (req, res) => {
               "expressionStyle",
               "responseLength",
               "internalMonologueEnabled",
+              ...(req.method === "PUT" ? ["expectedUpdatedAt"] : []),
             ]
           : req.method === "PUT"
             ? ["title"]
             : ["title", "characterId"];
       if (Object.keys(body).some((key) => !allowed.includes(key)))
         return fail(400);
+      if (
+        resource === "characters" &&
+        req.method === "PUT" &&
+        body.expectedUpdatedAt != null &&
+        body.expectedUpdatedAt !== item.updatedAt
+      )
+        return fail(409, "character_conflict");
       const timestamp = now();
       const fields =
         resource === "characters"

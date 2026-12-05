@@ -576,6 +576,8 @@ export interface components {
             avatar?: string;
             description?: string;
             exampleDialogues?: components["schemas"]["ExampleDialogue"][];
+            /** Format: date-time */
+            expectedUpdatedAt?: string;
             /** @enum {string} */
             expressionStyle?: "DIALOGUE" | "ROLEPLAY" | "LIGHT_NOVEL";
             /** @enum {string} */
