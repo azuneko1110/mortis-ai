@@ -104,6 +104,12 @@ public class StateEvaluationStore {
                 && updated.equals(job.get("personality_updated_at"));
     }
 
+    /** Reserved source turns still present: deleting a source conversation removes its reservation. */
+    private int reserved(UUID id) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM character_state_evaluation_turns WHERE evaluation_id=?", Integer.class, id);
+    }
+
     private static String clip(String text) {
         int end = Math.min(700, text.length());
         if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) end--;
@@ -140,8 +146,9 @@ public class StateEvaluationStore {
             stale(id);
             return null;
         }
+        // Turns with private-looking text are never sent; evaluate the rest, as long as one remains.
         var turns = sources(character, id);
-        if (turns.size() != 3) {
+        if (reserved(id) != 3 || turns.isEmpty()) {
             fail(id);
             return null;
         }
@@ -162,7 +169,7 @@ public class StateEvaluationStore {
         if (rows.isEmpty() || !"running".equals(rows.getFirst().get("status"))) return;
         var current = states.get(character);
         var turns = sources(character, id);
-        if (!matches(character, rows.getFirst(), current) || turns.size() != 3) {
+        if (!matches(character, rows.getFirst(), current) || reserved(id) != 3 || turns.isEmpty()) {
             stale(id);
             return;
         }

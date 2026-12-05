@@ -575,6 +575,42 @@ class CharacterStateIT {
     }
 
     @Test
+    void privateLookingTurnsAreLeftOutWhileTheRestOfTheBatchIsEvaluated() {
+        UUID c = character();
+        optIn(c);
+        completed(c, "We completed a poem together.");
+        completed(c, "Meet me at 3pm, my phone is 555-0100.");
+        completed(c, "That joke made me laugh so much!");
+        UUID id = UUID.randomUUID();
+        jobs.prepare(c, id);
+        var batch = jobs.start(c, id);
+        assertThat(batch.turns())
+                .extracting(StateEvidence.Turn::user)
+                .containsExactly("We completed a poem together.", "That joke made me laugh so much!");
+        var happy = batch.turns().getLast();
+        jobs.complete(
+                c,
+                id,
+                new StateEvidence.Proposal(
+                        0,
+                        0,
+                        Mood.HAPPY,
+                        30,
+                        List.of(),
+                        List.of(new StateEvidence.MoodEvidence(happy.requestId(), "made me laugh"))));
+        assertThat(jobs.get(c, id).status()).isEqualTo("completed");
+        assertThat(states.get(c).emotion().mood()).isEqualTo(Mood.HAPPY);
+
+        UUID d = character();
+        optIn(d);
+        for (int i = 0; i < 3; i++) completed(d, "Call me at 555-010" + i);
+        UUID unsafe = UUID.randomUUID();
+        jobs.prepare(d, unsafe);
+        assertThat(jobs.start(d, unsafe)).isNull();
+        assertThat(jobs.get(d, unsafe).status()).isEqualTo("failed");
+    }
+
+    @Test
     void deletedSourcesAndRecoveredJobsCannotCommitAndCrossCharacterJobAccessFails() {
         UUID c = character(), other = character();
         optIn(c);
