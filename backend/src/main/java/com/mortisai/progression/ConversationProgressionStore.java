@@ -27,7 +27,6 @@ public class ConversationProgressionStore {
             long policyVersion,
             long completedSequence,
             Instant completedAt,
-            String reason,
             String fingerprint,
             Object shingles) {}
 
@@ -44,7 +43,6 @@ public class ConversationProgressionStore {
             rs.getLong("policy_version"),
             rs.getLong("completed_sequence"),
             instant(rs.getTimestamp("completed_at")),
-            rs.getString("reason"),
             rs.getString("fingerprint"),
             rs.getObject("shingles"));
 
@@ -178,8 +176,9 @@ public class ConversationProgressionStore {
             terminal(work.generation(), "SKIPPED", "RETENTION_EXPIRED");
             return true;
         }
+        // Older retries overwrote the reason. Within retention only excluded content lacks a fingerprint.
         var facts = new ConversationProgressionPolicy.Facts(
-                "CONTENT".equals(row.reason()) ? "CONTENT" : null, row.fingerprint(), shingles(row.shingles()));
+                row.fingerprint() == null ? "CONTENT" : null, row.fingerprint(), shingles(row.shingles()));
         var prior = jdbc.query(
                 "SELECT fingerprint,shingles FROM character_turn_progression WHERE character_id=? AND completed_sequence<? AND completed_at>=? AND fingerprint IS NOT NULL ORDER BY completed_sequence DESC LIMIT ?",
                 (rs, n) -> new ConversationProgressionPolicy.Prior(rs.getString(1), shingles(rs.getObject(2))),
@@ -256,7 +255,7 @@ public class ConversationProgressionStore {
             return;
         }
         jdbc.update(
-                "UPDATE character_turn_progression SET status='PENDING',reason='INFRASTRUCTURE_RETRY',claim_id=NULL,lease_until=NULL,next_attempt_at=? WHERE generation_id=?",
+                "UPDATE character_turn_progression SET status='PENDING',claim_id=NULL,lease_until=NULL,next_attempt_at=? WHERE generation_id=?",
                 at(clock.instant().plusSeconds(1L << attempts)),
                 work.generation());
     }

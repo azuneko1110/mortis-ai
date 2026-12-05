@@ -927,6 +927,23 @@ class ConversationProgressionIT {
     }
 
     @Test
+    void trivialTurnRemainsSkippedAfterInfrastructureRetry() {
+        UUID c = character();
+        enabled(c, true);
+        UUID conv = conversation(c), id = begin(conv, "ok");
+        generations.complete(conv, id, ASSISTANT);
+        var work = store.claimNext();
+        store.retry(work);
+        assertThat(row(id).get("reason")).isEqualTo("CONTENT");
+        // Also recover a pending retry written by an older application.
+        jdbc.update("UPDATE character_turn_progression SET reason='INFRASTRUCTURE_RETRY' WHERE generation_id=?", id);
+        time.advance(Duration.ofSeconds(3));
+        drain();
+        assertThat(row(id)).containsEntry("status", "SKIPPED").containsEntry("reason", "CONTENT");
+        assertThat(states.get(c).relationship().familiarity()).isZero();
+    }
+
+    @Test
     void failedReceiptPersistenceRollsBackScoresAndRetriesWithBackoff() {
         UUID c = character();
         enabled(c, true);

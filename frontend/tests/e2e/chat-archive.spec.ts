@@ -1,4 +1,11 @@
-import { test, expect, navigation, actions, setLanguage } from "./fixtures";
+import {
+  test,
+  expect,
+  navigation,
+  actions,
+  setLanguage,
+  send,
+} from "./fixtures";
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 const api = "http://127.0.0.1:4199/__seed/api/v1";
@@ -66,6 +73,28 @@ test("search jumps to an unloaded historical message, survives refresh and prese
     page.getByRole("log").getByText("line 239", { exact: true }),
   ).toBeVisible();
 });
+test("sending a reply before browsing keeps page boundaries anchored to stored history", async ({
+  page,
+}) => {
+  const { c, rows } = await seed(page, "Long conversation", 210);
+  await page.goto(`/?conversation=${c.id}`);
+  await send(page, "New reply before paging");
+  const older = page.getByRole("link", { name: "Older messages", exact: true });
+  await expect(older).toHaveAttribute(
+    "href",
+    `/?conversation=${c.id}&before=${rows[112].id}`,
+  );
+  await older.click();
+  const log = page.getByRole("log");
+  await expect(log.locator("[data-message-id]")).toHaveCount(100);
+  await expect(log.getByText("New reply before paging")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Newer messages", exact: true }),
+  ).toHaveAttribute("href", `/?conversation=${c.id}&after=${rows[111].id}`);
+  await page.getByRole("link", { name: "Newer messages", exact: true }).click();
+  await expect(log.getByText("line 200", { exact: true })).toBeVisible();
+});
+
 test("all-conversation search supports literal matching, pagination, empty and error states", async ({
   page,
 }) => {

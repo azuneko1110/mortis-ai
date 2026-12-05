@@ -1,4 +1,5 @@
 import { isId } from "~/lib/api/models";
+import { instantKey } from "~/lib/api/instant";
 import type { Versions } from "../../character-state/model";
 import { useLogout } from "~/lib/auth/LogoutProvider";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -25,10 +26,34 @@ export function useConversationManager(
 ) {
   const [removedIds, setRemovedIds] = useState(() => new Set<string>());
   const retired = useRef(removedIds);
-  const conversations = useMemo(
-    () => loadedConversations.filter((chat) => !removedIds.has(chat.id)),
-    [loadedConversations, removedIds],
-  );
+  const [activity, setActivity] = useState<Record<string, string>>({});
+  function onActivity(id: string, updatedAt: string) {
+    setActivity((previous) =>
+      previous[id] && instantKey(previous[id]) >= instantKey(updatedAt)
+        ? previous
+        : { ...previous, [id]: updatedAt },
+    );
+  }
+  const conversations = useMemo(() => {
+    const visible = loadedConversations.filter(
+      (chat) => !removedIds.has(chat.id),
+    );
+    let changed = false;
+    const rows = visible.map((chat) => {
+      const updatedAt = activity[chat.id];
+      if (!updatedAt || instantKey(updatedAt) <= instantKey(chat.updatedAt))
+        return chat;
+      changed = true;
+      return { ...chat, updatedAt };
+    });
+    return changed
+      ? rows.sort(
+          (a, b) =>
+            instantKey(b.updatedAt).localeCompare(instantKey(a.updatedAt)) ||
+            b.id.localeCompare(a.id),
+        )
+      : visible;
+  }, [activity, loadedConversations, removedIds]);
   const navigation = useNavigation();
   const latestByCharacter = useMemo(() => {
     const latest = new Map<string, Conversation>();
@@ -42,7 +67,12 @@ export function useConversationManager(
   }, [conversations]);
   const navigate = useNavigate();
   const logout = useLogout();
-  const generation = useGeneration({ ready, conversations, retired });
+  const generation = useGeneration({
+    ready,
+    conversations,
+    retired,
+    onActivity,
+  });
   const isLive = generation.isLive;
   const [search] = useSearchParams();
   const activeConversationId = search.get("conversation");

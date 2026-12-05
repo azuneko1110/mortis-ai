@@ -16,11 +16,11 @@ stream coordination, login limits, and optional workers are process-local.
 
 ## Technology stack and requirements
 
-- Java 25, Spring Boot 4.1.2, Spring MVC, JPA/JDBC, Jakarta Validation, Jackson 3.
+- Java 25, Spring Boot 4.2.0, Spring MVC, JPA/JDBC, Jakarta Validation, Jackson 3.
 - PostgreSQL 17 with pgvector; Compose pins `pgvector/pgvector:0.8.7-pg17-trixie`.
 - Flyway owns schema changes; Hibernate uses `ddl-auto=validate`.
 - Spring Security, Argon2id passwords, and Spring Session JDBC.
-- Maven Wrapper 3.9.11 (`./mvnw`, or `mvnw.cmd` on Windows).
+- Maven Wrapper 3.10.2 (`./mvnw`, or `mvnw.cmd` on Windows).
 - Docker for local PostgreSQL and isolated integration tests; Node 24/pnpm 10 for
   frontend and full-stack tests. Initial dependency/image downloads need network access.
 
@@ -223,6 +223,9 @@ reject controls, and use versioned Argon2id (19 MiB, two iterations, one lane).
 Create returns 201/Location, update 200, delete 204. Lists sort by creation time
 then UUID descending. Name is required, max 80; description/personality/systemPrompt
 maxima are 500/2000/4000 UTF-16 units. Avatar is null or `sparkles|moon|flower|leaf`.
+The editor sends the character's original `updatedAt` as `expectedUpdatedAt` on PUT.
+A stale revision returns HTTP 409 with code `character_conflict` and preserves the saved fields.
+Older API clients may omit this precondition for an unconditional update.
 Deleting a character detaches its conversations while preserving their histories.
 
 Optional `exampleDialogues` is an ordered array of `{user, assistant}` pairs, stored

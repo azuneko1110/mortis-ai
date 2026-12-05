@@ -57,7 +57,7 @@ class CharacterServiceTest {
     void updatePreservesIdAndCreatedAtEvenWithFixedClock() {
         var character = character();
         var id = character.getId();
-        when(repository.findByIdAndOwnerId(id, com.mortisai.security.UnitIdentity.OWNER))
+        when(repository.findLockedByIdAndOwnerId(id, com.mortisai.security.UnitIdentity.OWNER))
                 .thenReturn(Optional.of(character));
         var updated = service.update(id, new CharacterRequest(" Sol ", null, null, null, null));
         assertThat(updated.id()).isEqualTo(id);
@@ -84,7 +84,7 @@ class CharacterServiceTest {
         assertThat(service.create(request).initiative()).isEqualTo(InitiativeLevel.MEDIUM);
         var first = character();
         var second = character();
-        when(repository.findByIdAndOwnerId(first.getId(), com.mortisai.security.UnitIdentity.OWNER))
+        when(repository.findLockedByIdAndOwnerId(first.getId(), com.mortisai.security.UnitIdentity.OWNER))
                 .thenReturn(Optional.of(first));
         when(repository.findByIdAndOwnerId(second.getId(), com.mortisai.security.UnitIdentity.OWNER))
                 .thenReturn(Optional.of(second));
@@ -101,7 +101,7 @@ class CharacterServiceTest {
         assertThat(created.internalMonologueEnabled()).isFalse();
         var first = character();
         var second = character();
-        when(repository.findByIdAndOwnerId(first.getId(), com.mortisai.security.UnitIdentity.OWNER))
+        when(repository.findLockedByIdAndOwnerId(first.getId(), com.mortisai.security.UnitIdentity.OWNER))
                 .thenReturn(Optional.of(first));
         when(repository.findByIdAndOwnerId(second.getId(), com.mortisai.security.UnitIdentity.OWNER))
                 .thenReturn(Optional.of(second));
@@ -137,7 +137,7 @@ class CharacterServiceTest {
         assertThat(service.create(request).exampleDialogues()).isEmpty();
         var entity = character();
         entity.setExampleDialogues(examples);
-        when(repository.findByIdAndOwnerId(entity.getId(), com.mortisai.security.UnitIdentity.OWNER))
+        when(repository.findLockedByIdAndOwnerId(entity.getId(), com.mortisai.security.UnitIdentity.OWNER))
                 .thenReturn(Optional.of(entity));
         assertThat(service.update(entity.getId(), request).exampleDialogues()).isEqualTo(examples);
         var reversed = examples.reversed();

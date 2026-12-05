@@ -78,6 +78,7 @@ features, scripts, persistence behavior, testing, and branch-protection setup.
 
 ## Run the backend
 
+The backend uses Spring Boot 4.2.0 and PostgreSQL 17 with pgvector.
 Install JDK 25, Docker Compose, Python 3.9+ and Make. Configure the root `.env`
 from `.env.example`, then run `make dev`. It starts local PostgreSQL, prepares
 the schema, and runs the backend. On the first run it prompts for the initial

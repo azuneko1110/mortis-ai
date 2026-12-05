@@ -78,7 +78,7 @@ export async function loader({ request }: Route.LoaderArgs) {
         target,
         hasOlder: false,
         hasNewer: false,
-        browsing: false,
+        browsing: windowParams.size > 0,
         messages: [] as ChatMessage[],
         portraits: null,
         state: null as StateView | null,

@@ -1,10 +1,12 @@
-import { useEffect, useEffectEvent, useMemo } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo } from "react";
 import { portraitSources } from "../../portraits/model";
 import { useTranslation } from "react-i18next";
 import { useLoaderData, useNavigation, useNavigate } from "react-router";
 import type { loader } from "~/routes/home";
 import { useConversations } from "../../conversations/ConversationProvider";
 import { useCharacters } from "../../characters/CharacterProvider";
+import { ChatWindowContext } from "../ChatWindowProvider";
+
 export function useChat() {
   const navigation = useNavigation();
   const navigate = useNavigate();
@@ -12,7 +14,15 @@ export function useChat() {
   const manager = useConversations();
   const history = useLoaderData<typeof loader>();
   const id = history.conversationId;
-  const missing = history.conversationMissing;
+  const activeStream = manager.streams[id];
+  const {
+    window,
+    portraits,
+    error: historyError,
+  } = useContext(ChatWindowContext);
+  const missing =
+    history.conversationMissing ||
+    (!history.browsing && historyError?.kind === "notFound");
   const discardMissing = useEffectEvent((missingId: string) =>
     manager.discardConversations([missingId]),
   );
@@ -24,7 +34,7 @@ export function useChat() {
     history.characterId !== undefined
       ? history.characterId
       : manager.conversations.find((item) => item.id === id)?.characterId;
-  const stream = !missing ? manager.streams[id] : undefined;
+  const stream = !missing && !history.browsing ? activeStream : undefined;
   const portraitAlt = t("portraits.avatarAlt", {
     name: characterId
       ? (characters.getCharacter(characterId)?.name ?? "")
@@ -32,22 +42,21 @@ export function useChat() {
   });
   // Stable identity lets memoized messages skip re-rendering while a reply streams.
   const portrait = useMemo(
-    () => ({ sources: portraitSources(history.portraits), alt: portraitAlt }),
-    [history.portraits, portraitAlt],
+    () => ({ sources: portraitSources(portraits), alt: portraitAlt }),
+    [portraits, portraitAlt],
   );
-  const messages = [...history.messages];
-  for (const confirmed of [stream?.user, stream?.assistant])
-    if (confirmed && !messages.some((item) => item.id === confirmed.id))
-      messages.push(confirmed);
   return {
     conversationId: id,
     targetMessage: history.target,
     browsing: history.browsing,
-    hasOlder: history.hasOlder,
-    hasNewer: history.hasNewer,
+    hasOlder: window.hasOlder,
+    firstMessageId: window.messages[0]?.id,
+    lastMessageId: window.messages.at(-1)?.id,
+    hasNewer: window.hasNewer,
     character: characterId ? characters.getCharacter(characterId) : undefined,
     portrait,
-    messages,
+    portraits,
+    messages: missing ? [] : window.messages,
     isGenerating: !missing && manager.responding.includes(id),
     cancellation: !missing ? manager.cancellations[id] : undefined,
     canRetry: Boolean(
@@ -68,9 +77,9 @@ export function useChat() {
       manager.retryGeneration(id);
     },
     isResponding: !manager.isReady || manager.responding.includes(id),
-    error: history.error ?? manager.errors[id],
+    error: historyError ?? manager.errors[id],
     loading: navigation.state !== "idle" || manager.busy,
-    historyError: history.error,
+    historyError,
     sendMessage: async (content: string, confession = false) => {
       if (missing) return false;
       if (history.browsing) await navigate(`/?conversation=${id}`);

@@ -11,6 +11,7 @@ import type { Route } from "./+types/app-layout";
 import { AppLayout } from "~/components/layout/AppLayout";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { CharacterProvider } from "~/features/characters/CharacterProvider";
+import { ChatWindowProvider } from "~/features/chat/ChatWindowProvider";
 import { ConversationProvider } from "~/features/conversations/ConversationProvider";
 import { charactersApi } from "~/lib/api/characters.server";
 import { conversationsApi } from "~/lib/api/conversations.server";
@@ -97,11 +98,14 @@ function AuthenticatedApplication({
       )
         void revalidator.revalidate();
     };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) check();
+    };
     window.addEventListener("focus", check);
-    window.addEventListener("pageshow", check);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       window.removeEventListener("focus", check);
-      window.removeEventListener("pageshow", check);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [revalidator]);
   const { t } = useTranslation();
@@ -118,15 +122,17 @@ function AuthenticatedApplication({
             characters={loaderData.characters}
             ready={!loaderData.error}
           >
-            <AppLayout user={loaderData.user}>
-              <ApiFeedback error={loaderData.error} retry />
-              {navigation.state === "loading" && (
-                <p role="status" className="px-4 py-2 text-sm text-muted">
-                  {t("api.loading")}
-                </p>
-              )}
-              <Outlet />
-            </AppLayout>
+            <ChatWindowProvider>
+              <AppLayout user={loaderData.user}>
+                <ApiFeedback error={loaderData.error} retry />
+                {navigation.state === "loading" && (
+                  <p role="status" className="px-4 py-2 text-sm text-muted">
+                    {t("api.loading")}
+                  </p>
+                )}
+                <Outlet />
+              </AppLayout>
+            </ChatWindowProvider>
           </CharacterProvider>
         </ConversationProvider>
       </LogoutProvider>

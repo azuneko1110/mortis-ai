@@ -6,6 +6,7 @@ export type ErrorKind =
   | "unauthenticated"
   | "forbidden"
   | "csrfInvalid"
+  | "characterConflict"
   | "loreConflict"
   | "summaryConflict"
   | "stateConflict"
@@ -39,7 +40,12 @@ export type ActionResult<T> =
 export type Mutation =
   | { operation: "legacy.import"; snapshot: LegacySnapshot }
   | { operation: "character.create"; input: CharacterInput }
-  | { operation: "character.update"; id: string; input: CharacterInput }
+  | {
+      operation: "character.update";
+      id: string;
+      input: CharacterInput;
+      expectedUpdatedAt: string;
+    }
   | { operation: "character.reset"; id: string; versions: Versions }
   | { operation: "character.delete"; id: string }
   | {

@@ -15,6 +15,10 @@ export default [
     "resources/character-reset/:characterId",
     "routes/character-reset-preview.ts",
   ),
+  route(
+    "resources/conversations/:conversationId/window",
+    "routes/conversation-window.ts",
+  ),
   route("resources/chat-search", "routes/chat-search.ts"),
   route(
     "resources/character-state/:characterId",

@@ -1,5 +1,5 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useRef } from "react";
+import { useContext, useRef } from "react";
 import { useRouteLoaderData } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { loader } from "~/routes/home";
@@ -7,6 +7,7 @@ import { useCharacters } from "~/features/characters/CharacterProvider";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { ConversationList } from "~/features/conversations/components/ConversationList";
 import { CharacterAvatar } from "~/features/characters/components/CharacterAvatar";
+import { ChatWindowContext } from "~/features/chat/ChatWindowProvider";
 import { portraitSources } from "~/features/portraits/model";
 import type { StateView } from "~/features/character-state/model";
 import { hasMoodToShow } from "~/features/character-state/mood";
@@ -28,6 +29,7 @@ export function AppHeader({
   onOpenMobile,
 }: AppHeaderProps) {
   const { t } = useTranslation();
+  const { portraits } = useContext(ChatWindowContext);
   const history = useRouteLoaderData<typeof loader>("routes/home");
   const manager = useConversations(),
     characters = useCharacters();
@@ -79,7 +81,7 @@ export function AppHeader({
               priority="high"
               avatar={character.avatar}
               portrait={{
-                sources: portraitSources(history?.portraits, true),
+                sources: portraitSources(portraits, true),
                 alt: t("portraits.avatarAlt", { name: character.name }),
               }}
             />

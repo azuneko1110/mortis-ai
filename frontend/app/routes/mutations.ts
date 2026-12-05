@@ -75,11 +75,17 @@ export async function action({ request }: Route.ActionArgs) {
           value = await charactersApi.create(input.input, signal, client);
           break;
         case "character.update":
+          if (
+            typeof input.expectedUpdatedAt !== "string" ||
+            !Number.isFinite(Date.parse(input.expectedUpdatedAt))
+          )
+            throw new ApiError("validation", 400);
           value = await charactersApi.update(
             input.id,
             input.input,
             signal,
             client,
+            input.expectedUpdatedAt,
           );
           break;
         case "character.reset":

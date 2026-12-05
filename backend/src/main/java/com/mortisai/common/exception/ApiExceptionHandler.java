@@ -78,6 +78,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.PAYLOAD_TOO_LARGE, "portrait_too_large", "Portrait upload exceeds the size limit.", request);
     }
 
+    @ExceptionHandler(com.mortisai.character.CharacterConflict.class)
+    ResponseEntity<Object> characterConflict(com.mortisai.character.CharacterConflict ex, WebRequest request) {
+        return problem(HttpStatus.CONFLICT, "character_conflict", ex.getMessage(), request);
+    }
+
     @ExceptionHandler(com.mortisai.lore.LoreConflict.class)
     ResponseEntity<Object> loreConflict(com.mortisai.lore.LoreConflict ex, WebRequest request) {
         return problem(HttpStatus.CONFLICT, "lore_conflict", ex.getMessage(), request);

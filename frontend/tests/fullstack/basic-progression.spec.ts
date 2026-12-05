@@ -65,10 +65,10 @@ test("saved opt-in drives real asynchronous progression without extra provider c
       "Exploring ancient ruins beneath the silver desert reveals buried stories.",
     );
   await page.getByRole("button", { name: "Send message", exact: true }).click();
-  // Reaching the Acquaintance minimum (10/5) promotes the stage automatically.
+  // The first eligible credit adds one familiarity and one trust, promoting the stage.
   await expect
     .poll(async () => (await read()).relationship, { timeout: 10_000 })
-    .toMatchObject({ familiarity: 10, trust: 10, stage: "ACQUAINTANCE" });
+    .toMatchObject({ familiarity: 10, trust: 11, stage: "ACQUAINTANCE" });
   await expect(
     page.getByRole("article", { name: "Assistant message", exact: true }),
   ).toHaveCount(1);
@@ -126,7 +126,7 @@ test("saved opt-in drives real asynchronous progression without extra provider c
   await page.goto(`/?conversation=${second.id}`);
   expect((await read()).relationship).toMatchObject({
     familiarity: 10,
-    trust: 10,
+    trust: 11,
   });
   await page.goto(`/characters/${character.id}/state`);
   await expect(toggle).toBeChecked();
@@ -137,7 +137,7 @@ test("saved opt-in drives real asynchronous progression without extra provider c
   ).toHaveText("All changes saved");
   expect((await read()).relationship).toMatchObject({
     familiarity: 10,
-    trust: 10,
+    trust: 11,
     stage: "ACQUAINTANCE",
   });
   await toggle.check();

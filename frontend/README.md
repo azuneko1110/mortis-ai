@@ -244,7 +244,7 @@ localized character-name placeholder when available.
 
 The backend uses bounded, untrusted demonstrations to guide tone without adding
 fake messages to history; see [prompt and persistence rules](../backend/README.md#character-system).
-The backend validates schema V19 before serving HTTP. For an older installation,
+The backend validates schema V23 before serving HTTP. For an older installation,
 follow the [explicit upgrade procedure](../backend/README.md#explicit-installation-and-upgrades)
 with writers stopped and backups verified. Use disposable databases for test harnesses.
 
@@ -257,7 +257,10 @@ with writers stopped and backups verified. Use disposable databases for test har
   compatibility reader. [Message presentation contract](../backend/README.md#message-presentation-and-streaming)
 - Selection uses `/?conversation=<UUID>`; search targets add `&message=<UUID>`.
   History uses bounded Older/Newer/Latest windows, not full-list hydration.
-  After the started event, history and sidebar recency refresh while deltas continue to render. Confirmed messages reconcile by backend ID. Character deletion
+  Started and completed events update sidebar order from the saved message timestamp and
+  refresh the open chat's latest message window. Completion also refreshes the current
+  character's portrait metadata. Historical pages keep their own cursors.
+  Confirmed messages reconcile by backend ID while deltas continue to render. Character deletion
   detaches conversations; conversation deletion removes messages.
 - Search is explicitly submitted against persisted text. Menus export complete
   Markdown/JSON independently of visible history. Downloads validate decoded byte

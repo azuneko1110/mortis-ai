@@ -39,10 +39,12 @@ export function useGeneration({
   ready,
   conversations,
   retired,
+  onActivity,
 }: {
   ready: boolean;
   conversations: Conversation[];
   retired: RefObject<Set<string>>;
+  onActivity: (id: string, updatedAt: string) => void;
 }) {
   const { token: csrfToken } = useCsrf();
   const session = useProtectedSession();
@@ -308,7 +310,7 @@ export function useGeneration({
                   },
                 }));
                 acknowledge(true);
-                void refreshHistory();
+                onActivity(target, event.user.createdAt);
               } else if (event.event === "delta") {
                 raw += event.text;
                 if (event.patch) {
@@ -346,7 +348,7 @@ export function useGeneration({
                 setRetryable((items) =>
                   items.filter((item) => item !== target),
                 );
-                await refreshHistory();
+                onActivity(target, event.assistant.createdAt);
               } else {
                 if (
                   [

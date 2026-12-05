@@ -55,7 +55,11 @@ Preflight displays the live and candidate versions and the pending SQL from the 
 
 If the backup, restore or migration fails after shutdown, writers stay stopped. Inspect the journal's maintenance phase, snapshot ID, live Flyway history and active image pair before recovery. An interruption may leave some migrations committed. Use the [checkpoint recovery procedure](backup/README.md#isolated-restore-drill) or a reviewed forward repair. After writers have started, restoring an older checkpoint can discard new writes. Application-only rollback is unavailable for a schema-changing release record.
 
+The current backend requires V23. After upgrading to V23, verify the ordered V1–V23 history and run the current restore drill on a new backup.
+
 ## Manual V19 to V20 maintenance window
+
+These steps document the historical V20 release.
 
 1. Obtain distinct approvals for the migration and for starting V20 writers. Review V20 DDL, the published pair and its CI/provenance. Retain both legacy digests, the old private environment and the reviewed V19 recovery checkout at `7648595500038ee68de16ed6757646d1392e5817`. Verify recent V19 collector media by isolated restore with that checkout. The collector expects a running fleet and copies portraits after its online SQL snapshot. Its remote verified tag and archive inventory alone cannot establish a rollback checkpoint.
 2. As deploy on mortis-ai-prod-01, exclude releases, backup jobs and other operators throughout maintenance. Start a clean Bash session without Compose, Docker or image environment overrides. Keep command tracing disabled. Verify the original healthy pair using the hash-checked tool with the authenticated legacy manifest and `--expect-noop`. Verify source, revision, Linux/amd64 and RepoDigests for both cached candidate images against the authenticated V20 manifest, using the image checks in the preflight procedure with **candidate** values. Rehearse the migration and recovery on a separate restored copy first.
@@ -122,7 +126,7 @@ c up -d --no-deps --no-build --pull never --wait --wait-timeout 180 frontend
 /usr/bin/python3 -I "$RELEASE_TOOL" --manifest "$V20_MANIFEST" --expect-noop
 ```
 
-   Verify external HTTPS, login, existing conversations and portraits. Capture and drill a V20 backup using this reviewed V20 restore tool. Resume routine releases with the procedure below.
+   Verify external HTTPS, login, existing conversations and portraits. Capture and drill a V20 backup using the matching V20 restore tool. For a subsequent upgrade to V23, follow the current schema procedure above.
 
 Before V20 writer startup, recovery to V19 requires restoring the verified coordinated checkpoint into clean storage, including portraits, private configuration and matching V19 image pair, then verifying V19 before serving traffic. Once a V20 writer starts, restoring that checkpoint discards subsequent changes including session/background writes. Quiesce again, preserve the V20 database and files, prefer reviewed forward recovery, and obtain explicit data-loss or reconciliation approval for point-in-time recovery. An application rollback record cannot downgrade the database.
 

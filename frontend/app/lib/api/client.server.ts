@@ -272,38 +272,25 @@ async function performRequest<T>(
           fields,
           response.headers.get("Retry-After") ?? undefined,
         );
+      const conflicts: Record<string, UiError["kind"]> = {
+        character_conflict: "characterConflict",
+        lore_conflict: "loreConflict",
+        summary_conflict: "summaryConflict",
+        state_conflict: "stateConflict",
+        legacy_import_overlap: "importConflict",
+      };
       const kind =
         response.status === 409 &&
-        typeof problem === "object" &&
-        problem !== null &&
-        "code" in problem &&
-        problem.code === "lore_conflict"
-          ? "loreConflict"
-          : response.status === 409 &&
-              typeof problem === "object" &&
-              problem !== null &&
-              "code" in problem &&
-              problem.code === "summary_conflict"
-            ? "summaryConflict"
-            : response.status === 409 &&
-                typeof problem === "object" &&
-                problem !== null &&
-                "code" in problem &&
-                problem.code === "state_conflict"
-              ? "stateConflict"
-              : response.status === 409 &&
-                  typeof problem === "object" &&
-                  problem !== null &&
-                  "code" in problem &&
-                  problem.code === "legacy_import_overlap"
-                ? "importConflict"
-                : response.status === 404
-                  ? "notFound"
-                  : [400, 413].includes(response.status)
-                    ? "validation"
-                    : response.status === 503
-                      ? "unavailable"
-                      : "unexpected";
+        typeof code === "string" &&
+        Object.hasOwn(conflicts, code)
+          ? conflicts[code]
+          : response.status === 404
+            ? "notFound"
+            : [400, 413].includes(response.status)
+              ? "validation"
+              : response.status === 503
+                ? "unavailable"
+                : "unexpected";
       throw new ApiError(kind, response.status, fields);
     }
     if (

@@ -148,6 +148,35 @@ test("empty library, required validation, field limits, and duplicate submission
   expect((await savedCharacters(page))[0].name).toBe("Luna");
 });
 
+test("a stale editor retains its draft until the user reloads the saved character", async ({
+  page,
+  context,
+}) => {
+  const id = await createCharacter(page);
+  await page.goto(`/characters/${id}/edit`);
+  const draft = page.getByRole("textbox", { name: /Character Name/ });
+  await draft.fill("Unsaved draft");
+  const other = await context.newPage();
+  await other.goto(`/characters/${id}/edit`);
+  await other
+    .getByRole("textbox", { name: /Character Name/ })
+    .fill("Saved elsewhere");
+  await other.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    other.getByRole("heading", { name: "Saved elsewhere", exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "This character changed in another editor",
+  );
+  await expect(draft).toHaveValue("Unsaved draft");
+  expect((await savedCharacters(page))[0].name).toBe("Saved elsewhere");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Reload character" }).click();
+  await expect(draft).toHaveValue("Saved elsewhere");
+});
+
 test("create, refresh, edit all fields, and cancel editing without losing identity", async ({
   page,
 }) => {

@@ -15,13 +15,18 @@ export function useCharacterManager(characters: Character[], ready: boolean) {
       });
       return result.ok ? result.value : null;
     },
-    async updateCharacter(id: string, input: CharacterInput) {
+    async updateCharacter(
+      id: string,
+      input: CharacterInput,
+      expectedUpdatedAt: string,
+    ) {
       const result = await mutation.submit<Character>({
         operation: "character.update",
         id,
         input,
+        expectedUpdatedAt,
       });
-      return result.ok;
+      return result.ok ? result.value : null;
     },
     async deleteCharacter(id: string) {
       const result = await mutation.submit<null>({

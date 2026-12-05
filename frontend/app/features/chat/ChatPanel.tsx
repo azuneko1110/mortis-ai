@@ -19,12 +19,15 @@ export function ChatPanel() {
     conversationId,
     targetMessage,
     browsing,
+    firstMessageId,
+    lastMessageId,
     hasOlder,
     hasNewer,
     character,
     attached,
     streamingCharacter,
     portrait,
+    portraits,
     messages,
     isResponding,
     error,
@@ -50,16 +53,16 @@ export function ChatPanel() {
           aria-label={t("chat.history")}
           className="flex flex-wrap justify-center gap-4 px-4 py-2 text-sm text-focus"
         >
-          {hasOlder && messages[0] && (
+          {hasOlder && firstMessageId && (
             <Link
-              to={`/?conversation=${conversationId}&before=${messages[0].id}`}
+              to={`/?conversation=${conversationId}&before=${firstMessageId}`}
             >
               {t("archive.older")}
             </Link>
           )}
-          {hasNewer && messages.at(-1) && (
+          {hasNewer && lastMessageId && (
             <Link
-              to={`/?conversation=${conversationId}&after=${messages.at(-1)!.id}`}
+              to={`/?conversation=${conversationId}&after=${lastMessageId}`}
             >
               {t("archive.newer")}
             </Link>
@@ -83,7 +86,7 @@ export function ChatPanel() {
           messages={messages}
           targetMessage={targetMessage}
           browsing={browsing}
-          isResponding={isGenerating}
+          isResponding={isGenerating && !browsing}
           characterName={character?.name}
           avatar={character?.avatar}
           portrait={portrait}
@@ -142,7 +145,7 @@ export function ChatPanel() {
       <StagePortrait
         name={character.name}
         avatar={character.avatar}
-        sources={stagePortraitSources(history.portraits, state?.emotion.mood)}
+        sources={stagePortraitSources(portraits, state?.emotion.mood)}
         state={state}
       />
       {column}

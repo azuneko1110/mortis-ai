@@ -31,6 +31,10 @@
             "minItems" : 0,
             "type" : "array"
           },
+          "expectedUpdatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "expressionStyle" : {
             "enum" : [ "DIALOGUE", "ROLEPLAY", "LIGHT_NOVEL" ],
             "type" : "string"

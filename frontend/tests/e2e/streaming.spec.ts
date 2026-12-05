@@ -14,6 +14,11 @@ const api = "http://127.0.0.1:4199";
 test("Unicode text renders incrementally and becomes one confirmed assistant message", async ({
   page,
 }) => {
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith(".data") || path.endsWith("/window")) reads.push(path);
+  });
   await input(page).fill("Stream please");
   await input(page).press("Enter");
   await expect(input(page)).toHaveValue("");
@@ -28,6 +33,10 @@ test("Unicode text renders incrementally and becomes one confirmed assistant mes
   await expect(
     page.getByRole("article", { name: "Assistant is generating", exact: true }),
   ).toHaveCount(0);
+  await expect
+    .poll(() => reads.filter((path) => path.endsWith("/window")).length)
+    .toBe(2);
+  expect(reads.filter((path) => path.endsWith(".data"))).toEqual([]);
   await page.reload();
   await expect(assistantMessages(page)).toHaveCount(1);
 });
@@ -183,7 +192,34 @@ function gate() {
   return { promise, release };
 }
 
-// Hold the first loader response after started. Newer reads can finish independently.
+test("successive replies keep confirmed messages visible while window reads are pending", async ({
+  page,
+}) => {
+  const release = gate();
+  await page.route(
+    /\/resources\/conversations\/[^/]+\/window$/,
+    async (route) => {
+      await release.promise;
+      await route.continue();
+    },
+  );
+  try {
+    for (const text of ["First turn", "Second turn"]) {
+      await input(page).fill(text);
+      await input(page).press("Enter");
+      await expect(input(page)).toHaveValue("");
+      if (text === "Second turn")
+        await expect(assistantMessages(page)).toHaveCount(1);
+      await finishReply(page);
+    }
+    await expect(userMessages(page)).toHaveCount(2);
+    await expect(assistantMessages(page)).toHaveCount(2);
+  } finally {
+    release.release();
+  }
+});
+
+// Hold the first window response after started. Newer reads can finish independently.
 for (const outcome of [
   "complete",
   "switch",
@@ -208,7 +244,7 @@ for (const outcome of [
         data: { method: "GET", path: "/messages/window", status: 503 },
       });
     await page.route(
-      /\.data(?:\?|$)/,
+      /\/resources\/conversations\/[^/]+\/window$/,
       async (route) => {
         const response = await route.fetch();
         snapshot.release();

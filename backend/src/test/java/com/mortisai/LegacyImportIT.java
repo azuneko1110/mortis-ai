@@ -235,6 +235,17 @@ class LegacyImportIT {
     }
 
     @Test
+    void replayRejectsIncompleteMappingsEvenAfterTargetDeletion() {
+        var receipt = http.postForObject(PATH, snapshot(), ImportReceipt.class);
+        http.delete("/api/v1/characters/" + receipt.characters().getFirst().id());
+        jdbc.update(
+                "DELETE FROM legacy_import_items WHERE entity_type='character' AND import_fingerprint=?",
+                receipt.fingerprint());
+        assertThat(http.postForEntity(PATH, snapshot(), String.class).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
     void deletionDoesNotEnableReimportOrResurrectRecords() {
         var first = http.postForObject(PATH, snapshot(), ImportReceipt.class);
         for (var item : first.conversations()) http.delete("/api/v1/conversations/" + item.id());
@@ -251,10 +262,9 @@ class LegacyImportIT {
         var messages = IntStream.range(0, 1001)
                 .mapToObj(i -> new LegacyMessage("message-" + i, "old-chat", MessageRole.USER, "Message " + i, SENT))
                 .toList();
-        var response = http.postForObject(
-                PATH,
-                new LegacySnapshot(1, source.characters(), source.conversations(), messages),
-                ImportReceipt.class);
+        var large = new LegacySnapshot(1, source.characters(), source.conversations(), messages);
+        var response = http.postForObject(PATH, large, ImportReceipt.class);
+        assertThat(http.postForObject(PATH, large, ImportReceipt.class)).isEqualTo(response.replay());
         assertThat(response.adjustedTimestamps()).isEqualTo(1000);
         var saved = http.getForObject(
                 "/api/v1/conversations/" + mapped(response.conversations(), "old-chat") + "/messages",
