@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Root-only, argument-free production collector. Never executes Compose or .env."""
+"""Root-only production collector for online backups and stopped-writer checkpoints."""
 
 import datetime
 import fcntl
@@ -58,7 +58,7 @@ def private_root_directory(path):
             and stat.S_IMODE(info.st_mode) == 0o700)
 
 
-def inventory():
+def inventory(checkpoint=False):
     result = {}
     database_user = None
     for service in SERVICES:
@@ -69,7 +69,10 @@ def inventory():
                       stdout=subprocess.PIPE).stdout.decode().split()
         require(len(ids) == 1 and re.fullmatch(r"[0-9a-f]{64}", ids[0]))
         item = docker_json(["inspect", ids[0]])[0]
-        require(item["State"]["Running"])
+        if checkpoint and service in ("frontend", "backend"):
+            require(item["State"]["Status"] == "exited" and not item["State"]["Running"])
+        else:
+            require(item["State"]["Running"])
         require(item["Config"]["Labels"]["com.docker.compose.project"] == PROJECT)
         require(item["Config"]["Labels"]["com.docker.compose.service"] == service)
         require(not item.get("HostConfig", {}).get("Privileged"))
@@ -80,6 +83,9 @@ def inventory():
         result[service] = {"container_id": ids[0], "image_id": item["Image"],
                            "configured_image": item["Config"]["Image"],
                            "repository_digests": sorted(digests)}
+        if checkpoint:
+            result[service]["started_at"] = item["State"]["StartedAt"]
+            result[service]["finished_at"] = item["State"]["FinishedAt"]
         if service in ("postgres", "backend"):
             name = PROJECT + ("_postgres_data" if service == "postgres" else "_portraits")
             target = "/var/lib/postgresql/data" if service == "postgres" else "/var/lib/mortis/portraits"
@@ -140,9 +146,9 @@ def copy_tree(source_fd, destination, budget):
             copy_regular(source_fd, name, destination / name, budget)
 
 
-def capture(directory, budget):
+def capture(directory, budget, checkpoint=False):
     SAFETY.stage("inventory")
-    before = inventory()
+    before = inventory(checkpoint)
     started = datetime.datetime.now(datetime.timezone.utc).isoformat()
     postgres = before["postgres"]["container_id"]
     version = command(["exec", postgres, "pg_dump", "--version"], stdout=subprocess.PIPE).stdout
@@ -179,10 +185,11 @@ def capture(directory, budget):
             copy_regular(fd, name, config / name, budget)
     finally:
         os.close(fd)
-    require(inventory() == before)  # Reject concurrent container/image changes.
+    require(inventory(checkpoint) == before)
     metadata = {"format": 1, "project": PROJECT, "started_at": started,
                 "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "services": before, "consistency": "online SQL snapshot; portraits copied later, not atomic",
+                "services": before, "consistency": ("stopped-writer checkpoint" if checkpoint else
+                                                   "online SQL snapshot; portraits copied later, not atomic"),
                 "portrait_restore_uid": 10001, "portrait_restore_gid": 10001,
                 "excluded": ["live PostgreSQL files", "Caddy certificate volumes", "SSH keys", "Restic password"]}
     SAFETY.stage("manifest")
@@ -202,7 +209,7 @@ def capture(directory, budget):
 
 def main():
     global SAFETY
-    require(os.geteuid() == 0 and len(sys.argv) == 1)
+    require(os.geteuid() == 0 and sys.argv[1:] in ([], ["--checkpoint"]))
     os.umask(0o077)
     SAFETY = load_safety()
     SAFETY.trusted_path(Path(sys.argv[0]).absolute())
@@ -214,7 +221,7 @@ def main():
         budget = SAFETY.Budget(STATE, policy["max_staging_bytes"] // 2, policy["min_free_bytes"])
         with tempfile.TemporaryDirectory(prefix="capture-", dir=STATE) as temporary:
             directory = Path(temporary)
-            capture(directory, budget)
+            capture(directory, budget, checkpoint=sys.argv[1:] == ["--checkpoint"])
             SAFETY.stage("archive")
             archive_budget = SAFETY.Budget(STATE, policy["max_staging_bytes"] // 2, policy["min_free_bytes"])
             with tarfile.open(fileobj=SAFETY.Writer(sys.stdout.buffer, archive_budget), mode="w|") as archive:

@@ -63,6 +63,8 @@ class DockerFixture(release.Host):
         self.database_internal = True
         self.started, self.pulled, self.verified = [], [], []
         self.history = list(range(1, 24))
+        self.schema_versions = {OLD["backend"]["ref"]: 23, NEW["backend"]["ref"]: 23, LEGACY_REF: 19}
+        self.maintenance = []
         self.failed = False
         self.needs_migration = self.start_failure = self.unhealthy = self.broken_https = False
         self.extra_change = False
@@ -92,7 +94,8 @@ class DockerFixture(release.Host):
             internal = self.database_internal if name == "database" else name == "application"
             return json.dumps([{"Name": args[2], "Driver": "bridge", "Internal": internal,
                                 "Labels": {"com.docker.compose.project": PROJECT, "com.docker.compose.network": name},
-                                "Containers": {self.rows[s]["Id"]: {} for s in ("backend", "postgres")}}])
+                                "Containers": {self.rows[s]["Id"]: {} for s in ("backend", "postgres")
+                                               if self.rows[s]["State"]["Status"] == "running"}}])
         if args[:2] == ("volume", "inspect"):
             return json.dumps([{"Driver": "local", "Labels": {"com.docker.compose.project": PROJECT},
                                 "Mountpoint": "/volumes/"+args[2]}])
@@ -114,22 +117,48 @@ class DockerFixture(release.Host):
         if cmd == ("--profile", "maintenance", "config", "--hash=*"):
             return "\n".join(s+" "+v["image"] for s, v in model["services"].items())
         if cmd[:2] == ("exec", "-T"):
+            if "pg_stat_activity" in stdin:
+                check(cmd[2] == "postgres")
+                return "0"
             check("default_transaction_read_only=on" in cmd[3] and cmd[4] == "postgres"
                   and "current_database()='mortis_ai_production' AND current_schema()='public'" in stdin
                   and "current_setting('server_version_num')::int / 10000=17" in stdin
                   and "public.flyway_schema_history" in stdin and "bool_and(success AND checksum IS NOT NULL AND type='SQL')" in stdin)
-            end = 19 if "generate_series(1,19)" in stdin else 23
-            check(f"generate_series(1,{end})" in stdin)
+            if "generate_series(1,19)" in stdin:
+                end = 19
+            else:
+                check("generate_series(1,(SELECT count(*)::int FROM public.flyway_schema_history))" in stdin)
+                end = len(self.history)
             return "t" if self.history == list(range(1, end + 1)) and not self.failed else "f"
         if cmd[:2] == ("-f", "-"):
             check(cmd[2:10] == ("--profile", "maintenance", "run", "--rm", "-T", "--no-deps", "--pull", "never"))
-            check(cmd[10:13] == ("--name", "mortis-ai-production-release-verifier", "installer") and len(cmd) == 15 and cmd[-1] == "--confirm-database=postgres:5432/mortis_ai_production")
+            check(cmd[10:13] == ("--name", "mortis-ai-production-release-verifier", "installer")
+                  and cmd[14] == "--confirm-database=postgres:5432/mortis_ai_production")
             ref = json.loads(stdin)["services"]["installer"]["image"]
+            target = self.schema_versions[ref]
+            if cmd[13] == "--installation-command=plan-schema":
+                check(len(cmd) == 15)
+                pending = "".join(f"Pending SQL: V{i}__add_setting.sql\nSELECT {i};\n"
+                                  for i in range(len(self.history) + 1, target + 1))
+                return (f"Schema plan: V{len(self.history)} -> V{target}\n{pending}End schema plan\n"
+                        "Installation plan-schema succeeded. State: COMPLETE.")
+            if cmd[13] == "--installation-command=upgrade-schema":
+                check(cmd[15:] == ("--acknowledge-backup=true",))
+                check(self.maintenance == ["stop", "checkpoint", "restore"])
+                self.maintenance.append("upgrade")
+                self.history = list(range(1, target + 1))
+                return "Installation upgrade-schema succeeded. State: COMPLETE."
+            check(len(cmd) == 15)
             expected = "verify-schema" if ref == LEGACY_REF else "verify-release-schema"
             check(cmd[13] == "--installation-command="+expected)
             self.verified.append(ref)
-            release.require(not self.needs_migration, "Flyway validation failed")
+            release.require(not self.needs_migration and self.history == list(range(1, target + 1)), "Flyway validation failed")
             return f"Installation {expected} succeeded. State: COMPLETE."
+        if cmd == ("stop", "frontend", "backend"):
+            self.maintenance.append("stop")
+            for s in release.APPS:
+                self.rows[s]["State"]["Status"] = "exited"
+            return ""
         if cmd[0] == "up":
             check(cmd[1:-1] == ("-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "180"))
             s = cmd[-1]
@@ -141,6 +170,7 @@ class DockerFixture(release.Host):
             row["Config"]["Image"] = ref
             row["Config"]["Labels"]["com.docker.compose.config-hash"] = ref
             row["Image"] = self.images[ref]["Id"]
+            row["State"]["Status"] = "running"
             row["Id"] += "-recreated"
             if self.unhealthy:
                 row["State"]["Health"]["Status"] = "unhealthy"
@@ -211,6 +241,80 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.env.read_bytes(), self.original)
         self.assertFalse((self.base / ".releases").exists())
         self.assertFalse(list(self.base.glob(".env.release-*")))
+
+    def migration_release(self, apply=True, failure=None):
+        snapshot = "a" * 64
+        def checkpoint():
+            self.assertTrue(all(self.host.rows[s]["State"]["Status"] == "exited" for s in release.APPS))
+            self.host.maintenance.append("checkpoint")
+            return snapshot
+        def recovery(version, identity=None):
+            self.assertEqual(version, 23)
+            if identity is not None:
+                self.assertEqual(identity, snapshot)
+                self.host.maintenance.append("restore")
+                if failure == "restore":
+                    raise release.Refused("Isolated restore failed")
+        def confirm(action):
+            if action.startswith("start") and failure == "writer approval":
+                raise release.Refused("Stopped before writer startup")
+        installer = self.host.installer
+        def run_installer(backend, command):
+            if command == "upgrade-schema" and failure == "migration":
+                raise release.Refused("Migration failed")
+            return installer(backend, command)
+        self.host.schema_versions[NEW["backend"]["ref"]] = 25
+        with patch.object(self.host, "checkpoint", side_effect=checkpoint), \
+             patch.object(self.host, "recovery", side_effect=recovery), patch.object(release, "confirm", side_effect=confirm), \
+             patch.object(self.host, "installer", side_effect=run_installer):
+            release.plan_release(self.host, self.base, NEW, release.APPS, apply, with_migrations=True)
+
+    def test_migration_preflight_only_shows_packaged_pending_sql(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.migration_release(apply=False)
+        self.assertIn("V23 -> V25", output.getvalue())
+        self.assertIn("SELECT 25;", output.getvalue())
+        self.assertFalse(self.host.maintenance or self.host.started or self.records())
+        self.assertEqual(self.env.read_bytes(), self.original)
+
+    def test_migrate_after_isolated_restore_and_restart_both_writers(self):
+        self.migration_release()
+        record, = self.records()
+        self.assertEqual(record["status"], "healthy")
+        self.assertEqual(record["maintenance"]["snapshot"], "a" * 64)
+        self.assertEqual(self.host.maintenance, ["stop", "checkpoint", "restore", "upgrade"])
+        self.assertEqual(self.host.started, ["backend", "frontend"])
+        with self.assertRaisesRegex(release.Refused, "coordinated recovery"):
+            self.deploy(rollback=record["id"])
+        with patch.object(self.host, "checkpoint", side_effect=AssertionError):
+            release.plan_release(self.host, self.base, NEW, release.APPS, True, with_migrations=True)
+        self.assertEqual(self.host.started, ["backend", "frontend"])
+
+    def test_failed_restore_keeps_apps_stopped_and_source_schema_intact(self):
+        with self.assertRaisesRegex(release.Refused, "restore failed"):
+            self.migration_release(failure="restore")
+        self.assertEqual(self.host.history[-1], 23)
+        self.assertEqual(self.env.read_bytes(), self.original)
+        self.assertFalse(self.host.started)
+        self.assertEqual(self.records()[0]["status"], "failed")
+
+    def test_refused_writer_start_keeps_upgraded_db_and_old_env(self):
+        with self.assertRaisesRegex(release.Refused, "before writer startup"):
+            self.migration_release(failure="writer approval")
+        self.assertEqual(self.host.history[-1], 25)
+        self.assertEqual(self.env.read_bytes(), self.original)
+        self.assertFalse(self.host.started)
+        self.assertEqual(self.records()[0]["maintenance"]["phase"], "schema verified; writers stopped")
+
+    def test_migration_failure_preserves_checkpoint_and_stopped_fleet(self):
+        with self.assertRaisesRegex(release.Refused, "Migration failed"):
+            self.migration_release(failure="migration")
+        self.assertEqual(self.env.read_bytes(), self.original)
+        self.assertFalse(self.host.started)
+        record, = self.records()
+        self.assertEqual(record["maintenance"]["snapshot"], "a" * 64)
+        self.assertEqual(record["maintenance"]["phase"], "upgrading schema")
+        self.assertTrue(all(item["status"] == "exited" for item in record["observed"].values()))
 
     def test_paired_noop_uses_live_env_without_staging(self):
         with patch.object(release, "staged", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()) as output:

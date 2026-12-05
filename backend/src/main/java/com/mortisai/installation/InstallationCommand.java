@@ -26,6 +26,7 @@ public final class InstallationCommand {
             "status",
             "upgrade-security",
             "verify-security",
+            "plan-schema",
             "upgrade-schema",
             "verify-schema",
             "verify-release-schema");
@@ -43,7 +44,7 @@ public final class InstallationCommand {
                 output.println("A supported installation command is required. See backend/AUTH_PHASE_2B.md.");
                 return 2;
             }
-            if (!Set.of("status", "verify", "verify-security", "verify-schema", "verify-release-schema")
+            if (!Set.of("status", "verify", "verify-security", "verify-schema", "verify-release-schema", "plan-schema")
                             .contains(command)
                     && !"true".equals(options.get("acknowledge-backup")))
                 throw new IllegalArgumentException("Confirm a verified backup with --acknowledge-backup=true.");
@@ -86,6 +87,10 @@ public final class InstallationCommand {
                 case "upgrade-schema" -> {
                     service.validate(true);
                     flyway(dataSource, APPLICATION_SCHEMA_VERSION).migrate();
+                }
+                case "plan-schema" -> {
+                    printSchemaPlan(dataSource, output);
+                    service.validate(true);
                 }
                 case "verify-release-schema" -> {
                     verifyReleaseMigrations(dataSource);
@@ -133,17 +138,21 @@ public final class InstallationCommand {
         }
     }
 
-    static void verifyReleaseMigrations(DriverManagerDataSource dataSource) {
+    private static Flyway readOnlyRelease(DriverManagerDataSource dataSource, String... ignorePatterns) {
         // Apply the read-only setting to every JDBC connection, including Flyway's.
         var properties = new Properties();
         properties.setProperty("options", "-c default_transaction_read_only=on");
         dataSource.setConnectionProperties(properties);
-        var release = Flyway.configure()
+        return Flyway.configure()
                 .dataSource(dataSource)
                 .locations(LOCATIONS)
-                .ignoreMigrationPatterns(new String[0])
+                .ignoreMigrationPatterns(ignorePatterns)
                 .cleanDisabled(true)
                 .load();
+    }
+
+    static void verifyReleaseMigrations(DriverManagerDataSource dataSource) {
+        var release = readOnlyRelease(dataSource);
         release.validate();
         var info = release.info();
         if (info.current() == null
@@ -151,6 +160,34 @@ public final class InstallationCommand {
                         info.current().getVersion().toString())
                 || Arrays.stream(info.all()).anyMatch(m -> m.getState() != MigrationState.SUCCESS))
             throw new IllegalStateException("Release requires manual schema review.");
+    }
+
+    static void printSchemaPlan(DriverManagerDataSource dataSource, PrintStream output) throws java.io.IOException {
+        var release = readOnlyRelease(dataSource, "*:pending");
+        release.validate();
+        var info = release.info();
+        var rows = info.all();
+        if (info.current() == null || rows.length != Integer.parseInt(APPLICATION_SCHEMA_VERSION))
+            throw new IllegalStateException("Expected an initialized database and the complete release history.");
+        int current = Integer.parseInt(info.current().getVersion().toString());
+        for (int i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            if (!Integer.toString(i + 1).equals(row.getVersion().toString())
+                    || row.getState() != (i < current ? MigrationState.SUCCESS : MigrationState.PENDING))
+                throw new IllegalStateException("Unexpected migration history.");
+        }
+        output.printf("Schema plan: V%d -> V%s%n", current, APPLICATION_SCHEMA_VERSION);
+        for (var row : info.pending()) {
+            output.println("Pending SQL: " + row.getScript());
+            var sql = Arrays.stream(LOCATIONS)
+                    .map(location ->
+                            new ClassPathResource(location.substring("classpath:".length()) + "/" + row.getScript()))
+                    .filter(ClassPathResource::exists)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Missing packaged SQL."));
+            output.println(sql.getContentAsString(StandardCharsets.UTF_8));
+        }
+        output.println("End schema plan");
     }
 
     public static Flyway flyway(javax.sql.DataSource dataSource, String target) {

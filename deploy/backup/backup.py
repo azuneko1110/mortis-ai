@@ -105,7 +105,7 @@ def verify_snapshot(output, identity, run_tag, bundle):
             and row["paths"] == [str(bundle)])
 
 
-def backup(env):
+def backup(env, checkpoint=False):
     work = STATE / "work"
     # Only this fixed private staging directory; lock held by caller.
     require(not work.exists() and not work.is_symlink())
@@ -116,24 +116,29 @@ def backup(env):
         SAFETY.stage("collection")
         print('{"event":"started","stage":"collection"}', flush=True)
         with bundle.open("xb") as output:
-            SAFETY.stream_process(["/usr/bin/sudo", "-n", "--", COLLECTOR], output, budget,
+            collector = ["/usr/bin/sudo", "-n", "--", COLLECTOR]
+            if checkpoint:
+                collector.append("--checkpoint")
+            SAFETY.stream_process(collector, output, budget,
                                   {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
                                   timeout=7200, collector=True)
         require(bundle.stat().st_size > 0)
         run_tag = "run-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + uuid.uuid4().hex
         SAFETY.stage("upload")
         result = restic(env, "backup", "--json", "--host", HOST, "--tag", TAG, "--tag", "candidate",
-                        "--tag", run_tag, "--group-by", "host,paths", str(bundle))
+                        "--tag", run_tag, *(["--tag", "migration-checkpoint"] if checkpoint else []),
+                        "--group-by", "host,paths", str(bundle))
         identity = snapshot_id(result)
         SAFETY.stage("snapshot_verification")
         verify_snapshot(restic(env, "snapshots", "--json", identity), identity, run_tag, bundle)
         # A partial Restic backup may have a snapshot despite a nonzero exit. Only
         # confirmed complete snapshots may participate in normal retention buckets.
-        restic(env, "tag", "--add", "verified", "--remove", "candidate", identity)
-        promoted = restic(env, "snapshots", "--json", "--host", HOST, "--tag", f"{TAG},{run_tag},verified")
+        verified_tag = "checkpoint-verified" if checkpoint else "verified"
+        restic(env, "tag", "--add", verified_tag, "--remove", "candidate", identity)
+        promoted = restic(env, "snapshots", "--json", "--host", HOST, "--tag", f"{TAG},{run_tag},{verified_tag}")
         rows = json.loads(promoted)
         require(len(rows) == 1 and re.fullmatch(r"[0-9a-f]{64}", rows[0].get("id", ""))
-                and "candidate" not in rows[0].get("tags", []) and "verified" in rows[0].get("tags", []))
+                and "candidate" not in rows[0].get("tags", []) and verified_tag in rows[0].get("tags", []))
         identity = rows[0]["id"]  # Tagging changes Restic's snapshot ID.
         verify_snapshot(promoted, identity, run_tag, bundle)
         print(json.dumps({"event": "snapshot_uploaded", "snapshot_id": identity,
@@ -151,8 +156,9 @@ def backup(env):
               "verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
     pending = STATE / "last-success.pending"
     pending.write_text(json.dumps(record) + "\n")
-    pending.replace(STATE / "last-success.json")
-    print(json.dumps({"event": "backup_complete", "snapshot_id": identity}), flush=True)
+    pending.replace(STATE / ("last-checkpoint.json" if checkpoint else "last-success.json"))
+    print(json.dumps({"event": "checkpoint_complete" if checkpoint else "backup_complete",
+                      "snapshot_id": identity}), flush=True)
 
 
 def retention_approved():
@@ -168,7 +174,7 @@ def retention_approved():
 def main():
     global SAFETY, POLICY
     require(len(sys.argv) == 2 and sys.argv[1] in
-            ("backup", "retention-preview", "retention-apply", "check", "check-full"))
+            ("backup", "checkpoint", "checkpoint-ready", "retention-preview", "retention-apply", "check", "check-full"))
     os.umask(0o077)
     SAFETY = load_safety()
     POLICY = SAFETY.load_policy()
@@ -183,8 +189,14 @@ def main():
             config = json.loads(restic(env, "cat", "config"))
             require(config.get("id") == POLICY["expected_repository_id"])
             action = sys.argv[1]
-            if action == "backup":
-                backup(env)
+            if action == "checkpoint-ready":
+                subprocess.run(["/usr/bin/sudo", "-n", "-l", "--", COLLECTOR, "--checkpoint"], check=True,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                require(not (STATE / "work").exists())
+                SAFETY.Budget(STATE, POLICY["max_staging_bytes"] // 2, POLICY["min_free_bytes"])
+                print("Checkpoint collector ready")
+            elif action in ("backup", "checkpoint"):
+                backup(env, checkpoint=action == "checkpoint")
                 completed_backup = True
             elif action.startswith("retention-"):
                 SAFETY.stage("retention")

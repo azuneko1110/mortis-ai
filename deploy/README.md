@@ -320,7 +320,8 @@ docker compose --env-file .env -f compose.yaml stop postgres
 Never use `down -v`, volume prune, or development cleanup commands on production.
 Updating images is not a schema rollback strategy. A migration release needs a
 maintenance window, backup verification, explicit installer execution, and acceptance
-checks before traffic is restored. Use one backend replica: generation coordination
+checks before traffic is restored. The [paired migration release](PRODUCTION_UPDATE.md#release-with-database-migrations)
+automates the checkpoint, restore drill, upgrade and health checks. Use one backend replica: generation coordination
 and login limiting are process-local.
 
 Caddy preserves separate Set-Cookie headers and proxies only to the frontend.

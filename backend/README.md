@@ -33,8 +33,28 @@ client for backup/restore; a PG17 `pg_dump` can dump this PG17 server.
 
 Run from the repository root. Create `.env` from [.env.example](../.env.example)
 only if it does not already exist; set a private `DB_PASSWORD`. Never overwrite an
-existing environment file or commit secrets. Compose loads the root `.env`;
-Spring Boot and the installation CLI do not. Export only a trusted shell-compatible file:
+existing environment file or commit secrets. Keep it shell-compatible.
+
+With Python 3.9+, Make, JDK 25 and Docker Compose available, run:
+
+```sh
+make dev
+```
+
+This starts the local Compose database, builds the current checkout's JAR and
+runs the API on loopback. An empty database prompts for the first administrator
+in the terminal. An initialized database is compared to the migrations in the
+JAR. When upgrades are pending, stop any other clients or background writers
+before starting. The launcher saves a PostgreSQL dump and portrait archive in
+a new private `backups/dev-*` directory, restores the dump into a fresh temporary
+local database, checks ownership and referenced portrait sizes, then upgrades
+and verifies the schema. With a current schema it goes straight to
+verification and startup. Ctrl-C stops the API. If first-time initialization was
+interrupted, resume the [installation procedure](#explicit-installation-and-upgrades)
+from its recorded state. Keep any partial backup from a failed attempt separate
+from verified backups.
+
+For manual operation, export the trusted environment first:
 
 ```sh
 set -a

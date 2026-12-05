@@ -107,9 +107,17 @@ class InstallationCliIT {
         command(0, "--installation-command=verify-security", target());
         command(1, "--installation-command=verify-schema", target());
         command(1, "--installation-command=verify-release-schema", target());
+        assertThat(command(0, "--installation-command=plan-schema", target()))
+                .contains(
+                        "Schema plan: V14 -> V"
+                                + com.mortisai.installation.InstallationCommand.APPLICATION_SCHEMA_VERSION,
+                        "Pending SQL: V15__add_character_example_dialogues.sql",
+                        "ALTER TABLE characters");
+        command(1, "--installation-command=verify-release-schema", target());
         command(1, "--installation-command=upgrade-schema", target());
         command(0, "--installation-command=upgrade-schema", target(), "--acknowledge-backup=true");
         command(0, "--installation-command=verify-schema", target());
         command(0, "--installation-command=verify-release-schema", target());
+        assertThat(command(0, "--installation-command=plan-schema", target())).doesNotContain("Pending SQL:");
     }
 }

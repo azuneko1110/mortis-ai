@@ -78,11 +78,12 @@ features, scripts, persistence behavior, testing, and branch-protection setup.
 
 ## Run the backend
 
-The backend uses Spring Boot 4.1.2, JDK 25 LTS, and PostgreSQL 17 with pgvector.
-Follow the [backend local setup](backend/README.md#local-development-setup) and
-[explicit installation/upgrade procedure](backend/README.md#postgresql-and-flyway-migrations)
-before starting it. Preserve coordinated database/portrait backups for existing data.
-Startup validates the installed schema; it does not automatically run migrations.
+Install JDK 25, Docker Compose, Python 3.9+ and Make. Configure the root `.env`
+from `.env.example`, then run `make dev`. It starts local PostgreSQL, prepares
+the schema, and runs the backend. On the first run it prompts for the initial
+administrator. Subsequent runs back up the database and portraits before
+applying pending SQL. See the [local setup](backend/README.md#local-development-setup)
+and the [production migration release procedure](deploy/PRODUCTION_UPDATE.md#release-with-database-migrations).
 
 The API defaults to <http://127.0.0.1:8080>; PostgreSQL is loopback-only in Compose
 and persists in a named volume. Local HTTP authentication requires the documented
