@@ -106,6 +106,10 @@ def inventory(checkpoint=False):
             database_user = variables["POSTGRES_USER"]
         if service == "backend":
             variables = dict(v.split("=", 1) for v in item["Config"]["Env"] if "=" in v)
+            # Backends predating chat images have no configured chat directory.
+            if "CHAT_IMAGE_STORAGE_DIR" in variables:
+                require(variables["CHAT_IMAGE_STORAGE_DIR"] == "/var/lib/mortis/portraits/chat-images")
+                require(not any(m["Destination"].startswith("/var/lib/mortis/portraits/") for m in item["Mounts"]))
             require(variables.get("DB_HOST") == "postgres" and variables.get("DB_PORT") == "5432"
                     and variables.get("DB_NAME") == result["postgres"]["database"]
                     and variables.get("DB_USER") == database_user)
@@ -189,7 +193,7 @@ def capture(directory, budget, checkpoint=False):
     metadata = {"format": 1, "project": PROJECT, "started_at": started,
                 "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 "services": before, "consistency": ("stopped-writer checkpoint" if checkpoint else
-                                                   "online SQL snapshot; portraits copied later, not atomic"),
+                                                   "online SQL snapshot; media volume copied later, not atomic"),
                 "portrait_restore_uid": 10001, "portrait_restore_gid": 10001,
                 "excluded": ["live PostgreSQL files", "Caddy certificate volumes", "SSH keys", "Restic password"]}
     SAFETY.stage("manifest")
