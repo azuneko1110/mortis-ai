@@ -187,7 +187,6 @@ export function RomanceCard({
         </summary>
         <p className="leading-6">{t("romance.rules")}</p>
         <p className="mt-2 leading-6">{t("romance.confessionRules")}</p>
-        <p className="mt-2 leading-6">{t("romance.offerRules")}</p>
         <p className="mt-2 leading-6">{t("romance.boundaries")}</p>
       </details>
     </fieldset>

@@ -122,27 +122,8 @@ relationship version guards it. It is off by default for every character.
 - **Break-up.** `POST /characters/{id}/state/romance/end` with the current
   versions ends `DATING`: status `NONE`, affection lowered to at most 20 so
   feelings must grow again. It records a `BREAKUP` event.
-- **Character confession.** For a new, non-confession reply in a character
-  chat, `GenerationStore.begin` calls `CharacterStateService.prepareTurn` under
-  the character lock. When `CharacterState.offerEligible` holds (romance on,
-  `OPEN` disposition, `INTERESTED`, stage CLOSE, affection ≥ 80, no confession
-  cooldown) and no other offer limits it (one `OPEN` offer at a time; none in
-  the last 7 days unless it lapsed; none within 30 days of a `DECLINED`
-  answer), it records an `OPEN` row in `character_romance_offers` keyed by the
-  request and adds a one-time directive to confess in that reply.
-  `romance.offer` (`{id, createdAt}`) shows the offer only once its reply has
-  completed; a reply that failed or was cancelled lapses it to `CLOSED` on the
-  next new turn. `POST /characters/{id}/state/romance/offer` with
-  `{offerId, response}` answers it: `ACCEPT` sets `DATING` (advancing the
-  relationship version), `DECLINE` and `LATER` change no values. Answering a
-  stale or already answered offer is a `409` state conflict. While the answer
-  is pending, replies get a note not to press. The next reply after an answer
-  acknowledges it once (recorded as `acknowledged_request_id`, so a retry
-  repeats it). A user confession, disabling romance, or the status leaving
-  `INTERESTED` closes an open offer.
 - **Reset.** Resetting character state zeroes affection, disables romance,
-  deletes romance events and offers (clearing the cooldowns) and keeps the
-  disposition.
+  deletes romance events (clearing the cooldown) and keeps the disposition.
 
 ## Enablement and scope
 

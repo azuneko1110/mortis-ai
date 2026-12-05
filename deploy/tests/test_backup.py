@@ -358,7 +358,6 @@ class BackupTests(unittest.TestCase):
             if "information_schema.tables" in sql:
                 self.assertIn("'character_event_scenes'", sql)
                 self.assertIn("'character_romance_events'", sql)
-                self.assertIn("'character_romance_offers'", sql)
                 return [str(len(restore.REQUIRED_TABLES))]
             if "information_schema.columns" in sql:
                 for column in ("attempt_id", "scene", "outcomes", "recall"):
@@ -368,8 +367,6 @@ class BackupTests(unittest.TestCase):
                 self.assertIn("('character_turn_progression','affection_change')", sql)
                 for column in ("outcome", "request_id"):
                     self.assertIn(f"('character_romance_events','{column}')", sql)
-                for column in ("status", "acknowledged_request_id"):
-                    self.assertIn(f"('character_romance_offers','{column}')", sql)
                 return [str(len(restore.REQUIRED_COLUMNS))]
             if "pg_catalog.pg_index" in sql:
                 return ["t|t|CREATE INDEX character_event_scenes_recent ON public.character_event_scenes "

@@ -49,12 +49,8 @@ export interface StateView {
     status: RomanceStatus;
     /** When the confession cooldown ends; null when the user may confess now. */
     confessionAvailableAt: string | null;
-    /** A confession the character made that awaits the user's answer; null otherwise. */
-    offer: { id: string; createdAt: string } | null;
   };
 }
-export const offerResponses = ["ACCEPT", "DECLINE", "LATER"] as const;
-export type OfferResponse = (typeof offerResponses)[number];
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const version = (v: unknown): v is number =>
@@ -98,9 +94,7 @@ export function stateView(value: unknown): StateView {
     !score(m.affection) ||
     !romanceStatuses.includes(m.status as RomanceStatus) ||
     (!m.enabled && m.status !== "NONE") ||
-    (m.confessionAvailableAt != null && !date(m.confessionAvailableAt)) ||
-    (m.offer != null &&
-      (!object(m.offer) || !isId(m.offer.id) || !date(m.offer.createdAt)))
+    (m.confessionAvailableAt != null && !date(m.confessionAvailableAt))
   )
     throw new Error("Invalid character state");
   return {
@@ -130,9 +124,6 @@ export function stateView(value: unknown): StateView {
       affection: m.affection,
       status: m.status as RomanceStatus,
       confessionAvailableAt: (m.confessionAvailableAt as string | null) ?? null,
-      offer: object(m.offer)
-        ? { id: m.offer.id as string, createdAt: m.offer.createdAt as string }
-        : null,
     },
   };
 }
