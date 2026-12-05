@@ -911,4 +911,47 @@ class GenerationIT {
                         view.settings().version()));
         assertThat(romanceEvents(character)).isZero();
     }
+
+    @Test
+    void theRomanticStyleIsSavedPromptedAndKeptThroughReset() {
+        UUID character = romanticCharacter(Disposition.OPEN, 70), conversation = chatWith(character);
+        var view = states.get(character);
+        assertThat(view.romance().style()).isEqualTo(RomanceStyle.AUTO);
+        var saved = http.exchange(
+                "/api/v1/characters/" + character + "/state",
+                org.springframework.http.HttpMethod.PUT,
+                new org.springframework.http.HttpEntity<>(new Input(
+                        80,
+                        70,
+                        Stage.CLOSE,
+                        Mood.NEUTRAL,
+                        0,
+                        Mode.MANUAL,
+                        view.relationship().version(),
+                        view.emotion().version(),
+                        view.settings().version(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        RomanceStyle.TSUNDERE)),
+                View.class);
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(saved.getBody().romance().style()).isEqualTo(RomanceStyle.TSUNDERE);
+        assertThat(saved.getBody().romance().affection()).isEqualTo(70);
+        confess(conversation, UUID.randomUUID(), "I love you.");
+        send(conversation, UUID.randomUUID(), "Did you miss me?");
+        assertThat(provider.context.input().get(1).content())
+                .contains("status: DATING", "Romantic style: tsundere", "playful sulking", "fade to black");
+        view = states.get(character);
+        states.reset(
+                character,
+                new Versions(
+                        view.relationship().version(),
+                        view.emotion().version(),
+                        view.settings().version()));
+        assertThat(states.get(character).romance())
+                .isEqualTo(
+                        new Romance(false, Disposition.OPEN, 0, RomanceStatus.NONE).withStyle(RomanceStyle.TSUNDERE));
+    }
 }

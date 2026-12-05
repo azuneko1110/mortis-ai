@@ -362,7 +362,8 @@ class BackupTests(unittest.TestCase):
             if "information_schema.columns" in sql:
                 for column in ("attempt_id", "scene", "outcomes", "recall"):
                     self.assertIn(f"('character_event_scenes','{column}')", sql)
-                for column in ("romance_enabled", "romance_disposition", "affection", "romance_status"):
+                for column in ("romance_enabled", "romance_disposition", "affection", "romance_status",
+                               "romance_style"):
                     self.assertIn(f"('character_relationships','{column}')", sql)
                 self.assertIn("('character_turn_progression','affection_change')", sql)
                 for column in ("outcome", "request_id"):

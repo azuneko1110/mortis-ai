@@ -637,6 +637,8 @@ export interface components {
             /** @enum {string} */
             romanceDisposition?: "OPEN" | "SLOW" | "NEVER";
             romanceEnabled?: boolean;
+            /** @enum {string} */
+            romanceStyle?: "AUTO" | "TSUNDERE" | "DIRECT" | "RESERVED" | "CLINGY";
             /** Format: int64 */
             settingsVersion: number;
             /** @enum {string} */
@@ -666,6 +668,8 @@ export interface components {
             enabled: boolean;
             /** @enum {string} */
             status: "NONE" | "INTERESTED" | "DATING";
+            /** @enum {string} */
+            style: "AUTO" | "TSUNDERE" | "DIRECT" | "RESERVED" | "CLINGY";
         };
         "CharacterState.Settings": {
             basicProgressionEffective: boolean;

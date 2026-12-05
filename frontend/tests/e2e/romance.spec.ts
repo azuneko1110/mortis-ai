@@ -31,6 +31,9 @@ test("romance is off by default and its settings save with the character state",
   ).toBeVisible();
   await toggle(page).check();
   await page.getByLabel("Romantic disposition").selectOption("OPEN");
+  await page
+    .getByLabel("Romantic style", { exact: true })
+    .selectOption("TSUNDERE");
   await page.getByLabel("Affection", { exact: true }).fill("20");
   await expect(
     page.getByText("Takes effect after saving.", { exact: true }),
@@ -42,6 +45,7 @@ test("romance is off by default and its settings save with the character state",
   expect((await stored(page, id)).romance).toEqual({
     enabled: true,
     disposition: "OPEN",
+    style: "TSUNDERE",
     affection: 20,
     status: "NONE",
     confessionAvailableAt: null,
@@ -49,6 +53,9 @@ test("romance is off by default and its settings save with the character state",
   await page.reload();
   await expect(toggle(page)).toBeChecked();
   await expect(page.getByLabel("Romantic disposition")).toHaveValue("OPEN");
+  await expect(page.getByLabel("Romantic style", { exact: true })).toHaveValue(
+    "TSUNDERE",
+  );
   await toggle(page).uncheck();
   await save(page).click();
   await expect(

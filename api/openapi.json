@@ -189,6 +189,10 @@
           "romanceEnabled" : {
             "type" : "boolean"
           },
+          "romanceStyle" : {
+            "enum" : [ "AUTO", "TSUNDERE", "DIRECT", "RESERVED", "CLINGY" ],
+            "type" : "string"
+          },
           "settingsVersion" : {
             "format" : "int64",
             "minimum" : 0,
@@ -254,9 +258,13 @@
           "status" : {
             "enum" : [ "NONE", "INTERESTED", "DATING" ],
             "type" : "string"
+          },
+          "style" : {
+            "enum" : [ "AUTO", "TSUNDERE", "DIRECT", "RESERVED", "CLINGY" ],
+            "type" : "string"
           }
         },
-        "required" : [ "affection", "confessionAvailableAt", "disposition", "enabled", "status" ],
+        "required" : [ "affection", "confessionAvailableAt", "disposition", "enabled", "status", "style" ],
         "type" : "object"
       },
       "CharacterState.Settings" : {

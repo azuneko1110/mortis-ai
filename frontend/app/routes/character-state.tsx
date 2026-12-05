@@ -14,6 +14,8 @@ import {
   stateModes,
   dispositions,
   type Disposition,
+  romanceStyles,
+  type RomanceStyle,
   type Stage,
   type Mood,
   type StateMode,
@@ -130,12 +132,14 @@ export async function action({ params, request }: Route.ActionArgs) {
           const basicValues = form.getAll("basicProgressionEnabled");
           const romanceValues = form.getAll("romanceEnabled");
           const disposition = form.get("romanceDisposition") as Disposition;
+          const style = form.get("romanceStyle") as RomanceStyle;
           if (
             basicValues.length !== 1 ||
             !["true", "false"].includes(basicValues[0]) ||
             romanceValues.length !== 1 ||
             !["true", "false"].includes(romanceValues[0]) ||
-            !dispositions.includes(disposition)
+            !dispositions.includes(disposition) ||
+            !romanceStyles.includes(style)
           )
             throw new ApiError("validation", 400);
           savedState = await stateApi.save(
@@ -145,6 +149,7 @@ export async function action({ params, request }: Route.ActionArgs) {
               basicProgressionEnabled: basicValues[0] === "true",
               romanceEnabled: romanceValues[0] === "true",
               romanceDisposition: disposition,
+              romanceStyle: style,
               affection: integer("affection", 100),
               familiarity: integer("familiarity", 100),
               trust: integer("trust", 100),

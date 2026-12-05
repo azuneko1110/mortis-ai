@@ -22,7 +22,7 @@ DOCKER = ["/usr/bin/sudo", "-n", "--", "/usr/bin/docker", "--host", "unix:///var
 STAGE = "preflight"
 PROJECT = "mortis-ai-production"
 # Highest Flyway version the drill accepts. Bump it, and the checks below, with every new migration.
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 # Check restored application tables and columns alongside the migration history.
 REQUIRED_TABLES = ("character_event_epochs", "character_event_progress", "character_progression_controls",
                    "character_turn_progression", "character_event_invitation_turns", "character_event_invitations",
@@ -36,7 +36,8 @@ REQUIRED_COLUMNS = (("characters", "example_dialogues"), ("character_event_progr
                     ("character_relationships", "romance_disposition"),
                     ("character_relationships", "affection"), ("character_relationships", "romance_status"),
                     ("character_turn_progression", "affection_change"),
-                    ("character_romance_events", "outcome"), ("character_romance_events", "request_id"))
+                    ("character_romance_events", "outcome"), ("character_romance_events", "request_id"),
+                    ("character_relationships", "romance_style"))
 
 
 def require(condition):

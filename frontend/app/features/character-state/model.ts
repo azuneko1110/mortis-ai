@@ -17,6 +17,14 @@ export const stateModes = ["OFF", "MANUAL", "LLM_ASSISTED"] as const;
 export const dispositions = ["OPEN", "SLOW", "NEVER"] as const;
 export const romanceStatuses = ["NONE", "INTERESTED", "DATING"] as const;
 export type Disposition = (typeof dispositions)[number];
+export const romanceStyles = [
+  "AUTO",
+  "TSUNDERE",
+  "DIRECT",
+  "RESERVED",
+  "CLINGY",
+] as const;
+export type RomanceStyle = (typeof romanceStyles)[number];
 export type RomanceStatus = (typeof romanceStatuses)[number];
 export type Stage = (typeof stages)[number];
 export type Mood = (typeof moods)[number];
@@ -45,6 +53,8 @@ export interface StateView {
   romance: {
     enabled: boolean;
     disposition: Disposition;
+    /** How feelings show once romance develops; AUTO follows the personality. */
+    style: RomanceStyle;
     affection: number;
     status: RomanceStatus;
     /** When the confession cooldown ends; null when the user may confess now. */
@@ -91,6 +101,7 @@ export function stateView(value: unknown): StateView {
       (s.basicProgressionEnabled && s.mode !== "OFF") ||
     typeof m.enabled !== "boolean" ||
     !dispositions.includes(m.disposition as Disposition) ||
+    !romanceStyles.includes(m.style as RomanceStyle) ||
     !score(m.affection) ||
     !romanceStatuses.includes(m.status as RomanceStatus) ||
     (!m.enabled && m.status !== "NONE") ||
@@ -121,6 +132,7 @@ export function stateView(value: unknown): StateView {
     romance: {
       enabled: m.enabled,
       disposition: m.disposition as Disposition,
+      style: m.style as RomanceStyle,
       affection: m.affection,
       status: m.status as RomanceStatus,
       confessionAvailableAt: (m.confessionAvailableAt as string | null) ?? null,
@@ -162,6 +174,7 @@ export interface StateInput {
   basicProgressionEnabled: boolean;
   romanceEnabled: boolean;
   romanceDisposition: Disposition;
+  romanceStyle: RomanceStyle;
   affection: number;
   familiarity: number;
   trust: number;

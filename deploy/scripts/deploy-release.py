@@ -284,7 +284,7 @@ class Host:
     def schema(self, backend):
         # This additional live gate also protects the reviewed pre-Phase-1 V19 installer.
         legacy = backend == {"ref": ProductionTarget.legacy_backend, "commit": ProductionTarget.legacy_revision}
-        version = 19 if legacy else 22
+        version = 19 if legacy else 23
         result = self.compose("exec", "-T", "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=15000",
                               "postgres", "sh", "-ec", ProductionTarget.psql_command,
                               stdin=ProductionTarget.schema_sql.format(version=version), stage="read live PostgreSQL/Flyway history")

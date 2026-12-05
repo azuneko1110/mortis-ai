@@ -62,7 +62,7 @@ class DockerFixture(release.Host):
         self.residual_verifier = False
         self.database_internal = True
         self.started, self.pulled, self.verified = [], [], []
-        self.history = list(range(1, 23))
+        self.history = list(range(1, 24))
         self.failed = False
         self.needs_migration = self.start_failure = self.unhealthy = self.broken_https = False
         self.extra_change = False
@@ -118,7 +118,7 @@ class DockerFixture(release.Host):
                   and "current_database()='mortis_ai_production' AND current_schema()='public'" in stdin
                   and "current_setting('server_version_num')::int / 10000=17" in stdin
                   and "public.flyway_schema_history" in stdin and "bool_and(success AND checksum IS NOT NULL AND type='SQL')" in stdin)
-            end = 19 if "generate_series(1,19)" in stdin else 22
+            end = 19 if "generate_series(1,19)" in stdin else 23
             check(f"generate_series(1,{end})" in stdin)
             return "t" if self.history == list(range(1, end + 1)) and not self.failed else "f"
         if cmd[:2] == ("-f", "-"):
@@ -297,9 +297,9 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.host.started, list(release.APPS))
 
     def test_schema_image_matrix(self):
-        for version in (19, 21, 22):
+        for version in (19, 22, 23):
             self.host.history = list(range(1, version + 1))
-            for backend, expected in ((LEGACY, 19), (NEW["backend"], 22)):
+            for backend, expected in ((LEGACY, 19), (NEW["backend"], 23)):
                 with self.subTest(version=version, expected=expected):
                     if version == expected:
                         self.host.schema(backend)

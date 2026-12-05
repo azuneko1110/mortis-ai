@@ -252,9 +252,11 @@ class CharacterStateTest {
                         "Undeclared romantic feelings",
                         "Do not confess",
                         "Never change romance status in dialogue",
-                        "no jealousy")
-                .doesNotContain("never implies romance")
-                .hasSizeLessThan(2000);
+                        "quickly hidden pang",
+                        "personality suggests",
+                        "never control")
+                .doesNotContain("never implies romance", "playful sulking", "fade to black")
+                .hasSizeLessThan(2400);
 
         var friend = context(new View(
                 UUID.randomUUID(),
@@ -297,6 +299,56 @@ class CharacterStateTest {
             assertThat(context(view, outcome))
                     .startsWith(context(view))
                     .contains("decided the answer: " + outcome, "overrides the general confession guidance")
-                    .hasSizeLessThan(2400);
+                    .hasSizeLessThan(3600);
+    }
+
+    private static String dating(RomanceStyle style, int affection, Mood mood) {
+        return context(new View(
+                UUID.randomUUID(),
+                new Relationship(80, 70, Stage.CLOSE, Instant.EPOCH, 1),
+                new Emotion(mood, mood == Mood.NEUTRAL ? 0 : 50, Instant.now(), 1),
+                new Settings(Mode.MANUAL, 1),
+                new Romance(true, Disposition.OPEN, affection, RomanceStatus.DATING).withStyle(style)));
+    }
+
+    @Test
+    void datingAllowsLightJealousyAndSulkingWithinHealthyLimitsAndFadesToBlack() {
+        var text = dating(RomanceStyle.AUTO, 85, Mood.NEUTRAL);
+        assertThat(text)
+                .contains(
+                        "lighthearted jealousy, playful sulking",
+                        "make up warmly",
+                        "not put them in every reply",
+                        "at ease showing these feelings",
+                        "never forbid or criticize the user's real-life friends",
+                        "guilt the user about time away",
+                        "fade to black",
+                        "personality suggests")
+                .doesNotContain("no jealousy", "Romantic style:")
+                .hasSizeLessThan(3200);
+        assertThat(dating(RomanceStyle.AUTO, 65, Mood.NEUTRAL)).contains("some restraint");
+        assertThat(dating(RomanceStyle.AUTO, 40, Mood.NEUTRAL)).contains("rarely and shyly");
+        assertThat(dating(RomanceStyle.AUTO, 85, Mood.SAD)).contains("seek a little comfort");
+        assertThat(dating(RomanceStyle.AUTO, 85, Mood.FRUSTRATED)).contains("short, playful sulk");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "TSUNDERE, jealousy it will not admit",
+        "DIRECT, admits jealousy honestly",
+        "RESERVED, Rarely says feelings aloud",
+        "CLINGY, never guilt",
+    })
+    void theRomanticStyleShapesHowFeelingsShow(RomanceStyle style, String expected) {
+        assertThat(dating(style, 85, Mood.NEUTRAL))
+                .contains("Romantic style:", expected)
+                .doesNotContain("personality suggests");
+        var friend = context(new View(
+                UUID.randomUUID(),
+                new Relationship(80, 70, Stage.CLOSE, Instant.EPOCH, 1),
+                new Emotion(Mood.NEUTRAL, 0, Instant.EPOCH, 1),
+                new Settings(Mode.MANUAL, 1),
+                new Romance(true, Disposition.NEVER, 40, RomanceStatus.NONE).withStyle(style)));
+        assertThat(friend).doesNotContain("Romantic style:");
     }
 }

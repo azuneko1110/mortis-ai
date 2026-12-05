@@ -698,6 +698,7 @@ createServer(async (req, res) => {
         romance: {
           enabled: false,
           disposition: "SLOW",
+          style: "AUTO",
           affection: 0,
           status: "NONE",
           confessionAvailableAt: null,
@@ -747,7 +748,11 @@ createServer(async (req, res) => {
               body.affection < 0 ||
               body.affection > 100)) ||
           (body.romanceDisposition !== undefined &&
-            !["OPEN", "SLOW", "NEVER"].includes(body.romanceDisposition)))
+            !["OPEN", "SLOW", "NEVER"].includes(body.romanceDisposition)) ||
+          (body.romanceStyle !== undefined &&
+            !["AUTO", "TSUNDERE", "DIRECT", "RESERVED", "CLINGY"].includes(
+              body.romanceStyle,
+            )))
       )
         return fail(400);
       // Mirrors CharacterState.romanceStatus: reset turns romance off and keeps the disposition.
@@ -799,6 +804,8 @@ createServer(async (req, res) => {
         romance: {
           enabled: romanceEnabled,
           disposition,
+          // Reset keeps the authored style, like the disposition.
+          style: (!reset && body.romanceStyle) || current.romance.style,
           affection,
           status: romanceStatus,
           confessionAvailableAt: reset

@@ -122,8 +122,20 @@ relationship version guards it. It is off by default for every character.
 - **Break-up.** `POST /characters/{id}/state/romance/end` with the current
   versions ends `DATING`: status `NONE`, affection lowered to at most 20 so
   feelings must grow again. It records a `BREAKUP` event.
+- **Expression style.** `romance.style` (`AUTO`, `TSUNDERE`, `DIRECT`,
+  `RESERVED`, `CLINGY`; PUT field `romanceStyle`) shapes how feelings show;
+  `AUTO` follows the personality description. While `INTERESTED`, at most a
+  faint, hidden pang of jealousy fits. While `DATING`, occasional light
+  jealousy, playful sulking, wanting attention or missing the user fit,
+  brief and quickly made up; affection (below 60 / 60–79 / 80+) tunes how
+  openly, and the current mood can add a cue (seeking comfort when sad or
+  worried, a short sulk when frustrated). The prompt still forbids control:
+  criticizing the user's real-life relationships, demanding loyalty, guilt
+  about time away, threats or lasting silent treatment. Physical affection
+  stays tender and anything sexual fades to black.
 - **Reset.** Resetting character state zeroes affection, disables romance,
-  deletes romance events (clearing the cooldown) and keeps the disposition.
+  deletes romance events (clearing the cooldown) and keeps the disposition
+  and style.
 
 ## Enablement and scope
 

@@ -681,6 +681,21 @@
       "SLOW": "Warms slowly and shows feelings subtly.",
       "NEVER": "Friends only: automatic affection stops at 40, feelings never develop, and confessions are met kindly."
     },
+    "style": "Romantic style",
+    "styles": {
+      "AUTO": "Follow personality",
+      "TSUNDERE": "Tsundere",
+      "DIRECT": "Direct",
+      "RESERVED": "Reserved",
+      "CLINGY": "Affectionate"
+    },
+    "styleHelp": {
+      "AUTO": "Shows feelings the way the character’s personality description suggests.",
+      "TSUNDERE": "Denies its feelings: teasing, flustered, jealous without admitting it.",
+      "DIRECT": "Says it plainly: says it misses you, asks for attention, admits jealousy.",
+      "RESERVED": "Rarely says it aloud; shows care through actions and remembered details.",
+      "CLINGY": "Loves attention: playful pouting, asks you to stay a little longer."
+    },
     "affection": "Affection",
     "afterSave": "Takes effect after saving.",
     "details": "Romance rules",
@@ -692,6 +707,7 @@
     "endConfirmAction": "End it",
     "endCancel": "Cancel",
     "endNeedsSave": "Save or discard unsaved changes first.",
-    "confessionRules": "A heart button appears in the chat; turning it on sends the next message as a confession. The answer comes from your current relationship: at the Close stage with enough affection (60 for Open, 75 for Slow to warm) it is accepted and you start dating; within 20 of that it shows feelings but says not yet; otherwise it is a kind no. A confession that is not accepted starts a 72-hour cooldown and costs nothing. Once dating, you can end the relationship here, which drops affection to 20."
+    "confessionRules": "A heart button appears in the chat; turning it on sends the next message as a confession. The answer comes from your current relationship: at the Close stage with enough affection (60 for Open, 75 for Slow to warm) it is accepted and you start dating; within 20 of that it shows feelings but says not yet; otherwise it is a kind no. A confession that is not accepted starts a 72-hour cooldown and costs nothing. Once dating, you can end the relationship here, which drops affection to 20.",
+    "expressionRules": "Once dating, the character may now and then get a little jealous, sulk playfully or ask for attention, shaped by this style and how high affection is. It stays light and affectionate: no control, guilt or pressure about your real life. Physical intimacy fades to black."
   }
 }

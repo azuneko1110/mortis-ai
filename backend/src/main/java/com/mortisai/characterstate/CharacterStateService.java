@@ -51,7 +51,7 @@ public class CharacterStateService {
 
     private View read(UUID character) {
         var rows = jdbc.query(
-                "SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version,COALESCE(p.basic_enabled,FALSE) AS basic_enabled,COALESCE(r.romance_enabled,FALSE) AS romance_enabled,COALESCE(r.romance_disposition,'SLOW') AS romance_disposition,COALESCE(r.affection,0) AS affection,COALESCE(r.romance_status,'NONE') AS romance_status,(SELECT max(v.created_at) FROM character_romance_events v WHERE v.character_id=c.id AND v.kind='CONFESSION' AND v.outcome<>'ACCEPT') AS last_unaccepted FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id WHERE c.id=?",
+                "SELECT COALESCE(r.familiarity,0) AS familiarity,COALESCE(r.trust,0) AS trust,COALESCE(r.stage,'STRANGER') AS stage,r.updated_at AS relationship_at,COALESCE(r.version,0) AS relationship_version,COALESCE(e.mood,'NEUTRAL') AS mood,COALESCE(e.intensity,0) AS intensity,e.updated_at AS emotion_at,COALESCE(e.version,0) AS emotion_version,COALESCE(s.mode,'MANUAL') AS mode,COALESCE(s.version,0) AS settings_version,COALESCE(p.basic_enabled,FALSE) AS basic_enabled,COALESCE(r.romance_enabled,FALSE) AS romance_enabled,COALESCE(r.romance_disposition,'SLOW') AS romance_disposition,COALESCE(r.affection,0) AS affection,COALESCE(r.romance_status,'NONE') AS romance_status,COALESCE(r.romance_style,'AUTO') AS romance_style,(SELECT max(v.created_at) FROM character_romance_events v WHERE v.character_id=c.id AND v.kind='CONFESSION' AND v.outcome<>'ACCEPT') AS last_unaccepted FROM characters c LEFT JOIN character_relationships r ON r.character_id=c.id LEFT JOIN character_emotions e ON e.character_id=c.id LEFT JOIN character_state_settings s ON s.character_id=c.id LEFT JOIN character_progression_controls p ON p.character_id=c.id WHERE c.id=?",
                 (rs, n) -> {
                     var relationshipAt = rs.getTimestamp("relationship_at");
                     var emotionAt = rs.getTimestamp("emotion_at");
@@ -87,7 +87,9 @@ public class CharacterStateService {
                 rs.getBoolean("romance_enabled"),
                 Disposition.valueOf(rs.getString("romance_disposition")),
                 rs.getInt("affection"),
-                RomanceStatus.valueOf(rs.getString("romance_status")));
+                RomanceStatus.valueOf(rs.getString("romance_status")),
+                null,
+                RomanceStyle.valueOf(rs.getString("romance_style")));
     }
 
     private Romance withCooldown(Romance romance, Timestamp lastUnaccepted) {
@@ -95,7 +97,12 @@ public class CharacterStateService {
         var available = lastUnaccepted.toInstant().plus(CONFESSION_COOLDOWN);
         return available.isAfter(clock.instant())
                 ? new Romance(
-                        romance.enabled(), romance.disposition(), romance.affection(), romance.status(), available)
+                        romance.enabled(),
+                        romance.disposition(),
+                        romance.affection(),
+                        romance.status(),
+                        available,
+                        romance.style())
                 : romance;
     }
 
@@ -196,7 +203,9 @@ public class CharacterStateService {
                 input.romanceEnabled() == null ? saved.enabled() : input.romanceEnabled(),
                 input.romanceDisposition() == null ? saved.disposition() : input.romanceDisposition(),
                 input.affection() == null ? saved.affection() : input.affection(),
-                saved.status());
+                saved.status(),
+                null,
+                input.romanceStyle() == null ? saved.style() : input.romanceStyle());
         write(
                 character,
                 before,
@@ -221,7 +230,7 @@ public class CharacterStateService {
         ensure(character);
         var before = get(character);
         check(before, versions.relationshipVersion(), versions.emotionVersion(), versions.settingsVersion());
-        // Reset clears earned affection and turns romance off; the authored disposition survives.
+        // Reset clears earned affection and turns romance off; the authored disposition and style survive.
         write(
                 character,
                 before,
@@ -233,7 +242,8 @@ public class CharacterStateService {
                 Mode.MANUAL,
                 false,
                 true,
-                new Romance(false, before.romance().disposition(), 0, RomanceStatus.NONE));
+                new Romance(false, before.romance().disposition(), 0, RomanceStatus.NONE)
+                        .withStyle(before.romance().style()));
         // The reset revision, which progression captures to discard work from before a reset. The table keeps its
         // historical name from the retired event feature.
         // Romance history and the confession cooldown start over with the relationship.
@@ -263,7 +273,7 @@ public class CharacterStateService {
         jdbc.update("INSERT INTO character_relationships(character_id) VALUES (?) ON CONFLICT DO NOTHING", character);
         record Row(Relationship relationship, Romance romance) {}
         var row = jdbc.queryForObject(
-                "SELECT familiarity,trust,stage,updated_at,version,romance_enabled,romance_disposition,affection,romance_status FROM character_relationships WHERE character_id=?",
+                "SELECT familiarity,trust,stage,updated_at,version,romance_enabled,romance_disposition,affection,romance_status,romance_style FROM character_relationships WHERE character_id=?",
                 (rs, n) -> new Row(
                         new Relationship(
                                 rs.getInt("familiarity"),
@@ -361,12 +371,13 @@ public class CharacterStateService {
         var status =
                 romanceStatus(romance.status(), romance.enabled(), romance.disposition(), stage, romance.affection());
         if (jdbc.update(
-                        "UPDATE character_relationships SET familiarity=?,trust=?,stage=?,romance_enabled=?,romance_disposition=?,affection=?,romance_status=?,updated_at=?,version=version+1 WHERE character_id=? AND version=?",
+                        "UPDATE character_relationships SET familiarity=?,trust=?,stage=?,romance_enabled=?,romance_disposition=?,romance_style=?,affection=?,romance_status=?,updated_at=?,version=version+1 WHERE character_id=? AND version=?",
                         familiarity,
                         trust,
                         stage.name(),
                         romance.enabled(),
                         romance.disposition().name(),
+                        romance.style().name(),
                         romance.affection(),
                         status.name(),
                         now,
