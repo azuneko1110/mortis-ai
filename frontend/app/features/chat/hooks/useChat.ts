@@ -80,10 +80,14 @@ export function useChat() {
     error: historyError ?? manager.errors[id],
     loading: navigation.state !== "idle" || manager.busy,
     historyError,
-    sendMessage: async (content: string, confession = false) => {
+    sendMessage: async (
+      content: string,
+      confession = false,
+      imageIds: readonly string[] = [],
+    ) => {
       if (missing) return false;
       if (history.browsing) await navigate(`/?conversation=${id}`);
-      return manager.sendMessage(content, id, confession);
+      return manager.sendMessage(content, id, confession, imageIds);
     },
   };
 }

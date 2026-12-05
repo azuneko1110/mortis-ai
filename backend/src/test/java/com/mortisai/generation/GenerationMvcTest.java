@@ -82,4 +82,29 @@ class GenerationMvcTest {
                 post(path).contentType(MediaType.APPLICATION_JSON).content(body.replace("}", ",\"confession\":null}")));
         verify(service).start(any(), any(), eq("Hello"), eq(false));
     }
+
+    @Test
+    void imageOnlyMessagesPassTheirIdsAndOversizedListsAreRejected() throws Exception {
+        when(service.start(any(), any(), any(), anyBoolean(), anyList())).thenReturn(new SseEmitter());
+        var image = java.util.UUID.randomUUID();
+        mvc.perform(post(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("Hello", " ").replace("}", ",\"imageIds\":[\"" + image + "\"]}")));
+        verify(service).start(any(), any(), eq(""), eq(false), eq(java.util.List.of(image)));
+
+        String five = String.join(
+                ",",
+                java.util.stream.Stream.generate(() -> "\"" + java.util.UUID.randomUUID() + "\"")
+                        .limit(5)
+                        .toList());
+        mvc.perform(post(path)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("}", ",\"imageIds\":[" + five + "]}")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(path)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("Hello", " ").replace("}", ",\"imageIds\":[]}")))
+                .andExpect(status().isBadRequest());
+        verify(service, never()).start(any(), any(), eq("Hello"), anyBoolean(), anyList());
+    }
 }

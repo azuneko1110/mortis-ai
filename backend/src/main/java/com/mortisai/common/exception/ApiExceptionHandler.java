@@ -68,6 +68,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 request);
     }
 
+    @ExceptionHandler(com.mortisai.chatimage.ChatImageStorageException.class)
+    ResponseEntity<Object> chatImageStorage(com.mortisai.chatimage.ChatImageStorageException ex, WebRequest request) {
+        return problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "chat_image_storage_unavailable",
+                "Chat image storage is unavailable.",
+                request);
+    }
+
+    @ExceptionHandler(com.mortisai.chatimage.ChatImagesDisabled.class)
+    ResponseEntity<Object> chatImagesDisabled(com.mortisai.chatimage.ChatImagesDisabled ex, WebRequest request) {
+        return problem(HttpStatus.CONFLICT, "chat_images_disabled", ex.getMessage(), request);
+    }
+
     @Override
     protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
             org.springframework.web.multipart.MaxUploadSizeExceededException ex,

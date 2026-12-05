@@ -5,6 +5,8 @@ let memories = [];
 const portraitRows = new Map(),
   portraitObjects = new Map(),
   portraitSettings = new Map();
+// Chat image uploads: id -> { conversationId, bytes, image, messageId }.
+const chatImages = new Map();
 let loreEntries = [];
 const memorySettings = new Map();
 const summaryRows = new Map(),
@@ -144,6 +146,7 @@ createServer(async (req, res) => {
       memories = [];
       portraitRows.clear();
       portraitObjects.clear();
+      chatImages.clear();
       portraitSettings.clear();
       loreEntries = [];
       memorySettings.clear();
@@ -576,6 +579,50 @@ createServer(async (req, res) => {
       }
       summaryRows.set(id, saved);
       return reply(200, saved);
+    }
+    const chatImageRoute = path.match(
+      /^\/api\/v1\/conversations\/([^/]+)\/images(?:\/([^/]+))?$/,
+    );
+    if (chatImageRoute) {
+      const [, conversationId, imageId] = chatImageRoute;
+      if (!conversations.some((c) => c.id === conversationId)) return fail();
+      if (!imageId && req.method === "POST") {
+        if (!uploaded || uploaded.size < 1 || uploaded.size > 5 * 1024 * 1024)
+          return fail(400);
+        const bytes = Buffer.from(await uploaded.arrayBuffer());
+        if (
+          !bytes
+            .subarray(0, 8)
+            .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+        )
+          return fail(400);
+        const image = {
+          id: randomUUID(),
+          contentType: "image/png",
+          width: bytes.readUInt32BE(16),
+          height: bytes.readUInt32BE(20),
+        };
+        chatImages.set(image.id, { conversationId, bytes, image });
+        return reply(201, image);
+      }
+      const row = chatImages.get(imageId);
+      if (!row || row.conversationId !== conversationId) return fail();
+      if (req.method === "DELETE") {
+        if (row.messageId) return fail();
+        chatImages.delete(imageId);
+        return reply(204);
+      }
+      if (req.method === "GET") {
+        res.writeHead(200, {
+          "Content-Type": "image/png",
+          "Cache-Control": "private, no-cache, must-revalidate",
+          "X-Content-Type-Options": "nosniff",
+          ETag: '"' + imageId + '"',
+        });
+        res.end(row.bytes);
+        return;
+      }
+      return fail(405);
     }
     const portraitRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/(portraits|portrait-settings)(?:\/([^/]+))?$/,
@@ -1149,9 +1196,21 @@ createServer(async (req, res) => {
       if (pendingStreams.has(id))
         return reply(409, { code: "generation_busy" });
       const previous = generations.get(body.requestId);
+      const imageIds = body.imageIds ?? [];
       if (
         previous &&
-        (previous.conversationId !== id || previous.content !== body.content)
+        (previous.conversationId !== id ||
+          previous.content !== body.content ||
+          previous.imageIds.join() !== imageIds.join())
+      )
+        return fail(400);
+      if (
+        !previous &&
+        imageIds.some(
+          (imageId) =>
+            chatImages.get(imageId)?.conversationId !== id ||
+            chatImages.get(imageId)?.messageId,
+        )
       )
         return fail(400);
       let user = previous?.user;
@@ -1181,13 +1240,21 @@ createServer(async (req, res) => {
           content: body.content.trim(),
           createdAt: now(),
           presentation: null,
+          images: imageIds.map((imageId) => {
+            const row = chatImages.get(imageId);
+            row.messageId = "pending";
+            return row.image;
+          }),
         };
+        for (const imageId of imageIds)
+          chatImages.get(imageId).messageId = user.id;
         messages.push(user);
         item.updatedAt = user.createdAt;
         generations.set(body.requestId, {
           user,
           content: body.content,
           conversationId: id,
+          imageIds,
         });
       }
       res.writeHead(200, {

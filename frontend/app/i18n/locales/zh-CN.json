@@ -61,6 +61,19 @@
       "hint": "告白模式已开启：这条消息会作为向{{name}}的告白发送，回答取决于你们目前的关系。",
       "placeholder": "写下你想对{{name}}说的话…",
       "send": "发送告白"
+    },
+    "images": {
+      "attach": "添加图片",
+      "remove": "移除第 {{index}} 张图片",
+      "uploading": "图片上传中…",
+      "attached": "已添加的图片",
+      "sent": "你发送的第 {{index}} 张图片",
+      "open": "查看第 {{index}} 张图片的原图",
+      "limit": "每条消息最多添加 {{count}} 张图片。",
+      "type": "请选择 PNG、JPEG 或 WebP 图片。",
+      "size": "图片缩小后仍需在 5 MB 以内。",
+      "failed": "图片上传失败，请换一张图片试试。",
+      "confession": "告白时不能附带图片。"
     }
   },
   "errors": {
@@ -240,7 +253,8 @@
     "loreConflict": "此设定条目已更改。请重新加载后再保存或删除。",
     "unauthenticated": "会话已过期，请重新登录。",
     "forbidden": "你没有执行此操作的权限。",
-    "csrfInvalid": "安全令牌无效或已过期。请刷新页面后重试。"
+    "csrfInvalid": "安全令牌无效或已过期。请刷新页面后重试。",
+    "imagesDisabled": "当前配置的模型无法识别图片，已关闭发送图片。"
   },
   "legacyImport": {
     "title": "导入旧版浏览器数据",

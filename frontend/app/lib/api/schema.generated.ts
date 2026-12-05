@@ -404,6 +404,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{conversationId}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadChatImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversationId}/images/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["chatImage"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteChatImage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations/{conversationId}/messages": {
         parameters: {
             query?: never;
@@ -795,6 +827,7 @@ export interface components {
         "GenerationController.Request": {
             confession?: boolean;
             content: string;
+            imageIds?: string[];
             /** Format: uuid */
             requestId: string;
         };
@@ -912,6 +945,15 @@ export interface components {
             /** @enum {string} */
             extractionMode: "OFF" | "RULE_BASED" | "LLM_ASSISTED";
         };
+        MessageImage: {
+            contentType: string;
+            /** Format: int32 */
+            height: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            width: number;
+        };
         MessageRequest: {
             content: string;
             /** @enum {string} */
@@ -925,6 +967,7 @@ export interface components {
             createdAt: string;
             /** Format: uuid */
             id: string;
+            images: components["schemas"]["MessageImage"][];
             presentation: components["schemas"]["ReplyPresentation"];
             /** @enum {string} */
             role: "USER" | "ASSISTANT";
@@ -1927,6 +1970,83 @@ export interface operations {
             path: {
                 conversationId: string;
                 requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    uploadChatImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MessageImage"];
+                };
+            };
+        };
+    };
+    chatImage: {
+        parameters: {
+            query?: {
+                variant?: string;
+            };
+            header?: {
+                "If-None-Match"?: string;
+            };
+            path: {
+                conversationId: string;
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    deleteChatImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+                imageId: string;
             };
             cookie?: never;
         };

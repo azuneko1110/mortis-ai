@@ -28,6 +28,14 @@ export default [
     "resources/conversations/:conversationId/export",
     "routes/conversation-export.ts",
   ),
+  route(
+    "resources/conversations/:conversationId/images",
+    "routes/chat-images.ts",
+  ),
+  route(
+    "resources/conversations/:conversationId/images/:imageId",
+    "routes/chat-image.ts",
+  ),
   route("resources/portraits/:characterId/:expression", "routes/portraits.ts"),
   route("resources/generate", "routes/generate.ts"),
   route("resources/mutations", "routes/mutations.ts"),

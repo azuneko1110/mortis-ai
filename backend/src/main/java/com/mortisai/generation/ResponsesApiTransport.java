@@ -5,6 +5,8 @@ import java.net.URI;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.*;
 import java.util.function.*;
@@ -190,6 +192,33 @@ final class ResponsesApiTransport {
         } catch (RuntimeException e) {
             throw new GenerationFailure("unexpected");
         }
+    }
+
+    /**
+     * Responses API input. Text-only turns keep their plain {@code {role, content}} shape; a turn with images becomes
+     * an {@code input_text} part followed by one {@code input_image} data URL per image.
+     */
+    static List<Object> input(List<ConversationContextBuilder.Turn> turns) {
+        var result = new ArrayList<Object>(turns.size());
+        for (var turn : turns) {
+            if (turn.images().isEmpty()) {
+                result.add(turn);
+                continue;
+            }
+            var parts = new ArrayList<Map<String, Object>>();
+            parts.add(Map.of("type", "input_text", "text", turn.content()));
+            for (var image : turn.images())
+                parts.add(Map.of(
+                        "type",
+                        "input_image",
+                        "image_url",
+                        "data:" + image.mediaType() + ";base64,"
+                                + java.util.Base64.getEncoder().encodeToString(image.data()),
+                        "detail",
+                        "auto"));
+            result.add(Map.of("role", turn.role(), "content", parts));
+        }
+        return result;
     }
 
     static void readEvents(InputStream input, Consumer<String> consumer, BooleanSupplier done) throws IOException {

@@ -56,12 +56,21 @@ export function generationAction(request: Request) {
         );
         return new Response(null, { status: 204 });
       }
+      const imageIds = input.imageIds ?? [];
+      if (
+        !Array.isArray(imageIds) ||
+        imageIds.length > 4 ||
+        !imageIds.every(isId) ||
+        new Set(imageIds).size !== imageIds.length
+      )
+        throw new ApiError("validation", 400);
       if (
         typeof input.content !== "string" ||
-        !input.content.trim() ||
+        (!input.content.trim() && imageIds.length === 0) ||
         input.content.length > 16000 ||
         (input.confession !== undefined &&
-          typeof input.confession !== "boolean")
+          typeof input.confession !== "boolean") ||
+        (input.confession === true && imageIds.length > 0)
       )
         throw new ApiError("validation", 400);
       const controller = new AbortController();
@@ -71,6 +80,7 @@ export function generationAction(request: Request) {
           requestId: input.requestId,
           content: input.content,
           ...(input.confession === true ? { confession: true } : {}),
+          ...(imageIds.length > 0 ? { imageIds } : {}),
         },
         headers: { Accept: "text/event-stream" },
         timeout: 200000,

@@ -156,32 +156,36 @@ public class ConversationExport {
                 boolean first = true;
                 for (; ; ) {
                     if (System.nanoTime() > deadline) throw new ExportFailure(false);
-                    String sql = "SELECT id,role,content,created_at FROM messages WHERE conversation_id=?";
+                    // Image bytes are not exported; each message lists its images' metadata in sent order.
+                    String sql =
+                            "SELECT m.id,m.role,m.content,m.created_at,(SELECT string_agg(i.id::text||' '||i.content_type||' '||i.width||' '||i.height,',' ORDER BY i.position) FROM message_images i WHERE i.message_id=m.id) AS images FROM messages m WHERE m.conversation_id=?";
                     var args = new ArrayList<Object>();
                     args.add(conversation);
                     if (at != null) {
-                        sql += " AND (created_at,id)>(?,?)";
+                        sql += " AND (m.created_at,m.id)>(?,?)";
                         args.add(at);
                         args.add(id);
                     }
-                    var rows = jdbc.queryForList(sql + " ORDER BY created_at,id LIMIT 100", args.toArray());
+                    var rows = jdbc.queryForList(sql + " ORDER BY m.created_at,m.id LIMIT 100", args.toArray());
                     for (var row : rows) {
                         at = (Timestamp) row.get("created_at");
                         id = (UUID) row.get("id");
                         String role = (String) row.get("role"), content = (String) row.get("content");
+                        var images = images((String) row.get("images"));
                         if (isJson) {
                             if (!first) writer.write(",");
-                            writer.write(json.writeValueAsString(Map.of(
-                                    "id",
-                                    id,
-                                    "role",
-                                    role,
-                                    "content",
-                                    content,
-                                    "createdAt",
-                                    at.toInstant().toString())));
+                            var message = new LinkedHashMap<String, Object>();
+                            message.put("id", id);
+                            message.put("role", role);
+                            message.put("content", content);
+                            message.put("createdAt", at.toInstant().toString());
+                            if (!images.isEmpty()) message.put("images", images);
+                            writer.write(json.writeValueAsString(message));
                         } else
                             writer.write("## " + role + " — " + at.toInstant() + "\n\nMessage ID: " + id + "\n\n"
+                                    + (images.isEmpty()
+                                            ? ""
+                                            : "Images: " + images.size() + " (not included in this export)\n\n")
                                     + fence(content) + "\n");
                         first = false;
                     }
@@ -201,6 +205,21 @@ public class ConversationExport {
             if (path != null) remove(path);
             throw error;
         }
+    }
+
+    private static List<Map<String, Object>> images(String aggregated) {
+        if (aggregated == null || aggregated.isEmpty()) return List.of();
+        var result = new ArrayList<Map<String, Object>>();
+        for (String item : aggregated.split(",")) {
+            String[] part = item.split(" ");
+            var image = new LinkedHashMap<String, Object>();
+            image.put("id", part[0]);
+            image.put("contentType", part[1]);
+            image.put("width", Integer.parseInt(part[2]));
+            image.put("height", Integer.parseInt(part[3]));
+            result.add(image);
+        }
+        return result;
     }
 
     static class LimitedOutput extends FilterOutputStream {

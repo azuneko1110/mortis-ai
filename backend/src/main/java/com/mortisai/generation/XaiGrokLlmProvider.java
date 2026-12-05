@@ -95,7 +95,7 @@ public class XaiGrokLlmProvider implements LlmProvider {
                 "model",
                 settings.model,
                 "input",
-                input,
+                ResponsesApiTransport.input(input),
                 "stream",
                 true,
                 "store",
