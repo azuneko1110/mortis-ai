@@ -87,6 +87,7 @@ function finishStreams(partial = false, text) {
         createdAt: now(),
         // The backend always sends this MessageResponse field; null for plain replies.
         presentation: null,
+        images: [],
       };
       messages.push(assistant);
       conversation.updatedAt = assistant.createdAt;
@@ -1159,6 +1160,7 @@ createServer(async (req, res) => {
           conversationId: id("conversations", item.conversationId),
           createdAt: at,
           presentation: null,
+          images: [],
         };
       });
       characters.push(...importedCharacters);
@@ -1299,6 +1301,7 @@ createServer(async (req, res) => {
           content: trim(body.content),
           createdAt: now(),
           presentation: null,
+          images: [],
         };
         messages.push(message);
         item.updatedAt = message.createdAt;
