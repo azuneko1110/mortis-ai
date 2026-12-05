@@ -55,7 +55,7 @@ Preflight displays the live and candidate versions and the pending SQL from the 
 
 If the backup, restore or migration fails after shutdown, writers stay stopped. Inspect the journal's maintenance phase, snapshot ID, live Flyway history and active image pair before recovery. An interruption may leave some migrations committed. Use the [checkpoint recovery procedure](backup/README.md#isolated-restore-drill) or a reviewed forward repair. After writers have started, restoring an older checkpoint can discard new writes. Application-only rollback is unavailable for a schema-changing release record.
 
-The current backend requires V23. After upgrading to V23, verify the ordered V1–V23 history and run the current restore drill on a new backup.
+The current backend requires V24. After upgrading to V24, verify the ordered V1–V24 history and run the current restore drill on a new backup.
 
 ## Manual V19 to V20 maintenance window
 
@@ -126,7 +126,7 @@ c up -d --no-deps --no-build --pull never --wait --wait-timeout 180 frontend
 /usr/bin/python3 -I "$RELEASE_TOOL" --manifest "$V20_MANIFEST" --expect-noop
 ```
 
-   Verify external HTTPS, login, existing conversations and portraits. Capture and drill a V20 backup using the matching V20 restore tool. For a subsequent upgrade to V23, follow the current schema procedure above.
+   Verify external HTTPS, login, existing conversations and portraits. Capture and drill a V20 backup using the matching V20 restore tool. For a subsequent upgrade to V24, follow the current schema procedure above.
 
 Before V20 writer startup, recovery to V19 requires restoring the verified coordinated checkpoint into clean storage, including portraits, private configuration and matching V19 image pair, then verifying V19 before serving traffic. Once a V20 writer starts, restoring that checkpoint discards subsequent changes including session/background writes. Quiesce again, preserve the V20 database and files, prefer reviewed forward recovery, and obtain explicit data-loss or reconciliation approval for point-in-time recovery. An application rollback record cannot downgrade the database.
 

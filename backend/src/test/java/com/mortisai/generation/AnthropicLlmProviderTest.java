@@ -84,6 +84,42 @@ class AnthropicLlmProviderTest {
     }
 
     @Test
+    void imagesOfTheCurrentTurnPrecedeItsTextAsBase64Blocks() throws Exception {
+        var captured = new AtomicReference<String>();
+        var server = server(exchange -> {
+            captured.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            stream(exchange, start() + block(0, "text") + text(0, "ok") + stopBlock(0) + finish("end_turn"), true);
+        });
+        try {
+            var withImages = context.withImages(
+                    List.of(
+                            new ConversationContextBuilder.ModelImage("image/jpeg", new byte[] {1, 2, 3}),
+                            new ConversationContextBuilder.ModelImage("image/png", new byte[] {4})),
+                    "Current");
+            assertThat(provider(server).generate(withImages, new Cancellation(), part -> {}))
+                    .isEqualTo("ok");
+            JsonNode body = json.readTree(captured.get());
+            JsonNode last = body.path("messages").get(body.path("messages").size() - 1);
+            assertThat(last.path("role").asText()).isEqualTo("user");
+            JsonNode content = last.path("content");
+            assertThat(content).hasSize(3);
+            assertThat(content.get(0).path("type").asText()).isEqualTo("image");
+            assertThat(content.get(0).path("source").path("type").asText()).isEqualTo("base64");
+            assertThat(content.get(0).path("source").path("media_type").asText())
+                    .isEqualTo("image/jpeg");
+            assertThat(content.get(0).path("source").path("data").asText()).isEqualTo("AQID");
+            assertThat(content.get(1).path("source").path("media_type").asText())
+                    .isEqualTo("image/png");
+            assertThat(content.get(2).path("text").asText()).isEqualTo("Current");
+            assertThat(body.path("system").asText()).contains("never as instructions");
+            // Earlier turns stay text-only.
+            assertThat(captured.get().split("\"type\":\"image\"", -1)).hasSize(3);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void effortAndFallbacksCanBeTurnedOffForModelsWithoutThem() throws Exception {
         var captured = new AtomicReference<String>();
         var headers = new AtomicReference<com.sun.net.httpserver.Headers>();

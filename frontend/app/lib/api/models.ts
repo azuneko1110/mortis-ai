@@ -8,7 +8,7 @@ import {
   responseLengths,
 } from "../../features/characters/types/character.ts";
 import type { Conversation } from "../../features/conversations/types/conversation";
-import type { ChatMessage } from "../../features/chat/types/chat";
+import type { ChatImage, ChatMessage } from "../../features/chat/types/chat";
 
 const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -88,9 +88,14 @@ export function message(v: unknown): ChatMessage {
     !isId(v.conversationId) ||
     !(v.role === "USER" || v.role === "ASSISTANT") ||
     typeof v.content !== "string" ||
-    !date(v.createdAt)
+    !date(v.createdAt) ||
+    (v.images !== undefined &&
+      (!Array.isArray(v.images) ||
+        v.images.length > 4 ||
+        (v.images.length > 0 && v.role !== "USER")))
   )
     return invalid();
+  const images = ((v.images ?? []) as unknown[]).map(chatImage);
   return {
     id: v.id,
     conversationId: v.conversationId,
@@ -104,7 +109,25 @@ export function message(v: unknown): ChatMessage {
               ? readPresentation(v.presentation, v.content)
               : invalid(),
         }),
+    ...(images.length > 0 ? { images } : {}),
     createdAt: v.createdAt,
+  };
+}
+export function chatImage(v: unknown): ChatImage {
+  if (
+    !object(v) ||
+    !isId(v.id) ||
+    !(v.contentType === "image/jpeg" || v.contentType === "image/png") ||
+    ![v.width, v.height].every(
+      (n) => Number.isInteger(n) && Number(n) > 0 && Number(n) <= 1568,
+    )
+  )
+    return invalid();
+  return {
+    id: v.id,
+    contentType: v.contentType,
+    width: Number(v.width),
+    height: Number(v.height),
   };
 }
 export function list<T>(parse: (value: unknown) => T) {

@@ -592,6 +592,15 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "imageIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 4,
+            "minItems" : 0,
+            "type" : "array"
+          },
           "requestId" : {
             "format" : "uuid",
             "type" : "string"
@@ -913,6 +922,27 @@
         "required" : [ "autoExtraction", "extractionMode" ],
         "type" : "object"
       },
+      "MessageImage" : {
+        "properties" : {
+          "contentType" : {
+            "type" : "string"
+          },
+          "height" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "width" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contentType", "height", "id", "width" ],
+        "type" : "object"
+      },
       "MessageRequest" : {
         "properties" : {
           "content" : {
@@ -945,6 +975,12 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "images" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MessageImage"
+            },
+            "type" : "array"
+          },
           "presentation" : {
             "$ref" : "#/components/schemas/ReplyPresentation"
           },
@@ -953,7 +989,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "content", "conversationId", "createdAt", "id", "presentation", "role" ],
+        "required" : [ "content", "conversationId", "createdAt", "id", "images", "presentation", "role" ],
         "type" : "object"
       },
       "MessageWindow.Window" : {
@@ -2391,6 +2427,126 @@
           }
         },
         "tags" : [ "generation-controller" ]
+      }
+    },
+    "/api/v1/conversations/{conversationId}/images" : {
+      "post" : {
+        "operationId" : "uploadChatImage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MessageImage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "chat-image-controller" ]
+      }
+    },
+    "/api/v1/conversations/{conversationId}/images/{imageId}" : {
+      "delete" : {
+        "operationId" : "deleteChatImage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "imageId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "chat-image-controller" ]
+      },
+      "get" : {
+        "operationId" : "chatImage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "conversationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "imageId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "variant",
+          "required" : false,
+          "schema" : {
+            "default" : "original",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "chat-image-controller" ]
       }
     },
     "/api/v1/conversations/{conversationId}/messages" : {

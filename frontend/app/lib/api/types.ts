@@ -11,6 +11,7 @@ export type ErrorKind =
   | "summaryConflict"
   | "stateConflict"
   | "importConflict"
+  | "imagesDisabled"
   | "configuration"
   | "authentication"
   | "providerUnavailable"

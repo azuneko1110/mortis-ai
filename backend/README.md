@@ -100,6 +100,8 @@ the backend environment, never frontend configuration or model input.
 | `SESSION_COOKIE_SECURE`                             | `true`; false requires explicit `127.0.0.1` or `::1` bind                     |
 | `CORS_ALLOWED_ORIGINS`                              | Empty; optional exact trusted origins, no wildcard                            |
 | `PORTRAIT_STORAGE_DIR`                              | `./.mortis-ai/portraits`, relative to JVM working directory                   |
+| `CHAT_IMAGE_STORAGE_DIR`                            | `./.mortis-ai/chat-images`, relative to JVM working directory                 |
+| `CHAT_IMAGES_ENABLED`                               | `true`; set `false` when the configured model cannot read images              |
 | `LLM_PROVIDER`                                      | `openai`, `xai` or `anthropic`; default `openai`, no switching between them   |
 | `OPENAI_API_KEY`, `XAI_API_KEY`                     | Empty; only the selected provider requires its key                            |
 | `OPENAI_MODEL`, `XAI_MODEL`                         | `gpt-4.1-mini`, `grok-4.7`; account/model access is operator responsibility   |
@@ -459,7 +461,7 @@ guarantees and default-disabled owner opt-in. Character State settings expose
 `basicProgressionEnabled` and `basicProgressionEffective`; the atomic versioned PUT
 accepts the optional saved preference. OFF preserves consent but vetoes progression.
 The dashboard switch and bounded post-completion chat refresh add no provider calls
-or automatic semantic evaluation. V23 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
+or automatic semantic evaluation. V24 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style, and V24 adds images in chat messages (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
 
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.
@@ -687,6 +689,25 @@ ADMIN-only `POST /portraits/cleanup` with session/CSRF processes at most twenty
 eligible rows and returns `{removed,pending}`. No periodic sweeper; unknown external
 files are not swept. Never delete objects blindly after uncertain SQL commits.
 
+### Chat images
+
+`POST /conversations/{id}/images` uploads one multipart `file` (the same static
+PNG/JPEG/WebP limits as portraits, sharing their single decoder) and returns
+`{id, contentType, width, height}`. The server re-encodes it without metadata: the long
+edge is at most 1568 px, opaque images become JPEG and transparent ones PNG, and a 384 px
+thumbnail is kept for larger images. `GET .../images/{imageId}[?variant=thumbnail]`
+reads it with a private ETag; `DELETE` removes an upload that was not sent.
+
+`POST /conversations/{id}/generate` accepts up to four `imageIds` from that conversation,
+with or without text. The new user message claims them in the same transaction; a retry
+must name the same images. Unsent uploads expire after an hour, at most eight per
+conversation. Only the images of the message being answered go to the model (OpenAI and
+xAI `input_image` data URLs, Anthropic base64 image blocks); earlier images become a short
+text note, and summaries, memory and mood evaluation see text only. Deleting a conversation
+queues its files for cleanup; exports list image metadata, not bytes. Files live in
+`CHAT_IMAGE_STORAGE_DIR` under the same storage rules as portraits; the production backup
+does not collect them yet.
+
 ### Legacy import
 
 `POST /imports/legacy` accepts the bounded version-1 browser snapshot described in
@@ -712,7 +733,7 @@ mines browser storage, deletes originals, or generates replies.
 
 ## PostgreSQL and Flyway migrations
 
-Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V23),
+Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V24),
 [db/ownership-finalization](src/main/resources/db/ownership-finalization) (V13), and
 [db/authentication](src/main/resources/db/authentication) (V14). Keep all three in
 validation. Never edit applied migrations or use Hibernate schema updates.
@@ -730,9 +751,10 @@ removed without a migration: its V16–V20 tables and the
 `character_event_invitation_turns`, which still records generation request IDs retired
 by a complete reset. V21 adds the opt-in romance columns on `character_relationships`
 and the `affection_change` progression ledger column; V22 adds `character_romance_events`
-for confessions and break-ups; V23 adds `character_relationships.romance_style`.
+for confessions and break-ups; V23 adds `character_relationships.romance_style`; V24 adds `message_images` and
+`chat_image_cleanup` for images users send in chat, and lets an image-only user message have empty text.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
-COMPLETE ownership, a valid recorded initial administrator, constraints, and V23
+COMPLETE ownership, a valid recorded initial administrator, constraints, and V24
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
 
 ### Coordinated backup and restore
@@ -816,7 +838,7 @@ java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
 hidden password confirmation; use a terminal and packaged JAR, not Maven launching.
 Backfill assigns only NULL roots to that administrator and rejects conflicting
 owners. Finalize applies V13 atomically with COMPLETE; upgrade-security applies V14.
-`upgrade-schema` applies the current application schema (V23) after ownership
+`upgrade-schema` applies the current application schema (V24) after ownership
 completion; `verify-schema` validates it without migrating. Already verified V14–V18
 installations need only these last two commands, after coordinated verified backups
 and with writers stopped. Do not repeat bootstrap/backfill or run migrations from
@@ -832,7 +854,7 @@ Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` re
 the journal, not completion safety. Recover by checking target/backups and resuming
 prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
 `verify` checks ownership through V13, `verify-security` checks V14 security, and
-`verify-schema` validates the installed V23 schema. For application releases, the
+`verify-schema` validates the installed V24 schema. For application releases, the
 release tool checks live migration history and invokes `verify-release-schema`
 from the selected backend image, with one [pinned legacy exception](../deploy/PRODUCTION_UPDATE.md#schema-evidence).
 Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
@@ -879,7 +901,7 @@ establishes contracts/persistence, not live account access or model quality.
 ## Troubleshooting and operational notes
 
 - Startup validation failure: inspect confirmed target, Flyway locations/checksums,
-  installation state and V23; use explicit maintenance, not automatic migration.
+  installation state and V24; use explicit maintenance, not automatic migration.
 - Local login does not persist: check loopback bind and local-only Secure override;
   keep HttpOnly/SameSite and production Secure. Restart to apply environment changes.
 - 403: distinguish csrf_invalid from forbidden; obtain fresh CSRF after login/logout.

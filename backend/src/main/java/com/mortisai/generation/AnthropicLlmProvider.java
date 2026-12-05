@@ -119,6 +119,8 @@ public class AnthropicLlmProvider implements LlmProvider {
                         blocks = new ArrayList<>();
                     }
                     role = turn.role();
+                    // Images precede their text, as Anthropic recommends for vision prompts.
+                    for (var image : turn.images()) blocks.add(image(image));
                     blocks.add(BetaContentBlockParam.ofText(turn.content()));
                 }
                 default -> throw new GenerationFailure("providerRequest");
@@ -146,6 +148,20 @@ public class AnthropicLlmProvider implements LlmProvider {
             builder.addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault();
         }
         return builder.build();
+    }
+
+    private static BetaContentBlockParam image(ConversationContextBuilder.ModelImage image) {
+        var type = switch (image.mediaType()) {
+            case "image/jpeg" -> com.anthropic.models.beta.messages.BetaBase64ImageSource.MediaType.IMAGE_JPEG;
+            case "image/png" -> com.anthropic.models.beta.messages.BetaBase64ImageSource.MediaType.IMAGE_PNG;
+            default -> throw new GenerationFailure("providerRequest");
+        };
+        return BetaContentBlockParam.ofImage(com.anthropic.models.beta.messages.BetaImageBlockParam.builder()
+                .source(com.anthropic.models.beta.messages.BetaBase64ImageSource.builder()
+                        .mediaType(type)
+                        .data(java.util.Base64.getEncoder().encodeToString(image.data()))
+                        .build())
+                .build());
     }
 
     private static void addMessage(

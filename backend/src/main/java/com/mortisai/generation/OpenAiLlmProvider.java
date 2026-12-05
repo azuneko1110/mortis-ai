@@ -51,7 +51,7 @@ public class OpenAiLlmProvider implements LlmProvider {
                 "model",
                 settings.model,
                 "input",
-                context.input(),
+                ResponsesApiTransport.input(context.input()),
                 "stream",
                 true,
                 "store",

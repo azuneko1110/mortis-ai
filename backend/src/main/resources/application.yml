@@ -52,6 +52,10 @@ mortis:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
   portraits:
     directory: ${PORTRAIT_STORAGE_DIR:./.mortis-ai/portraits}
+  chat-images:
+    directory: ${CHAT_IMAGE_STORAGE_DIR:./.mortis-ai/chat-images}
+    # Set false when the configured model cannot read images; the image button is then hidden.
+    enabled: ${CHAT_IMAGES_ENABLED:true}
   summary:
     recent-turns: ${SUMMARY_RECENT_TURNS:9}
     min-turns: ${SUMMARY_MIN_TURNS:4}

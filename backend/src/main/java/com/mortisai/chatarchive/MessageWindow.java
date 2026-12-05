@@ -19,9 +19,23 @@ public class MessageWindow {
     private record Anchor(UUID id, Instant createdAt) {}
 
     private final JdbcTemplate jdbc;
+    private final com.mortisai.chatimage.ChatImageStore images;
 
-    public MessageWindow(JdbcTemplate jdbc) {
+    public MessageWindow(JdbcTemplate jdbc, com.mortisai.chatimage.ChatImageStore images) {
         this.jdbc = jdbc;
+        this.images = images;
+    }
+
+    /** Adds sent images to user messages with one query per page. */
+    private List<MessageResponse> withImages(List<MessageResponse> page) {
+        var attached = images.forMessages(page.stream()
+                .filter(m -> m.role() == MessageRole.USER)
+                .map(MessageResponse::id)
+                .toList());
+        if (attached.isEmpty()) return page;
+        return page.stream()
+                .map(m -> attached.containsKey(m.id()) ? m.withImages(attached.get(m.id())) : m)
+                .toList();
     }
 
     private static final String READ = """
@@ -42,7 +56,7 @@ public class MessageWindow {
 
     public List<MessageResponse> list(UUID conversation) {
         com.mortisai.security.OwnerAccess.conversation(jdbc, conversation, false);
-        return jdbc.query(READ + " ORDER BY m.created_at,m.id", MAP, conversation);
+        return withImages(jdbc.query(READ + " ORDER BY m.created_at,m.id", MAP, conversation));
     }
 
     public Window get(UUID conversation, UUID target, UUID before, UUID after) {
@@ -74,7 +88,7 @@ public class MessageWindow {
             } else result.addAll(query(conversation, pivot, ">", 100));
         }
         return new Window(
-                List.copyOf(result),
+                withImages(List.copyOf(result)),
                 !result.isEmpty() && exists(conversation, result.getFirst(), "<"),
                 !result.isEmpty() && exists(conversation, result.getLast(), ">"));
     }

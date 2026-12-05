@@ -52,6 +52,8 @@ public class ChatGenerationService {
     private final GenerationStore store;
     private final ConversationRepository conversations;
     private final AccountSessions accounts;
+    /** Null only in unit tests that wire the service by hand. */
+    private final com.mortisai.chatimage.ChatImageService images;
 
     public ChatGenerationService(
             LlmProvider provider,
@@ -64,6 +66,34 @@ public class ChatGenerationService {
             LoreContextBuilder lore,
             AccountSessions accounts,
             GenerationLimits limits) {
+        this(
+                provider,
+                store,
+                conversations,
+                memoryWorker,
+                stateWorker,
+                retrieval,
+                summaries,
+                lore,
+                accounts,
+                limits,
+                null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ChatGenerationService(
+            LlmProvider provider,
+            GenerationStore store,
+            ConversationRepository conversations,
+            MemoryExtractionWorker memoryWorker,
+            StateEvaluationWorker stateWorker,
+            MemoryRetrievalService retrieval,
+            ConversationSummaryContextBuilder summaries,
+            LoreContextBuilder lore,
+            AccountSessions accounts,
+            GenerationLimits limits,
+            com.mortisai.chatimage.ChatImageService images) {
+        this.images = images;
         this.accounts = accounts;
         this.lore = lore;
         this.summaries = summaries;
@@ -89,6 +119,13 @@ public class ChatGenerationService {
     }
 
     public SseEmitter start(UUID conversationId, UUID requestId, String content, boolean confession) {
+        return start(conversationId, requestId, content, confession, List.of());
+    }
+
+    public SseEmitter start(
+            UUID conversationId, UUID requestId, String content, boolean confession, List<UUID> imageIds) {
+        if (!imageIds.isEmpty() && (images == null || !images.enabled()))
+            throw new com.mortisai.chatimage.ChatImagesDisabled();
         if (!conversations.existsByIdAndOwnerId(conversationId, CurrentUser.id()))
             throw new ResourceNotFoundException("Conversation");
         provider.checkConfiguration();
@@ -105,7 +142,7 @@ public class ChatGenerationService {
         s.emitter.onTimeout(() -> s.stop("timeout"));
         s.emitter.onError(error -> s.stop("cancelled"));
         try {
-            workers.execute(CurrentUser.task(() -> run(s, content, confession)));
+            workers.execute(CurrentUser.task(() -> run(s, content, confession, List.copyOf(imageIds))));
         } catch (RejectedExecutionException e) {
             s.permit.close();
             active.remove(conversationId, s);
@@ -129,12 +166,14 @@ public class ChatGenerationService {
         }
     }
 
-    private void run(Session s, String content, boolean confession) {
+    private void run(Session s, String content, boolean confession, List<UUID> imageIds) {
         ScheduledFuture<?> deadline = null;
         try {
             accounts.verify(s.actor);
             if (s.cancellation.isCancelled()) return;
-            var start = store.begin(s.conversationId, s.requestId, content, confession);
+            var start = imageIds.isEmpty()
+                    ? store.begin(s.conversationId, s.requestId, content, confession)
+                    : store.begin(s.conversationId, s.requestId, content, confession, imageIds);
             s.user = start.user();
             String mode = start.assistant() == null
                     ? (start.characterId() == null ? "generic" : "character")
@@ -162,6 +201,13 @@ public class ChatGenerationService {
             var context = summaries.enrich(s.conversationId, s.user, start.context(), start.characterId() != null);
             context = retrieval.retrieve(start.characterId(), content, context, s.cancellation);
             context = lore.enrich(start.characterId(), content, context, s.cancellation);
+            if (!s.user.images().isEmpty()) {
+                // Read after the begin transaction; only this message's images are sent, never earlier ones.
+                var shown = images.forModel(s.conversationId, s.user.id()).stream()
+                        .map(i -> new ConversationContextBuilder.ModelImage(i.contentType(), i.bytes()))
+                        .toList();
+                context = context.withImages(shown, content);
+            }
             if (s.cancellation.isCancelled()) throw new GenerationFailure("cancelled");
             var stream = new ReplyPresentationStream(start.characterId() != null);
             String text = provider.generate(

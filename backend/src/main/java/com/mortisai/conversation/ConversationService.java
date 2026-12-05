@@ -19,11 +19,17 @@ public class ConversationService {
     private final ConversationRepository repository;
     private final CharacterRepository characters;
     private final Clock clock;
+    private final com.mortisai.chatimage.ChatImageStore images;
 
-    public ConversationService(ConversationRepository repository, CharacterRepository characters, Clock clock) {
+    public ConversationService(
+            ConversationRepository repository,
+            CharacterRepository characters,
+            Clock clock,
+            com.mortisai.chatimage.ChatImageStore images) {
         this.repository = repository;
         this.characters = characters;
         this.clock = clock;
+        this.images = images;
     }
 
     public List<ConversationResponse> list() {
@@ -60,8 +66,10 @@ public class ConversationService {
 
     @Transactional
     public void delete(UUID id) {
-        // PostgreSQL cascades message deletion in this transaction.
-        repository.delete(findLocked(id));
+        var conversation = findLocked(id);
+        // Queue image files first; PostgreSQL cascades the messages and image rows in this transaction.
+        images.deletingConversation(id);
+        repository.delete(conversation);
     }
 
     private Conversation findLocked(UUID id) {

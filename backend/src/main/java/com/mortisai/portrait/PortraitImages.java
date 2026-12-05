@@ -23,9 +23,28 @@ public class PortraitImages {
     }
 
     public Image validate(MultipartFile upload) {
+        return decode(upload, normalized -> {
+            var bytesOut = new LimitedOutput();
+            if (!ImageIO.write(normalized, "png", bytesOut)) throw invalid();
+            return new Image(
+                    bytesOut.toByteArray(), normalized.getWidth(), normalized.getHeight(), thumbnail(normalized));
+        });
+    }
+
+    /** Receives the validated, metadata-free ARGB pixels; the image is flushed after it returns. */
+    @FunctionalInterface
+    public interface Normalized<T> {
+        T use(BufferedImage normalized) throws IOException;
+    }
+
+    /**
+     * Validates a static PNG, JPEG or WebP upload and hands its decoded pixels to {@code use}. Uploads share one
+     * decoding slot, which bounds the memory of full-size decodes across portraits and chat images.
+     */
+    public <T> T decode(MultipartFile upload, Normalized<T> use) {
         if (upload == null || upload.isEmpty() || upload.getSize() > MAX_UPLOAD) throw invalid();
         if (!decoding.tryAcquire())
-            throw new InvalidReferenceException("Another portrait is being processed. Try again shortly.");
+            throw new InvalidReferenceException("Another image is being processed. Try again shortly.");
         try (var stream = upload.getInputStream()) {
             byte[] bytes = stream.readNBytes(MAX_UPLOAD + 1);
             if (bytes.length < 12 || bytes.length > MAX_UPLOAD) throw invalid();
@@ -67,9 +86,7 @@ public class PortraitImages {
                     }
                     if (format.equals("WebP")) restoreRawWebpAlpha(bytes, normalized);
                     try {
-                        var bytesOut = new LimitedOutput();
-                        if (!ImageIO.write(normalized, "png", bytesOut)) throw invalid();
-                        return new Image(bytesOut.toByteArray(), width, height, thumbnail(normalized));
+                        return use.use(normalized);
                     } finally {
                         normalized.flush();
                     }

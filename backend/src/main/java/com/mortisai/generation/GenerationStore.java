@@ -69,6 +69,8 @@ public class GenerationStore {
     private final LlmSettings settings;
     private final com.mortisai.memory.MemoryService memories;
     private final com.mortisai.characterstate.CharacterStateService states;
+    /** Null only in unit tests that wire the store by hand; image messages are then refused. */
+    private final com.mortisai.chatimage.ChatImageStore images;
 
     public GenerationStore(
             ConversationRepository conversations,
@@ -82,6 +84,36 @@ public class GenerationStore {
             com.mortisai.characterstate.CharacterStateService states,
             com.mortisai.progression.ProgressionScope progression,
             com.mortisai.progression.ConversationProgressionStore progressionStore) {
+        this(
+                conversations,
+                characters,
+                messages,
+                service,
+                jdbc,
+                builder,
+                settings,
+                memories,
+                states,
+                progression,
+                progressionStore,
+                null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public GenerationStore(
+            ConversationRepository conversations,
+            CharacterRepository characters,
+            MessageRepository messages,
+            MessageService service,
+            JdbcTemplate jdbc,
+            ConversationContextBuilder builder,
+            LlmSettings settings,
+            com.mortisai.memory.MemoryService memories,
+            com.mortisai.characterstate.CharacterStateService states,
+            com.mortisai.progression.ProgressionScope progression,
+            com.mortisai.progression.ConversationProgressionStore progressionStore,
+            com.mortisai.chatimage.ChatImageStore images) {
+        this.images = images;
         this.progression = progression;
         this.progressionStore = progressionStore;
         this.conversations = conversations;
@@ -107,6 +139,21 @@ public class GenerationStore {
      */
     @Transactional
     public Start begin(UUID conversationId, UUID requestId, String content, boolean confession) {
+        return begin(conversationId, requestId, content, confession, List.of());
+    }
+
+    private Map<UUID, List<com.mortisai.message.dto.MessageImage>> imagesOf(Collection<UUID> messageIds) {
+        return images == null ? Map.of() : images.forMessages(messageIds);
+    }
+
+    /**
+     * As above, with images uploaded to this conversation. A new message claims them in the same transaction; a retry
+     * must name the images its message already has.
+     */
+    @Transactional
+    public Start begin(UUID conversationId, UUID requestId, String content, boolean confession, List<UUID> imageIds) {
+        if (content.isBlank() && imageIds.isEmpty()) throw new GenerationFailure("validation");
+        if (!imageIds.isEmpty() && (images == null || confession)) throw new GenerationFailure("validation");
         var conversation = lockConversation(conversationId);
         CharacterState.ConfessionOutcome outcome = null;
         var previous = jdbc.queryForList("SELECT * FROM chat_generations WHERE request_id=?", requestId);
@@ -117,7 +164,12 @@ public class GenerationStore {
             var stored = messages.findById((UUID) row.get("user_message_id"))
                     .orElseThrow(() -> new GenerationFailure("stale"));
             if (!stored.getContent().equals(content)) throw new GenerationFailure("validation");
-            user = MessageResponse.from(stored);
+            var sent = imagesOf(List.of(stored.getId())).getOrDefault(stored.getId(), List.of());
+            if (!sent.stream()
+                    .map(com.mortisai.message.dto.MessageImage::id)
+                    .toList()
+                    .equals(imageIds)) throw new GenerationFailure("validation");
+            user = MessageResponse.from(stored).withImages(sent);
             if ("completed".equals(row.get("status"))) {
                 UUID assistant = (UUID) row.get("assistant_message_id");
                 if (assistant == null) throw new GenerationFailure("stale");
@@ -156,6 +208,13 @@ public class GenerationStore {
             }
             user = service.create(conversationId, new MessageRequest(MessageRole.USER, content));
             messages.flush();
+            if (!imageIds.isEmpty()) {
+                try {
+                    user = user.withImages(images.attach(conversationId, user.id(), imageIds));
+                } catch (com.mortisai.common.exception.InvalidReferenceException unavailable) {
+                    throw new GenerationFailure("validation");
+                }
+            }
             jdbc.update(
                     "INSERT INTO chat_generations(request_id,conversation_id,user_message_id,status,progression_character_id,progression_owner_id,progression_epoch,progression_revision,progression_policy,progression_enabled) VALUES (?,?,?,'running',?,?,?,?,?,?)",
                     requestId,
@@ -181,7 +240,13 @@ public class GenerationStore {
                         .orElse(null);
         if (character != null && !previous.isEmpty() && previous.getFirst().get("progression_character_id") == null)
             progression.recordDisabledRetryScope(requestId, character.getId(), com.mortisai.security.CurrentUser.id());
-        var history = recent.stream().map(MessageResponse::from).toList();
+        var attached = imagesOf(recent.stream()
+                .filter(m -> m.getRole() == MessageRole.USER)
+                .map(Message::getId)
+                .toList());
+        var history = recent.stream()
+                .map(m -> MessageResponse.from(m).withImages(attached.getOrDefault(m.getId(), List.of())))
+                .toList();
         var context = character == null
                 ? builder.build(null, history)
                 : builder.build(

@@ -436,6 +436,8 @@ class BackupTests(unittest.TestCase):
             if "information_schema.tables" in sql:
                 self.assertIn("'character_event_scenes'", sql)
                 self.assertIn("'character_romance_events'", sql)
+                self.assertIn("'message_images'", sql)
+                self.assertIn("'chat_image_cleanup'", sql)
                 return [str(len(restore.REQUIRED_TABLES))]
             if "information_schema.columns" in sql:
                 for column in ("attempt_id", "scene", "outcomes", "recall"):

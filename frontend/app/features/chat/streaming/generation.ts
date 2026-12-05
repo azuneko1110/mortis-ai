@@ -35,6 +35,7 @@ export async function generate(
   receive: (event: GenerationEvent) => void | Promise<void>,
   csrfToken: string,
   confession = false,
+  imageIds: readonly string[] = [],
 ) {
   if (!csrfToken?.trim()) throw new GenerationError("csrfInvalid");
   let response: Response;
@@ -50,6 +51,7 @@ export async function generate(
         requestId,
         content,
         ...(confession ? { confession: true } : {}),
+        ...(imageIds.length > 0 ? { imageIds } : {}),
       }),
       signal,
     });

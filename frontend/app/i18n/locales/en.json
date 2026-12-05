@@ -61,6 +61,19 @@
       "hint": "Confession mode is on: this message is sent to {{name}} as a confession. The answer depends on your current relationship.",
       "placeholder": "Write what you want to tell {{name}}…",
       "send": "Send confession"
+    },
+    "images": {
+      "attach": "Attach images",
+      "remove": "Remove image {{index}}",
+      "uploading": "Uploading image…",
+      "attached": "Attached images",
+      "sent": "Image {{index}} you sent",
+      "open": "Open image {{index}} at full size",
+      "limit": "You can attach up to {{count}} images per message.",
+      "type": "Choose a PNG, JPEG or WebP image.",
+      "size": "Images must be 5 MB or smaller after resizing.",
+      "failed": "The image could not be uploaded. Try another image.",
+      "confession": "Images cannot be sent with a confession."
     }
   },
   "errors": {
@@ -240,7 +253,8 @@
     "loreConflict": "This lore entry changed. Reload before saving or deleting.",
     "unauthenticated": "Your session has expired. Please sign in again.",
     "forbidden": "You do not have permission to perform this action.",
-    "csrfInvalid": "The security token is invalid or expired. Reload the page before trying again."
+    "csrfInvalid": "The security token is invalid or expired. Reload the page before trying again.",
+    "imagesDisabled": "Sending images is turned off because the configured model cannot read them."
   },
   "legacyImport": {
     "title": "Import legacy browser data",

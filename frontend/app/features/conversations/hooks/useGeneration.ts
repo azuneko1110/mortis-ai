@@ -66,7 +66,12 @@ export function useGeneration({
   const tokens = useRef(
     new Map<
       string,
-      { requestId: string; content: string; confession: boolean }
+      {
+        requestId: string;
+        content: string;
+        confession: boolean;
+        imageIds: string[];
+      }
     >(),
   );
   const pending = useRef(new Map<string, AbortController>());
@@ -177,12 +182,13 @@ export function useGeneration({
     content: string,
     target: string,
     confession = false,
+    imageIds: readonly string[] = [],
   ): Promise<boolean> {
     if (
       !isLive() ||
       logout?.busy ||
       !ready ||
-      !content.trim() ||
+      (!content.trim() && imageIds.length === 0) ||
       retired.current.has(target) ||
       pending.current.has(target) ||
       stopping.current.has(target)
@@ -220,12 +226,14 @@ export function useGeneration({
     const previous = tokens.current.get(target);
     // A retry keeps its request and confession flag; the server reuses the decided outcome.
     const token =
-      previous?.content === content.trim()
+      previous?.content === content.trim() &&
+      previous.imageIds.join() === imageIds.join()
         ? previous
         : {
             requestId: crypto.randomUUID(),
             content: content.trim(),
             confession,
+            imageIds: [...imageIds],
           };
     tokens.current.set(target, token);
     setResponding((items) => [...new Set([...items, target])]);
@@ -370,6 +378,7 @@ export function useGeneration({
             },
             csrfToken,
             token.confession,
+            token.imageIds,
           );
         } catch (error) {
           if (isLive() && !signal.aborted)
@@ -410,7 +419,7 @@ export function useGeneration({
   function retryGeneration(id: string) {
     const token = tokens.current.get(id);
     if (token && isLive() && !stopping.current.has(id))
-      void sendMessage(token.content, id, token.confession);
+      void sendMessage(token.content, id, token.confession, token.imageIds);
   }
   return {
     isLive,

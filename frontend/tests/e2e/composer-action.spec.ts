@@ -46,6 +46,11 @@ async function exerciseResize(page: Page) {
   await expect
     .poll(async () => (await field.boundingBox())!.height)
     .toBe(singleLineHeight);
+  // A placeholder too long for a narrow field is truncated, not wrapped.
+  await page.setViewportSize({ width: 240, height: 600 });
+  await expect
+    .poll(async () => (await field.boundingBox())!.height)
+    .toBe(singleLineHeight);
   await expect(send).toBeDisabled();
 }
 
@@ -64,7 +69,8 @@ for (const [width, theme] of [
       name: "Message composer",
       exact: true,
     });
-    const button = composer.getByRole("button");
+    // The unified Send/Stop control; the image picker is a separate button.
+    const button = composer.locator("button.chat-send");
     await expect(button).toHaveCount(1);
     await expect(button).toHaveAccessibleName("Send message");
     await expect(button).toBeDisabled();
@@ -132,7 +138,8 @@ for (const [width, theme] of [
     await finishReply(page);
     await expect(button).toHaveAccessibleName("Send message");
     await expect(button).toBeDisabled();
-    await expect(composer.getByRole("button")).toHaveCount(1);
+    await expect(composer.locator("button.chat-send")).toHaveCount(1);
+    await expect(composer.getByRole("button")).toHaveCount(2);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -148,7 +155,7 @@ test("unified control uses Chinese labels and restores Send after Stop failure",
   const textbox = page.getByRole("textbox", { name: "你的消息", exact: true });
   const button = page
     .getByRole("form", { name: "消息输入区", exact: true })
-    .getByRole("button");
+    .locator("button.chat-send");
   await textbox.fill("你好");
   await expect(button).toHaveAccessibleName("发送消息");
   await button.click();

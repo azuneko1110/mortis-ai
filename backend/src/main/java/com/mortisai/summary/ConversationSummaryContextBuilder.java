@@ -39,13 +39,14 @@ public class ConversationSummaryContextBuilder {
             for (var turn : turns) {
                 if (slots < 2) break;
                 String assistant = CharacterHistoryText.forTurn(turn.assistant(), characterChat);
-                int length = turn.user().content().length() + assistant.length();
+                String user = ConversationContextBuilder.userText(
+                        turn.user().content(), turn.user().images().size());
+                int length = user.length() + assistant.length();
                 if (length > remaining) break;
                 remaining -= length;
                 slots -= 2;
                 recent.addFirst(new ConversationContextBuilder.Turn("assistant", assistant));
-                recent.addFirst(
-                        new ConversationContextBuilder.Turn("user", turn.user().content()));
+                recent.addFirst(new ConversationContextBuilder.Turn("user", user));
             }
             recent.add(new ConversationContextBuilder.Turn("user", current.content()));
             return fallback.withHistoryAndSummary(recent, text);
