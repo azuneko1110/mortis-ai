@@ -43,7 +43,7 @@ can decay on read without changing the stored emotion, version or timestamp.
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Manual adjustment       | The owner saves a versioned state edit. Scores, mood and stage changes are validated, including stage-transition rules.                                                                  |
 | Basic progression       | With separate owner opt-in, eligible completed turns can earn Familiarity and Trust under deterministic rules. Scoring runs without a provider call and preserves mood. OFF pauses it. |
-| LLM-assisted evaluation | The owner explicitly requests a paid evaluation in saved LLM_ASSISTED mode. A validated proposal may adjust scores and mood. Ordinary chat completion never schedules semantic evaluation. |
+| LLM-assisted evaluation | In saved LLM_ASSISTED mode, a paid evaluation starts after a completed turn once three new completed turns exist; the owner can also request one. A validated proposal may adjust scores and mood. Mood follows the turns' emotional tone, grounded in one exact quote, at most 40 intensity per evaluation. |
 
 After a basic-progression credit or an applied LLM-assisted proposal, the stage
 advances one step when the new scores meet the next stage's minimum (10/5

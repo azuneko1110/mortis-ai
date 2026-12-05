@@ -629,9 +629,20 @@ class SecurityIT {
             assertThat(relationship.path("trust").asInt()).isZero();
             assertThat(relationship.path("stage").asText()).isEqualTo("STRANGER");
         }
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluations", Integer.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM character_state_evaluations WHERE character_id=?",
+                        Integer.class,
+                        adminCharacter))
                 .isZero();
-        assertThat(provider.calls).hasValue(3);
+        // The member's own opted-in character evaluates automatically after its three turns; wait for that
+        // background job (the fake provider rejects extraction) before counting provider calls.
+        String settled =
+                "SELECT count(*) FROM character_state_evaluations WHERE character_id=? AND status NOT IN ('queued','running')";
+        for (int i = 0; i < 200 && jdbc.queryForObject(settled, Integer.class, memberCharacter) < 1; i++)
+            Thread.sleep(10);
+        assertThat(jdbc.queryForObject(settled, Integer.class, memberCharacter)).isEqualTo(1);
+        // Three replies, plus at most one extraction for the member's own evaluation; none for the admin's.
+        assertThat(provider.calls.get()).isBetween(3, 4);
     }
 
     @Test

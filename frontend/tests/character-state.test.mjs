@@ -216,6 +216,48 @@ test("disabled or OFF-paused settings stop after one read", async () => {
     assert.equal(reads, 1);
   }
 });
+test("LLM-assisted mode keeps reading until an evaluation changes the mood", async () => {
+  const llm = {
+    ...sample,
+    settings: { ...sample.settings, mode: "LLM_ASSISTED" },
+  };
+  const moved = {
+    ...llm,
+    emotion: {
+      ...llm.emotion,
+      mood: "HAPPY",
+      intensity: 30,
+      version: llm.emotion.version + 1,
+    },
+  };
+  const values = [llm, llm, llm, moved, moved];
+  const waits = [];
+  let reads = 0;
+  await refreshCompletedTurn({
+    characterId: sample.characterId,
+    signal: new AbortController().signal,
+    read: async () => values[reads++],
+    publish: () => {},
+    wait: async (ms) => {
+      waits.push(ms);
+    },
+  });
+  assert.equal(reads, 4);
+  assert.deepEqual(waits, [1500, 2500, 4000]);
+  reads = 0;
+  waits.length = 0;
+  await refreshCompletedTurn({
+    characterId: sample.characterId,
+    signal: new AbortController().signal,
+    read: async () => (reads++, llm),
+    publish: () => {},
+    wait: async (ms) => {
+      waits.push(ms);
+    },
+  });
+  assert.equal(reads, 6);
+  assert.deepEqual(waits, [1500, 2500, 4000, 6000, 8000]);
+});
 test("aborts, foreign character reads and failed reads never publish fabricated progress", async () => {
   for (const kind of ["abort", "foreign", "failure"]) {
     const scope = new AbortController();

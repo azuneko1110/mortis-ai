@@ -40,8 +40,9 @@ class CharacterStateTest {
         var at = Instant.parse("2026-11-14T00:00:00Z");
         var emotion = new Emotion(Mood.HAPPY, 25, at, 7);
         assertThat(decay(emotion, at.plusSeconds(1799)).intensity()).isEqualTo(25);
-        assertThat(decay(emotion, at.plusSeconds(1800)).intensity()).isEqualTo(15);
-        assertThat(decay(emotion, at.plusSeconds(5400))).isEqualTo(new Emotion(Mood.NEUTRAL, 0, at, 7));
+        assertThat(decay(emotion, at.plusSeconds(1800)).intensity()).isEqualTo(20);
+        assertThat(decay(emotion, at.plusSeconds(5400)).intensity()).isEqualTo(10);
+        assertThat(decay(emotion, at.plusSeconds(9000))).isEqualTo(new Emotion(Mood.NEUTRAL, 0, at, 7));
         assertThat(emotion.intensity()).isEqualTo(25);
         assertThat(decay(emotion, at.minusSeconds(600))).isEqualTo(emotion);
     }

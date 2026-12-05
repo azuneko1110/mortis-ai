@@ -45,6 +45,20 @@ public class StateEvaluationStore {
         return rows.getFirst();
     }
 
+    /**
+     * The conversation's character when an automatic evaluation should start now: saved LLM_ASSISTED mode, no
+     * evaluation in flight and at least three completed turns not yet evaluated.
+     */
+    public Optional<UUID> autoCandidate(UUID conversation) {
+        return jdbc
+                .query(
+                        "SELECT c.character_id FROM conversations c JOIN character_state_settings s ON s.character_id=c.character_id WHERE c.id=? AND s.mode='LLM_ASSISTED' AND NOT EXISTS (SELECT 1 FROM character_state_evaluations e WHERE e.character_id=c.character_id AND e.status IN ('queued','running')) AND (SELECT count(*) FROM chat_generations g JOIN conversations gc ON gc.id=g.conversation_id JOIN messages m ON m.id=g.user_message_id LEFT JOIN character_state_evaluation_turns t ON t.request_id=g.request_id WHERE gc.character_id=c.character_id AND g.status='completed' AND g.assistant_message_id IS NOT NULL AND m.created_at>=s.enabled_at AND t.request_id IS NULL)>=3",
+                        (rs, n) -> rs.getObject(1, UUID.class),
+                        conversation)
+                .stream()
+                .findFirst();
+    }
+
     @Transactional
     public Job prepare(UUID character, UUID id) {
         states.require(character, true);
@@ -90,6 +104,12 @@ public class StateEvaluationStore {
                 && updated.equals(job.get("personality_updated_at"));
     }
 
+    /** Reserved source turns still present: deleting a source conversation removes its reservation. */
+    private int reserved(UUID id) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM character_state_evaluation_turns WHERE evaluation_id=?", Integer.class, id);
+    }
+
     private static String clip(String text) {
         int end = Math.min(700, text.length());
         if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) end--;
@@ -126,8 +146,9 @@ public class StateEvaluationStore {
             stale(id);
             return null;
         }
+        // Turns with private-looking text are never sent; evaluate the rest, as long as one remains.
         var turns = sources(character, id);
-        if (turns.size() != 3) {
+        if (reserved(id) != 3 || turns.isEmpty()) {
             fail(id);
             return null;
         }
@@ -148,7 +169,7 @@ public class StateEvaluationStore {
         if (rows.isEmpty() || !"running".equals(rows.getFirst().get("status"))) return;
         var current = states.get(character);
         var turns = sources(character, id);
-        if (!matches(character, rows.getFirst(), current) || turns.size() != 3) {
+        if (!matches(character, rows.getFirst(), current) || reserved(id) != 3 || turns.isEmpty()) {
             stale(id);
             return;
         }

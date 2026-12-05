@@ -54,6 +54,20 @@ public class StateEvaluationWorker {
         return store.get(character, id);
     }
 
+    /**
+     * Starts an evaluation after a completed turn once the conversation's character has three new turns in saved
+     * LLM_ASSISTED mode. Best effort: it never affects the reply.
+     */
+    public void afterTurn(UUID conversation) {
+        try {
+            store.autoCandidate(conversation).ifPresent(character -> submit(character, UUID.randomUUID()));
+        } catch (RuntimeException e) {
+            log.debug(
+                    "Automatic character state evaluation skipped ({})",
+                    e.getClass().getSimpleName());
+        }
+    }
+
     private void run(UUID character, UUID id) {
         var cancellation = new Cancellation();
         ScheduledFuture<?> deadline = null;

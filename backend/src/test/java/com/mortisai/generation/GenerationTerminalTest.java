@@ -109,6 +109,7 @@ class GenerationTerminalTest {
                     store,
                     mock(ConversationRepository.class),
                     mock(com.mortisai.memory.MemoryExtractionWorker.class),
+                    mock(com.mortisai.characterstate.StateEvaluationWorker.class),
                     mock(com.mortisai.memory.MemoryRetrievalService.class),
                     mock(com.mortisai.summary.ConversationSummaryContextBuilder.class),
                     mock(com.mortisai.lore.LoreContextBuilder.class),

@@ -1,5 +1,6 @@
 package com.mortisai.generation;
 
+import com.mortisai.characterstate.StateEvaluationWorker;
 import com.mortisai.common.exception.ResourceNotFoundException;
 import com.mortisai.conversation.ConversationRepository;
 import com.mortisai.lore.LoreContextBuilder;
@@ -47,6 +48,7 @@ public class ChatGenerationService {
     private final ConversationSummaryContextBuilder summaries;
     private final MemoryRetrievalService retrieval;
     private final MemoryExtractionWorker memoryWorker;
+    private final StateEvaluationWorker stateWorker;
     private final GenerationStore store;
     private final ConversationRepository conversations;
     private final AccountSessions accounts;
@@ -56,6 +58,7 @@ public class ChatGenerationService {
             GenerationStore store,
             ConversationRepository conversations,
             MemoryExtractionWorker memoryWorker,
+            StateEvaluationWorker stateWorker,
             MemoryRetrievalService retrieval,
             ConversationSummaryContextBuilder summaries,
             LoreContextBuilder lore,
@@ -66,6 +69,7 @@ public class ChatGenerationService {
         this.summaries = summaries;
         this.retrieval = retrieval;
         this.memoryWorker = memoryWorker;
+        this.stateWorker = stateWorker;
         this.provider = provider;
         this.store = store;
         this.conversations = conversations;
@@ -317,6 +321,7 @@ public class ChatGenerationService {
                 completeEvent(assistant);
             } finally {
                 memoryWorker.submit(requestId);
+                stateWorker.afterTurn(conversationId);
             }
         }
 
