@@ -91,7 +91,11 @@ export function ChatInput({
     if (!element) return;
     const resize = () => {
       element.style.height = "0px";
-      element.style.height = `${Math.min(160, Math.max(24, element.scrollHeight))}px`;
+      // Chromium counts a wrapped placeholder in scrollHeight; an empty field
+      // stays one line and the placeholder is truncated instead.
+      element.style.height = element.value
+        ? `${Math.min(160, Math.max(24, element.scrollHeight))}px`
+        : "24px";
     };
     resize();
     let width = element.clientWidth;
@@ -287,7 +291,7 @@ export function ChatInput({
                 ? t("chat.characterPlaceholder", { name: characterName })
                 : t("chat.placeholder")
           }
-          className="my-1.5 block max-h-40 min-h-6 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-0 text-base leading-6 text-ink placeholder:text-muted"
+          className="my-1.5 block max-h-40 min-h-6 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-0 text-base leading-6 text-ink placeholder:truncate placeholder:text-muted"
         />
         {imagesEnabled && (
           <>

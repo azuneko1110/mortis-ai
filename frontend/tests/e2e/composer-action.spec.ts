@@ -46,6 +46,11 @@ async function exerciseResize(page: Page) {
   await expect
     .poll(async () => (await field.boundingBox())!.height)
     .toBe(singleLineHeight);
+  // A placeholder too long for a narrow field is truncated, not wrapped.
+  await page.setViewportSize({ width: 240, height: 600 });
+  await expect
+    .poll(async () => (await field.boundingBox())!.height)
+    .toBe(singleLineHeight);
   await expect(send).toBeDisabled();
 }
 
