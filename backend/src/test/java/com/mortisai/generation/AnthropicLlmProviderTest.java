@@ -156,7 +156,10 @@ class AnthropicLlmProviderTest {
         var mood = (Map<String, Object>) properties.get("mood");
         assertThat(mood).containsKey("enum").doesNotContainKey("description");
         assertThat(schema.get("required"))
-                .isEqualTo(List.of("familiarityDelta", "trustDelta", "mood", "intensity", "evidence"));
+                .isEqualTo(List.of("familiarityDelta", "trustDelta", "mood", "intensity", "evidence", "moodEvidence"));
+        @SuppressWarnings("unchecked")
+        var moodEvidence = (Map<String, Object>) properties.get("moodEvidence");
+        assertThat(moodEvidence).doesNotContainKey("maxItems").containsEntry("description", "{maxItems: 1}");
     }
 
     @Test

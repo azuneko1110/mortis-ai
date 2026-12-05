@@ -396,7 +396,7 @@
     "confirmReset": "Confirm reset",
     "stageHelp": "Relationship Stage advances one step when automatic score changes reach the next stage’s minimums. Manual selection is an advanced management override and follows the same minimums.",
     "decayHelp": "Neutral requires intensity 0; other moods require 1–100. Intensity decreases by 10 for each elapsed 30 minutes, calculated on reads with no background timer. Refresh to see the current value.",
-    "costHelp": "Manual is the default. Once LLM assisted is saved, an evaluation runs automatically after every three new completed turns (you can also start one here). Each evaluation is one additional paid request that sends stable personality, current state, and up to three filtered user/assistant excerpts (700 characters each per side) to the selected chat provider. Mood follows the emotional tone of those turns; failed evaluations are not retried.",
+    "costHelp": "Manual is the default. Once LLM assisted is saved, an evaluation runs automatically after every three new completed turns (you can also start one here). One additional paid request per evaluation sends stable personality, current state, and up to three filtered user/assistant excerpts (700 characters each per side) to the selected chat provider. Mood follows the emotional tone of those turns; failed evaluations are not retried.",
     "stages": {
       "STRANGER": "Stranger",
       "ACQUAINTANCE": "Acquaintance",
