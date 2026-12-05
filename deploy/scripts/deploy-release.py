@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Operator-invoked, application-only Mortis release. No third-party dependencies."""
+"""Operator-invoked Mortis release with optional coordinated database migration."""
 import argparse
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
@@ -228,7 +228,7 @@ class Host:
                 f"{svc} platform, digest, source or commit mismatch")
         return {"ref": ref, "commit": revision}, image["Id"]
 
-    def snapshot(self, model):
+    def snapshot(self, model, stopped_writers=False):
         require(model["name"] == ProductionTarget.project and set(model["services"]) == {*SERVICES, "installer"},
                 "Unexpected production Compose model")
         services = model["services"]
@@ -244,8 +244,11 @@ class Host:
         pair = {}
         for svc, row in rows.items():
             state, config = row["State"], row["Config"]
-            require(state["Status"] == "running" and (svc == "caddy" or state.get("Health", {}).get("Status") == "healthy"),
-                    f"{svc} is not ready")
+            if stopped_writers and svc in APPS:
+                require(state["Status"] == "exited", f"{svc} must remain stopped")
+            else:
+                require(state["Status"] == "running" and (svc == "caddy" or state.get("Health", {}).get("Status") == "healthy"),
+                        f"{svc} is not ready")
             require(config["Labels"].get("com.docker.compose.config-hash") == hashes[svc]
                     and config["Image"] == services[svc]["image"], f"{svc} has configuration drift")
             live_env = dict(value.split("=", 1) for value in config["Env"])
@@ -273,7 +276,8 @@ class Host:
                     and network["Labels"].get("com.docker.compose.network") == name,
                     f"Unexpected {name} network identity")
             if name == "database":
-                require(set(network["Containers"]) == {rows[s]["Id"] for s in ("postgres", "backend")},
+                peers = ("postgres",) if stopped_writers else ("postgres", "backend")
+                require(set(network["Containers"]) == {rows[s]["Id"] for s in peers},
                         "Unexpected peers on the production database network")
         return pair, {s: (r["Id"], r["State"]["StartedAt"], r["RestartCount"]) for s, r in rows.items()}
 
@@ -284,12 +288,18 @@ class Host:
     def schema(self, backend):
         # This additional live gate also protects the reviewed pre-Phase-1 V19 installer.
         legacy = backend == {"ref": ProductionTarget.legacy_backend, "commit": ProductionTarget.legacy_revision}
-        version = 19 if legacy else 23
+        # The selected image enforces its own target and all checksums. The old V19
+        # installer only validates to its target, so it still needs an exact live pin.
+        version = 19 if legacy else "(SELECT count(*)::int FROM public.flyway_schema_history)"
         result = self.compose("exec", "-T", "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=15000",
                               "postgres", "sh", "-ec", ProductionTarget.psql_command,
                               stdin=ProductionTarget.schema_sql.format(version=version), stage="read live PostgreSQL/Flyway history")
-        require(result == "t", f"Expected complete PG17 public V1-V{version} history; manual schema review required")
+        require(result == "t", "Expected complete PG17 public V1-V19 history" if legacy else
+                "Expected contiguous successful PG17 public migration history")
         command = "verify-schema" if legacy else "verify-release-schema"
+        self.installer(backend, command)
+
+    def installer(self, backend, command):
         override = json.dumps({"services": {"installer": {"image": backend["ref"]}}})
         self.require_verifier_absent()
         try:
@@ -297,11 +307,54 @@ class Host:
                                   "--pull", "never", "--name", ProductionTarget.verifier, "installer",
                                   "--installation-command=" + command,
                                   "--confirm-database=" + ProductionTarget.installer_database,
-                                  stdin=override, stage="verify packaged release migrations against live schema")
+                                  *(["--acknowledge-backup=true"] if command == "upgrade-schema" else []),
+                                  stdin=override, stage=f"run release installer {command}",
+                                  timeout=1800 if command == "upgrade-schema" else 90)
         finally:
             self.require_verifier_absent()
         require(f"Installation {command} succeeded. State: COMPLETE." in result.splitlines(),
                 "Missing authoritative installer success; manual schema review required")
+        return result
+
+    def migration_plan(self, backend):
+        result = self.installer(backend, "plan-schema")
+        plan = re.search(r"^Schema plan: V(\d+) -> V(\d+)\n(.*?)^End schema plan$", result, re.M | re.S)
+        require(plan, "Candidate installer did not return a schema plan")
+        source, target = int(plan[1]), int(plan[2])
+        scripts = re.findall(r"^Pending SQL: V(\d+)__[^/\r\n]+\.sql$", plan[3], re.M)
+        require(target >= source >= 13 and [int(v) for v in scripts] == list(range(source + 1, target + 1)),
+                "Candidate returned an incomplete schema plan")
+        return source, target, plan[0]
+
+    def stopped(self, model, previous, ids):
+        pair, observed = self.snapshot(model, stopped_writers=True)
+        require(pair == previous and observed == ids, "Fleet changed during database maintenance")
+        result = self.compose("exec", "-T", "postgres", "sh", "-ec", ProductionTarget.psql_command,
+                              stdin="SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
+                                    "AND backend_type='client backend' AND pid<>pg_backend_pid();",
+                              stage="confirm writers are disconnected")
+        require(result == "0", "Other database clients are connected")
+
+    def checkpoint(self):
+        response = execute(["/usr/local/bin/mortis-backup", "checkpoint"], "capture off-host checkpoint", timeout=14400)
+        event = json.loads(response.splitlines()[-1])
+        require(event.get("event") == "checkpoint_complete" and matches("[a-f0-9]{64}", event.get("snapshot_id")),
+                "Backup did not confirm a new checkpoint")
+        return event["snapshot_id"]
+
+    def recovery(self, source, snapshot=None):
+        request = {"schema": source}
+        if snapshot:
+            request["snapshot"] = snapshot
+        else:
+            ready = execute(["/usr/local/bin/mortis-backup", "checkpoint-ready"], "check backup prerequisites")
+            require(ready.splitlines()[-1:] == ["Checkpoint collector ready"], "Checkpoint collector unavailable")
+        result = execute(["/usr/bin/ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+                          "-oClearAllForwardings=yes", "-oConnectTimeout=15", "mortis-recovery"],
+                         "isolated checkpoint restore" if snapshot else "check recovery VM",
+                         stdin=json.dumps(request), timeout=7200 if snapshot else 90)
+        expected = "Verified checkpoint " + snapshot if snapshot else "Recovery ready"
+        require(result.splitlines()[-1:] == [expected], "Recovery VM did not confirm the requested operation")
 
     def require_verifier_absent(self):
         ids = self.docker("ps", "-aq", "--no-trunc", "--filter", f"name=^/{ProductionTarget.verifier}$",
@@ -340,7 +393,43 @@ def private_directory(path):
             "Expected a private operator-owned release history directory")
 
 
-def plan_release(host, base, release, only, apply, rollback=None, expect_noop=False):
+def confirm(action):
+    require(sys.stdin.isatty(), "Migration apply needs an interactive operator terminal")
+    require(input(f"Type {action} to continue: ") == action, "Operator stopped the maintenance release")
+
+
+def migrate(host, model, previous, ids, target, plan, journal, record, verify_config):
+    source, version, _ = plan
+    confirm(f"migrate V{source} to V{version}")
+    verify_config()
+    require(host.snapshot(model) == (previous, ids), "Fleet changed before stopping writers")
+    record["maintenance"] = {"from": source, "to": version, "phase": "stopping writers"}
+    state = record["maintenance"]
+    save_record(journal, record)
+    host.compose("stop", "frontend", "backend", stage="stop application writers", timeout=180)
+    host.stopped(model, previous, ids)
+    snapshot = host.checkpoint()
+    state.update(snapshot=snapshot, phase="restoring checkpoint")
+    save_record(journal, record)
+    print("Restoring checkpoint on the recovery VM:", snapshot, flush=True)
+    host.recovery(source, snapshot)
+    verify_config()
+    host.stopped(model, previous, ids)
+    require(host.migration_plan(target["backend"]) == plan, "Schema plan changed during maintenance")
+    state["phase"] = "upgrading schema"
+    save_record(journal, record)
+    host.installer(target["backend"], "upgrade-schema")
+    host.schema(target["backend"])
+    state["phase"] = "schema verified; writers stopped"
+    save_record(journal, record)
+    confirm(f"start V{version} writers")
+    verify_config()
+    host.stopped(model, previous, ids)
+    state["phase"] = "starting writers"
+    save_record(journal, record)
+
+
+def plan_release(host, base, release, only, apply, rollback=None, expect_noop=False, with_migrations=False):
     """Caller holds the exclusive deployment-directory lock through verification."""
     envpath = base / ".env"
     info = checked_files(base)
@@ -357,6 +446,7 @@ def plan_release(host, base, release, only, apply, rollback=None, expect_noop=Fa
     if rollback:
         require(matches("[a-f0-9]{32}", rollback), "Invalid release record ID")
         record = read_json(history / (rollback + ".json"))
+        require("maintenance" not in record, "Schema-changing releases require coordinated recovery")
         require(record["id"] == rollback and record["status"] == "healthy" and
                 checked_pair(record["target"]) == previous, "Rollback record does not match the healthy running pair")
         release = checked_pair(record["previous"])
@@ -385,9 +475,19 @@ def plan_release(host, base, release, only, apply, rollback=None, expect_noop=Fa
                 if apply and item != previous[svc]:
                     host.pull(svc, item["ref"])
                 host.image(svc, item["ref"], item["commit"])
-        host.schema(release["backend"])
-        if target["backend"] != release["backend"]:
-            host.schema(target["backend"])
+        plan = None
+        if with_migrations:
+            host.schema(previous["backend"])
+            candidate = host.migration_plan(release["backend"])
+            print(candidate[2], flush=True)
+            if candidate[0] != candidate[1]:
+                require("backend" in changed, "Schema upgrade requires a new backend image")
+                host.recovery(candidate[0])
+                plan = candidate
+        if plan is None:
+            host.schema(release["backend"])
+            if target["backend"] != release["backend"]:
+                host.schema(target["backend"])
 
         with (staged(envpath, desired, info.st_gid) if changed else nullcontext(envpath)) as tmp:
             expected = deepcopy(model)
@@ -395,23 +495,30 @@ def plan_release(host, base, release, only, apply, rollback=None, expect_noop=Fa
                 expected["services"][svc]["image"] = target[svc]["ref"]
             expected["services"]["installer"]["image"] = target["backend"]["ref"]
             require(host.model(tmp) == expected, "Staged configuration changes more than the selected images")
-            rechecked = checked_files(base)
-            require((info.st_ino, info.st_gid) == (rechecked.st_ino, rechecked.st_gid), "Active .env was replaced")
-            require(envpath.read_bytes() == initial and host.model() == model and host.snapshot(model) == (previous, ids),
-                    "Configuration or running fleet changed during preflight")
+            def verify_config():
+                rechecked = checked_files(base)
+                require((info.st_ino, info.st_gid) == (rechecked.st_ino, rechecked.st_gid), "Active .env was replaced")
+                require(envpath.read_bytes() == initial and host.model() == model and host.model(tmp) == expected,
+                        "Configuration changed during preflight")
+
+            verify_config()
+            require(host.snapshot(model) == (previous, ids), "Configuration or running fleet changed during preflight")
             print("Verified application changes:", ", ".join(changed) or "none")
             if not apply:
                 return
+            restart = APPS if plan else changed
             if changed:
                 record["status"] = "applying"
                 save_record(journal, record)  # durable previous pair before the first live edit
+                if plan:
+                    migrate(host, model, previous, ids, target, plan, journal, record, verify_config)
                 os.replace(tmp, envpath)
                 sync_dir(base)
                 require(host.model() == expected, "Published Compose model differs from preflight")
-                for svc in changed:
+                for svc in restart:
                     host.up(svc)
             observed, after_ids = host.snapshot(expected)
-            require(observed == target and all(after_ids[s] == ids[s] for s in SERVICES if s not in changed),
+            require(observed == target and all(after_ids[s] == ids[s] for s in SERVICES if s not in restart),
                     "Unexpected running images or replaced unselected service")
             host.https()
         record["status"] = "healthy"
@@ -437,11 +544,14 @@ def main():
     inputs.add_argument("--rollback", metavar="RECORD_ID", help="restore previous pair from a completed release")
     parser.add_argument("--only", choices=APPS, help="deploy just this member of the published pair")
     parser.add_argument("--apply", action="store_true", help="pull selected release images and apply after all gates")
+    parser.add_argument("--with-migrations", action="store_true", help="plan or apply a paired release with pending SQL")
     parser.add_argument("--expect-noop", action="store_true", help="preflight only; require the entire published pair to be running")
     args = parser.parse_args()
     require(not args.rollback or not args.only, "Rollback always restores the recorded pair")
     require(not args.expect_noop or not (args.apply or args.rollback or args.only),
             "--expect-noop requires a paired manifest preflight")
+    require(not args.with_migrations or not (args.rollback or args.only or args.expect_noop),
+            "--with-migrations requires a paired manifest")
     require(socket.gethostname() == ProductionTarget.hostname
             and pwd.getpwuid(os.geteuid()).pw_name == ProductionTarget.account,
             "Run from the authorized deploy account on mortis-ai-prod-01")
@@ -457,7 +567,8 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Refused("Another release operation holds the host lock") from None
-        plan_release(Host(base), base, pair, [args.only] if args.only else APPS, args.apply, args.rollback, args.expect_noop)
+        plan_release(Host(base), base, pair, [args.only] if args.only else APPS, args.apply, args.rollback,
+                     args.expect_noop, args.with_migrations)
     finally:
         os.close(lock)
 

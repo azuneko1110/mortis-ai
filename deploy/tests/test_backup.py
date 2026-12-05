@@ -32,6 +32,7 @@ safety = module("safety", "safety.py")
 collect = module("collect", "collect.py")
 backup = module("backup", "backup.py")
 restore = module("restore", "restore-test.py")
+recovery = module("recovery", "verify-checkpoint.py")
 POLICY = {"expected_repository_id": "f" * 64, "max_staging_bytes": 64 * 1024**2, "min_free_bytes": 0}
 SNAPSHOT = "a" * 64
 CANDIDATE = "e" * 64
@@ -107,6 +108,68 @@ class BackupTests(unittest.TestCase):
         self.assertFalse((self.base / "work").exists())
         self.assertEqual(json.loads((self.base / "last-success.json").read_text())["snapshot_id"], SNAPSHOT)
         self.assertEqual((self.base / "last-success.json").stat().st_mode & 0o777, 0o600)
+
+    def test_checkpoint_promotion_is_separate_from_daily_retention(self):
+        def collect_checkpoint(args, *streams, **options):
+            self.assertEqual(args[-1], "--checkpoint")
+            return self.fake_collection(args[:-1], *streams, **options)
+        def checkpoint_restic(env, *args):
+            if args[0] == "tag":
+                self.assertEqual(args, ("tag", "--add", "checkpoint-verified", "--remove", "candidate", CANDIDATE))
+                self.tags.remove("candidate")
+                self.tags.append("checkpoint-verified")
+                return ""
+            return self.fake_restic(env, *args)
+        with patch.object(safety, "stream_process", side_effect=collect_checkpoint), \
+             patch.object(backup, "restic", side_effect=checkpoint_restic), contextlib.redirect_stdout(io.StringIO()) as log:
+            backup.backup({}, checkpoint=True)
+        self.assertEqual(json.loads(log.getvalue().splitlines()[-1]), {"event": "checkpoint_complete", "snapshot_id": SNAPSHOT})
+        self.assertIn("migration-checkpoint", self.tags)
+        self.assertNotIn("verified", self.tags)
+        self.assertFalse((self.base / "last-success.json").exists())
+        self.assertEqual(json.loads((self.base / "last-checkpoint.json").read_text())["snapshot_id"], SNAPSHOT)
+
+    def test_remote_checkpoint_receipt_requires_matching_snapshot_and_completed_source_drill(self):
+        folder = self.base / "V23"
+        folder.mkdir()
+        (folder / "restore-test.py").touch()
+        repo_id = self.base / "repository-id"
+        repo_id.write_text("f" * 64)
+        self.stack.enter_context(patch.object(recovery, "REPOSITORY_ID", repo_id))
+        self.stack.enter_context(patch.object(recovery, "DRILLS", self.base))
+        self.stack.enter_context(patch.object(recovery.os, "geteuid", return_value=1000))
+        self.stack.enter_context(patch.object(Path, "home", return_value=self.base))
+        loader = self.stack.enter_context(patch.object(recovery.importlib.util, "module_from_spec"))
+        self.stack.enter_context(patch.object(recovery.importlib.util, "spec_from_file_location"))
+        drill = loader.return_value
+        drill.assert_isolated = lambda: None
+        drill.SCHEMA_VERSION = 23
+        def restored(bundle, output, image, host):
+            self.assertTrue(bundle.is_file())
+            self.assertEqual(image, IMAGE)
+            output.mkdir()
+            (output / "restore-report.json").write_text(json.dumps({"flyway": "V1-V23", "missing_or_wrong_size_portraits": 0}))
+        drill.drill.side_effect = restored
+        def stopped(files):
+            meta = json.loads(files["metadata.json"])
+            files["metadata.json"] = json.dumps(dict(meta, consistency="stopped-writer checkpoint")).encode()
+        bundle = self.fixture_archive(stopped)
+        row = {"id": SNAPSHOT, "hostname": backup.HOST, "tags": [backup.TAG, "migration-checkpoint", "checkpoint-verified"],
+               "paths": ["/var/lib/mortis-backup/work/bundle.tar"]}
+        for expected_id in (CANDIDATE, SNAPSHOT):
+            data = json.dumps({"schema": 23, "snapshot": expected_id}).encode()
+            with patch("sys.stdin", types.SimpleNamespace(buffer=io.BytesIO(data))), \
+                 patch("subprocess.check_output", side_effect=[json.dumps({"id": "f"*64}), json.dumps([row])]), \
+                 patch("subprocess.run", side_effect=lambda args, **kw: kw["stdout"].write(bundle.read_bytes())), \
+                 contextlib.redirect_stdout(io.StringIO()) as log:
+                if expected_id == CANDIDATE:
+                    with self.assertRaises(ValueError):
+                        recovery.main()
+                    drill.drill.assert_not_called()
+                else:
+                    recovery.main()
+                    drill.drill.assert_called_once()
+                    self.assertEqual(log.getvalue().strip(), "Verified checkpoint " + SNAPSHOT)
 
     def test_collection_failure_never_invokes_restic(self):
         with patch.object(safety, "stream_process", side_effect=subprocess.CalledProcessError(1, "collector")), patch.object(backup, "restic") as restic:
@@ -272,7 +335,7 @@ class BackupTests(unittest.TestCase):
                 collect.capture(self.base, safety.Budget(self.base, 8 * 1024**2, 0))
             tree.assert_not_called()
 
-    def inventory_fixture(self, change=None):
+    def inventory_fixture(self, change=None, checkpoint=False):
         services = {}
         for index, service in enumerate(collect.SERVICES, 1):
             identity = str(index) * 64
@@ -300,7 +363,22 @@ class BackupTests(unittest.TestCase):
             return [{"Driver": "local", "Options": {}, "Labels": {"com.docker.compose.project": collect.PROJECT},
                      "Mountpoint": "/var/lib/docker/volumes/" + args[2] + "/_data"}]
         with patch.object(collect, "command", side_effect=command), patch.object(collect, "docker_json", side_effect=docker_json):
-            return collect.inventory()
+            return collect.inventory(checkpoint)
+
+    def test_checkpoint_requires_stopped_writers_and_tracks_restart_times(self):
+        def stopped(rows):
+            for service, row in rows.items():
+                running = service in ("postgres", "caddy")
+                row["State"].update(Running=running, Status="running" if running else "exited",
+                                    StartedAt="start", FinishedAt="finish")
+        self.assertEqual(self.inventory_fixture(stopped, checkpoint=True)["backend"]["finished_at"], "finish")
+        with self.assertRaises(RuntimeError):
+            self.inventory_fixture(stopped)
+        def restarted(rows):
+            stopped(rows)
+            rows["backend"]["State"].update(Running=True, Status="running")
+        with self.assertRaises(RuntimeError):
+            self.inventory_fixture(restarted, checkpoint=True)
 
     def test_inventory_records_deployed_images_without_credentials(self):
         result = self.inventory_fixture()

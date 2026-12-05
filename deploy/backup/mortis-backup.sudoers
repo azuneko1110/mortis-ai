@@ -1,3 +1,4 @@
 # Install root:root 0440 at /etc/sudoers.d/mortis-backup; validate with visudo.
 # Empty quoted argument list means NO arguments. No Docker, shell, cp or tar grant.
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/mortis-backup-collect ""
+deploy ALL=(root) NOPASSWD: /usr/local/sbin/mortis-backup-collect --checkpoint

@@ -1,8 +1,8 @@
 # Production backup and recovery
 
-This is an operator-installed workflow, not a deployment hook. Nothing is enabled
-by committing these files. Normal backups leave PostgreSQL and the application
-running. Never run the production collector from a development/full-stack harness.
+Operators install these tools on the VPS. Scheduled backups leave PostgreSQL
+and the application running. Migration releases request a coordinated checkpoint
+with application writers stopped.
 
 For V19 collector bundles use the complete recovery tooling checkout at `7648595500038ee68de16ed6757646d1392e5817`. For V20 bundles use the reviewed V20 tooling including the physical scene-index check. For V21 bundles use the V21 tooling, which also checks the romance columns, for V22 bundles the V22 tooling, which also checks the romance events table, and for V23 bundles the V23 tooling, which also checks the romance style column. Select by backup schema and retain each revision independently. See the [manual migration and checkpoint procedure](../PRODUCTION_UPDATE.md#manual-v19-to-v20-maintenance-window).
 
@@ -21,8 +21,8 @@ recorded application images.
 
 ## Contents and consistency
 
-`collect.py` runs as root through one argument-free sudo rule. It discovers exactly
-one running container per production service using Compose labels, verifies the
+`collect.py` runs as root through a fixed sudo command. It discovers exactly
+one container per production service using Compose labels, verifies the
 database/portrait volume identities and backend database target, and records actual
 running image IDs and repository digests. It never executes Compose, sources `.env`,
 or accepts paths, Docker arguments, database targets or environment overrides.
@@ -90,6 +90,20 @@ restore uses `--no-owner --no-privileges`. Caddy can obtain fresh certificates, 
 issuance depends on DNS, ACME availability and rate limits. Preserve any additional
 ACME recovery material separately if required. Keep release digests pullable in GHCR;
 a digest record does not preserve a deleted registry image.
+
+## Migration checkpoints
+
+The release tool runs `mortis-backup checkpoint` after stopping the frontend and backend. The collector checks their stopped state and container timestamps before and after capture. Restic keeps these snapshots under the `checkpoint-verified` and `migration-checkpoint` tags, outside routine backup retention. Keep the snapshot ID in the release record for recovery and manage its retention explicitly.
+
+For the automated restore gate, prepare the dedicated Linux recovery VM described under [isolated restore drill](#isolated-restore-drill). Use the recovery user's configured Storage Box SSH alias with strict host-key checking, its private Restic password at `/secure/recovery/restic-password`, and the independently verified 64-character repository ID in `/etc/mortis-recovery/repository-id`. The recovery user needs its existing noninteractive Docker authorization for the full drill. The daemon must be empty and able to pull the recorded PostgreSQL image by digest.
+
+Install `verify-checkpoint.py` at `/usr/local/lib/mortis-recovery/verify-checkpoint.py`. For each supported **source** schema, install that version's reviewed `restore-test.py` under `/usr/local/lib/mortis-recovery/V<version>/restore-test.py`. Keep those files and the repository ID administrator-owned. Configure the production deploy user's SSH alias `mortis-recovery` with a dedicated key and pinned host key. Restrict that key on the recovery VM using this authorized_keys prefix:
+
+```text
+restrict,command="/usr/bin/python3 -I /usr/local/lib/mortis-recovery/verify-checkpoint.py"
+```
+
+The command accepts a schema version and optional snapshot ID on stdin. For a snapshot it downloads the confirmed checkpoint, runs the source-version restore drill, and reports the full ID only after database and portrait verification. The recovered files live in a private temporary directory for the duration of the drill. Reinstall the updated production collector, wrapper and sudoers rule using the commands below before selecting a migration release.
 
 ## Installation on the VPS (manual approval required)
 
@@ -159,7 +173,7 @@ registry credentials and always uses the fixed local Docker socket. Audit that
 `/usr/local/bin`, `/usr/local/sbin`, `/usr/local/lib/mortis-backup`, Python system
 import directories, helper/module files, policy and their ancestors are not writable
 by `deploy`. Review `sudo -l -U deploy` for existing broader privileges. The added
-rule authorizes only the collector **with no arguments**; it grants no Docker,
+rule authorizes only the collector with no arguments or the fixed `--checkpoint` argument; it grants no Docker,
 shell, tar, copy, arbitrary script or restore command. Python runs in isolated mode
 (`-I`) so user imports/environment cannot alter the root helper. The shared module
 is loaded only from its fixed installation path after root ownership, symlink and

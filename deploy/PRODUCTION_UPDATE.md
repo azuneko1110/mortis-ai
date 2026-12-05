@@ -4,7 +4,7 @@
 
 Backend CI runs Java 25 Maven verification, including disposable PostgreSQL integration tests. Frontend CI runs pnpm checks, Chromium, and the offline deployment tests. The manual publisher on canonical main builds both Linux AMD64 images, records their immutable GHCR digests and source revision, and produces one paired release.json. Publication and deployment have separate operator approvals. The release tool uses the existing Caddy, Compose, PostgreSQL 17/pgvector, application volumes and production environment.
 
-The release tool supports application-only changes against an already verified V23 installation, plus the exact legacy V19 backend on mortis-ai-prod-01. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
+The release tool supports application-only updates on a compatible schema and paired releases with database migrations. The exact legacy V19 backend has a separate verification path. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
 
 For the first authorized tool check on the original V19 image pair, follow the [guarded baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md). For a fresh installation, start with the [production setup guide](README.md).
 
@@ -41,6 +41,19 @@ printf '%s  %s\n' "$EXPECTED_TOOL_SHA256" "$RELEASE_TOOL" | sha256sum --check --
 ```
 
 The historical preflight's tool hash applies only to its original bytes. Its Compose and Caddyfile hashes also differ from the current script's file pins. Confirm the actual host files pass the reviewed tool's baseline check. Stop for separate configuration review on any mismatch.
+
+## Release with database migrations
+
+Use a candidate backend that includes the `plan-schema` installer command. Install the reviewed release script, backup tools and [recovery VM command](backup/README.md#migration-checkpoints) once. Keep the recovery tool for the **currently running** schema available on the recovery VM. Select a maintenance window free of other writers and scheduled backup jobs. Cache both candidate images for a standalone preflight.
+
+```sh
+python3 -I "$RELEASE_TOOL" --manifest "$MANIFEST" --with-migrations
+python3 -I "$RELEASE_TOOL" --manifest "$MANIFEST" --with-migrations --apply
+```
+
+Preflight displays the live and candidate versions and the pending SQL from the candidate image. With pending migrations it checks the backup repository, collector permission and isolated recovery VM. Apply repeats preflight. Approve the displayed version transition to stop the application writers. The tool captures PostgreSQL, portraits and the current deployment files together, uploads the checkpoint, and restores that exact snapshot on the recovery VM. It records the snapshot ID in the release journal before the drill. After a successful drill it rechecks the stopped fleet and plan, runs the candidate installer and verifies the resulting schema. A second prompt authorizes starting the new writers. Both application services then start and pass the existing health and HTTPS checks. With no pending SQL, the ordinary application release path applies.
+
+If the backup, restore or migration fails after shutdown, writers stay stopped. Inspect the journal's maintenance phase, snapshot ID, live Flyway history and active image pair before recovery. An interruption may leave some migrations committed. Use the [checkpoint recovery procedure](backup/README.md#isolated-restore-drill) or a reviewed forward repair. After writers have started, restoring an older checkpoint can discard new writes. Application-only rollback is unavailable for a schema-changing release record.
 
 ## Manual V19 to V20 maintenance window
 
@@ -127,11 +140,11 @@ For an approved frontend-only or backend-only release, add `--only frontend` or 
 
 ## Schema evidence
 
-1. A read-only psql session checks the live database identity, public schema, PG17, installation COMPLETE and the complete ordered successful SQL history from V1 through V23 (through V19 only for the pinned legacy backend).
+1. A read-only psql session checks the live database identity, public schema, PG17, installation COMPLETE and contiguous, ordered, successful SQL history starting at V1. The pinned legacy backend requires exactly V1–V19.
 2. The installer uses the **actual selected backend digest** and the existing production database connection. Its new verify-release-schema command configures read-only JDBC connections, uses the packaged Flyway resolvers and validates checksums with an empty ignore-pattern list. It requires every resolved/applied migration to be successful, the current version to equal the application's required version, and installation/ownership validation to pass. The default Flyway target exposes pending migrations even if a developer forgot to raise the application version.
 3. The single previously verified backend digest from commit a8e2c45efbe625aab63a58871e7ba15f8ee51e64 (the source label inside that image, from the original private history; `6cb113a` in this repository) predates this command. Only that exact digest and revision may use its packaged V19 verify-schema alongside the exact live V19 history check. Any other backend without strict verification requires manual review.
 
-An unavailable database, pending migration, failed history, changed checksum, future migration or unknown verifier stops the release. The operator follows the separately approved manual schema procedure for migration-bearing releases. Application readiness still depends on container startup and HTTP behavior. [Installation CLI](../backend/src/main/java/com/mortisai/installation/InstallationCommand.java)
+Application-only releases stop on pending migrations. Select the explicit migration mode to review and apply them. Both modes require a reachable database, matching checksums and successful history with no future migrations. [Installation CLI](../backend/src/main/java/com/mortisai/installation/InstallationCommand.java)
 
 ## Activation and observations
 
