@@ -32,7 +32,7 @@ It produces one uncompressed `bundle.tar` containing:
 | Path                                              | Contents                                                                           |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `database.dump`                                   | PostgreSQL 17 custom-format logical dump (`pg_dump -Fc`)                           |
-| `portraits/`                                      | Entire persistent portrait tree, including temporary/unreferenced files            |
+| `portraits/`                                      | Entire media volume, including `chat-images/`, pending uploads and unreferenced files |
 | `deployment/compose.yaml`, `deployment/Caddyfile` | Deployment configuration                                                           |
 | `deployment/.env`                                 | Private runtime configuration, including secrets                                   |
 | `metadata.json`                                   | Collection times, container/image identities, actual deployed digests, limitations |
@@ -55,8 +55,9 @@ acquisition has a 30-second limit. See [PostgreSQL 17 pg_dump](https://www.postg
 
 Consequently, a successful backup means the payload was collected and a remote
 snapshot confirmed, not that DB/files form an exact common point in time. The
-restore drill checks all referenced portrait sizes and fails on missing/mismatched
-images. For a strict rollback checkpoint, use a separately approved maintenance
+restore drill checks referenced portraits, chat originals and their recorded thumbnails.
+An upload or cleanup between the SQL snapshot and file copy can also affect chat images.
+For a strict rollback checkpoint, use a separately approved maintenance
 window with writers stopped and the existing
 [coordinated recovery procedure](../../backend/README.md#coordinated-backup-and-restore).
 Do not describe online daily snapshots as equivalent to that checkpoint.
@@ -341,7 +342,7 @@ privileges; reauthorize and inspect the uniquely labeled test container for clea
 It runs `pg_restore --exit-on-error --single-transaction --no-owner --no-privileges`
 into the new database, checks V1–V24 success, the event and progression tables and columns, COMPLETE installation, an ACTIVE ADMIN,
 workspace ownership validation, example-dialogue schema, aggregate data counts,
-and every database-referenced portrait's presence/size. Review the private
+and the presence and size of every referenced portrait, chat original and recorded thumbnail. Review the private
 `extracted/restore-report.json` and counts against expectations; no messages,
 password hashes or sessions are printed. This checks data/schema, not the full
 backend's Flyway checksum/startup/UI behavior. A separate isolated application smoke
@@ -375,7 +376,7 @@ without concurrent portrait changes. Do not silently delete portrait rows to pas
    drill, targeting only that new container. Do not bootstrap or run migrations over
    a restored database. Run the recorded backend image's `verify-schema` before
    allowing traffic; investigate any checksum/constraint mismatch rather than repair.
-5. Copy recovered `portraits/` into a **new empty** portrait volume while the new
+5. Copy recovered `portraits/`, including its `chat-images/` subdirectory, into a **new empty** portrait volume while the new
    backend is stopped. On this new copy only, set UID/GID 10001, directories `0700`
    and files `0600`. Do not change the live source volume. Preserve unreferenced files
    until verification; never start cleanup to conceal missing referenced images.

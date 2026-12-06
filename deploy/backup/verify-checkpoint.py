@@ -68,6 +68,8 @@ def main():
         restore.drill(bundle, output, image, socket.gethostname())
         report = json.loads((output / "restore-report.json").read_text())
         require(report["flyway"] == f"V1-V{version}" and report["missing_or_wrong_size_portraits"] == 0)
+        if version >= 24:
+            require(report["missing_or_wrong_size_chat_image_files"] == 0)
     print("Verified checkpoint " + snapshot)
 
 

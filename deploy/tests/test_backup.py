@@ -37,6 +37,7 @@ POLICY = {"expected_repository_id": "f" * 64, "max_staging_bytes": 64 * 1024**2,
 SNAPSHOT = "a" * 64
 CANDIDATE = "e" * 64
 IMAGE = "pgvector/pgvector@sha256:" + "b" * 64
+CHAT_KEY = "abcdef01-2345-6789-abcd-0123456789ab"
 
 
 class BackupTests(unittest.TestCase):
@@ -64,6 +65,8 @@ class BackupTests(unittest.TestCase):
         files = {"database.dump": b"PGDMPfixture", "deployment/.env": b"PRIVATE_FIXTURE=not-real\n",
                  "deployment/compose.yaml": b"name: fixture\n", "deployment/Caddyfile": b"fixture\n",
                  "portraits/" + "a" * 36 + ".png": b"image",
+                 "portraits/chat-images/" + CHAT_KEY + ".img": b"original",
+                 "portraits/chat-images/" + CHAT_KEY + ".thumb": b"thumb",
                  "metadata.json": json.dumps({"format": 1, "project": "mortis-ai-production",
                                                "started_at": "fixture", "services": {"postgres": {"repository_digests": [IMAGE]}}}).encode()}
         files["checksums.json"] = json.dumps({name: hashlib.sha256(data).hexdigest() for name, data in files.items()}).encode()
@@ -71,7 +74,7 @@ class BackupTests(unittest.TestCase):
             mutate(files)
         archive = self.base / "bundle.tar"
         with tarfile.open(archive, "w") as target:
-            for directory in ("deployment", "portraits"):
+            for directory in ("deployment", "portraits", "portraits/chat-images"):
                 info = tarfile.TarInfo(directory)
                 info.type = tarfile.DIRTYPE
                 target.addfile(info)
@@ -389,6 +392,7 @@ class BackupTests(unittest.TestCase):
     def test_inventory_refuses_wrong_volume_database_ports_and_unhealthy(self):
         changes = [lambda s: s["postgres"]["Mounts"][0].update(Name="development_volume"),
                    lambda s: s["backend"]["Mounts"][0].update(Source="/wrong"),
+                   lambda s: s["backend"]["Config"]["Env"].append("CHAT_IMAGE_STORAGE_DIR=/tmp/chat-images"),
                    lambda s: s["postgres"]["State"]["Health"].update(Status="unhealthy"),
                    lambda s: s["postgres"]["HostConfig"].update(PortBindings={"5432/tcp": [{}]}),
                    lambda s: s["backend"]["Config"]["Env"].append("DB_HOST=development"),
@@ -401,6 +405,8 @@ class BackupTests(unittest.TestCase):
         source = self.base / "source"
         source.mkdir()
         (source / "image.png").write_bytes(b"image")
+        (source / "chat-images").mkdir()
+        (source / "chat-images" / (CHAT_KEY + ".img")).write_bytes(b"original")
         deployment = self.base / "deploy"
         deployment.mkdir()
         for name in ("compose.yaml", "Caddyfile", ".env"):
@@ -419,7 +425,9 @@ class BackupTests(unittest.TestCase):
         with patch.object(collect, "PORTRAITS", source), patch.object(collect, "DEPLOY", deployment), patch.object(collect, "command", side_effect=command), patch.object(collect, "inventory", return_value={"postgres": {"container_id": "a" * 64}}), patch.object(safety, "stream_process", side_effect=lambda args, output, *rest: output.write(b"PGDMPfixture")):
             collect.capture(output, safety.Budget(self.base, 8 * 1024**2, 0))
         self.assertTrue(any("pg_restore" in args for args in calls))
-        self.assertIn("deployment/.env", json.loads((output / "checksums.json").read_text()))
+        checksums = json.loads((output / "checksums.json").read_text())
+        self.assertIn("deployment/.env", checksums)
+        self.assertEqual(checksums[f"portraits/chat-images/{CHAT_KEY}.img"], hashlib.sha256(b"original").hexdigest())
         self.assertNotIn("private-fixture", (output / "metadata.json").read_text())
 
     def test_restore_drill_checks_data_and_cleans_only_owned_container(self):
@@ -456,6 +464,8 @@ class BackupTests(unittest.TestCase):
                 return ["0"]
             if "SELECT state" in sql:
                 return ["COMPLETE"]
+            if sql == restore.CHAT_IMAGE_QUERY:
+                return [f"{CHAT_KEY}|8|5"]
             if "storage_key" in sql:
                 return ["a" * 36 + "|5"]
             return ["1"]
@@ -467,7 +477,27 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(create[create.index("--network") + 1], "none")
         self.assertNotIn("--publish", create)
         self.assertNotIn("--volume", create)
-        self.assertEqual(json.loads((self.base / "restore/restore-report.json").read_text())["missing_or_wrong_size_portraits"], 0)
+        report = json.loads((self.base / "restore/restore-report.json").read_text())
+        self.assertEqual(report["missing_or_wrong_size_portraits"], 0)
+        self.assertEqual(report["missing_or_wrong_size_chat_image_files"], 0)
+
+    def test_manual_and_extracted_chat_media_checks_agree(self):
+        media = self.base / "media"
+        folder = media / "chat-images"
+        folder.mkdir(parents=True)
+        (folder / (CHAT_KEY + ".img")).write_bytes(b"original")
+        archive = self.base / "portraits.tar"
+        with tarfile.open(archive, "w") as tar:
+            tar.add(media, arcname=".")
+        for row, missing in [(f"{CHAT_KEY}|8|", 0), (f"{CHAT_KEY}|4|", 1), (f"{CHAT_KEY}|8|5", 1)]:
+            with self.subTest(row=row):
+                self.assertEqual(restore.check_chat_image_files([row], media), missing)
+                if missing:
+                    with self.assertRaises(RuntimeError):
+                        restore.verify_chat_image_tar([row], archive)
+                else:
+                    self.assertEqual(restore.verify_chat_image_tar([row], archive), 1)
+        self.assertEqual(restore.verify_chat_image_tar([], archive), 0)
 
     def test_restore_rejects_missing_invalid_unready_or_wrong_scene_index(self):
         ddl = ("CREATE INDEX character_event_scenes_recent ON public.character_event_scenes "

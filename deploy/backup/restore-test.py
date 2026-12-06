@@ -23,6 +23,7 @@ STAGE = "preflight"
 PROJECT = "mortis-ai-production"
 # Highest Flyway version the drill accepts. Bump it, and the checks below, with every new migration.
 SCHEMA_VERSION = 24
+CHAT_IMAGE_QUERY = "SELECT storage_key, file_size, thumbnail_size FROM public.message_images;"
 # Check restored application tables and columns alongside the migration history.
 REQUIRED_TABLES = ("character_event_epochs", "character_event_progress", "character_progression_controls",
                    "character_turn_progression", "character_event_invitation_turns", "character_event_invitations",
@@ -208,6 +209,39 @@ def verify_scene_index(identity):
                      "USING btree (character_id, created_at DESC)"])
 
 
+def chat_image_files(rows):
+    for row in rows:
+        key, original, thumbnail = row.rstrip("\n").split("|")
+        require(re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", key))
+        yield f"chat-images/{key}.img", int(original)
+        if thumbnail:
+            yield f"chat-images/{key}.thumb", int(thumbnail)
+
+
+def check_chat_image_files(rows, media_directory):
+    missing = 0
+    for name, size in chat_image_files(rows):
+        path = media_directory / name
+        if not path.is_file() or path.stat().st_size != size:
+            missing += 1
+    return missing
+
+
+def verify_chat_image_tar(rows, archive_path):
+    expected = dict(chat_image_files(rows))
+    found = set()
+    with tarfile.open(archive_path, "r:") as archive:
+        for member in archive:
+            name = member.name.removeprefix("./")
+            path = PurePosixPath(name)
+            require(not path.is_absolute() and ".." not in path.parts and (member.isdir() or member.isfile()))
+            if name in expected:
+                require(name not in found and member.isfile() and member.size == expected[name])
+                found.add(name)
+    require(found == expected.keys())
+    return len(found)
+
+
 def drill(bundle, output, image, confirmed_host):
     global STAGE
     unprivileged()
@@ -260,13 +294,15 @@ def drill(bundle, output, image, confirmed_host):
             portrait = output / "portraits" / (key + ".png")
             if not portrait.is_file() or portrait.stat().st_size != int(size):
                 missing += 1
+        missing_chat_files = check_chat_image_files(query(identity, CHAT_IMAGE_QUERY), output / "portraits")
         counts = query(identity, "SELECT (SELECT count(*) FROM app_users), (SELECT count(*) FROM characters), (SELECT count(*) FROM conversations), (SELECT count(*) FROM messages);")
         report = {"database_restore": "passed", "flyway": f"V1-V{SCHEMA_VERSION}", "ownership": "passed",
                   "counts_accounts_characters_conversations_messages": counts,
-                  "missing_or_wrong_size_portraits": missing, "source_started_at": metadata["started_at"]}
+                  "missing_or_wrong_size_portraits": missing, "missing_or_wrong_size_chat_image_files": missing_chat_files,
+                  "source_started_at": metadata["started_at"]}
         (output / "restore-report.json").write_text(json.dumps(report, indent=2) + "\n")
-        require(missing == 0)
-        print(f"Isolated restore passed: V{SCHEMA_VERSION}, ownership and all referenced portrait sizes verified.")
+        require(missing == 0 and missing_chat_files == 0)
+        print(f"Isolated restore passed: V{SCHEMA_VERSION}, ownership, portraits and chat image files verified.")
     finally:
         if identity:
             previous_stage = STAGE
@@ -282,6 +318,18 @@ def interrupted(*_):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["check-chat-tar"]:
+        parser = argparse.ArgumentParser(description="Check V24 SQL image references against a manual media-volume tar.")
+        parser.add_argument("archive", type=Path)
+        parser.add_argument("rows", type=Path, help="private psql -At output of storage_key, file_size, thumbnail_size")
+        args = parser.parse_args(sys.argv[2:])
+        try:
+            with args.rows.open() as rows:
+                count = verify_chat_image_tar(rows, args.archive)
+            print(f"Verified {count} referenced chat image files.")
+        except (ValueError, RuntimeError, OSError, tarfile.TarError):
+            sys.exit("Chat image archive verification failed.")
+        sys.exit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)

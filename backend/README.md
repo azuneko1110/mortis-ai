@@ -705,8 +705,9 @@ conversation. Only the images of the message being answered go to the model (Ope
 xAI `input_image` data URLs, Anthropic base64 image blocks); earlier images become a short
 text note, and summaries, memory and mood evaluation see text only. Deleting a conversation
 queues its files for cleanup; exports list image metadata, not bytes. Files live in
-`CHAT_IMAGE_STORAGE_DIR` under the same storage rules as portraits; the production backup
-does not collect them yet.
+`CHAT_IMAGE_STORAGE_DIR`. The production backend image defaults to
+`/var/lib/mortis/portraits/chat-images` inside the persistent media volume. A recursive
+backup of that volume includes originals (`.img`), thumbnails (`.thumb`) and pending uploads.
 
 ### Legacy import
 
@@ -761,8 +762,10 @@ before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
 
 Before maintenance on existing data, stop application writers/AI workers/imports/
 uploads/cleanup and keep them stopped. Identify the actual DB target/schema and
-absolute portrait path. Back up PostgreSQL and portraits together outside their
-volumes; a DB-only dump cannot restore image pixels. Commands below are operator
+absolute portrait and chat image paths. The production image stores both in the portrait
+volume. For a source checkout or custom storage paths outside that volume, also archive
+the entire `CHAT_IMAGE_STORAGE_DIR` and restore it to the corresponding staging path.
+Back up PostgreSQL and both image directories together. Commands below are operator
 procedures, not tests; use a new private destination and verify each command succeeds.
 
 ```sh

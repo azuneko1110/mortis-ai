@@ -57,6 +57,46 @@ If the backup, restore or migration fails after shutdown, writers stay stopped. 
 
 The current backend requires V24. After upgrading to V24, verify the ordered V1–V24 history and run the current restore drill on a new backup.
 
+### V24 with a manual backup on the operator's Mac
+
+The V24 image creates the private `chat-images/` subdirectory on first use. The existing
+production Compose mount and a recursive `portraits.tar` cover portraits, chat originals
+and thumbnails together. On the VPS, verify the cached backend digest from the authenticated
+candidate manifest before the maintenance window:
+
+```sh
+sudo -n -H /usr/bin/docker --host unix:///var/run/docker.sock run --rm --pull never \
+  --network none --read-only --entrypoint sh "${CANDIDATE_BACKEND:?set the verified backend digest reference}" \
+  -ec 'test "$CHAT_IMAGE_STORAGE_DIR" = /var/lib/mortis/portraits/chat-images'
+```
+
+For V23 → V24, first restore the V23 dump and media on the Mac and rehearse the candidate
+installer on that isolated database. During the approved window stop all writers, capture a
+fresh V23 dump, the complete media volume, private deployment files and current image refs,
+and verify the transferred checksums and the V23 restore. Keep writers stopped through the
+upgrade and candidate verification. Use the manual installer and activation sequence below
+with the authenticated V24 release manifest and V23 rollback media. The automated
+`--with-migrations` workflow requires its configured remote backup and recovery services.
+
+On subsequent V24 manual backups, restore the database in isolation and check the media
+archive against **that restored database**, including uploads still awaiting a message.
+From the checkout on the Mac, set `RESTORE_CONTAINER` to the isolated PostgreSQL container ID
+and `CAPTURE` to the private directory with the checksum-verified `portraits.tar`.
+This example uses the Mac drill's database and login.
+
+```sh
+(
+  set -eu
+  umask 077
+  rows=$(mktemp "${CAPTURE:?}/.chat-image-sizes.XXXXXXXX")
+  trap 'rm -f "$rows"' EXIT
+  docker --context desktop-linux exec "${RESTORE_CONTAINER:?}" psql -XAtqw -v ON_ERROR_STOP=1 \
+    -U postgres -d mortis_restore \
+    -c 'SELECT storage_key, file_size, thumbnail_size FROM public.message_images' > "$rows"
+  python3 -I deploy/backup/restore-test.py check-chat-tar "$CAPTURE/portraits.tar" "$rows"
+)
+```
+
 ## Manual V19 to V20 maintenance window
 
 These steps document the historical V20 release.

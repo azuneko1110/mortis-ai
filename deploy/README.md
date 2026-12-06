@@ -356,7 +356,7 @@ do not assume uninterrupted responses or automatically replay paid requests.
 | Volume          | Container path              | Purpose                                        |
 | --------------- | --------------------------- | ---------------------------------------------- |
 | `postgres_data` | `/var/lib/postgresql/data`  | All database content, Flyway and JDBC sessions |
-| `portraits`     | `/var/lib/mortis/portraits` | Private PNG files; backend UID/GID 10001       |
+| `portraits`     | `/var/lib/mortis/portraits` | Private portraits and `chat-images/`, owned by backend UID/GID 10001 |
 | `caddy_data`    | `/data`                     | Certificates, account keys, certificate state  |
 | `caddy_config`  | `/config`                   | Caddy configuration state                      |
 
@@ -386,7 +386,7 @@ The [production backup and recovery runbook](backup/README.md) provides an onlin
 PostgreSQL logical dump, portrait/configuration collection, encrypted off-server
 Restic snapshots, a daily systemd timer and an isolated restore drill. The current drill requires
 the exact successful Flyway history V1–V24 and verifies ownership and referenced
-portrait files. Use the matching historical recovery tool for older snapshots.
+portraits, chat originals and their recorded thumbnails. Use the matching historical recovery tool for older snapshots.
 Installation
 and the first production backup remain manual operator actions. Restic runs as
 `deploy`; a fixed root collector handles Docker/private volume access without Docker
