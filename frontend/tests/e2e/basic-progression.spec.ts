@@ -259,7 +259,7 @@ test("a failed quiet read does not remove the completed response or block the co
 }) => {
   await chat(page);
   await page.request.post(`${api}/__fault`, {
-    data: { method: "GET", path: "/state", status: 503 },
+    data: { method: "GET", path: "/state/refresh", status: 503 },
   });
   await input(page).fill(
     "An ordinary conversation remains independent from progression.",

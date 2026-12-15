@@ -160,6 +160,10 @@ const server = createServer(async (req, res) => {
       trustDelta: negative ? -2 : 0,
       mood: turns.length ? (negative ? "FRUSTRATED" : "HAPPY") : "NEUTRAL",
       intensity: turns.length ? 10 : 0,
+      moodEvidence: turns.slice(0, 1).map((t) => ({
+        requestId: t.requestId,
+        quote: t.user.slice(0, 160),
+      })),
       evidence: turns.map((t) => ({
         requestId: t.requestId,
         kind: negative ? "BOUNDARY_BROKEN" : "SHARED_ACTIVITY",

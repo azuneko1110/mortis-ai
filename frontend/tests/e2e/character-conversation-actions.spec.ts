@@ -211,7 +211,11 @@ test("availability failure is recoverable and never offers Start as a fallback",
   const character = await seedCharacter(page);
   await seedConversation(page, character.id, "Existing chat");
   await page.request.post(`${fixture}/__fault`, {
-    data: { path: "/api/v1/conversations", method: "GET", status: 503 },
+    data: {
+      path: "/api/v1/navigation/conversations",
+      method: "GET",
+      status: 503,
+    },
   });
   await page.goto(`/characters/${character.id}`);
   const footer = page.locator(".character-detail-start");
@@ -494,4 +498,36 @@ test("late stream completion cannot restore a conversation retired during genera
   await expect(page.getByRole("article")).toHaveCount(0);
   await expect(button(page, "Retry response")).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveCount(0);
+});
+
+test("navigation pages preserve Continue and deep links outside the first 50 rows", async ({
+  page,
+}) => {
+  const oldest = await seedCharacter(page, "Older companion");
+  const oldChat = await seedConversation(page, oldest.id, "Older chat");
+  for (let i = 0; i < 51; i++) {
+    const newer = await seedCharacter(page, "Newer " + i);
+    await seedConversation(page, newer.id, "Fresh " + i);
+  }
+  await page.goto("/characters");
+  await expect(page.getByText("Older companion", { exact: true })).toHaveCount(
+    0,
+  );
+  await button(page, "Load more characters").click();
+  const card = page
+    .getByRole("listitem")
+    .filter({ has: page.getByText("Older companion", { exact: true }) });
+  await card
+    .getByRole("button", { name: "Continue Conversation", exact: true })
+    .click();
+  await expect(page).toHaveURL("/?conversation=" + oldChat.id);
+  await expect(button(page, "Older chat")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await button(page, "Load more conversations").click();
+  await expect(button(page, "Older chat")).toHaveCount(1);
+  await expect(button(page, "Fresh 0")).toBeVisible();
+  await page.goto("/characters/" + oldest.id);
+  await expect(button(page, "Continue Conversation")).toBeEnabled();
 });

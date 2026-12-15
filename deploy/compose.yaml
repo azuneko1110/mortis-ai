@@ -90,6 +90,7 @@ services:
       # Deliberately fixed: a host/development environment cannot disable Secure.
       SESSION_COOKIE_SECURE: "true"
       SESSION_TIMEOUT: ${SESSION_TIMEOUT:-30m}
+      CHAT_IMAGES_ENABLED: ${CHAT_IMAGES_ENABLED:-true}
       PORTRAIT_STORAGE_DIR: /var/lib/mortis/portraits
       JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms256m -Xmx768m}
       SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 30s

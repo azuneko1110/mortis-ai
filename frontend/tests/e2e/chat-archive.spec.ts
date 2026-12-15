@@ -275,3 +275,25 @@ for (const appearance of ["light", "dark"] as const) {
     }
   });
 }
+
+test("current-conversation results are cleared after switching chats", async ({
+  page,
+}) => {
+  const { c } = await seed(page, "Origin chat");
+  const { c: next } = await seed(page, "Destination chat", 0);
+  await page.goto("/?conversation=" + c.id);
+  const dialog = await openSearch(page);
+  await dialog.getByLabel("Search scope").selectOption("CURRENT_CONVERSATION");
+  await dialog.getByLabel("Search messages").fill("needle");
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(dialog.getByRole("link")).toContainText("Origin chat");
+  await page.keyboard.press("Escape");
+  await navigation(page)
+    .getByRole("button", { name: "Destination chat", exact: true })
+    .click();
+  await expect(page).toHaveURL("/?conversation=" + next.id);
+  await openSearch(page);
+  await expect(dialog.getByRole("link")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(dialog).toContainText("No matching messages.");
+});

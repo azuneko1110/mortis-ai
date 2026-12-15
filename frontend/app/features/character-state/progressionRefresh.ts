@@ -54,7 +54,7 @@ export async function refreshCompletedTurn({
 }: {
   characterId: string;
   signal: AbortSignal;
-  read: (signal: AbortSignal) => Promise<StateView>;
+  read: (signal: AbortSignal) => Promise<StateView & { pending?: boolean }>;
   publish: (state: StateView) => void;
   wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 }) {
@@ -67,10 +67,16 @@ export async function refreshCompletedTurn({
     const state = await read(signal);
     if (signal.aborted || state.characterId !== characterId) return;
     publish(state);
+    if (state.pending === false) return;
     baseline ??= state.emotion.version;
     const evaluating = state.settings.mode === "LLM_ASSISTED";
-    // An evaluation may start after any completed turn; stop once its mood lands.
-    if (evaluating && state.emotion.version > baseline) return;
+    // Older servers without a work flag can only signal completion through a mood change.
+    if (
+      evaluating &&
+      state.pending === undefined &&
+      state.emotion.version > baseline
+    )
+      return;
     if (
       !evaluating &&
       (!state.settings.basicProgressionEffective ||

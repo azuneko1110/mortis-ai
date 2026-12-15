@@ -84,6 +84,7 @@
     "home": "Back to home"
   },
   "conversations": {
+    "loadMore": "Load more conversations",
     "empty": "No conversations yet.",
     "loading": "Loading conversations…",
     "actions": "Actions for {{title}}",
@@ -97,6 +98,7 @@
     "deleteDescription": "Delete “{{title}}” and all its messages? This cannot be undone."
   },
   "characters": {
+    "loadMore": "Load more characters",
     "navigation": "Characters",
     "library": "Character Library",
     "libraryDescription": "Create companions for your conversations. Characters are saved to your local backend.",

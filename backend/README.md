@@ -461,7 +461,7 @@ guarantees and default-disabled owner opt-in. Character State settings expose
 `basicProgressionEnabled` and `basicProgressionEffective`; the atomic versioned PUT
 accepts the optional saved preference. OFF preserves consent but vetoes progression.
 The dashboard switch and bounded post-completion chat refresh add no provider calls
-or automatic semantic evaluation. V24 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style, and V24 adds images in chat messages (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
+or automatic semantic evaluation. V25 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style, and V24 adds images in chat messages (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
 
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.
@@ -709,6 +709,24 @@ queues its files for cleanup; exports list image metadata, not bytes. Files live
 `/var/lib/mortis/portraits/chat-images` inside the persistent media volume. A recursive
 backup of that volume includes originals (`.img`), thumbnails (`.thumb`) and pending uploads.
 
+Complete character resets queue originals and thumbnails before removing their database
+rows. A minute timer drains up to ten batches of 50 retired or expired uploads per pass.
+Storage errors defer the affected keys for five minutes. Files that lost their references
+before this change need a separate storage reconciliation.
+
+### Navigation and turn refresh
+
+Authenticated `GET /api/v1/navigation/characters` and `GET /api/v1/navigation/conversations`
+return up to 50 owned rows and an opaque `nextCursor` to pass as `cursor`. A deep link
+can include `conversationId` or, for cards, `characterId` to resolve a focused row
+independently of the page. Cards include the latest conversation ID, and omit prompt
+and dialogue fields. The conversation page carries `imagesEnabled` from the backend.
+Full document and legacy list endpoints remain available.
+
+`GET /api/v1/characters/{id}/state/refresh` returns the state (including versions)
+and a pending-work flag in one snapshot. The chat stops polling once no evaluation
+or progression remains outstanding.
+
 ### Legacy import
 
 `POST /imports/legacy` accepts the bounded version-1 browser snapshot described in
@@ -734,7 +752,7 @@ mines browser storage, deletes originals, or generates replies.
 
 ## PostgreSQL and Flyway migrations
 
-Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V24),
+Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V25),
 [db/ownership-finalization](src/main/resources/db/ownership-finalization) (V13), and
 [db/authentication](src/main/resources/db/authentication) (V14). Keep all three in
 validation. Never edit applied migrations or use Hibernate schema updates.
@@ -754,8 +772,11 @@ by a complete reset. V21 adds the opt-in romance columns on `character_relations
 and the `affection_change` progression ledger column; V22 adds `character_romance_events`
 for confessions and break-ups; V23 adds `character_relationships.romance_style`; V24 adds `message_images` and
 `chat_image_cleanup` for images users send in chat, and lets an image-only user message have empty text.
+V25 requires the PostgreSQL `pg_trgm` extension and adds five indexes for message search,
+latest conversations and image cleanup. The upgrade builds indexes while writers are
+stopped. Allow disk space for the GIN index and time for a scan of existing messages.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
-COMPLETE ownership, a valid recorded initial administrator, constraints, and V24
+COMPLETE ownership, a valid recorded initial administrator, constraints, and V25
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
 
 ### Coordinated backup and restore
@@ -841,7 +862,7 @@ java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
 hidden password confirmation; use a terminal and packaged JAR, not Maven launching.
 Backfill assigns only NULL roots to that administrator and rejects conflicting
 owners. Finalize applies V13 atomically with COMPLETE; upgrade-security applies V14.
-`upgrade-schema` applies the current application schema (V24) after ownership
+`upgrade-schema` applies the current application schema (V25) after ownership
 completion; `verify-schema` validates it without migrating. Already verified V14–V18
 installations need only these last two commands, after coordinated verified backups
 and with writers stopped. Do not repeat bootstrap/backfill or run migrations from
@@ -857,7 +878,7 @@ Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` re
 the journal, not completion safety. Recover by checking target/backups and resuming
 prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
 `verify` checks ownership through V13, `verify-security` checks V14 security, and
-`verify-schema` validates the installed V24 schema. For application releases, the
+`verify-schema` validates the installed V25 schema. For application releases, the
 release tool checks live migration history and invokes `verify-release-schema`
 from the selected backend image, with one [pinned legacy exception](../deploy/PRODUCTION_UPDATE.md#schema-evidence).
 Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
@@ -904,7 +925,7 @@ establishes contracts/persistence, not live account access or model quality.
 ## Troubleshooting and operational notes
 
 - Startup validation failure: inspect confirmed target, Flyway locations/checksums,
-  installation state and V24; use explicit maintenance, not automatic migration.
+  installation state and V25; use explicit maintenance, not automatic migration.
 - Local login does not persist: check loopback bind and local-only Secure override;
   keep HttpOnly/SameSite and production Secure. Restart to apply environment changes.
 - 403: distinguish csrf_invalid from forbidden; obtain fresh CSRF after login/logout.

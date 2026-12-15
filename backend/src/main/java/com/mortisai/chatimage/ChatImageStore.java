@@ -67,6 +67,11 @@ public class ChatImageStore {
     @Transactional
     public void reserve(UUID conversation, String key) {
         require(conversation, true);
+        checkPendingLimit(conversation);
+        reserveKey(key);
+    }
+
+    private void checkPendingLimit(UUID conversation) {
         Integer pending = jdbc.queryForObject(
                 "SELECT count(*) FROM message_images WHERE conversation_id=? AND message_id IS NULL AND created_at>?",
                 Integer.class,
@@ -74,6 +79,9 @@ public class ChatImageStore {
                 Timestamp.from(clock.instant().minus(PENDING_LIFETIME)));
         if (pending != null && pending >= MAX_PENDING)
             throw new InvalidReferenceException("Send or remove the images already attached first.");
+    }
+
+    private void reserveKey(String key) {
         int inserted = jdbc.update(
                 "INSERT INTO chat_image_cleanup(storage_key,eligible_after) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM message_images WHERE storage_key=?)",
                 key,
@@ -85,6 +93,8 @@ public class ChatImageStore {
     @Transactional
     public MessageImage insert(UUID conversation, String key, ChatImages.Encoded image) {
         require(conversation, true);
+        // A different reserved upload may have committed while we wrote the files.
+        checkPendingLimit(conversation);
         // Cleanup holds the same row lock: an expired reservation cannot commit missing files.
         if (jdbc.update("DELETE FROM chat_image_cleanup WHERE storage_key=?", key) != 1)
             throw new ChatImageStorageException();
@@ -191,8 +201,27 @@ public class ChatImageStore {
     @Transactional
     public void deletingConversation(UUID conversation) {
         require(conversation, true);
-        jdbc.queryForList("SELECT storage_key FROM message_images WHERE conversation_id=?", String.class, conversation)
-                .forEach(this::retire);
+        retireLockedConversations(List.of(conversation));
+    }
+
+    /** Call before cascading the deletion, in the transaction holding the owned conversation locks. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, readOnly = false)
+    public void retireLockedConversations(List<UUID> conversations) {
+        if (conversations.isEmpty()) return;
+        var sql = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc);
+        for (int start = 0; start < conversations.size(); start += 500) {
+            sql.update(
+                    """
+                    INSERT INTO chat_image_cleanup(storage_key,eligible_after)
+                    SELECT storage_key,:now FROM message_images WHERE conversation_id IN (:ids)
+                    ON CONFLICT(storage_key) DO UPDATE SET eligible_after=excluded.eligible_after
+                    """,
+                    Map.of(
+                            "now",
+                            Timestamp.from(clock.instant()),
+                            "ids",
+                            conversations.subList(start, Math.min(start + 500, conversations.size()))));
+        }
         events.publishEvent(new Changed());
     }
 }

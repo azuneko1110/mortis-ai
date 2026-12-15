@@ -46,6 +46,11 @@ public class ChatImageCleanup {
                     storage.delete(key);
                     removed++;
                 } catch (ChatImageStorageException error) {
+                    // Let later objects make progress even when a full batch cannot be deleted.
+                    jdbc.update(
+                            "UPDATE chat_image_cleanup SET eligible_after=? WHERE storage_key=?",
+                            Timestamp.from(clock.instant().plusSeconds(300)),
+                            key);
                     log.warn("Chat image cleanup deferred: storage unavailable");
                     continue;
                 }

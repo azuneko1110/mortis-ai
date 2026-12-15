@@ -8,9 +8,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     request,
     async (client) => {
       if (!isId(params.characterId)) throw new ApiError("notFound", 404);
-      return Response.json({
-        state: await stateApi.get(params.characterId, request.signal, client),
-      });
+      return Response.json(
+        await stateApi.refresh(params.characterId, request.signal, client),
+      );
     },
     (error) => ({ error }),
   );

@@ -364,10 +364,11 @@ public class ChatGenerationService {
             if (terminal) throw new GenerationFailure("cancelled");
             var assistant = cancellation.ifActive(() -> store.complete(conversationId, requestId, text, stream));
             try {
+                // Register any automatic evaluation before the client reads the pending-work flag.
+                stateWorker.afterTurn(conversationId);
                 completeEvent(assistant);
             } finally {
                 memoryWorker.submit(requestId);
-                stateWorker.afterTurn(conversationId);
             }
         }
 

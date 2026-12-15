@@ -662,4 +662,22 @@ class CharacterStateIT {
         assertThat(jobs.latest(c)).isEmpty();
         assertThat(states.get(c)).isEqualTo(reset);
     }
+
+    @Test
+    void refreshReportsOnlyOutstandingWorkForTheRequestedCharacter() {
+        var c = character();
+        optIn(c);
+        batch(c);
+        assertThat(states.refresh(c).pending()).isFalse();
+        var id = UUID.randomUUID();
+        jobs.prepare(c, id);
+        assertThat(states.refresh(c).pending()).isTrue();
+        assertThat(states.refresh(character()).pending()).isFalse();
+        jobs.start(c, id);
+        assertThat(states.refresh(c).pending()).isTrue();
+        jobs.fail(id);
+        var refreshed = states.refresh(c);
+        assertThat(refreshed.pending()).isFalse();
+        assertThat(refreshed.state()).isEqualTo(states.get(c));
+    }
 }

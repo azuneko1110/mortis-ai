@@ -1,7 +1,6 @@
 package com.mortisai.chatarchive;
 
 import com.mortisai.common.exception.InvalidReferenceException;
-import com.mortisai.common.exception.ResourceNotFoundException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
@@ -85,15 +84,16 @@ public class ChatSearch {
         boolean current = scope.equals("CURRENT_CONVERSATION");
         if (current && conversation != null) com.mortisai.security.OwnerAccess.conversation(jdbc, conversation, false);
         if (current && conversation == null || !current && conversation != null) throw invalid();
-        if (current
-                && jdbc.queryForObject("SELECT count(*) FROM conversations WHERE id=?", Integer.class, conversation)
-                        == 0) throw new ResourceNotFoundException("Conversation");
         String fingerprint = fingerprint(query + "\n" + com.mortisai.security.CurrentUser.id(), scope, conversation);
         Position position = decode(cursor, fingerprint);
         jdbc.execute("SET LOCAL statement_timeout = '3000'");
         String sql =
-                "SELECT m.id,m.conversation_id,c.title,c.character_id,ch.name,m.role,m.created_at,substring(m.content from greatest(1,strpos(lower(m.content),lower(?))-10) for 220) AS preview FROM messages m JOIN conversations c ON c.id=m.conversation_id LEFT JOIN characters ch ON ch.id=c.character_id WHERE c.owner_id=? AND lower(m.content) LIKE lower(?) ESCAPE '!'";
-        var args = new ArrayList<Object>(List.of(query, com.mortisai.security.CurrentUser.id(), literal(query)));
+                "SELECT m.id,m.conversation_id,c.title,c.character_id,ch.name,m.role,m.created_at,substring(m.content from greatest(1,strpos(lower(m.content),lower(?))-10) for 220) AS preview FROM messages m JOIN conversations c ON c.id=m.conversation_id LEFT JOIN characters ch ON ch.id=c.character_id WHERE c.owner_id=? AND ";
+        // A substring shorter than a trigram cannot narrow a GIN scan.
+        boolean shortQuery = query.codePointCount(0, query.length()) < 3;
+        sql += shortQuery ? "strpos(lower(m.content),lower(?))>0" : "lower(m.content) LIKE lower(?) ESCAPE '!'";
+        var args = new ArrayList<Object>(
+                List.of(query, com.mortisai.security.CurrentUser.id(), shortQuery ? query : literal(query)));
         if (current) {
             sql += " AND m.conversation_id=?";
             args.add(conversation);

@@ -77,3 +77,27 @@ test("visual novel style leaves pages outside a chat unchanged", async ({
     "data-chat-style",
   );
 });
+
+test("drafts survive switching between the character stage and ordinary chat", async ({
+  page,
+}) => {
+  const id = await seed(page);
+  const plain = await (
+    await page.request.post(api + "/conversations", {
+      data: { title: "Plain chat", characterId: null },
+    })
+  ).json();
+  await page.goto("/settings");
+  await style(page).selectOption("VISUAL_NOVEL");
+  await page.goto("/?conversation=" + id);
+  const box = page.getByRole("textbox", { name: "Your message", exact: true });
+  await box.fill("Stage draft");
+  await page.getByRole("button", { name: "Plain chat", exact: true }).click();
+  await expect(page).toHaveURL("/?conversation=" + plain.id);
+  await expect(box).toHaveValue("");
+  await box.fill("Plain draft");
+  await page.getByRole("button", { name: "Stage chat", exact: true }).click();
+  await expect(box).toHaveValue("Stage draft");
+  await page.getByRole("button", { name: "Plain chat", exact: true }).click();
+  await expect(box).toHaveValue("Plain draft");
+});

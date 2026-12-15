@@ -227,6 +227,7 @@ export function useGeneration({
     // A retry keeps its request and confession flag; the server reuses the decided outcome.
     const token =
       previous?.content === content.trim() &&
+      previous.confession === confession &&
       previous.imageIds.join() === imageIds.join()
         ? previous
         : {

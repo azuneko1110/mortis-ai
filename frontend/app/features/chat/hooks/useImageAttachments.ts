@@ -37,6 +37,8 @@ export function useImageAttachments(conversationId: string) {
   const setError = (kind: AttachmentError | null, target = conversationId) =>
     setFailure({ conversationId: target, kind });
   const uploads = useRef(new Map<string, AbortController>());
+  // Queue across selections too, so drop/paste cannot race a still-running upload.
+  const queue = useRef(Promise.resolve());
   const previews = useRef(new Set<string>());
   const attachments = drafts[conversationId] ?? [];
 
@@ -81,9 +83,11 @@ export function useImageAttachments(conversationId: string) {
       const controller = new AbortController();
       uploads.current.set(key, controller);
       update(target, (items) => [...items, { key, preview }]);
-      void (async () => {
+      queue.current = queue.current.then(async () => {
         try {
+          if (controller.signal.aborted) return;
           const prepared = await prepareImage(file);
+          if (controller.signal.aborted) return;
           const image = await uploadImage(
             target,
             prepared,
@@ -112,7 +116,7 @@ export function useImageAttachments(conversationId: string) {
         } finally {
           uploads.current.delete(key);
         }
-      })();
+      });
     }
   }
 

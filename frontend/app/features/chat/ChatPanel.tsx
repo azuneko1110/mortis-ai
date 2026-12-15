@@ -17,6 +17,7 @@ export function ChatPanel() {
   const { t } = useTranslation();
   const {
     conversationId,
+    imagesEnabled,
     targetMessage,
     browsing,
     firstMessageId,
@@ -122,6 +123,7 @@ export function ChatPanel() {
         />
       )}
       <ChatInput
+        imagesEnabled={imagesEnabled}
         conversationId={conversationId}
         characterName={character?.name}
         isResponding={isResponding || Boolean(historyError)}
@@ -139,15 +141,20 @@ export function ChatPanel() {
       />
     </div>
   );
-  if (!stage) return column;
   return (
-    <div className="stage-layout flex min-h-0 flex-1 overflow-hidden">
-      <StagePortrait
-        name={character.name}
-        avatar={character.avatar}
-        sources={stagePortraitSources(portraits, state?.emotion.mood)}
-        state={state}
-      />
+    <div
+      className={
+        stage ? "stage-layout flex min-h-0 flex-1 overflow-hidden" : "contents"
+      }
+    >
+      {stage && (
+        <StagePortrait
+          name={character.name}
+          avatar={character.avatar}
+          sources={stagePortraitSources(portraits, state?.emotion.mood)}
+          state={state}
+        />
+      )}
       {column}
     </div>
   );

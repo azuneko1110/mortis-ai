@@ -22,7 +22,9 @@ DOCKER = ["/usr/bin/sudo", "-n", "--", "/usr/bin/docker", "--host", "unix:///var
 STAGE = "preflight"
 PROJECT = "mortis-ai-production"
 # Highest Flyway version the drill accepts. Bump it, and the checks below, with every new migration.
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
+REQUIRED_INDEXES = ("messages_content_trgm_idx", "conversations_latest_character_idx",
+                    "message_images_expiry_idx", "chat_image_cleanup_due_idx", "message_images_conversation_idx")
 CHAT_IMAGE_QUERY = "SELECT storage_key, file_size, thumbnail_size FROM public.message_images;"
 # Check restored application tables and columns alongside the migration history.
 REQUIRED_TABLES = ("character_event_epochs", "character_event_progress", "character_progression_controls",
@@ -209,6 +211,17 @@ def verify_scene_index(identity):
                      "USING btree (character_id, created_at DESC)"])
 
 
+def verify_navigation_indexes(identity):
+    names = ",".join(f"'{name}'" for name in REQUIRED_INDEXES)
+    rows = query(identity, f"""SELECT count(*) FROM pg_catalog.pg_index i
+        JOIN pg_catalog.pg_class c ON c.oid=i.indexrelid
+        WHERE c.relnamespace='public'::regnamespace AND c.relname IN ({names})
+          AND i.indisvalid AND i.indisready
+          AND (c.relname <> 'messages_content_trgm_idx'
+               OR pg_catalog.pg_get_indexdef(i.indexrelid) LIKE '%USING gin (lower(%gin_trgm_ops)%');""")
+    require(rows == [str(len(REQUIRED_INDEXES))])
+
+
 def chat_image_files(rows):
     for row in rows:
         key, original, thumbnail = row.rstrip("\n").split("|")
@@ -287,6 +300,7 @@ def drill(bundle, output, image, confirmed_host):
         require(query(identity, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
                                 f"AND (table_name, column_name) IN ({columns});") == [str(len(REQUIRED_COLUMNS))])
         verify_scene_index(identity)
+        verify_navigation_indexes(identity)
         missing = 0
         for row in query(identity, "SELECT storage_key || '|' || file_size FROM character_portraits;"):
             key, size = row.split("|")
@@ -319,7 +333,7 @@ def interrupted(*_):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["check-chat-tar"]:
-        parser = argparse.ArgumentParser(description="Check V24 SQL image references against a manual media-volume tar.")
+        parser = argparse.ArgumentParser(description="Check V24+ SQL image references against a manual media-volume tar.")
         parser.add_argument("archive", type=Path)
         parser.add_argument("rows", type=Path, help="private psql -At output of storage_key, file_size, thumbnail_size")
         args = parser.parse_args(sys.argv[2:])

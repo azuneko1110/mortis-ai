@@ -1,6 +1,7 @@
 // Isolated, in-memory REST fixture for BFF UI tests. Never connects to PostgreSQL.
 import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
+let imagesEnabled = true;
 let memories = [];
 const portraitRows = new Map(),
   portraitObjects = new Map(),
@@ -136,6 +137,7 @@ createServer(async (req, res) => {
       : null;
     const body = multipart ? {} : raw ? JSON.parse(raw) : {};
     if (path === "/__reset" && req.method === "POST") {
+      imagesEnabled = true;
       authSessions.clear();
       generationStarts = 0;
       generationStops = 0;
@@ -166,6 +168,10 @@ createServer(async (req, res) => {
     }
     if (path === "/__summary-eligible" && req.method === "POST") {
       summaryEligible.set(body.conversationId, body.count);
+      return reply(200, {});
+    }
+    if (path === "/__images-enabled" && req.method === "POST") {
+      imagesEnabled = body.enabled;
       return reply(200, {});
     }
     if (path === "/__fault" && req.method === "POST") {
@@ -321,6 +327,52 @@ createServer(async (req, res) => {
       owners.get(parentId) !== actor
     )
       return fail(404);
+    if (path.startsWith("/api/v1/navigation/") && req.method === "GET") {
+      const own = (row) => (owners.get(row.id) ?? fixtureAccount.id) === actor;
+      const chats = conversations
+        .filter(own)
+        .sort(
+          (a, b) =>
+            b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
+        );
+      const chat = chats.find(
+        (c) => c.id === url.searchParams.get("conversationId"),
+      );
+      const library = path.endsWith("/characters");
+      const rows = library
+        ? characters
+            .filter(own)
+            .sort(
+              (a, b) =>
+                b.createdAt.localeCompare(a.createdAt) ||
+                b.id.localeCompare(a.id),
+            )
+            .map(({ id, name, avatar, description, createdAt }) => ({
+              id,
+              name,
+              avatar,
+              description,
+              createdAt,
+              latestConversationId:
+                chats.find((c) => c.characterId === id)?.id ?? null,
+            }))
+        : chats;
+      const offset = Number(url.searchParams.get("cursor") ?? 0);
+      const items = rows.slice(offset, offset + 50);
+      const active = library
+        ? rows.find(
+            (c) =>
+              c.id ===
+              (url.searchParams.get("characterId") ?? chat?.characterId),
+          )
+        : chat;
+      return reply(200, {
+        items,
+        nextCursor: rows.length > offset + 50 ? String(offset + 50) : null,
+        focused: active && !items.includes(active) ? active : null,
+        ...(!library && { imagesEnabled }),
+      });
+    }
     const orderedMessages = (conversationId) =>
       messages
         .filter((m) => m.conversationId === conversationId)
@@ -715,7 +767,7 @@ createServer(async (req, res) => {
       });
     }
     const stateRoute = path.match(
-      /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(reset|evaluations|romance\/end))?$/,
+      /^\/api\/v1\/characters\/([^/]+)\/state(?:\/(refresh|reset|evaluations|romance\/end))?$/,
     );
     const completeReset = path.match(/^\/api\/v1\/characters\/([^/]+)\/reset$/);
     if (stateRoute || completeReset) {
@@ -753,6 +805,11 @@ createServer(async (req, res) => {
         },
       });
       const current = characterStates.get(id) ?? initial();
+      if (resource === "refresh")
+        return reply(200, {
+          state: current,
+          pending: current.settings.basicProgressionEffective,
+        });
       if (resource === "evaluations") {
         if (req.method === "GET") return reply(200, stateJobs.get(id) ?? []);
         if (current.settings.mode !== "LLM_ASSISTED") return fail(400);

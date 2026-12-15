@@ -280,6 +280,11 @@ for (const outcome of [
         await page
           .getByRole("button", { name: "Retry response", exact: true })
           .click();
+        await expect
+          .poll(async () =>
+            (await page.request.get(`${api}/__generation-stats`)).json(),
+          )
+          .toMatchObject({ starts: 2, active: 1 });
         await page.request.post(`${api}/__delta`);
         await expect(partial).toContainText("你好 🌙");
       }

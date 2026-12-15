@@ -47,6 +47,7 @@ export function useChat() {
   );
   return {
     conversationId: id,
+    imagesEnabled: manager.imagesEnabled,
     targetMessage: history.target,
     browsing: history.browsing,
     hasOlder: window.hasOlder,

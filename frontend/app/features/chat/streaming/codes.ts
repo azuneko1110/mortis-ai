@@ -4,6 +4,7 @@ export const generationCodes = [
   "forbidden",
   "csrfInvalid",
   "configuration",
+  "imagesDisabled",
   "authentication",
   "providerUnavailable",
   "quotaExceeded",

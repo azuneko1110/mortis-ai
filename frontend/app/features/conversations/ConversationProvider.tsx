@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useConversationManager } from "./hooks/useConversationManager";
-import type { Conversation } from "./types/conversation";
+import type { chats } from "~/lib/api/navigation";
 import type { UiError } from "~/lib/api/types";
 const ConversationContext = createContext<ReturnType<
   typeof useConversationManager
@@ -14,7 +14,7 @@ export function ConversationProvider({
 }: {
   children: ReactNode;
   ownerId: string;
-  conversations: Conversation[];
+  conversations: ReturnType<typeof chats>;
   ready: boolean;
   error?: UiError | null;
 }) {

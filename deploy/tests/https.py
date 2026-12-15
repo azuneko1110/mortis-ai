@@ -282,7 +282,8 @@ class Harness:
             require("Installation " + step + " succeeded." in self.execute("installer", *args), "Installation failed")
         self.execute("installer", "rm", "/tmp/bootstrap/input")
         self.passed("Disposable V15 installation and ownership verification")
-        self.pool = [[{"email": f"fullstack-{role}-{i}@example.test", "name": f"Fullstack {role.upper()} {i}", "password": secrets.token_urlsafe(32)} for role in ("a", "b")] for i in range(45)]
+        # The full suite has 47 specs. Each authenticated test claims an independent pair.
+        self.pool = [[{"email": f"fullstack-{role}-{i}@example.test", "name": f"Fullstack {role.upper()} {i}", "password": secrets.token_urlsafe(32)} for role in ("a", "b")] for i in range(50)]
         jar = self.directory / "app.jar"
         self.docker("cp", self.ids["installer"] + ":/app/app.jar", str(jar))
         unpacked = self.directory / "fixture"

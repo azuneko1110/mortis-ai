@@ -12,7 +12,7 @@ export function StartCharacterChat({
   character,
   className = "min-h-11 px-4 py-2 text-sm",
 }: {
-  character: Character;
+  character: Pick<Character, "id" | "name">;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -23,7 +23,9 @@ export function StartCharacterChat({
   const [pending, setPending] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [actionError, setActionError] = useState<UiError | null>(null);
-  const latest = conversations.latestByCharacter.get(character.id);
+  const latest =
+    conversations.latestByCharacter.get(character.id)?.id ??
+    characters.getCharacter(character.id)?.latestConversationId;
   const ready = characters.isReady && conversations.isReady;
   const busy = pending || conversations.busy || navigation.state !== "idle";
 
@@ -48,7 +50,7 @@ export function StartCharacterChat({
       } else if (latest) {
         // The existing chat loader retrieves history and reports stale/deleted
         // targets. Never create a replacement when Continue cannot load it.
-        await conversations.selectConversation(latest.id);
+        await conversations.selectConversation(latest);
       }
     } catch {
       setActionError({ kind: "unexpected" });

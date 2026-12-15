@@ -344,6 +344,18 @@
         "required" : [ "requestId" ],
         "type" : "object"
       },
+      "CharacterStateService.Refresh" : {
+        "properties" : {
+          "pending" : {
+            "type" : "boolean"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/CharacterState.View"
+          }
+        },
+        "required" : [ "pending", "state" ],
+        "type" : "object"
+      },
       "ChatSearch.Hit" : {
         "properties" : {
           "characterId" : {
@@ -1008,6 +1020,72 @@
           }
         },
         "required" : [ "hasNewer", "hasOlder", "messages" ],
+        "type" : "object"
+      },
+      "NavigationController.Card" : {
+        "properties" : {
+          "avatar" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "latestConversationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "avatar", "createdAt", "description", "id", "latestConversationId", "name" ],
+        "type" : "object"
+      },
+      "NavigationController.Cards" : {
+        "properties" : {
+          "focused" : {
+            "$ref" : "#/components/schemas/NavigationController.Card"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NavigationController.Card"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "focused", "items", "nextCursor" ],
+        "type" : "object"
+      },
+      "NavigationController.Chats" : {
+        "properties" : {
+          "focused" : {
+            "$ref" : "#/components/schemas/ConversationResponse"
+          },
+          "imagesEnabled" : {
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ConversationResponse"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "focused", "imagesEnabled", "items", "nextCursor" ],
         "type" : "object"
       },
       "Portraits.CleanupResult" : {
@@ -2122,6 +2200,33 @@
         "tags" : [ "character-state-controller" ]
       }
     },
+    "/api/v1/characters/{characterId}/state/refresh" : {
+      "get" : {
+        "operationId" : "refresh",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "characterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterStateService.Refresh"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "character-state-controller" ]
+      }
+    },
     "/api/v1/characters/{characterId}/state/reset" : {
       "post" : {
         "operationId" : "reset_1",
@@ -3071,6 +3176,82 @@
           }
         },
         "tags" : [ "chat-archive-controller" ]
+      }
+    },
+    "/api/v1/navigation/characters" : {
+      "get" : {
+        "operationId" : "cards",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "characterId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "conversationId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NavigationController.Cards"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "navigation-controller" ]
+      }
+    },
+    "/api/v1/navigation/conversations" : {
+      "get" : {
+        "operationId" : "chats",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "conversationId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NavigationController.Chats"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "navigation-controller" ]
       }
     },
     "/api/v1/portraits/cleanup" : {

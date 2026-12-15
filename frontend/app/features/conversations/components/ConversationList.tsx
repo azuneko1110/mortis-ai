@@ -205,6 +205,19 @@ export function ConversationList({
           ))}
         </Container>
       )}
+      {!actionsOnly && manager.page.more && (
+        <>
+          <ApiFeedback error={manager.page.error} />
+          <button
+            type="button"
+            className="sidebar-action mt-2"
+            disabled={manager.page.loading}
+            onClick={manager.page.more}
+          >
+            {t(manager.page.loading ? "api.loading" : "conversations.loadMore")}
+          </button>
+        </>
+      )}
       <dialog
         ref={dialog}
         aria-labelledby={headingId}
