@@ -67,7 +67,7 @@ class ChatArchiveIT {
 
     @BeforeEach
     void setup() {
-        jdbc.execute("TRUNCATE characters,conversations,messages CASCADE");
+        TestDatabase.reset(jdbc);
         character = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO characters(owner_id,id,name,created_at,updated_at) VALUES ((SELECT initial_admin_id FROM installation_state WHERE singleton),?,'名字',?,?)",
@@ -233,5 +233,49 @@ class ChatArchiveIT {
             assertThat(node.get("conversation").get("character").get("id").isNull())
                     .isTrue();
         }
+    }
+
+    @Autowired
+    com.mortisai.navigation.NavigationController nav;
+
+    @Test
+    void navigationPagesResolveDeepLinksAndContinueBeyondFirstPage() {
+        jdbc.update("""
+            INSERT INTO characters(owner_id,id,name,created_at,updated_at)
+            SELECT owner_id,gen_random_uuid(),'Other card',now(),now() FROM characters CROSS JOIN generate_series(1,52)
+            WHERE id=?
+            """, character);
+        jdbc.update("""
+            INSERT INTO conversations(owner_id,id,title,created_at,updated_at)
+            SELECT owner_id,gen_random_uuid(),'Other chat',now(),now() FROM characters CROSS JOIN generate_series(1,52)
+            WHERE id=?
+            """, character);
+        var cards = nav.cards(null, null, conversation);
+        assertThat(cards.items()).hasSize(50);
+        assertThat(cards.focused().id()).isEqualTo(character);
+        assertThat(cards.focused().latestConversationId()).isEqualTo(conversation);
+        var more = nav.cards(cards.nextCursor(), null, null);
+        assertThat(more.items()).hasSize(3).doesNotContainAnyElementsOf(cards.items());
+        assertThat(more.nextCursor()).isNull();
+        var chats = nav.chats(null, conversation);
+        assertThat(chats.imagesEnabled()).isTrue();
+        assertThat(chats.items()).hasSize(50);
+        assertThat(chats.focused().id()).isEqualTo(conversation);
+        assertThat(nav.chats(chats.nextCursor(), null).items()).hasSize(4).doesNotContainAnyElementsOf(chats.items());
+        assertThatThrownBy(() -> nav.chats("bogus", null)).isInstanceOf(InvalidReferenceException.class);
+        var body = http.getForObject("/api/v1/navigation/characters?characterId=" + character, String.class);
+        assertThat(body)
+                .contains(character.toString())
+                .doesNotContain("systemPrompt", "personality", "exampleDialogues");
+        assertThat(new com.mortisai.navigation.NavigationController(jdbc, false)
+                        .chats(null, null)
+                        .imagesEnabled())
+                .isFalse();
+    }
+
+    @Test
+    void searchMigrationInstallsTheMatchingExpressionIndex() {
+        assertThat(jdbc.queryForObject("SELECT pg_get_indexdef('messages_content_trgm_idx'::regclass)", String.class))
+                .contains("USING gin", "lower(", "gin_trgm_ops");
     }
 }

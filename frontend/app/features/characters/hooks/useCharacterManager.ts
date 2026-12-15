@@ -1,9 +1,17 @@
 import { useActionMutation } from "~/lib/api/useActionMutation";
 import type { Character, CharacterInput } from "../types/character";
-export function useCharacterManager(characters: Character[], ready: boolean) {
+import { cards, type Card, type NavigationPage } from "~/lib/api/navigation";
+import { useNavigationPage } from "~/lib/api/useNavigationPage";
+export function useCharacterManager(
+  first: NavigationPage<Card>,
+  ready: boolean,
+) {
+  const page = useNavigationPage("characters", first, cards);
+  const characters = page.items;
   const mutation = useActionMutation();
   return {
     characters,
+    page,
     isReady: ready && !mutation.busy,
     error: mutation.error,
     busy: mutation.busy,

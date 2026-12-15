@@ -2,6 +2,7 @@ package com.mortisai.character;
 
 import com.mortisai.characterstate.CharacterState.Versions;
 import com.mortisai.characterstate.CharacterStateService;
+import com.mortisai.chatimage.ChatImageStore;
 import com.mortisai.security.CurrentUser;
 import java.util.List;
 import java.util.UUID;
@@ -13,8 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class CompleteCharacterReset {
     private final CharacterStateService states;
     private final JdbcTemplate jdbc;
+    private final ChatImageStore images;
 
-    public CompleteCharacterReset(CharacterStateService states, JdbcTemplate jdbc) {
+    public CompleteCharacterReset(CharacterStateService states, JdbcTemplate jdbc, ChatImageStore images) {
+        this.images = images;
         this.states = states;
         this.jdbc = jdbc;
     }
@@ -42,6 +45,7 @@ public class CompleteCharacterReset {
                         WHERE c.character_id=? AND c.owner_id=?
                 ) retired ON CONFLICT DO NOTHING
                 """, character, owner, character, owner, character, owner);
+        images.retireLockedConversations(removed);
         // Failure cleanup acquires generation receipts before invitation captures.
         jdbc.update("DELETE FROM conversations WHERE character_id=? AND owner_id=?", character, owner);
         jdbc.update("""

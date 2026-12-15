@@ -47,7 +47,7 @@ export function useProgressionRefresh(characterId: string) {
           if (!response.ok) throw new Error("State refresh unavailable");
           const value = await response.json();
           if (value.error) throw new Error("State refresh unavailable");
-          return stateView(value.state);
+          return { ...stateView(value.state), pending: value.pending };
         },
         publish: (state) => notifyConfirmedState({ state, scope }),
       }).catch(() => {

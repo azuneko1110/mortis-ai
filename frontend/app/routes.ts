@@ -19,6 +19,7 @@ export default [
     "resources/conversations/:conversationId/window",
     "routes/conversation-window.ts",
   ),
+  route("resources/navigation/:kind", "routes/navigation.ts"),
   route("resources/chat-search", "routes/chat-search.ts"),
   route(
     "resources/character-state/:characterId",

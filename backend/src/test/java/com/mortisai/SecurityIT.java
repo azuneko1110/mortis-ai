@@ -104,7 +104,7 @@ class SecurityIT {
 
     @BeforeEach
     void seed() {
-        jdbc.execute("TRUNCATE characters,conversations,messages,legacy_import_items,legacy_import_receipts CASCADE");
+        TestDatabase.reset(jdbc, "legacy_import_items", "legacy_import_receipts");
         admin = jdbc.queryForObject("SELECT initial_admin_id FROM installation_state WHERE singleton", UUID.class);
         jdbc.update("UPDATE app_users SET status='ACTIVE',security_version=0 WHERE id=?", admin);
         member = UUID.randomUUID();
@@ -377,6 +377,7 @@ class SecurityIT {
                 character + "/memory-capabilities",
                 character + "/lore",
                 character + "/state",
+                character + "/state/refresh",
                 character + "/state/evaluations",
                 character + "/portraits",
                 character + "/portraits/DEFAULT",
@@ -399,6 +400,16 @@ class SecurityIT {
                                 false)
                         .statusCode())
                 .isEqualTo(404);
+        for (String path : List.of(
+                "characters?characterId=" + adminCharacter,
+                "characters?conversationId=" + adminConversation,
+                "conversations?conversationId=" + adminConversation)) {
+            var response = client.call("GET", "/api/v1/navigation/" + path, null, false);
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body())
+                    .doesNotContain(adminCharacter.toString(), adminConversation.toString())
+                    .contains(memberConversation.toString());
+        }
         var search = client.call("GET", "/api/v1/messages/search?q=needle", null, false);
         assertThat(search.statusCode()).isEqualTo(200);
         assertThat(search.body()).contains(memberConversation.toString()).doesNotContain(adminConversation.toString());

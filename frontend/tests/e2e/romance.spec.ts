@@ -174,3 +174,36 @@ test("ordinary messages never carry the confession flag", async ({ page }) => {
   expect(sent[0]).not.toHaveProperty("confession");
   expect((await stored(page, id)).romance.status).toBe("NONE");
 });
+
+for (const initial of [true, false]) {
+  test(`changing confession from ${initial} after an unsaved failure sends the current choice`, async ({
+    page,
+  }) => {
+    const id = await create(page);
+    await romance(page, id, 70);
+    const chat = await (
+      await page.request.post(api + "/__seed/api/v1/conversations", {
+        data: { title: "Retry mode", characterId: id },
+      })
+    ).json();
+    await page.goto("/?conversation=" + chat.id);
+    const heart = page.getByRole("button", { name: /Confession mode:/ });
+    if (initial) await heart.click();
+    const sent: { requestId: string; confession?: boolean }[] = [];
+    await page.route("**/resources/generate", async (route) => {
+      sent.push(route.request().postDataJSON());
+      await route.fulfill({ status: 503, json: { code: "unavailable" } });
+    });
+    await input(page).fill("Same words");
+    await input(page).press("Enter");
+    await expect(heart).toBeEnabled();
+    await expect.poll(() => sent.length).toBe(1);
+    await heart.click();
+    await expect(heart).toHaveAttribute("aria-pressed", String(!initial));
+    await input(page).press("Enter");
+    await expect.poll(() => sent.length).toBe(2);
+    expect(Boolean(sent[0].confession)).toBe(initial);
+    expect(Boolean(sent[1].confession)).toBe(!initial);
+    expect(sent[1].requestId).not.toBe(sent[0].requestId);
+  });
+}

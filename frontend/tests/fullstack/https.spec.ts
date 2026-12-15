@@ -2,7 +2,7 @@ import { chromium } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect, api, provider, httpsOrigin, login } from "./fixtures";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 async function sample(request: APIRequestContext, label: string) {
   const control = `http://127.0.0.1:${process.env.MORTIS_FULLSTACK_READY_PORT}`;
@@ -234,75 +234,101 @@ test.describe("production HTTPS path", () => {
     page,
     request,
     token,
+    browser,
+    accounts,
+    baseURL,
   }) => {
-    const ids: string[] = [];
-    for (let i = 0; i < 3; i++)
-      ids.push(
-        (
-          await (
-            await request.post(`${api}/conversations`, {
-              data: { title: `Concurrent ${i}` },
-            })
-          ).json()
-        ).id,
+    async function create(
+      client: APIRequestContext,
+      csrf: string,
+      title: string,
+    ) {
+      const response = await client.post(`${api}/conversations`, {
+        headers: { "X-CSRF-TOKEN": csrf },
+        data: { title },
+      });
+      expect(response.ok()).toBe(true);
+      return (await response.json()).id as string;
+    }
+    function stream(page: Page, ids: string[], token: string) {
+      return page.evaluate(
+        async ({ ids, token }) =>
+          Promise.all(
+            ids.map(async (id) => {
+              const response = await fetch("/resources/generate", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-CSRF-TOKEN": token,
+                },
+                body: JSON.stringify({
+                  conversationId: id,
+                  requestId: crypto.randomUUID(),
+                  content: `Concurrency ${id} [https-hold]`,
+                }),
+              });
+              const reader = response.body!.getReader();
+              let text = "",
+                partial = false;
+              for (;;) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                text += new TextDecoder().decode(value);
+                if (
+                  /event:\s*delta/.test(text) &&
+                  !/event:\s*completed/.test(text)
+                )
+                  partial = true;
+              }
+              return { partial, complete: /event:\s*completed/.test(text) };
+            }),
+          ),
+        { ids, token },
       );
-    await page.goto("/");
-    const running = page.evaluate(
-      async ({ ids, token }) =>
-        Promise.all(
-          ids.map(async (id) => {
-            const response = await fetch("/resources/generate", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": token,
-              },
-              body: JSON.stringify({
-                conversationId: id,
-                requestId: crypto.randomUUID(),
-                content: `Concurrency ${id} [https-hold]`,
-              }),
-            });
-            const reader = response.body!.getReader();
-            let text = "",
-              partial = false;
-            for (;;) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              text += new TextDecoder().decode(value);
-              if (
-                /event:\s*delta/.test(text) &&
-                !/event:\s*completed/.test(text)
+    }
+    // Respect the production limit of two active streams per user.
+    const other = await browser.newContext({ baseURL });
+    try {
+      const otherToken = await login(other.request, accounts[1]);
+      const otherPage = await other.newPage();
+      const first = [
+        await create(request, token, "Concurrent 0"),
+        await create(request, token, "Concurrent 1"),
+      ];
+      const third = await create(other.request, otherToken, "Concurrent 2");
+      const ids = [...first, third];
+      await Promise.all([page.goto("/"), otherPage.goto("/")]);
+      const running = Promise.all([
+        stream(page, first, token),
+        stream(otherPage, [third], otherToken),
+      ]);
+      await expect
+        .poll(
+          async () =>
+            (await (await request.get(`${provider}/__streams`)).json()).filter(
+              (s: { marker: string; closed: boolean }) =>
+                ids.some((id) => s.marker.includes(id)) && !s.closed,
+            ).length,
+        )
+        .toBe(3);
+      await sample(request, "concurrent-sse");
+      await sample(request, "active-sse");
+      expect((await running).flat()).toEqual(
+        ids.map(() => ({ partial: true, complete: true })),
+      );
+      for (const id of ids)
+        expect(
+          (
+            await (
+              await (id === third ? other.request : request).get(
+                `${api}/conversations/${id}/messages`,
               )
-                partial = true;
-            }
-            return { partial, complete: /event:\s*completed/.test(text) };
-          }),
-        ),
-      { ids, token },
-    );
-    await expect
-      .poll(
-        async () =>
-          (await (await request.get(`${provider}/__streams`)).json()).filter(
-            (s: { marker: string; closed: boolean }) =>
-              ids.some((id) => s.marker.includes(id)) && !s.closed,
-          ).length,
-      )
-      .toBe(3);
-    await sample(request, "concurrent-sse");
-    await sample(request, "active-sse");
-    expect(await running).toEqual(
-      ids.map(() => ({ partial: true, complete: true })),
-    );
-    for (const id of ids)
-      expect(
-        (
-          await (
-            await request.get(`${api}/conversations/${id}/messages`)
-          ).json()
-        ).map((m: { role: string }) => m.role),
-      ).toEqual(["USER", "ASSISTANT"]);
+            ).json()
+          ).map((m: { role: string }) => m.role),
+        ).toEqual(["USER", "ASSISTANT"]);
+    } finally {
+      await other.close();
+    }
   });
 
   test("provider deadline reaches the browser as an SSE error without replay", async ({

@@ -55,7 +55,17 @@ Preflight displays the live and candidate versions and the pending SQL from the 
 
 If the backup, restore or migration fails after shutdown, writers stay stopped. Inspect the journal's maintenance phase, snapshot ID, live Flyway history and active image pair before recovery. An interruption may leave some migrations committed. Use the [checkpoint recovery procedure](backup/README.md#isolated-restore-drill) or a reviewed forward repair. After writers have started, restoring an older checkpoint can discard new writes. Application-only rollback is unavailable for a schema-changing release record.
 
-The current backend requires V24. After upgrading to V24, verify the ordered V1–V24 history and run the current restore drill on a new backup.
+This release changes the pinned Compose file to pass `CHAT_IMAGES_ENABLED`.
+Review and install the matching Compose and release tool together. If upgrading
+a running V24 fleet, reconcile this configuration change with the current image
+pair before migration preflight. Confirm the running configuration hashes match.
+The current backend requires V25. Before the V24 → V25 upgrade, retain the V24
+restore tool for the pre-upgrade checkpoint and verify that PostgreSQL provides
+`pg_trgm` and the migration user can create the extension. Rehearse the upgrade
+with representative message volume to budget downtime and disk space for the GIN
+index. Run the coordinated procedure above with writers stopped. Verify ordered
+V1–V25 history and run the V25 restore drill on a new backup. Set
+`CHAT_IMAGES_ENABLED=false` for a text-only provider. Existing V24 media paths are unchanged.
 
 ### V24 with a manual backup on the operator's Mac
 

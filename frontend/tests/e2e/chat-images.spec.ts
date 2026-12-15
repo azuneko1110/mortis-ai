@@ -80,3 +80,60 @@ test("text and images send together; removed and invalid files are not sent", as
   await expect(sent.getByRole("img")).toHaveCount(1);
   await finishReply(page);
 });
+
+test("four selected files upload in order without overlapping decoder requests", async ({
+  page,
+}) => {
+  let active = 0,
+    peak = 0;
+  const names: string[] = [];
+  await page.route("**/resources/conversations/*/images", async (route) => {
+    active++;
+    peak = Math.max(peak, active);
+    names.push(
+      route
+        .request()
+        .postDataBuffer()!
+        .toString()
+        .match(/filename="([^"]+)"/)![1],
+    );
+    const response = await route.fetch();
+    active--;
+    await route.fulfill({ response });
+  });
+  const files = ["a.png", "b.png", "c.png", "d.png"];
+  await picker(page).setInputFiles(
+    files.map((name) => ({ name, mimeType: "image/png", buffer: png })),
+  );
+  await expect(attached(page).getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByLabel("Uploading image…")).toHaveCount(0);
+  expect(names).toEqual(files);
+  expect(peak).toBe(1);
+  await input(page).press("Enter");
+  await expect(userMessages(page).last().getByRole("img")).toHaveCount(4);
+  await finishReply(page);
+});
+
+test("a disabled image capability removes the picker and paste handler", async ({
+  page,
+}) => {
+  await page.request.post("http://127.0.0.1:4199/__images-enabled", {
+    data: { enabled: false },
+  });
+  await page.reload();
+  await expect(input(page)).toBeVisible();
+  await expect(picker(page)).toHaveCount(0);
+  const pasted = await input(page).evaluate((element) => {
+    const data = new DataTransfer();
+    data.items.add(new File(["x"], "picture.png", { type: "image/png" }));
+    return element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        cancelable: true,
+        bubbles: true,
+      }),
+    );
+  });
+  expect(pasted).toBe(true);
+  await expect(attached(page)).toHaveCount(0);
+});

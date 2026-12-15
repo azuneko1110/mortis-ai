@@ -39,6 +39,22 @@ public class CharacterStateService {
         require(character, false);
         return read(character);
     }
+
+    public record Refresh(View state, boolean pending) {}
+
+    /** Read the versions and outstanding work from the same database snapshot. */
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Refresh refresh(UUID character) {
+        var state = get(character);
+        boolean pending = Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM character_state_evaluations
+                    WHERE character_id=? AND status IN ('queued','running'))
+                OR EXISTS (SELECT 1 FROM character_turn_progression
+                    WHERE character_id=? AND status IN ('PENDING','RUNNING'))
+                """, Boolean.class, character, character));
+        return new Refresh(state, pending);
+    }
+
     /** Internal background boundary, authorized from durable owned work, never a saved session. */
     public View getOwned(UUID character, UUID owner) {
         if (jdbc.queryForList(

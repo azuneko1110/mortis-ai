@@ -196,6 +196,19 @@ test("the e2e REST fixture follows the backend API contract", async (t) => {
     characterId: character.id,
   });
   await call("GET", "/api/v1/conversations");
+  const library = await call("GET", "/api/v1/navigation/characters");
+  assert.equal(library.items[0].latestConversationId, conversation.id);
+  assert.equal("systemPrompt" in library.items[0], false);
+  assert.equal("exampleDialogues" in library.items[0], false);
+  const sidebar = await call("GET", "/api/v1/navigation/conversations");
+  assert.equal(sidebar.items[0].id, conversation.id);
+  assert.equal(sidebar.imagesEnabled, true);
+  const refresh = await call(
+    "GET",
+    `/api/v1/characters/${character.id}/state/refresh`,
+  );
+  assert.equal(refresh.pending, false);
+  assert.equal(refresh.state.characterId, character.id);
   await call("GET", `/api/v1/conversations/${conversation.id}`);
   await call("PUT", `/api/v1/conversations/${conversation.id}`, {
     title: "Renamed chat",

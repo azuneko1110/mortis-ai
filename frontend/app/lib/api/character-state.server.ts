@@ -11,6 +11,22 @@ const base = (id: string) =>
 export const stateApi = {
   get: (id: string, signal: AbortSignal, client?: ApiClient) =>
     (client?.request ?? apiRequest)(base(id), stateView, { signal }),
+  refresh: (id: string, signal: AbortSignal, client: ApiClient) =>
+    client.request(
+      base(id) + "/refresh",
+      (value) => {
+        if (
+          !value ||
+          typeof value !== "object" ||
+          !("state" in value) ||
+          !("pending" in value) ||
+          typeof value.pending !== "boolean"
+        )
+          throw new Error("Invalid state refresh");
+        return { state: stateView(value.state), pending: value.pending };
+      },
+      { signal },
+    ),
   jobs: (id: string, signal: AbortSignal, client?: ApiClient) =>
     (client?.request ?? apiRequest)(`${base(id)}/evaluations`, evaluations, {
       signal,

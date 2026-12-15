@@ -47,6 +47,20 @@ export function ChatSearchDialog({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<UiError | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  // A cursor and its results are tied to the conversation that produced them.
+  const [previousId, setPreviousId] = useState(conversationId);
+  if (previousId !== conversationId) {
+    setPreviousId(conversationId);
+    if (scope === "CURRENT_CONVERSATION") {
+      setPage(null);
+      setBusy(false);
+      setError(null);
+      if (!conversationId) setScope("ALL_CONVERSATIONS");
+    }
+  }
+  useEffect(() => {
+    if (scope === "CURRENT_CONVERSATION") return () => pending.current?.abort();
+  }, [conversationId, scope]);
   function reset() {
     pending.current?.abort();
     pending.current = null;

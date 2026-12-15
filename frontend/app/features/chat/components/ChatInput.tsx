@@ -25,7 +25,7 @@ interface ChatInputProps {
     imageIds?: readonly string[],
   ) => Promise<boolean>;
   /** False hides image attachments, e.g. while the backend has them turned off. */
-  imagesEnabled?: boolean;
+  imagesEnabled: boolean;
   /** Romance confession offer for this chat's character; "hidden" shows nothing. */
   confession?: "hidden" | "cooldown" | "ready";
   confessionAvailableAt?: string | null;
@@ -42,7 +42,7 @@ export function ChatInput({
   cancelling,
   confession = "hidden",
   confessionAvailableAt = null,
-  imagesEnabled = true,
+  imagesEnabled,
 }: ChatInputProps) {
   const { t, i18n } = useTranslation();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -66,25 +66,27 @@ export function ChatInput({
   const canSend =
     (Boolean(value.trim()) || images.ready.length > 0) &&
     !images.uploading &&
-    !(confessMode && withImages) &&
+    !((confessMode || !imagesEnabled) && withImages) &&
     !isResponding &&
     !saving &&
     !loading &&
     !showStop;
   const imageError =
-    confessMode && withImages
-      ? t("chat.images.confession")
-      : images.error === "limit"
-        ? t("chat.images.limit", { count: maxImagesPerMessage })
-        : images.error === "type"
-          ? t("chat.images.type")
-          : images.error === "size"
-            ? t("chat.images.size")
-            : images.error === "imagesDisabled"
-              ? t("api.imagesDisabled")
-              : images.error
-                ? t("chat.images.failed")
-                : null;
+    !imagesEnabled && withImages
+      ? t("api.imagesDisabled")
+      : confessMode && withImages
+        ? t("chat.images.confession")
+        : images.error === "limit"
+          ? t("chat.images.limit", { count: maxImagesPerMessage })
+          : images.error === "type"
+            ? t("chat.images.type")
+            : images.error === "size"
+              ? t("chat.images.size")
+              : images.error === "imagesDisabled"
+                ? t("api.imagesDisabled")
+                : images.error
+                  ? t("chat.images.failed")
+                  : null;
 
   useLayoutEffect(() => {
     const element = textarea.current;

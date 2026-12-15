@@ -92,4 +92,19 @@ class ChatImagesTest {
         var unchanged = photo(10, 10);
         assertThat(ChatImages.scaled(unchanged, 1568)).isSameAs(unchanged);
     }
+
+    @Test
+    void concurrentUploadsShareOneDecoderWithoutDroppingImages() throws Exception {
+        var bytes = encode(photo(1600, 1200), "png");
+        var barrier = new java.util.concurrent.CyclicBarrier(4);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var results = new java.util.ArrayList<java.util.concurrent.Future<ChatImages.Encoded>>();
+            for (int i = 0; i < 4; i++)
+                results.add(pool.submit(() -> {
+                    barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    return images.normalize(upload(bytes));
+                }));
+            for (var result : results) assertThat(result.get().width()).isEqualTo(ChatImages.MAX_EDGE);
+        }
+    }
 }

@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/characters/{characterId}/state/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["refresh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/characters/{characterId}/state/reset": {
         parameters: {
             query?: never;
@@ -580,6 +596,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/navigation/characters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["cards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/navigation/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["chats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portraits/cleanup": {
         parameters: {
             query?: never;
@@ -732,6 +780,10 @@ export interface components {
         "CharacterStateController.EvaluationRequest": {
             /** Format: uuid */
             requestId: string;
+        };
+        "CharacterStateService.Refresh": {
+            pending: boolean;
+            state: components["schemas"]["CharacterState.View"];
         };
         "ChatSearch.Hit": {
             /** Format: uuid */
@@ -976,6 +1028,28 @@ export interface components {
             hasNewer: boolean;
             hasOlder: boolean;
             messages: components["schemas"]["MessageResponse"][];
+        };
+        "NavigationController.Card": {
+            avatar: string;
+            /** Format: date-time */
+            createdAt: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            latestConversationId: string;
+            name: string;
+        };
+        "NavigationController.Cards": {
+            focused: components["schemas"]["NavigationController.Card"];
+            items: components["schemas"]["NavigationController.Card"][];
+            nextCursor: string;
+        };
+        "NavigationController.Chats": {
+            focused: components["schemas"]["ConversationResponse"];
+            imagesEnabled: boolean;
+            items: components["schemas"]["ConversationResponse"][];
+            nextCursor: string;
         };
         "Portraits.CleanupResult": {
             /** Format: int32 */
@@ -1747,6 +1821,28 @@ export interface operations {
             };
         };
     };
+    refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CharacterStateService.Refresh"];
+                };
+            };
+        };
+    };
     reset_1: {
         parameters: {
             query?: never;
@@ -2437,6 +2533,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ChatSearch.Page"];
+                };
+            };
+        };
+    };
+    cards: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                characterId?: string;
+                conversationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NavigationController.Cards"];
+                };
+            };
+        };
+    };
+    chats: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                conversationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NavigationController.Chats"];
                 };
             };
         };

@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useCharacterManager } from "./hooks/useCharacterManager";
-import type { Character } from "./types/character";
+import type { Card, NavigationPage } from "~/lib/api/navigation";
 const CharacterContext = createContext<ReturnType<
   typeof useCharacterManager
 > | null>(null);
@@ -10,7 +10,7 @@ export function CharacterProvider({
   ready,
 }: {
   children: ReactNode;
-  characters: Character[];
+  characters: NavigationPage<Card>;
   ready: boolean;
 }) {
   const manager = useCharacterManager(characters, ready);

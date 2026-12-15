@@ -84,6 +84,7 @@
     "home": "返回首页"
   },
   "conversations": {
+    "loadMore": "加载更多会话",
     "empty": "暂无对话。",
     "loading": "正在加载对话…",
     "actions": "“{{title}}”的操作",
@@ -97,6 +98,7 @@
     "deleteDescription": "确定删除“{{title}}”及其全部消息吗？此操作无法撤销。"
   },
   "characters": {
+    "loadMore": "加载更多角色",
     "navigation": "角色",
     "library": "角色库",
     "libraryDescription": "创建伙伴并开始对话。角色保存在本地后端。",

@@ -15,7 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Component
 public class PortraitImages {
-    private final Semaphore decoding = new Semaphore(1);
+    private final Semaphore decoding = new Semaphore(1, true);
 
     private InvalidReferenceException invalid() {
         return new InvalidReferenceException(
@@ -43,8 +43,14 @@ public class PortraitImages {
      */
     public <T> T decode(MultipartFile upload, Normalized<T> use) {
         if (upload == null || upload.isEmpty() || upload.getSize() > MAX_UPLOAD) throw invalid();
-        if (!decoding.tryAcquire())
-            throw new InvalidReferenceException("Another image is being processed. Try again shortly.");
+        try {
+            // Stay within the memory budget while accommodating overlapping chat and portrait uploads.
+            if (!decoding.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS))
+                throw new InvalidReferenceException("Another image is being processed. Try again shortly.");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new InvalidReferenceException("Image processing interrupted.");
+        }
         try (var stream = upload.getInputStream()) {
             byte[] bytes = stream.readNBytes(MAX_UPLOAD + 1);
             if (bytes.length < 12 || bytes.length > MAX_UPLOAD) throw invalid();

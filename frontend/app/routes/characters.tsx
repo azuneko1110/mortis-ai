@@ -1,5 +1,6 @@
 export { pageLoader as loader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
+import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { ArrowUpRight } from "lucide-react";
 import { defaultPortraitUrl } from "~/features/portraits/model";
 import { Link } from "react-router";
@@ -79,6 +80,17 @@ export default function Characters() {
             </li>
           ))}
         </ul>
+      )}
+      <ApiFeedback error={manager.page.error} />
+      {manager.page.more && (
+        <button
+          type="button"
+          className="secondary-button mt-4"
+          disabled={manager.page.loading}
+          onClick={manager.page.more}
+        >
+          {t(manager.page.loading ? "api.loading" : "characters.loadMore")}
+        </button>
       )}
     </CharacterPage>
   );

@@ -288,4 +288,84 @@ class ChatImageIT {
                         "SELECT count(*) FROM chat_image_cleanup WHERE storage_key=?", Integer.class, key))
                 .isZero();
     }
+
+    @Autowired
+    ChatImageStore store;
+
+    @Autowired
+    com.mortisai.character.CharacterService characters;
+
+    @Autowired
+    com.mortisai.character.CompleteCharacterReset reset;
+
+    @Autowired
+    ChatImageCleanupListener listener;
+
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager transactions;
+
+    @Test
+    void completeResetRetiresOnlyTheRemovedConversationsAndHonorsRollback() {
+        var character = characters
+                .create(new com.mortisai.character.dto.CharacterRequest(
+                        "Photo", "Quiet", "moon", "Reserved", "Chinese"))
+                .id();
+        var versions = new com.mortisai.characterstate.CharacterState.Versions(0L, 0L, 0L);
+        var first = conversations
+                .create(new CreateConversationRequest("First", character))
+                .id();
+        var second = conversations
+                .create(new CreateConversationRequest("Second", character))
+                .id();
+        var sent = upload(first);
+        var keys = List.of(key(sent.id()), key(upload(second).id()));
+        var unrelated = key(upload(conversation()).id());
+        var request = UUID.randomUUID();
+        generations.begin(first, request, "photo", false, List.of(sent.id()));
+        generations.fail(first, request, false);
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            reset.reset(character, versions);
+            tx.setRollbackOnly();
+        });
+        cleanup.run();
+        for (var key : keys) assertThat(files.resolve(key + ".img")).exists();
+        assertThat(reset.reset(character, versions)).containsExactlyInAnyOrder(first, second);
+        for (var key : keys) {
+            assertThat(files.resolve(key + ".img")).doesNotExist();
+            assertThat(files.resolve(key + ".thumb")).doesNotExist();
+        }
+        assertThat(files.resolve(unrelated + ".img")).exists();
+    }
+
+    @Test
+    void concurrentReservationsCannotOverfillThePendingLimit() {
+        var id = conversation();
+        for (int i = 1; i < ChatImageStore.MAX_PENDING; i++) upload(id);
+        var a = UUID.randomUUID().toString();
+        var b = UUID.randomUUID().toString();
+        var image = new ChatImages.Encoded(png(1, 1), "image/png", 1, 1, null);
+        store.reserve(id, a);
+        store.reserve(id, b);
+        store.insert(id, a, image);
+        assertThatThrownBy(() -> store.insert(id, b, image))
+                .isInstanceOf(com.mortisai.common.exception.InvalidReferenceException.class);
+        store.failed(b);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM message_images WHERE conversation_id=?", Integer.class, id))
+                .isEqualTo(ChatImageStore.MAX_PENDING);
+    }
+
+    @Test
+    void scheduledSweepDrainsMultipleBatchesWithoutAnotherUserAction() {
+        var c = conversation();
+        var stale = key(upload(c).id());
+        jdbc.update("UPDATE message_images SET created_at=now()-interval '2 hours' WHERE conversation_id=?", c);
+        jdbc.update(
+                "INSERT INTO chat_image_cleanup SELECT gen_random_uuid()::text, now()-interval '1 hour' FROM generate_series(1,55)");
+        listener.sweep();
+        assertThat(files.resolve(stale + ".img")).doesNotExist();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM chat_image_cleanup WHERE eligible_after<=now()", Integer.class))
+                .isZero();
+    }
 }

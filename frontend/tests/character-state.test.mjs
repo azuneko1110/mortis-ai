@@ -282,3 +282,21 @@ test("aborts, foreign character reads and failed reads never publish fabricated 
     assert.equal(reads, 1);
   }
 });
+
+test("a server-confirmed idle turn stops polling even in assisted mode", async () => {
+  for (const flags of [[false], [true, false], [true, true, false]]) {
+    let reads = 0;
+    await refreshCompletedTurn({
+      characterId: sample.characterId,
+      signal: new AbortController().signal,
+      read: async () => ({
+        ...sample,
+        settings: { ...sample.settings, mode: "LLM_ASSISTED" },
+        pending: flags[reads++],
+      }),
+      publish: () => {},
+      wait: async () => {},
+    });
+    assert.equal(reads, flags.length);
+  }
+});

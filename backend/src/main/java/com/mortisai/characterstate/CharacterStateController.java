@@ -27,6 +27,11 @@ public class CharacterStateController {
         return service.get(characterId);
     }
 
+    @GetMapping("/refresh")
+    public CharacterStateService.Refresh refresh(@PathVariable UUID characterId) {
+        return service.refresh(characterId);
+    }
+
     @PutMapping
     public CharacterState.View update(@PathVariable UUID characterId, @Valid @RequestBody CharacterState.Input input) {
         return service.update(characterId, input);

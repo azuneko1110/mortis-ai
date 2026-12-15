@@ -13,17 +13,42 @@ import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { CharacterProvider } from "~/features/characters/CharacterProvider";
 import { ChatWindowProvider } from "~/features/chat/ChatWindowProvider";
 import { ConversationProvider } from "~/features/conversations/ConversationProvider";
-import { charactersApi } from "~/lib/api/characters.server";
-import { conversationsApi } from "~/lib/api/conversations.server";
+import { cards, chats } from "~/lib/api/navigation";
+import { isId } from "~/lib/api/models";
+import type { ShouldRevalidateFunction } from "react-router";
 import { safeError } from "~/lib/api/client.server";
 import type { UiError } from "~/lib/api/types";
+
+// Deep links to a character outside the first page need that specific card.
+export const shouldRevalidate: ShouldRevalidateFunction = ({
+  currentUrl,
+  nextUrl,
+  defaultShouldRevalidate,
+}) =>
+  defaultShouldRevalidate ||
+  (currentUrl.pathname !== nextUrl.pathname &&
+    nextUrl.pathname.startsWith("/characters/"));
 
 export async function loader({ request }: Route.LoaderArgs) {
   return protectedLoader(request, async (client, account) => {
     try {
+      const url = new URL(request.url);
+      const conversationId = url.searchParams.get("conversation");
+      const characterId = url.pathname.split("/")[2];
+      const chatQuery = isId(conversationId)
+        ? "?conversationId=" + conversationId
+        : "";
+      const cardQuery =
+        url.pathname.startsWith("/characters/") && isId(characterId)
+          ? "?characterId=" + characterId
+          : chatQuery;
       const [characters, conversations] = await Promise.all([
-        charactersApi.list(request.signal, client),
-        conversationsApi.list(request.signal, client),
+        client.request("/api/v1/navigation/characters" + cardQuery, cards, {
+          signal: request.signal,
+        }),
+        client.request("/api/v1/navigation/conversations" + chatQuery, chats, {
+          signal: request.signal,
+        }),
       ]);
       return {
         user: account,
@@ -34,8 +59,13 @@ export async function loader({ request }: Route.LoaderArgs) {
     } catch (error) {
       return {
         user: account,
-        characters: [],
-        conversations: [],
+        characters: { items: [], focused: null, nextCursor: null },
+        conversations: {
+          items: [],
+          focused: null,
+          nextCursor: null,
+          imagesEnabled: false,
+        },
         error: safeError(error),
       };
     }

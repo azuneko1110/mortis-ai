@@ -457,6 +457,9 @@ class BackupTests(unittest.TestCase):
                 for column in ("outcome", "request_id"):
                     self.assertIn(f"('character_romance_events','{column}')", sql)
                 return [str(len(restore.REQUIRED_COLUMNS))]
+            if "messages_content_trgm_idx" in sql:
+                self.assertIn("gin_trgm_ops", sql)
+                return [str(len(restore.REQUIRED_INDEXES))]
             if "pg_catalog.pg_index" in sql:
                 return ["t|t|CREATE INDEX character_event_scenes_recent ON public.character_event_scenes "
                         "USING btree (character_id, created_at DESC)"]
@@ -506,6 +509,10 @@ class BackupTests(unittest.TestCase):
                      ["t|t|" + ddl.replace("ON public.character_event_scenes ", "ON public.other ")]):
             with self.subTest(rows=rows), patch.object(restore, "query", return_value=rows), self.assertRaises(RuntimeError):
                 restore.verify_scene_index("fixture")
+
+    def test_missing_navigation_indexes_fail_the_drill(self):
+        with patch.object(restore, "query", return_value=["4"]), self.assertRaises(RuntimeError):
+            restore.verify_navigation_indexes("fixture")
 
     def test_restore_drill_expects_the_latest_backend_migration(self):
         migrations = ROOT.parent / "backend/src/main/resources/db"

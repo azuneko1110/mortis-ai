@@ -376,12 +376,15 @@ atomic Character State PUT with relationship/emotion/settings versions. Drafts a
 unsaved until confirmation; failures/conflicts retain edits, Refresh confirms their
 discard, and Reset returns progression to disabled. The backend distinguishes saved
 `basicProgressionEnabled` from `basicProgressionEffective`: OFF pauses a saved true
-preference without changing mode. MANUAL and LLM_ASSISTED never authorize recurring
-paid evaluation. Existing and new characters remain disabled by default.
+preference without changing mode. Basic progression is disabled by default and
+makes no paid calls. Saving LLM_ASSISTED separately opts into automatic paid
+evaluation after three new completed turns.
 
 A verified completed SSE response emits a character/account-scoped invalidation.
-The current header entry performs at most three authoritative state reads: immediate,
-then 1.5s and 2.5s later while effective. Duplicate completion IDs are suppressed;
+The current header reads the state immediately and stops when the server reports
+no pending work. Basic progression allows two more reads after 1.5s and 2.5s.
+LLM_ASSISTED allows up to three additional reads after 4s, 6s and 8s.
+Duplicate completion IDs are suppressed and
 switching characters/accounts aborts pending reads. No requests are issued per token,
 no rewards are inferred, and read failures remain quiet without affecting chat.
 Versions/request ordering reject older responses. A worker exceeding the finite

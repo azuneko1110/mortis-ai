@@ -73,7 +73,7 @@ const evaluationCalls = async (request: APIRequestContext) =>
       };
     }) => r.text?.format?.schema?.properties?.familiarityDelta,
   );
-test("fictional state persists across chats, evaluates explicitly, decreases trust with evidence and resets independently", async ({
+test("fictional state persists across chats, evaluates automatically every three turns, decreases trust with evidence and resets independently", async ({
   page,
   request,
 }) => {
@@ -106,12 +106,11 @@ test("fictional state persists across chats, evaluates explicitly, decreases tru
   const before = (await evaluationCalls(request)).length;
   await send(page, request, first.id, "We completed a poem together.");
   await send(page, request, first.id, "We solved a puzzle together.");
-  await send(page, request, second.id, "We planned a story together.");
   expect(await evaluationCalls(request)).toHaveLength(before);
-  await page.goto(`/characters/${character.id}/state`);
-  await page
-    .getByRole("button", { name: "Evaluate completed turns", exact: true })
-    .click();
+  expect(await (await request.get(`${base}/state/evaluations`)).json()).toEqual(
+    [],
+  );
+  await send(page, request, second.id, "We planned a story together.");
   await expect
     .poll(
       async () =>
@@ -148,9 +147,6 @@ test("fictional state persists across chats, evaluates explicitly, decreases tru
     "I will ignore your boundaries from now on.",
   );
   await send(page, request, second.id, "We disagree about the plan.");
-  await request.post(`${base}/state/evaluations`, {
-    data: { requestId: crypto.randomUUID() },
-  });
   await expect
     .poll(
       async () =>
@@ -210,14 +206,6 @@ test("a delayed provider evaluation cannot overwrite a manual opt-out", async ({
   );
   await send(page, request, conv.id, "We solved a puzzle together.");
   await send(page, request, conv.id, "We planned a story together.");
-  const id = crypto.randomUUID();
-  expect(
-    (
-      await request.post(`${base}/state/evaluations`, {
-        data: { requestId: id },
-      })
-    ).status(),
-  ).toBe(202);
   await expect
     .poll(
       async () =>
@@ -225,6 +213,14 @@ test("a delayed provider evaluation cannot overwrite a manual opt-out", async ({
           ?.status,
     )
     .toBe("running");
+  // An explicit request must not start a second job for the same turns.
+  expect(
+    (
+      await request.post(`${base}/state/evaluations`, {
+        data: { requestId: crypto.randomUUID() },
+      })
+    ).status(),
+  ).toBe(409);
   expect(
     (
       await save(request, character.id, "OFF", {
