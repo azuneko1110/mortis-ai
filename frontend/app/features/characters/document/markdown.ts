@@ -1,6 +1,6 @@
 /** A deliberately small, read-only Markdown subset. Never interpret HTML. */
 export type Inline = { kind: "text" | "code" | "strong" | "em"; text: string };
-export type Block =
+type Block =
   | { kind: "paragraph" | "quote" | "code"; text: string }
   | { kind: "heading"; text: string; level: number }
   | { kind: "list"; items: string[]; ordered: boolean; start: number };

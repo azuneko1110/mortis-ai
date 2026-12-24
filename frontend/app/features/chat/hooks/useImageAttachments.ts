@@ -10,7 +10,7 @@ import {
   uploadImage,
 } from "../images";
 
-export interface Attachment {
+interface Attachment {
   key: string;
   /** Local object URL, shown until the message is sent. */
   preview: string;
@@ -18,7 +18,7 @@ export interface Attachment {
 }
 
 type Drafts = Record<string, Attachment[]>;
-export type AttachmentError = ImageUploadError["kind"] | "limit";
+type AttachmentError = ImageUploadError["kind"] | "limit";
 
 /**
  * Images attached to the composer, kept per conversation like the text draft. Each file uploads as soon as it is

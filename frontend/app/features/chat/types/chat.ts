@@ -1,5 +1,5 @@
 import type { Presentation } from "../expression/presentation";
-export type ChatRole = "user" | "assistant";
+type ChatRole = "user" | "assistant";
 
 /** An image the user sent; bytes are read through the chat image resource route. */
 export interface ChatImage {

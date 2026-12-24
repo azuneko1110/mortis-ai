@@ -15,7 +15,7 @@ export const moods = [
 ] as const;
 export const stateModes = ["OFF", "MANUAL", "LLM_ASSISTED"] as const;
 export const dispositions = ["OPEN", "SLOW", "NEVER"] as const;
-export const romanceStatuses = ["NONE", "INTERESTED", "DATING"] as const;
+const romanceStatuses = ["NONE", "INTERESTED", "DATING"] as const;
 export type Disposition = (typeof dispositions)[number];
 export const romanceStyles = [
   "AUTO",
@@ -25,7 +25,7 @@ export const romanceStyles = [
   "CLINGY",
 ] as const;
 export type RomanceStyle = (typeof romanceStyles)[number];
-export type RomanceStatus = (typeof romanceStatuses)[number];
+type RomanceStatus = (typeof romanceStatuses)[number];
 export type Stage = (typeof stages)[number];
 export type Mood = (typeof moods)[number];
 export type StateMode = (typeof stateModes)[number];

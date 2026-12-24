@@ -1,6 +1,6 @@
 export const chatStyles = ["CLASSIC", "VISUAL_NOVEL"] as const;
 export type ChatStyle = (typeof chatStyles)[number];
-export const chatStyleCookieName = "mortis-ai.chat-style";
+const chatStyleCookieName = "mortis-ai.chat-style";
 
 export function isChatStyle(value: unknown): value is ChatStyle {
   return chatStyles.includes(value as ChatStyle);

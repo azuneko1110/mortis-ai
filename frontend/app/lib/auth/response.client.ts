@@ -4,7 +4,7 @@ export function authExpired() {
   if (typeof window !== "undefined")
     window.dispatchEvent(new Event(authExpiredEvent));
 }
-export function inspectAuthResponse(response: Response) {
+function inspectAuthResponse(response: Response) {
   if (
     response.status === 401 &&
     response.headers.get("X-Mortis-Auth") === "expired"

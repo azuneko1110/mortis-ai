@@ -54,7 +54,7 @@ export function summary(value: unknown): Summary {
     maxCharacters: v.maxCharacters as number,
   };
 }
-export interface SummaryJob {
+interface SummaryJob {
   id: string;
   status: "queued" | "running" | "completed" | "stale" | "failed";
 }

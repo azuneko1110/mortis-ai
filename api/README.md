@@ -1,13 +1,12 @@
 # REST API contract
 
 [`openapi.json`](openapi.json) is the backend's REST contract (OpenAPI 3.1), derived from the
-Spring controllers. It is generated, committed, and checked on both sides, so the Java DTOs, the
-frontend's runtime parsers and the frontend's e2e test fixture cannot drift apart unnoticed.
+Spring controllers. It is generated, committed, and checked on both sides, so the Java DTOs and the
+frontend's e2e test fixture cannot drift apart unnoticed.
 
 | Check | Where | Fails when |
 | --- | --- | --- |
 | `ApiContractIT` | backend integration tests | The controllers or their DTOs no longer match `openapi.json` |
-| `pnpm api:check` | frontend CI | `frontend/app/lib/api/schema.generated.ts` is stale |
 | `tests/api-contract.test.mjs` | `pnpm test` | The e2e REST fixture (`tests/support/backend.mjs`) answers differently from the spec |
 
 ## Changing the API
@@ -15,10 +14,9 @@ frontend's runtime parsers and the frontend's e2e test fixture cannot drift apar
 1. Change the controller or DTO.
 2. Regenerate the spec from `backend/`:
    `./mvnw verify -Pintegration -Dit.test=ApiContractIT -Dapi.contract.update=true`
-3. Regenerate the TypeScript types from `frontend/`: `pnpm api:types`
-4. Update the frontend parser in `app/lib/api/` and the e2e fixture in
+3. Update the frontend parser in `app/lib/api/` and the e2e fixture in
    `tests/support/backend.mjs`, then run `pnpm test`.
-5. Commit all of it together; the `openapi.json` diff shows reviewers exactly what changed.
+4. Commit all of it together; the `openapi.json` diff shows reviewers exactly what changed.
 
 ## What the spec says and does not say
 

@@ -77,10 +77,6 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: pnpm format:check
 
-      - name: Check generated API types match api/openapi.json
-        if: steps.scope.outputs.run == 'true'
-        run: pnpm api:check
-
       - name: Check TypeScript
         if: steps.scope.outputs.run == 'true'
         run: pnpm typecheck

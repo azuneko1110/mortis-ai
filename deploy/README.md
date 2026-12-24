@@ -11,7 +11,6 @@ Manual deployment is the supported production workflow. Automatic deployment exp
 
 - **Setting up a fresh server?** Configure the production environment, initialize the empty database, then start the services and check HTTPS. Start with [Architecture and configuration](#architecture-and-configuration) and [Explicit fresh-database installation](#explicit-fresh-database-installation).
 - **Updating an existing installation?** Publish and verify the image pair, then use the reviewed release tool on the VPS to check and apply the approved change. Follow [Application releases on the production VPS](PRODUCTION_UPDATE.md).
-- **Checking the original V19 installation for the first time?** The [historical baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md) uses one specific release and tool version to verify the running pair without replacing it.
 
 ## Architecture and configuration
 
@@ -295,7 +294,7 @@ V12 prepares ownership, V13 seals it, V14 creates JDBC sessions, V15 adds exampl
 dialogues, V16 adds character event progress and reset epochs, V17 adds stable
 choice receipts, V18 adds deterministic progression, V19 adds invitations, and V20
 adds event scenes. V21–V23 add romance progression, confession and break-up events,
-and romantic expression style. V24 adds chat message images. The current backend requires V25, including pg_trgm and search, navigation and cleanup indexes.
+and romantic expression style. V24 adds chat message images. V25 adds pg_trgm and search, navigation and cleanup indexes. V26 drops the retired character event tables. The current backend requires V26.
 Subsequent application-schema verification/upgrade does not repeat bootstrap/backfill.
 See the [backend installation and recovery guide](../backend/README.md#explicit-installation-and-upgrades).
 
@@ -385,7 +384,7 @@ local driver with three 10 MB files per container.
 The [production backup and recovery runbook](backup/README.md) provides an online
 PostgreSQL logical dump, portrait/configuration collection, encrypted off-server
 Restic snapshots, a daily systemd timer and an isolated restore drill. The current drill requires
-the exact successful Flyway history V1–V25 and verifies ownership and referenced
+the exact successful Flyway history V1–V26 and verifies ownership and referenced
 portraits, chat originals and their recorded thumbnails. Use the matching historical recovery tool for older snapshots.
 Installation
 and the first production backup remain manual operator actions. Restic runs as
@@ -404,7 +403,7 @@ snapshot alone is not an off-server backup. Keep recovery credentials independen
 Earlier disposable image checks exercised a V16 installation on ARM64 under
 AMD64 emulation. The frontend builds portable assets on `BUILDPLATFORM` to avoid
 emulated build-tool failures. Verify each release image against its required
-schema (currently V25) and on native AMD64 under the target resource budget.
+schema (currently V26) and on native AMD64 under the target resource budget.
 
 Check that normal startup rejects an empty database and leaves migration history
 unchanged after installation and recreation. Verify JDBC sessions, Secure cookies

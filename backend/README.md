@@ -115,8 +115,8 @@ the backend environment, never frontend configuration or model input.
 | `ANTHROPIC_MAX_OUTPUT_TOKENS`                       | `8192`; clamped to 1024–64000; includes adaptive thinking tokens              |
 | `ANTHROPIC_EFFORT`                                  | `medium`; `low`/`medium`/`high`/`xhigh`/`max`, blank omits it                 |
 | `ANTHROPIC_FALLBACKS`                               | `true`; server-side refusal fallback (beta); set `false` for Claude Haiku     |
-| `LLM_HISTORY_LIMIT`                                 | Falls back to `OPENAI_HISTORY_LIMIT`, then 20; clamped to 1–100 messages      |
-| `LLM_CONTEXT_CHARACTERS`                            | Falls back to `OPENAI_CONTEXT_CHARACTERS`, then 32000; clamped to 16000–64000 |
+| `LLM_HISTORY_LIMIT`                                 | `20`; clamped to 1–100 messages                                               |
+| `LLM_CONTEXT_CHARACTERS`                            | `32000`; clamped to 16000–64000                                               |
 | `GENERATION_MAX_CONCURRENT`                         | `16`; streamed replies at once across all users, clamped to 1–256             |
 | `GENERATION_MAX_PER_USER`                           | `2`; streamed replies at once per user, clamped to 1–max concurrent           |
 | `GENERATION_RETRY_AFTER_SECONDS`                    | `5`; `Retry-After` on the 429 returned when either limit is full, 1–60        |
@@ -360,7 +360,7 @@ the budget, selection stops. Neither path clips tags or bodies. The summary,
 memory and state generation paths continue to use their own source and evidence
 rules. OpenAI preserves the application and developer roles. xAI combines their
 labelled sections in its system message. Both receive identical historical roles
-and bodies. [Bilingual quality review](EXPRESSION_EVALUATION.md#bilingual-character-writing-review)
+and bodies.
 
 ### Message presentation and streaming
 
@@ -461,7 +461,7 @@ guarantees and default-disabled owner opt-in. Character State settings expose
 `basicProgressionEnabled` and `basicProgressionEffective`; the atomic versioned PUT
 accepts the optional saved preference. OFF preserves consent but vetoes progression.
 The dashboard switch and bounded post-completion chat refresh add no provider calls
-or automatic semantic evaluation. V25 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style, and V24 adds images in chat messages (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
+or automatic semantic evaluation. V26 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style, and V24 adds images in chat messages (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
 
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.
@@ -752,7 +752,7 @@ mines browser storage, deletes originals, or generates replies.
 
 ## PostgreSQL and Flyway migrations
 
-Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V25),
+Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V26),
 [db/ownership-finalization](src/main/resources/db/ownership-finalization) (V13), and
 [db/authentication](src/main/resources/db/authentication) (V14). Keep all three in
 validation. Never edit applied migrations or use Hibernate schema updates.
@@ -764,19 +764,19 @@ V15 adds optional character example dialogues; V16 adds character event progress
 and reset epochs; V17 adds stable choice resolution receipts; V18 adds opt-in
 deterministic conversation progression; V19 adds contextual event invitations;
 V20 adds per-attempt character event scenes. The character event feature was later
-removed without a migration: its V16–V20 tables and the
-`natural_event_invitations_enabled` column stay in the schema unused, except
-`character_event_epochs`, which still holds the reset revision, and
-`character_event_invitation_turns`, which still records generation request IDs retired
-by a complete reset. V21 adds the opt-in romance columns on `character_relationships`
+removed; V26 drops its unused tables and the `natural_event_invitations_enabled` column.
+Two of its tables stay in use: `character_event_epochs` holds the reset revision, and
+`character_event_invitation_turns` records generation request IDs retired by a complete
+reset. V21 adds the opt-in romance columns on `character_relationships`
 and the `affection_change` progression ledger column; V22 adds `character_romance_events`
 for confessions and break-ups; V23 adds `character_relationships.romance_style`; V24 adds `message_images` and
 `chat_image_cleanup` for images users send in chat, and lets an image-only user message have empty text.
 V25 requires the PostgreSQL `pg_trgm` extension and adds five indexes for message search,
 latest conversations and image cleanup. The upgrade builds indexes while writers are
 stopped. Allow disk space for the GIN index and time for a scan of existing messages.
+V26 drops the retired character event tables (progress, invitations, scenes).
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
-COMPLETE ownership, a valid recorded initial administrator, constraints, and V25
+COMPLETE ownership, a valid recorded initial administrator, constraints, and V26
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
 
 ### Coordinated backup and restore
@@ -862,7 +862,7 @@ java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
 hidden password confirmation; use a terminal and packaged JAR, not Maven launching.
 Backfill assigns only NULL roots to that administrator and rejects conflicting
 owners. Finalize applies V13 atomically with COMPLETE; upgrade-security applies V14.
-`upgrade-schema` applies the current application schema (V25) after ownership
+`upgrade-schema` applies the current application schema (V26) after ownership
 completion; `verify-schema` validates it without migrating. Already verified V14–V18
 installations need only these last two commands, after coordinated verified backups
 and with writers stopped. Do not repeat bootstrap/backfill or run migrations from
@@ -878,7 +878,7 @@ Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` re
 the journal, not completion safety. Recover by checking target/backups and resuming
 prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
 `verify` checks ownership through V13, `verify-security` checks V14 security, and
-`verify-schema` validates the installed V25 schema. For application releases, the
+`verify-schema` validates the installed V26 schema. For application releases, the
 release tool checks live migration history and invokes `verify-release-schema`
 from the selected backend image, with one [pinned legacy exception](../deploy/PRODUCTION_UPDATE.md#schema-evidence).
 Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
@@ -925,7 +925,7 @@ establishes contracts/persistence, not live account access or model quality.
 ## Troubleshooting and operational notes
 
 - Startup validation failure: inspect confirmed target, Flyway locations/checksums,
-  installation state and V25; use explicit maintenance, not automatic migration.
+  installation state and V26; use explicit maintenance, not automatic migration.
 - Local login does not persist: check loopback bind and local-only Secure override;
   keep HttpOnly/SameSite and production Secure. Restart to apply environment changes.
 - 403: distinguish csrf_invalid from forbidden; obtain fresh CSRF after login/logout.

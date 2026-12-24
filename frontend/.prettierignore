@@ -4,4 +4,3 @@ build/
 pnpm-lock.yaml
 playwright-report/
 test-results/
-app/lib/api/schema.generated.ts

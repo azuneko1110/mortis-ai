@@ -1,4 +1,4 @@
-export type SearchHit = {
+type SearchHit = {
   messageId: string;
   conversationId: string;
   conversationTitle: string;
