@@ -16,3 +16,28 @@
 	# Caddy's default proxy headers discard untrusted forwarded client values.
 	# No trusted_proxies blanket, cookie rewrite, access log, or public admin API.
 }
+# Append these blocks to /opt/mortis-ai/deploy/Caddyfile (after the existing
+# {$DOMAIN} block). The site lives on www; the bare domain redirects to it.
+# ORIGIN in deploy/.env must match exactly: https://www.ferretgallery.app
+
+www.ferretgallery.app {
+	request_body {
+		max_size 1MiB
+	}
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+		-Server
+	}
+	reverse_proxy ferret-gallery:3000 {
+		lb_retries 0
+	}
+}
+
+ferretgallery.app {
+	redir https://www.ferretgallery.app{uri} permanent
+}
