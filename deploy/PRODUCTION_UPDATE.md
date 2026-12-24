@@ -44,6 +44,8 @@ The historical preflight's tool hash applies only to its original bytes. Its Com
 
 ## Release with database migrations
 
+**Current status:** no recovery VM is provisioned, so the automated mode below stops at its recovery check. Use the manual checkpoint procedure in the [backup README](backup/README.md#migration-checkpoints) (stop writers, checkpoint, drill on the Mac, run the candidate installer, start writers) until the recovery step is reworked.
+
 Use a candidate backend that includes the `plan-schema` installer command. Install the reviewed release script, backup tools and [recovery VM command](backup/README.md#migration-checkpoints) once. Keep the recovery tool for the **currently running** schema available on the recovery VM. Select a maintenance window free of other writers and scheduled backup jobs. Cache both candidate images for a standalone preflight.
 
 ```sh
@@ -53,7 +55,7 @@ python3 -I "$RELEASE_TOOL" --manifest "$MANIFEST" --with-migrations --apply
 
 Preflight displays the live and candidate versions and the pending SQL from the candidate image. With pending migrations it checks the backup repository, collector permission and isolated recovery VM. Apply repeats preflight. Approve the displayed version transition to stop the application writers. The tool captures PostgreSQL, portraits and the current deployment files together, uploads the checkpoint, and restores that exact snapshot on the recovery VM. It records the snapshot ID in the release journal before the drill. After a successful drill it rechecks the stopped fleet and plan, runs the candidate installer and verifies the resulting schema. A second prompt authorizes starting the new writers. Both application services then start and pass the existing health and HTTPS checks. With no pending SQL, the ordinary application release path applies.
 
-If the backup, restore or migration fails after shutdown, writers stay stopped. Inspect the journal's maintenance phase, snapshot ID, live Flyway history and active image pair before recovery. An interruption may leave some migrations committed. Use the [checkpoint recovery procedure](backup/README.md#isolated-restore-drill) or a reviewed forward repair. After writers have started, restoring an older checkpoint can discard new writes. Application-only rollback is unavailable for a schema-changing release record.
+If the backup, restore or migration fails after shutdown, writers stay stopped. Inspect the journal's maintenance phase, snapshot ID, live Flyway history and active image pair before recovery. An interruption may leave some migrations committed. Use the [checkpoint restore drill](backup/README.md#restore-drill-on-the-mac) or a reviewed forward repair. After writers have started, restoring an older checkpoint can discard new writes. Application-only rollback is unavailable for a schema-changing release record.
 
 This release changes the pinned Compose file to pass `CHAT_IMAGES_ENABLED`.
 Review and install the matching Compose and release tool together. If upgrading

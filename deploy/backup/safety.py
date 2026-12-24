@@ -14,7 +14,8 @@ POLICY = Path("/etc/mortis-backup/policy.json")
 STAGE = "preflight"
 STAGES = {"preflight", "policy", "inventory", "dump", "dump_validation", "portraits",
           "configuration", "manifest", "archive", "collection", "repository",
-          "upload", "snapshot_verification", "cleanup", "success_record", "retention", "integrity"}
+          "upload", "snapshot_verification", "offsite", "cleanup", "success_record", "retention",
+          "integrity"}
 CODES = {"validation_failed", "disk_reserve", "staging_limit", "entry_limit", "process_failed",
          "process_timeout", "interrupted", "permission_denied", "io_failed"}
 
@@ -54,10 +55,12 @@ def trusted_path(path):
 
 
 def validate_policy(value):
-    if set(value) - {"expected_repository_id", "max_staging_bytes", "min_free_bytes"}:
+    if set(value) - {"local_repository_id", "offsite_repository_id", "max_staging_bytes", "min_free_bytes"}:
         raise Failure("validation_failed")
     result = {"max_staging_bytes": 4 * 1024**3, "min_free_bytes": 10 * 1024**3, **value}
-    if not re.fullmatch(r"[0-9a-f]{64}", result.get("expected_repository_id", "")):
+    identities = [result.get(key, "") for key in ("local_repository_id", "offsite_repository_id")]
+    if not all(isinstance(i, str) and re.fullmatch(r"[0-9a-f]{64}", i) for i in identities) \
+            or identities[0] == identities[1]:
         raise Failure("validation_failed")
     for key, minimum in (("max_staging_bytes", 64 * 1024**2), ("min_free_bytes", 1024**3)):
         if type(result[key]) is not int or not minimum <= result[key] <= 1024**5:

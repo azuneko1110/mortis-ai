@@ -58,14 +58,27 @@ def main():
         restic("restore", final, "--target", str(restored))
         restored_file = restored / str(payload).lstrip("/")
         require(hashlib.sha256(restored_file.read_bytes()).digest() == hashlib.sha256(payload.read_bytes()).digest())
-        preview = json.loads(restic("forget", "--json", "--dry-run", "--host", backup.HOST,
-            "--tag", backup.TAG + ",verified", "--group-by", "host,paths",
-            "--keep-daily", "7", "--keep-weekly", "4", "--keep-monthly", "3"))
+        preview = json.loads(restic(*backup.retention_args(dry_run=True)))
         require(not any(group.get("remove") for group in preview))
         restic("check", "--read-data")
+        # Off-host stand-in: a second local repository with shared chunker parameters.
+        # Copy must keep host, tags and path so the same run-tag query finds it.
+        offsite = base / "offsite"
+        copy_env = {**env, "RESTIC_FROM_REPOSITORY": str(base / "repository"),
+                    "RESTIC_FROM_PASSWORD_FILE": str(password)}
+        def offsite_restic(*args, environment=env):
+            return subprocess.run(["/usr/bin/restic", "--no-cache", "--repo", str(offsite),
+                                   "--password-file", str(password), *args], env=environment, check=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180).stdout.decode()
+        offsite_restic("init", "--copy-chunker-params", environment=copy_env)
+        offsite_restic("copy", final, environment=copy_env)
+        copied = offsite_restic("snapshots", "--json", "--host", backup.HOST, "--tag", f"{backup.TAG},{run_tag},verified")
+        copied_id = json.loads(copied)[0]["id"]
+        backup.verify_snapshot(copied, copied_id, run_tag, payload)
+        offsite_restic("check", "--read-data")
         print(json.dumps({"restic_fixture": "passed", "payload_bytes": payload.stat().st_size,
                           "peak_child_rss_bytes": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024,
-                          "sftp_tested": False, "production_access": False}))
+                          "copy_tested": True, "r2_tested": False, "production_access": False}))
 
 
 if __name__ == "__main__":

@@ -257,17 +257,29 @@ def exercise(base, project, postgres_image, unit):
     password = local / "password"
     password.write_text(uuid.uuid4().hex + "\n")
     os.chown(password, account.pw_uid, account.pw_gid)
-    environment = local / "restic.env"
     repository = local / "repository"
-    environment.write_text(f"RESTIC_REPOSITORY={repository}\nRESTIC_PASSWORD_FILE={password}\n")
+    repository.mkdir(mode=0o700)
+    os.chown(repository, account.pw_uid, account.pw_gid)
+    offsite = local / "offsite"
+    # Off-host stand-in: a second local repository. Fixture keys are never sent anywhere.
+    environment = local / "offsite.env"
+    environment.write_text(f"RESTIC_REPOSITORY={offsite}\nAWS_ACCESS_KEY_ID={'f' * 32}\n"
+                           f"AWS_SECRET_ACCESS_KEY={'e' * 64}\n")
+    environment.chmod(0o600)
     os.chown(environment, account.pw_uid, account.pw_gid)
     restic = as_deploy + ["/usr/bin/restic", "--repo", str(repository), "--password-file", str(password)]
-    # Sole init: a newly created private LOCAL fixture directory, never SFTP/production.
+    # Sole inits: newly created private LOCAL fixture directories, never R2/production.
     initialized = [json.loads(line) for line in run(restic + ["init", "--json"]).splitlines()]
     expected = next(row["id"] for row in initialized if row.get("message_type") == "initialized")
     require(re.fullmatch(r"[0-9a-f]{64}", expected))
-    Path("/etc/mortis-backup/policy.json").write_text(json.dumps({"expected_repository_id": expected,
-        "max_staging_bytes": 64 * 1024**2, "min_free_bytes": 1024**3}))
+    run(as_deploy + ["/usr/bin/env", f"RESTIC_FROM_REPOSITORY={repository}", f"RESTIC_FROM_PASSWORD_FILE={password}",
+                     "/usr/bin/restic", "--repo", str(offsite), "--password-file", str(password),
+                     "init", "--copy-chunker-params"])
+    offsite_id = json.loads(run(as_deploy + ["/usr/bin/restic", "--repo", str(offsite), "--password-file",
+                                             str(password), "cat", "config"]))["id"]
+    require(re.fullmatch(r"[0-9a-f]{64}", offsite_id) and offsite_id != expected)
+    Path("/etc/mortis-backup/policy.json").write_text(json.dumps({"local_repository_id": expected,
+        "offsite_repository_id": offsite_id, "max_staging_bytes": 64 * 1024**2, "min_free_bytes": 1024**3}))
     Path("/etc/mortis-backup/policy.json").chmod(0o644)
     # Root-owned test adapters change fixed identities only inside this empty approved VM.
     # Production executables accept no fixture flags, environment overrides or extra sudo args.
@@ -278,7 +290,8 @@ def exercise(base, project, postgres_image, unit):
     collector.chmod(0o755)
     runner = Path("/usr/local/bin/mortis-backup")
     runner.write_text(adapter_source(code / "backup.py", "backup",
-        f"m.REPOSITORY={str(repository)!r}\nm.PASSWORD=m.Path({str(password)!r})\nm.ENV_FILE=m.Path({str(environment)!r})\nm.HOST=m.TAG={project!r}"))
+        f"m.LOCAL_REPOSITORY=m.Path({str(repository)!r})\nm.OFFSITE_PATTERN={re.escape(str(offsite))!r}\n"
+        f"m.PASSWORD=m.Path({str(password)!r})\nm.OFFSITE_ENV=m.Path({str(environment)!r})\nm.HOST=m.TAG={project!r}"))
     runner.chmod(0o755)
     install(ROOT / "deploy/backup/mortis-backup.sudoers", "/etc/sudoers.d/mortis-backup", 0o440)
     run(["/usr/sbin/visudo", "-cf", "/etc/sudoers.d/mortis-backup"])
@@ -343,6 +356,7 @@ def exercise(base, project, postgres_image, unit):
     record = json.loads(Path("/var/lib/mortis-backup/last-success.json").read_text())
     require(not Path("/var/lib/mortis-backup/work").exists())
     snapshot = record["snapshot_id"]
+    require(re.fullmatch(r"[0-9a-f]{64}", record.get("offsite_snapshot_id", "")))
     bundle = local / "bundle.tar"
     bundle.write_bytes(run(restic + ["dump", snapshot, "/var/lib/mortis-backup/work/bundle.tar"]))
     os.chown(bundle, account.pw_uid, account.pw_gid)
@@ -365,7 +379,7 @@ def exercise(base, project, postgres_image, unit):
     recovery.query(fresh, "SELECT validate_workspace_ownership();")
     run(as_deploy + [str(runner), "check-full"])
     return {"fixture_backup_restore": "passed", **evidence,
-            "postgres_image": postgres_image, "restic": "0.16.4", "sftp_tested": False,
+            "postgres_image": postgres_image, "restic": "0.16.4", "offsite_copy_tested": True, "r2_tested": False,
             "flyway_engine_tested": False, "production_tested": False}
 
 
