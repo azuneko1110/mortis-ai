@@ -22,20 +22,18 @@ DOCKER = ["/usr/bin/sudo", "-n", "--", "/usr/bin/docker", "--host", "unix:///var
 STAGE = "preflight"
 PROJECT = "mortis-ai-production"
 # Highest Flyway version the drill accepts. Bump it, and the checks below, with every new migration.
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 REQUIRED_INDEXES = ("messages_content_trgm_idx", "conversations_latest_character_idx",
                     "message_images_expiry_idx", "chat_image_cleanup_due_idx", "message_images_conversation_idx")
 CHAT_IMAGE_QUERY = "SELECT storage_key, file_size, thumbnail_size FROM public.message_images;"
 # Check restored application tables and columns alongside the migration history.
-REQUIRED_TABLES = ("character_event_epochs", "character_event_progress", "character_progression_controls",
-                   "character_turn_progression", "character_event_invitation_turns", "character_event_invitations",
-                   "character_event_scenes", "character_romance_events", "message_images",
-                   "chat_image_cleanup")
-REQUIRED_COLUMNS = (("characters", "example_dialogues"), ("character_event_progress", "choice_id"),
+REQUIRED_TABLES = ("character_event_epochs", "character_progression_controls",
+                   "character_turn_progression", "character_event_invitation_turns",
+                   "character_romance_events", "message_images", "chat_image_cleanup")
+# Dropped by V26 with the removed character event feature.
+RETIRED_TABLES = ("character_event_progress", "character_event_invitations", "character_event_scenes")
+REQUIRED_COLUMNS = (("characters", "example_dialogues"),
                     ("chat_generations", "progression_enabled"),
-                    ("character_state_settings", "natural_event_invitations_enabled"),
-                    ("character_event_scenes", "attempt_id"), ("character_event_scenes", "scene"),
-                    ("character_event_scenes", "outcomes"), ("character_event_scenes", "recall"),
                     ("character_relationships", "romance_enabled"),
                     ("character_relationships", "romance_disposition"),
                     ("character_relationships", "affection"), ("character_relationships", "romance_status"),
@@ -202,15 +200,6 @@ def query(identity, sql):
                   input=("BEGIN READ ONLY;\n" + sql + "\nROLLBACK;\n").encode()).decode().splitlines()[1:-1]
 
 
-def verify_scene_index(identity):
-    rows = query(identity, """SELECT i.indisvalid, i.indisready, pg_catalog.pg_get_indexdef(i.indexrelid)
-        FROM pg_catalog.pg_index i
-        WHERE i.indexrelid = pg_catalog.to_regclass('public.character_event_scenes_recent')
-          AND i.indrelid = pg_catalog.to_regclass('public.character_event_scenes');""")
-    require(rows == ["t|t|CREATE INDEX character_event_scenes_recent ON public.character_event_scenes "
-                     "USING btree (character_id, created_at DESC)"])
-
-
 def verify_navigation_indexes(identity):
     names = ",".join(f"'{name}'" for name in REQUIRED_INDEXES)
     rows = query(identity, f"""SELECT count(*) FROM pg_catalog.pg_index i
@@ -299,7 +288,9 @@ def drill(bundle, output, image, confirmed_host):
         columns = ",".join(f"('{table}','{column}')" for table, column in REQUIRED_COLUMNS)
         require(query(identity, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
                                 f"AND (table_name, column_name) IN ({columns});") == [str(len(REQUIRED_COLUMNS))])
-        verify_scene_index(identity)
+        retired = ",".join(f"'{name}'" for name in RETIRED_TABLES)
+        require(query(identity, "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' "
+                                f"AND table_name IN ({retired});") == ["0"])
         verify_navigation_indexes(identity)
         missing = 0
         for row in query(identity, "SELECT storage_key || '|' || file_size FROM character_portraits;"):

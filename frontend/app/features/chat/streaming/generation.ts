@@ -22,7 +22,7 @@ export class GenerationError extends Error {
     this.kind = kind;
   }
 }
-export type GenerationEvent =
+type GenerationEvent =
   | { event: "started"; user: ChatMessage; mode?: PresentationMode }
   | { event: "delta"; text: string; patch?: PresentationPatch }
   | { event: "completed"; assistant: ChatMessage }

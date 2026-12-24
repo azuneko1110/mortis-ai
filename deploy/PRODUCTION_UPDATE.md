@@ -6,7 +6,7 @@ Backend CI runs Java 25 Maven verification, including disposable PostgreSQL inte
 
 The release tool supports application-only updates on a compatible schema and paired releases with database migrations. The exact legacy V19 backend has a separate verification path. Manual selection of one service requires an API-compatible mixed pair. Review and test that combination, including the brief backend-first interval of a combined update. [Publishing and release records](README.md#manually-publish-production-images-to-ghcr)
 
-For the first authorized tool check on the original V19 image pair, follow the [guarded baseline preflight](FIRST_PRODUCTION_PREFLIGHT.md). For a fresh installation, start with the [production setup guide](README.md).
+For a fresh installation, start with the [production setup guide](README.md).
 
 A routine manual update has three stages.
 
@@ -59,13 +59,20 @@ This release changes the pinned Compose file to pass `CHAT_IMAGES_ENABLED`.
 Review and install the matching Compose and release tool together. If upgrading
 a running V24 fleet, reconcile this configuration change with the current image
 pair before migration preflight. Confirm the running configuration hashes match.
-The current backend requires V25. Before the V24 → V25 upgrade, retain the V24
+This release required V25. Before the V24 → V25 upgrade, retain the V24
 restore tool for the pre-upgrade checkpoint and verify that PostgreSQL provides
 `pg_trgm` and the migration user can create the extension. Rehearse the upgrade
 with representative message volume to budget downtime and disk space for the GIN
 index. Run the coordinated procedure above with writers stopped. Verify ordered
 V1–V25 history and run the V25 restore drill on a new backup. Set
 `CHAT_IMAGES_ENABLED=false` for a text-only provider. Existing V24 media paths are unchanged.
+
+The current backend requires V26, which drops the unused tables of the removed
+character event feature (`character_event_progress`, `character_event_invitations`,
+`character_event_scenes`) and the `character_state_settings.natural_event_invitations_enabled`
+column. The drop cannot be undone without a backup. Before the V25 → V26 upgrade, retain
+the V25 restore tool for the pre-upgrade checkpoint, run the coordinated procedure above
+with writers stopped, verify ordered V1–V26 history and run the V26 restore drill on a new backup.
 
 ### V24 with a manual backup on the operator's Mac
 

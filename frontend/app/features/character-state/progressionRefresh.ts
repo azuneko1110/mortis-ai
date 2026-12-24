@@ -2,9 +2,9 @@ import { isId } from "../../lib/api/models.ts";
 import type { StateView } from "./model";
 export const completedCharacterTurn = "mortis:character-turn-completed";
 export const confirmedCharacterState = "mortis:character-state-confirmed";
-export const refreshDelays = [0, 1500, 2500] as const;
+const refreshDelays = [0, 1500, 2500] as const;
 /** Extra reads in LLM_ASSISTED mode, while a background evaluation may still update the mood. */
-export const evaluationRefreshDelays = [4000, 6000, 8000] as const;
+const evaluationRefreshDelays = [4000, 6000, 8000] as const;
 export interface CompletedTurn {
   characterId: string;
   requestId: string;

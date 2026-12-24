@@ -4,13 +4,12 @@ Operators install these tools on the VPS. Scheduled backups leave PostgreSQL
 and the application running. Migration releases request a coordinated checkpoint
 with application writers stopped.
 
-For V19 collector bundles use the complete recovery tooling checkout at `7648595500038ee68de16ed6757646d1392e5817`. For V20 bundles use the reviewed V20 tooling including the physical scene-index check. For V21 bundles use the V21 tooling, which also checks the romance columns, for V22 bundles the V22 tooling, which also checks the romance events table, for V23 bundles the V23 tooling, which also checks the romance style column, and for V24 bundles the V24 tooling, which also checks the chat image tables. For V25 bundles use the current drill with index checks. Select by backup schema and retain each revision independently. See the [manual migration and checkpoint procedure](../PRODUCTION_UPDATE.md#manual-v19-to-v20-maintenance-window).
+For V19 collector bundles use the complete recovery tooling checkout at `7648595500038ee68de16ed6757646d1392e5817`. For V20 bundles use the reviewed V20 tooling including the physical scene-index check. For V21 bundles use the V21 tooling, which also checks the romance columns, for V22 bundles the V22 tooling, which also checks the romance events table, for V23 bundles the V23 tooling, which also checks the romance style column, and for V24 bundles the V24 tooling, which also checks the chat image tables. For V25 bundles use the V25 tooling with index checks. For V26 bundles use the current drill, which also checks that the retired event tables are gone. Select by backup schema and retain each revision independently. See the [manual migration and checkpoint procedure](../PRODUCTION_UPDATE.md#manual-v19-to-v20-maintenance-window).
 
 **Schema coverage.** The [isolated restore drill](restore-test.py) runs `pg_restore`
 into an empty test database, then requires the successful Flyway history to be exactly
-V1–V25 in order and checks application tables and columns, including the per-attempt
-event scenes added in V20, the romance columns added in V21, the romance events
-table added in V22, the romance style column added in V23 and the chat image tables added in V24. V25 adds the search, navigation and cleanup indexes. A backup from any other
+V1–V26 in order and checks application tables and columns, including the romance columns added in V21, the romance events
+table added in V22, the romance style column added in V23 and the chat image tables added in V24. V25 adds the search, navigation and cleanup indexes. V26 drops the retired character event tables (progress, invitations and scenes), so the drill requires them to be absent. A backup from any other
 schema version fails the drill. When a backend migration is added, update
 `SCHEMA_VERSION` and the schema checks in `restore-test.py`; `deploy/tests/test_backup.py`
 fails until they match the backend's migrations.
@@ -340,7 +339,7 @@ expires during a long drill, the command fails rather than prompting or broadeni
 privileges; reauthorize and inspect the uniquely labeled test container for cleanup.
 
 It runs `pg_restore --exit-on-error --single-transaction --no-owner --no-privileges`
-into the new database, checks V1–V25 success, the event and progression tables and columns, COMPLETE installation, an ACTIVE ADMIN,
+into the new database, checks V1–V26 success, the progression tables and columns, COMPLETE installation, an ACTIVE ADMIN,
 workspace ownership validation, example-dialogue schema, aggregate data counts,
 and the presence and size of every referenced portrait, chat original and recorded thumbnail. Review the private
 `extracted/restore-report.json` and counts against expectations; no messages,
@@ -555,7 +554,7 @@ stop timeout and `KillMode=control-group`.
 
 The harness restores the actual custom dump into a fresh network-isolated PostgreSQL
 17/pgvector container, and checks real database/portrait preservation. Extraction is
-performed as deploy. It uses the application's V1–V25 SQL with a synthetic migration
+performed as deploy. It uses the application's V1–V26 SQL with a synthetic migration
 history fixture: **it does not validate Flyway checksums or the installer engine**.
 
 Cleanup first stops the exact owned transient unit, including failure, timeout,

@@ -1,4 +1,5 @@
-# Weekly dependency updates, grouped to keep the number of PRs (and CI runs) small.
+# Monthly dependency updates, grouped to keep the number of PRs (and CI runs) small: the
+# repository runs on the free GitHub Actions allowance.
 # Security updates use this file too and are opened as soon as an advisory appears.
 #
 # Deliberately not covered:
@@ -11,8 +12,7 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     open-pull-requests-limit: 5
     groups:
       frontend-runtime:
@@ -25,8 +25,7 @@ updates:
   - package-ecosystem: maven
     directory: /backend
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     open-pull-requests-limit: 5
     groups:
       backend:
@@ -35,8 +34,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     groups:
       actions:
         patterns: ["*"]
@@ -45,8 +43,7 @@ updates:
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     groups:
       base-images:
         patterns: ["*"]
