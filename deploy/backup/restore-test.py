@@ -19,6 +19,12 @@ import uuid
 
 DOCKER = ["/usr/bin/sudo", "-n", "--", "/usr/bin/docker", "--host", "unix:///var/run/docker.sock",
           "--config", "/etc/mortis-backup/docker"]
+DOCKER_ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+# Operator's Mac: Docker Desktop is shared with other work, so only this run's labeled
+# container is ever touched; an empty daemon is not required there.
+MAC_DOCKER = ("/usr/local/bin/docker", "/opt/homebrew/bin/docker",
+              "/Applications/Docker.app/Contents/Resources/bin/docker")
+SHARED_DAEMON = False
 STAGE = "preflight"
 PROJECT = "mortis-ai-production"
 # Highest Flyway version the drill accepts. Bump it, and the checks below, with every new migration.
@@ -50,7 +56,18 @@ def require(condition):
 
 def docker(*args, timeout=1800, **kwargs):
     return subprocess.run(DOCKER + list(args), check=True, stderr=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, timeout=timeout, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}, **kwargs).stdout
+                          stdout=subprocess.PIPE, timeout=timeout, env=DOCKER_ENV, **kwargs).stdout
+
+
+def use_mac_docker_desktop():
+    global DOCKER, DOCKER_ENV, SHARED_DAEMON
+    require(sys.platform == "darwin")
+    executable = next((path for path in MAC_DOCKER if os.path.isfile(path)), None)
+    require(executable)
+    DOCKER = [executable, "--context", "desktop-linux"]
+    DOCKER_ENV = {"PATH": "/usr/bin:/bin:" + os.path.dirname(executable), "LANG": "C.UTF-8",
+                  "HOME": os.path.expanduser("~")}
+    SHARED_DAEMON = True
 
 
 def unprivileged():
@@ -182,6 +199,10 @@ def wait_database(identity, seconds=90):
 
 
 def assert_isolated():
+    if SHARED_DAEMON:
+        # No leftover drill container; cleanup below is limited to this run's label.
+        require(not docker("ps", "--all", "--quiet", "--filter", "label=mortis.restore-run").strip())
+        return
     # Stronger than checking names: a dedicated empty daemon is required.
     require(not docker("ps", "--all", "--quiet").strip())
     require(not docker("volume", "ls", "--quiet").strip())
@@ -340,7 +361,11 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--postgres-image", required=True)
     parser.add_argument("--confirm-isolated-host", required=True)
+    parser.add_argument("--mac-docker-desktop", action="store_true",
+                        help="run on the operator's Mac with Docker Desktop instead of an empty Linux daemon")
     args = parser.parse_args()
+    if args.mac_docker_desktop:
+        use_mac_docker_desktop()
     os.umask(0o077)
     signal.signal(signal.SIGTERM, interrupted)
     signal.signal(signal.SIGINT, interrupted)

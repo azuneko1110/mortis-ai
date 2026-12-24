@@ -33,8 +33,14 @@ collect = module("collect", "collect.py")
 backup = module("backup", "backup.py")
 restore = module("restore", "restore-test.py")
 recovery = module("recovery", "verify-checkpoint.py")
-POLICY = {"expected_repository_id": "f" * 64, "max_staging_bytes": 64 * 1024**2, "min_free_bytes": 0}
+POLICY = {"local_repository_id": "f" * 64, "offsite_repository_id": "d" * 64,
+          "max_staging_bytes": 64 * 1024**2, "min_free_bytes": 0}
+ENVS = {"local": {"FIXTURE_REPO": "local"}, "offsite": {"FIXTURE_REPO": "offsite"},
+        "copy": {"FIXTURE_REPO": "copy"}}
+REPOSITORY_IDS = {"local": POLICY["local_repository_id"], "offsite": POLICY["offsite_repository_id"]}
 SNAPSHOT = "a" * 64
+OFFSITE = "c" * 64
+R2 = "s3:https://" + "0123456789abcdef" * 2 + ".r2.cloudflarestorage.com/mortis-backups"
 CANDIDATE = "e" * 64
 IMAGE = "pgvector/pgvector@sha256:" + "b" * 64
 CHAT_KEY = "abcdef01-2345-6789-abcd-0123456789ab"
@@ -90,6 +96,17 @@ class BackupTests(unittest.TestCase):
         return types.SimpleNamespace(returncode=0)
 
     def fake_restic(self, env, *args):
+        repo = env.get("FIXTURE_REPO", "local")
+        if args[0] == "copy":
+            self.assertEqual(repo, "copy")
+            self.copied = args[1]
+            return ""
+        if repo == "offsite":
+            self.assertEqual(args[0], "snapshots")
+            self.assertEqual(self.copied, SNAPSHOT)
+            return json.dumps([{"id": OFFSITE, "hostname": backup.HOST, "tags": self.tags,
+                                "paths": [str(self.base / "work/bundle.tar")]}])
+        self.assertEqual(repo, "local")
         if args[0] == "backup":
             self.tags = [args[i + 1] for i, arg in enumerate(args) if arg == "--tag"]
             self.assertIn("--json", args)
@@ -107,9 +124,12 @@ class BackupTests(unittest.TestCase):
 
     def test_success_requires_remote_snapshot_and_cleans_plaintext(self):
         with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=self.fake_restic):
-            backup.backup({})
+            backup.backup(ENVS)
         self.assertFalse((self.base / "work").exists())
-        self.assertEqual(json.loads((self.base / "last-success.json").read_text())["snapshot_id"], SNAPSHOT)
+        record = json.loads((self.base / "last-success.json").read_text())
+        self.assertEqual(record["snapshot_id"], SNAPSHOT)
+        self.assertEqual(record["offsite_snapshot_id"], OFFSITE)
+        self.assertEqual(self.copied, SNAPSHOT)
         self.assertEqual((self.base / "last-success.json").stat().st_mode & 0o777, 0o600)
 
     def test_checkpoint_promotion_is_separate_from_daily_retention(self):
@@ -125,8 +145,9 @@ class BackupTests(unittest.TestCase):
             return self.fake_restic(env, *args)
         with patch.object(safety, "stream_process", side_effect=collect_checkpoint), \
              patch.object(backup, "restic", side_effect=checkpoint_restic), contextlib.redirect_stdout(io.StringIO()) as log:
-            backup.backup({}, checkpoint=True)
-        self.assertEqual(json.loads(log.getvalue().splitlines()[-1]), {"event": "checkpoint_complete", "snapshot_id": SNAPSHOT})
+            backup.backup(ENVS, checkpoint=True)
+        self.assertEqual(json.loads(log.getvalue().splitlines()[-1]),
+                         {"event": "checkpoint_complete", "snapshot_id": SNAPSHOT, "offsite_snapshot_id": OFFSITE})
         self.assertIn("migration-checkpoint", self.tags)
         self.assertNotIn("verified", self.tags)
         self.assertFalse((self.base / "last-success.json").exists())
@@ -177,7 +198,7 @@ class BackupTests(unittest.TestCase):
     def test_collection_failure_never_invokes_restic(self):
         with patch.object(safety, "stream_process", side_effect=subprocess.CalledProcessError(1, "collector")), patch.object(backup, "restic") as restic:
             with self.assertRaises(subprocess.CalledProcessError):
-                backup.backup({})
+                backup.backup(ENVS)
             restic.assert_not_called()
         self.assertFalse((self.base / "work").exists())
         self.assertFalse((self.base / "last-success.json").exists())
@@ -187,7 +208,7 @@ class BackupTests(unittest.TestCase):
         previous.write_text("previous-success")
         with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=subprocess.CalledProcessError(3, "restic")):
             with self.assertRaises(subprocess.CalledProcessError):
-                backup.backup({})
+                backup.backup(ENVS)
         self.assertEqual(previous.read_text(), "previous-success")
         self.assertFalse((self.base / "work").exists())
 
@@ -196,7 +217,7 @@ class BackupTests(unittest.TestCase):
             return json.dumps({"message_type": "summary", "snapshot_id": SNAPSHOT}) if args[0] == "backup" else "[]"
         with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=restic):
             with self.assertRaises(RuntimeError):
-                backup.backup({})
+                backup.backup(ENVS)
         self.assertFalse((self.base / "last-success.json").exists())
         self.assertFalse((self.base / "work").exists())
 
@@ -215,13 +236,13 @@ class BackupTests(unittest.TestCase):
     def test_overlap_fails_before_repository_access(self):
         with (self.base / "lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            with patch.object(backup, "environment", return_value={}), patch.object(backup, "restic") as restic, patch("sys.argv", ["backup", "backup"]):
+            with patch.object(backup, "environment", return_value=ENVS), patch.object(backup, "restic") as restic, patch("sys.argv", ["backup", "backup"]):
                 with self.assertRaises(BlockingIOError):
                     backup.main()
                 restic.assert_not_called()
 
     def test_wrong_repository_refuses_collection(self):
-        with patch.object(backup, "environment", return_value={}), patch.object(backup, "restic", return_value=json.dumps({"id": "0" * 64})), patch.object(backup, "backup") as capture, patch("sys.argv", ["backup", "backup"]):
+        with patch.object(backup, "environment", return_value=ENVS), patch.object(backup, "restic", return_value=json.dumps({"id": "0" * 64})), patch.object(backup, "backup") as capture, patch("sys.argv", ["backup", "backup"]):
             with self.assertRaises(RuntimeError):
                 backup.main()
             capture.assert_not_called()
@@ -229,18 +250,19 @@ class BackupTests(unittest.TestCase):
     def retention(self, mode, approve=False):
         calls = []
         def restic(env, *args):
-            calls.append(args)
+            repo = env["FIXTURE_REPO"]
+            calls.append((repo, *args))
             if args[:2] == ("cat", "config"):
-                return json.dumps({"id": POLICY["expected_repository_id"]})
+                return json.dumps({"id": REPOSITORY_IDS[repo]})
             if args[0] == "snapshots":
-                return json.dumps([{"id": SNAPSHOT, "hostname": backup.HOST,
+                return json.dumps([{"id": args[2], "hostname": backup.HOST,
                                     "tags": [backup.TAG, "run-fixture"],
                                     "paths": [str(self.base / "work/bundle.tar")]}])
             return "[]"
-        with patch.object(backup, "environment", return_value={}), patch.object(backup, "restic", side_effect=restic), patch("sys.argv", ["backup", mode]):
+        with patch.object(backup, "environment", return_value=ENVS), patch.object(backup, "restic", side_effect=restic), patch("sys.argv", ["backup", mode]):
             if approve:
                 (self.base / "last-success.json").write_text(json.dumps({"snapshot_id": SNAPSHOT,
-                    "run_tag": "run-fixture", "verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}))
+                    "offsite_snapshot_id": OFFSITE, "run_tag": "run-fixture", "verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}))
                 with patch.object(backup, "retention_approved", return_value=SNAPSHOT):
                     backup.main()
             else:
@@ -249,14 +271,17 @@ class BackupTests(unittest.TestCase):
 
     def test_retention_preview_never_deletes(self):
         calls = self.retention("retention-preview")
-        forget = next(c for c in calls if c[0] == "forget")
-        self.assertIn("--dry-run", forget)
-        self.assertEqual(forget[forget.index("--tag") + 1], backup.TAG + ",verified")
-        self.assertEqual(forget[forget.index("--group-by") + 1], "host,paths")
-        self.assertEqual(forget[forget.index("--keep-daily") + 1], "7")
-        self.assertEqual(forget[forget.index("--keep-weekly") + 1], "4")
-        self.assertEqual(forget[forget.index("--keep-monthly") + 1], "3")
-        self.assertFalse(any(c[0] == "prune" for c in calls))
+        forgets = [c for c in calls if c[1] == "forget"]
+        self.assertEqual([c[0] for c in forgets], ["local", "offsite"])
+        for forget in forgets:
+            self.assertIn("--dry-run", forget)
+            self.assertNotIn("--prune", forget)
+            self.assertEqual(forget[forget.index("--tag") + 1], backup.TAG + ",verified")
+            self.assertEqual(forget[forget.index("--group-by") + 1], "host,paths")
+            self.assertEqual(forget[forget.index("--keep-daily") + 1], "7")
+            self.assertEqual(forget[forget.index("--keep-weekly") + 1], "4")
+            self.assertEqual(forget[forget.index("--keep-monthly") + 1], "6")
+        self.assertFalse(any(c[1] == "prune" for c in calls))
 
     def test_retention_requires_restore_approval(self):
         with self.assertRaises(FileNotFoundError):
@@ -264,23 +289,119 @@ class BackupTests(unittest.TestCase):
 
     def test_approved_retention_is_explicit(self):
         calls = self.retention("retention-apply", approve=True)
-        self.assertIn(("prune",), calls)
-        self.assertNotIn("--dry-run", next(c for c in calls if c[0] == "forget"))
+        forgets = [c for c in calls if c[1] == "forget"]
+        self.assertEqual([c[0] for c in forgets], ["local", "offsite"])
+        for forget in forgets:
+            self.assertIn("--prune", forget)
+            self.assertNotIn("--dry-run", forget)
+        # Each repository's latest success is confirmed before anything is deleted.
+        self.assertIn(("local", "snapshots", "--json", SNAPSHOT), calls)
+        self.assertIn(("offsite", "snapshots", "--json", OFFSITE), calls)
+
+    def test_daily_backup_prunes_only_after_restore_approval(self):
+        for approved in (False, True):
+            with self.subTest(approved=approved), patch.object(backup, "environment", return_value=ENVS), \
+                 patch.object(backup, "restic", return_value=json.dumps({"id": "unused"})) as restic, \
+                 patch.object(backup, "backup") as capture, patch.object(backup, "apply_retention", return_value=0) as prune, \
+                 patch("sys.argv", ["backup", "backup"]), contextlib.redirect_stdout(io.StringIO()):
+                restic.side_effect = lambda env, *args: json.dumps({"id": REPOSITORY_IDS[env["FIXTURE_REPO"]]})
+                if approved:
+                    (self.base / "approval.json").write_text("{}")
+                backup.main()
+                capture.assert_called_once()
+                self.assertEqual(prune.called, approved)
+
+    def test_daily_job_pings_success_or_fail_without_logging_the_url(self):
+        url = "https://hc-ping.com/01234567-89ab-cdef-0123-456789abcdef"
+        for failure, expected in ((None, url), (RuntimeError("PRIVATE"), url + "/fail")):
+            sent = []
+            def urlopen(request, timeout):
+                sent.append((request.full_url, request.get_method(), timeout))
+                return contextlib.nullcontext()
+            with self.subTest(failure=failure), patch.object(backup, "PING_URL", url), \
+                 patch.object(backup, "main", side_effect=failure), patch("sys.argv", ["backup", "backup"]), \
+                 patch.object(backup.urllib.request, "urlopen", side_effect=urlopen), \
+                 contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                if failure:
+                    with self.assertRaises(SystemExit):
+                        backup.entrypoint()
+                else:
+                    backup.entrypoint()
+            self.assertEqual(sent, [(expected, "POST", 10)])
+            self.assertNotIn("hc-ping", out.getvalue() + err.getvalue())
+            self.assertNotIn("PRIVATE", out.getvalue() + err.getvalue())
+
+    def test_ping_failure_never_fails_the_job_and_manual_commands_never_ping(self):
+        url = "https://hc-ping.com/01234567-89ab-cdef-0123-456789abcdef"
+        with patch.object(backup, "PING_URL", url), patch.object(backup, "main"), patch("sys.argv", ["backup", "backup"]), \
+             patch.object(backup.urllib.request, "urlopen", side_effect=OSError("down")), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            backup.entrypoint()
+        self.assertIn("ping_failed", out.getvalue())
+        with patch.object(backup, "PING_URL", url), patch.object(backup, "main"), patch("sys.argv", ["backup", "check"]), \
+             patch.object(backup.urllib.request, "urlopen") as urlopen:
+            backup.entrypoint()
+        urlopen.assert_not_called()
+
+    def test_offsite_copy_failure_keeps_previous_success(self):
+        previous = self.base / "last-success.json"
+        previous.write_text("previous-success")
+        def restic(env, *args):
+            if args[0] == "copy":
+                raise subprocess.CalledProcessError(1, "restic")
+            return self.fake_restic(env, *args)
+        with patch.object(safety, "stream_process", side_effect=self.fake_collection), \
+             patch.object(backup, "restic", side_effect=restic), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(subprocess.CalledProcessError):
+                backup.backup(ENVS)
+        self.assertEqual(previous.read_text(), "previous-success")
+        self.assertFalse((self.base / "work").exists())
+
+    def test_missing_offsite_snapshot_cannot_record_success(self):
+        def restic(env, *args):
+            if env["FIXTURE_REPO"] == "offsite":
+                return "[]"
+            return self.fake_restic(env, *args)
+        with patch.object(safety, "stream_process", side_effect=self.fake_collection), \
+             patch.object(backup, "restic", side_effect=restic), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(RuntimeError):
+                backup.backup(ENVS)
+        self.assertFalse((self.base / "last-success.json").exists())
 
     def test_environment_is_data_not_shell(self):
-        env_file, password = self.base / "mortis.env", self.base / "password"
+        env_file, password, local = self.base / "offsite.env", self.base / "password", self.base / "local-repo"
         password.write_text("fake-secret")
         password.chmod(0o600)
-        good = f"export RESTIC_REPOSITORY='{backup.REPOSITORY}'\nRESTIC_PASSWORD_FILE={password}\n"
-        with patch.object(backup, "ENV_FILE", env_file), patch.object(backup, "PASSWORD", password), patch.object(backup.pwd, "getpwnam", return_value=types.SimpleNamespace(pw_uid=os.geteuid())):
-            for content in (good + "EVIL=$(false)\n", good.replace(backup.REPOSITORY, "$(false)"), good + "RESTIC_REPOSITORY=duplicate\n"):
+        local.mkdir(mode=0o700)
+        ping = "https://hc-ping.com/01234567-89ab-cdef-0123-456789abcdef"
+        good = (f"export RESTIC_REPOSITORY='{R2}'\nAWS_ACCESS_KEY_ID=" + "a1" * 16 +
+                "\nAWS_SECRET_ACCESS_KEY=" + "b2" * 32 + "\n")
+        with patch.object(backup, "OFFSITE_ENV", env_file), patch.object(backup, "PASSWORD", password), \
+             patch.object(backup, "LOCAL_REPOSITORY", local), \
+             patch.object(backup.pwd, "getpwnam", return_value=types.SimpleNamespace(pw_uid=os.geteuid())):
+            for content in (good + "EVIL=$(false)\n", good.replace(R2, "$(false)"), good + "RESTIC_REPOSITORY=duplicate\n",
+                            good.replace(R2, "s3:https://s3.amazonaws.com/other-bucket"),
+                            good.replace(R2, "sftp:elsewhere:/repo"), good + "MORTIS_HEALTHCHECK_URL=https://evil.example/ping\n",
+                            good + "RESTIC_PASSWORD=inline\n", "\n".join(good.splitlines()[:2]) + "\n"):
                 env_file.write_text(content)
                 env_file.chmod(0o600)
-                with self.assertRaises(RuntimeError):
+                with self.subTest(content=content), self.assertRaises(RuntimeError):
                     backup.environment()
-            env_file.write_text(good)
+            env_file.write_text(good + f"MORTIS_HEALTHCHECK_URL={ping}\n")
             if os.geteuid() != 0:
-                self.assertNotIn("RESTIC_PASSWORD", backup.environment())
+                envs = backup.environment()
+                self.assertEqual(set(envs), {"local", "offsite", "copy"})
+                self.assertEqual(envs["local"]["RESTIC_REPOSITORY"], str(local))
+                self.assertNotIn("AWS_SECRET_ACCESS_KEY", envs["local"])
+                self.assertEqual(envs["offsite"]["RESTIC_REPOSITORY"], R2)
+                self.assertEqual(envs["copy"]["RESTIC_FROM_REPOSITORY"], str(local))
+                self.assertNotIn("MORTIS_HEALTHCHECK_URL", envs["offsite"])
+                self.assertTrue(all("RESTIC_PASSWORD" not in env for env in envs.values()))
+                self.assertEqual(backup.PING_URL, ping)
+            local.chmod(0o755)
+            with self.assertRaises(RuntimeError):
+                backup.environment()
+            local.chmod(0o700)
             env_file.chmod(0o644)
             with self.assertRaises(RuntimeError):
                 backup.environment()
@@ -288,7 +409,7 @@ class BackupTests(unittest.TestCase):
     def test_stale_staging_fails_closed(self):
         (self.base / "work").mkdir()
         with self.assertRaises(RuntimeError):
-            backup.backup({})
+            backup.backup(ENVS)
 
     def test_collector_refuses_arguments_before_docker(self):
         with patch.object(collect.os, "geteuid", return_value=0), patch("sys.argv", ["collect", "/etc/shadow"]), patch.object(collect, "inventory") as inventory:
@@ -572,6 +693,20 @@ class BackupTests(unittest.TestCase):
             with patch.object(restore, "docker", side_effect=responses), self.assertRaises(RuntimeError):
                 restore.assert_isolated()
 
+    def test_mac_drill_only_checks_its_own_label_on_a_shared_daemon(self):
+        calls = []
+        def docker(*args, **kwargs):
+            calls.append(args)
+            return b""
+        with patch.object(restore, "SHARED_DAEMON", True), patch.object(restore, "docker", side_effect=docker):
+            restore.assert_isolated()
+        self.assertEqual(calls, [("ps", "--all", "--quiet", "--filter", "label=mortis.restore-run")])
+        with patch.object(restore, "SHARED_DAEMON", True), patch.object(restore, "docker", return_value=b"leftover"):
+            with self.assertRaises(RuntimeError):
+                restore.assert_isolated()
+        with patch.object(restore.sys, "platform", "linux"), self.assertRaises(RuntimeError):
+            restore.use_mac_docker_desktop()
+
     def test_restore_refuses_wrong_host_or_production_path(self):
         with patch.object(restore, "assert_isolated") as preflight:
             for host, path in (("not-this-host", self.base / "restore"), (socket.gethostname(), Path("/opt/mortis-ai/deploy/restore"))):
@@ -639,7 +774,7 @@ class BackupTests(unittest.TestCase):
             raise safety.Failure("staging_limit")
         with patch.object(safety, "stream_process", side_effect=oversized), patch.object(backup, "restic") as restic:
             with self.assertRaises(safety.Failure):
-                backup.backup({})
+                backup.backup(ENVS)
             restic.assert_not_called()
         self.assertFalse((self.base / "work").exists())
         self.assertFalse((self.base / "last-success.json").exists())
@@ -650,7 +785,7 @@ class BackupTests(unittest.TestCase):
         output = io.StringIO()
         with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=self.fake_restic), patch.object(backup.shutil, "rmtree", side_effect=OSError("PRIVATE_ERROR")), contextlib.redirect_stdout(output):
             with self.assertRaises(OSError):
-                backup.backup({})
+                backup.backup(ENVS)
         self.assertEqual(marker.read_text(), "previous")
         self.assertIn('"snapshot_uploaded"', output.getvalue())
         self.assertNotIn('"backup_complete"', output.getvalue())
@@ -667,7 +802,7 @@ class BackupTests(unittest.TestCase):
                     raise safety.Failure("process_failed", 1, stage)
                 with patch.object(safety, "stream_process", side_effect=failed_collection), patch.object(backup, "restic") as restic, contextlib.redirect_stdout(output):
                     with self.assertRaises(safety.Failure) as raised:
-                        backup.backup({})
+                        backup.backup(ENVS)
                 self.assertEqual(raised.exception.stage, stage)
                 restic.assert_not_called()
                 self.assertEqual(marker.read_text(), "previous")
@@ -682,20 +817,22 @@ class BackupTests(unittest.TestCase):
             backup.interrupted()
         with patch.object(safety, "stream_process", side_effect=self.fake_collection), patch.object(backup, "restic", side_effect=self.fake_restic), patch.object(backup.shutil, "rmtree", side_effect=interrupted):
             with self.assertRaises(safety.Failure):
-                backup.backup({})
+                backup.backup(ENVS)
         self.assertFalse((self.base / "last-success.json").exists())
 
     def test_policy_requires_full_independent_id(self):
-        for identity in ("99aee5b309", "REPLACE_ME", "", "g" * 64):
+        for identity in ("99aee5b309", "REPLACE_ME", "", "g" * 64, "d" * 64):
             with self.assertRaises(safety.Failure):
-                safety.validate_policy({"expected_repository_id": identity})
-        valid = safety.validate_policy({"expected_repository_id": "f" * 64})
+                safety.validate_policy({"local_repository_id": "d" * 64, "offsite_repository_id": identity})
+        with self.assertRaises(safety.Failure):
+            safety.validate_policy({"expected_repository_id": "f" * 64})
+        valid = safety.validate_policy({"local_repository_id": "f" * 64, "offsite_repository_id": "d" * 64})
         self.assertEqual(valid["min_free_bytes"], 10 * 1024**3)
         self.assertEqual(valid["max_staging_bytes"], 4 * 1024**3)
 
     def test_same_prefix_wrong_repository_rejected(self):
-        wrong = POLICY["expected_repository_id"][:10] + "a" * 54
-        with patch.object(backup, "environment", return_value={}), patch.object(backup, "restic", return_value=json.dumps({"id": wrong})), patch.object(backup, "backup") as capture, patch("sys.argv", ["backup", "backup"]):
+        wrong = POLICY["local_repository_id"][:10] + "a" * 54
+        with patch.object(backup, "environment", return_value=ENVS), patch.object(backup, "restic", return_value=json.dumps({"id": wrong})), patch.object(backup, "backup") as capture, patch("sys.argv", ["backup", "backup"]):
             with self.assertRaises(RuntimeError):
                 backup.main()
             capture.assert_not_called()
