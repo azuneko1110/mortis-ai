@@ -1,8 +1,15 @@
 # Mortis AI Mini Design System v1
 
 The current implementation reference for Chat, Login, and Character Library.
-The [proposal](Mortis_AI_Design_System_v1.md) records the design direction;
 [app/app.css](app/app.css) is the single source of runtime token values.
+
+## Design principles
+
+- **Quiet, character-focused, readable.** Neutral surfaces provide space for narrative content.
+- **Violet is an accent, not a full-page background.** Use it to distinguish character dialogue, primary actions, and active focus.
+- **Subtle structure.** Light borders, restrained corner radii, no heavy shadows, neon, or gradients.
+- **Narration is editorial; dialogue is interactive.** Narration appears directly on the page; spoken dialogue appears in a violet bubble.
+- **Consistency before novelty.** Prefer existing shared primitives over one-off styles.
 
 ## Theme architecture
 

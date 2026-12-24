@@ -13,7 +13,7 @@ import {
 import { card, type Draft, type UpdateDraft } from "./draft";
 
 /** A vague, in-fiction reading of saved affection, so the number is not the only signal. */
-export function affectionHint(romance: StateView["romance"]) {
+function affectionHint(romance: StateView["romance"]) {
   if (romance.status === "DATING") return "dating";
   if (romance.status === "INTERESTED")
     return romance.affection >= 60 ? "smitten" : "interested";

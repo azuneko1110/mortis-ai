@@ -10,7 +10,7 @@ import {
 } from "../app/features/chat/expression/parser.ts";
 import { characterBlocks } from "../app/features/chat/expression/blocks.ts";
 import { recoverFinalExpression } from "../app/features/chat/expression/recovery.ts";
-import { assessExpression } from "../scripts/score-expression-evaluation.mjs";
+import { assessExpression } from "./support/expression-assessment.mjs";
 
 const blocks = (raw, streaming = false, segments = parseExpression(raw)) =>
   characterBlocks(segments, raw, streaming);

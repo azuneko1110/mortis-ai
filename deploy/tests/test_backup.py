@@ -441,15 +441,14 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(container, identity)
             if "string_agg" in sql:
                 return [",".join(str(i) for i in range(1, restore.SCHEMA_VERSION + 1))]
+            if "information_schema.tables" in sql and "'character_event_scenes'" in sql:
+                return ["0"]
             if "information_schema.tables" in sql:
-                self.assertIn("'character_event_scenes'", sql)
                 self.assertIn("'character_romance_events'", sql)
                 self.assertIn("'message_images'", sql)
                 self.assertIn("'chat_image_cleanup'", sql)
                 return [str(len(restore.REQUIRED_TABLES))]
             if "information_schema.columns" in sql:
-                for column in ("attempt_id", "scene", "outcomes", "recall"):
-                    self.assertIn(f"('character_event_scenes','{column}')", sql)
                 for column in ("romance_enabled", "romance_disposition", "affection", "romance_status",
                                "romance_style"):
                     self.assertIn(f"('character_relationships','{column}')", sql)
@@ -460,9 +459,6 @@ class BackupTests(unittest.TestCase):
             if "messages_content_trgm_idx" in sql:
                 self.assertIn("gin_trgm_ops", sql)
                 return [str(len(restore.REQUIRED_INDEXES))]
-            if "pg_catalog.pg_index" in sql:
-                return ["t|t|CREATE INDEX character_event_scenes_recent ON public.character_event_scenes "
-                        "USING btree (character_id, created_at DESC)"]
             if "NOT success" in sql:
                 return ["0"]
             if "SELECT state" in sql:
@@ -501,14 +497,6 @@ class BackupTests(unittest.TestCase):
                 else:
                     self.assertEqual(restore.verify_chat_image_tar([row], archive), 1)
         self.assertEqual(restore.verify_chat_image_tar([], archive), 0)
-
-    def test_restore_rejects_missing_invalid_unready_or_wrong_scene_index(self):
-        ddl = ("CREATE INDEX character_event_scenes_recent ON public.character_event_scenes "
-               "USING btree (character_id, created_at DESC)")
-        for rows in ([], ["f|t|" + ddl], ["t|f|" + ddl], ["t|t|" + ddl.replace(" DESC", "")],
-                     ["t|t|" + ddl.replace("ON public.character_event_scenes ", "ON public.other ")]):
-            with self.subTest(rows=rows), patch.object(restore, "query", return_value=rows), self.assertRaises(RuntimeError):
-                restore.verify_scene_index("fixture")
 
     def test_missing_navigation_indexes_fail_the_drill(self):
         with patch.object(restore, "query", return_value=["4"]), self.assertRaises(RuntimeError):

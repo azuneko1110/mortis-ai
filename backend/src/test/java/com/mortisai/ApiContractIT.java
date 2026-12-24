@@ -43,8 +43,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>springdoc is a test-scoped dependency and is enabled only for this class, at a path under the
  * authenticated {@code /api/v1} prefix, so the production application never serves a spec. When the
  * API changes on purpose, regenerate the committed file with
- * {@code ./mvnw verify -Pintegration -Dit.test=ApiContractIT -Dapi.contract.update=true}, then run
- * {@code pnpm api:types} in {@code frontend/}.
+ * {@code ./mvnw verify -Pintegration -Dit.test=ApiContractIT -Dapi.contract.update=true}.
  */
 @Testcontainers
 @AutoConfigureTestRestTemplate
@@ -198,8 +197,7 @@ class ApiContractIT {
                 .isTrue();
         assertThat(Files.readString(SPEC, StandardCharsets.UTF_8))
                 .as("api/openapi.json is out of date with the controllers. If the change is intended, run "
-                        + "./mvnw verify -Pintegration -Dit.test=ApiContractIT -Dapi.contract.update=true "
-                        + "and then pnpm api:types in frontend/.")
+                        + "./mvnw verify -Pintegration -Dit.test=ApiContractIT -Dapi.contract.update=true.")
                 .isEqualTo(actual);
     }
 
