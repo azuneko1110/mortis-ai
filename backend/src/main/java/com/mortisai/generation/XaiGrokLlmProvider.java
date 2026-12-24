@@ -15,7 +15,7 @@ public class XaiGrokLlmProvider implements LlmProvider {
     public XaiGrokLlmProvider(XaiSettings settings, ObjectMapper json) {
         this(settings, json, payload -> {}, event -> {});
     }
-    // Package-private hook used by the test-only expression evaluation observer.
+    // Package-private observation hooks for tests.
     XaiGrokLlmProvider(
             XaiSettings settings,
             ObjectMapper json,

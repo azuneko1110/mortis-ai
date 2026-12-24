@@ -1,13 +1,9 @@
 export const supportedLanguages = ["en", "zh-CN"] as const;
 export type UILanguage = (typeof supportedLanguages)[number];
-export const languagePreferences = [
-  "AUTO",
-  "ENGLISH",
-  "SIMPLIFIED_CHINESE",
-] as const;
+const languagePreferences = ["AUTO", "ENGLISH", "SIMPLIFIED_CHINESE"] as const;
 export type LanguagePreference = (typeof languagePreferences)[number];
 export const languageStorageKey = "mortis-ai.ui-language";
-export const languageCookieName = languageStorageKey;
+const languageCookieName = languageStorageKey;
 export function isUILanguage(value: unknown): value is UILanguage {
   return value === "en" || value === "zh-CN";
 }

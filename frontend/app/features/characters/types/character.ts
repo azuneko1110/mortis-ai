@@ -2,7 +2,7 @@ export const avatarPresets = ["sparkles", "moon", "flower", "leaf"] as const;
 export type AvatarPreset = (typeof avatarPresets)[number];
 
 export const initiativeLevels = ["LOW", "MEDIUM", "HIGH"] as const;
-export type InitiativeLevel = (typeof initiativeLevels)[number];
+type InitiativeLevel = (typeof initiativeLevels)[number];
 
 export const expressionStyles = [
   "DIALOGUE",

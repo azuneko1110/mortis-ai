@@ -1,5 +1,5 @@
 import type { DisplaySegment } from "./presentation.ts";
-export interface CharacterBlock {
+interface CharacterBlock {
   type: "dialogue" | "narration";
   segments: DisplaySegment[];
 }

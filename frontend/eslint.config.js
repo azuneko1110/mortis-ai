@@ -11,7 +11,6 @@ export default defineConfig([
     ".react-router/**",
     "playwright-report/**",
     "test-results/**",
-    "app/lib/api/schema.generated.ts",
   ]),
   {
     files: ["**/*.{js,mjs,ts,tsx}"],

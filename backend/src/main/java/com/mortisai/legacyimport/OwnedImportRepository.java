@@ -3,7 +3,6 @@ package com.mortisai.legacyimport;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,14 +28,6 @@ public final class OwnedImportRepository {
                 .orElse(null);
     }
 
-    public List<String> sourceIds(UUID owner, String entityType) {
-        java.util.Objects.requireNonNull(owner);
-        return jdbc.queryForList(
-                "SELECT source_id FROM legacy_import_items WHERE owner_id=? AND entity_type=? ORDER BY source_id",
-                String.class,
-                owner,
-                entityType);
-    }
     /** Invoke inside the import transaction, before checking the owned receipt. */
     public void lock(UUID owner, String fingerprint) {
         jdbc.queryForList("SELECT pg_advisory_xact_lock(?)", lockKey(owner, fingerprint));

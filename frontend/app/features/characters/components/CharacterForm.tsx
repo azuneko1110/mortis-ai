@@ -33,7 +33,7 @@ import {
   type CharacterErrors,
 } from "../state/characterState";
 
-export const emptyCharacterInput: CharacterInput = {
+const emptyCharacterInput: CharacterInput = {
   name: "",
   description: "",
   avatar: null,

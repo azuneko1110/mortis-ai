@@ -38,7 +38,7 @@ export function safeError(error: unknown): UiError {
     : { kind: "unexpected" };
 }
 
-export interface ApiRequestOptions {
+interface ApiRequestOptions {
   method?: string;
   body?: unknown;
   form?: FormData;
@@ -50,10 +50,7 @@ export interface ApiRequestOptions {
   /** Explicit cache/encoding negotiation only; authentication headers are scoped. */
   headers?: HeadersInit;
 }
-export interface ScopedRequestOptions extends Omit<
-  ApiRequestOptions,
-  "baseURL"
-> {
+interface ScopedRequestOptions extends Omit<ApiRequestOptions, "baseURL"> {
   /** Extract from the submitted form when the browser did not send a header. */
   csrfToken?: string;
 }

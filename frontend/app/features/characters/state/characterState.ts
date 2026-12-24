@@ -6,7 +6,7 @@ import {
   type CharacterInput,
 } from "../types/character.ts";
 
-export type CharacterField = keyof CharacterInput;
+type CharacterField = keyof CharacterInput;
 export type CharacterErrors = Partial<
   Record<
     CharacterField,
@@ -61,7 +61,7 @@ export function validateCharacter(input: CharacterInput): CharacterErrors {
   return errors;
 }
 
-export type CharacterAction =
+type CharacterAction =
   | { type: "restore"; characters: Character[] }
   | { type: "create"; character: Character }
   | { type: "update"; id: string; input: CharacterInput; at: string }

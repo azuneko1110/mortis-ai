@@ -1,4 +1,4 @@
-export interface NarrationPart {
+interface NarrationPart {
   narration: boolean;
   text: string;
 }
