@@ -224,6 +224,13 @@ def retention_args(dry_run):
     return args + (["--dry-run"] if dry_run else ["--prune"])
 
 
+def removed_count(output):
+    """Count removals. After deleting, forget --prune appends its prune report to the JSON groups."""
+    groups, _ = json.JSONDecoder().raw_decode(output.lstrip())
+    require(isinstance(groups, list))
+    return sum(len(group.get("remove") or []) for group in groups)
+
+
 def apply_retention(envs):
     """Delete old daily snapshots only after a recorded restore drill and a fresh success."""
     SAFETY.stage("retention")
@@ -238,8 +245,7 @@ def apply_retention(envs):
         require(re.fullmatch(r"[0-9a-f]{64}", identity))
         verify_snapshot(restic(envs[name], "snapshots", "--json", identity), identity,
                         latest["run_tag"], STATE / "work/bundle.tar")
-        groups = json.loads(restic(envs[name], *retention_args(dry_run=False)))
-        removed += sum(len(group.get("remove") or []) for group in groups)
+        removed += removed_count(restic(envs[name], *retention_args(dry_run=False)))
     return removed
 
 
@@ -291,8 +297,7 @@ def main():
                 SAFETY.stage("retention")
                 removed = 0
                 for name in ("local", "offsite"):
-                    groups = json.loads(restic(envs[name], *retention_args(dry_run=True)))
-                    removed += sum(len(group.get("remove") or []) for group in groups)
+                    removed += removed_count(restic(envs[name], *retention_args(dry_run=True)))
                 print(f"Mortis {action} completed; removal candidates: {removed}.")
             elif action == "retention-apply":
                 removed = apply_retention(envs)
