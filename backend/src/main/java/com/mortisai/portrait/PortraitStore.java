@@ -50,7 +50,7 @@ public class PortraitStore {
                 "SELECT * FROM character_portraits WHERE character_id=? ORDER BY expression", mapper(), character);
     }
 
-    /** The portraits of a public character, for any signed-in user. */
+    /** The portraits of a public character, for anyone. */
     public List<ObjectRow> listPublished(UUID character) {
         return jdbc.query("""
                 SELECT p.* FROM character_portraits p JOIN characters c ON c.id=p.character_id

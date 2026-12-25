@@ -5,10 +5,12 @@ import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useCharacters } from "~/features/characters/CharacterProvider";
 import { useRef } from "react";
+import { useIsGuest } from "~/lib/auth/account";
 import { CharacterForm } from "~/features/characters/components/CharacterForm";
 
 export default function NewCharacter() {
   const { t } = useTranslation();
+  const guest = useIsGuest();
   const manager = useCharacters();
   const navigate = useNavigate();
   const createdPath = useRef("");
@@ -16,7 +18,9 @@ export default function NewCharacter() {
     <CharacterForm
       title={t("characters.create")}
       appearance={
-        <p className="text-sm text-muted">{t("portraits.afterCreate")}</p>
+        <p className="text-sm text-muted">
+          {t(guest ? "guest.noPortraits" : "portraits.afterCreate")}
+        </p>
       }
       feedback={<ApiFeedback error={manager.error} />}
       onSaved={() => {

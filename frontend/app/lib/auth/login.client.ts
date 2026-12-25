@@ -2,6 +2,7 @@ export type LoginCode =
   | "invalid_request"
   | "invalid_credentials"
   | "login_rate_limited"
+  | "rate_limited"
   | "csrf_invalid"
   | "forbidden"
   | "backend_unavailable";
@@ -33,6 +34,7 @@ async function call(path: string, options: RequestInit = {}) {
       "invalid_request",
       "invalid_credentials",
       "login_rate_limited",
+      "rate_limited",
       "csrf_invalid",
       "forbidden",
     ];
@@ -68,6 +70,16 @@ export async function initializeCsrf(signal?: AbortSignal): Promise<string> {
   )
     throw new LoginFailure("backend_unavailable");
   return value.token;
+}
+
+/** Keeps an existing account, guest or not. The session changes with a new guest, and its token with it. */
+export async function enterAsGuest(signal?: AbortSignal): Promise<string> {
+  await call("/auth/guest", {
+    method: "POST",
+    headers: { "X-CSRF-TOKEN": await initializeCsrf(signal) },
+    signal,
+  });
+  return initializeCsrf(signal);
 }
 
 /** A failed mutation is never retried or automatically authorized with a new token. */

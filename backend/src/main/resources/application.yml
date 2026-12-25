@@ -51,6 +51,18 @@ mortis:
   security:
     cookie-secure: ${SESSION_COOKIE_SECURE:true}
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+    # Believe X-Mortis-Client-IP. Only when nothing but the frontend server can reach this backend.
+    trust-client-ip-header: ${TRUST_CLIENT_IP_HEADER:false}
+  guest:
+    # Lets visitors without an account read public characters and chat. Limits are per UTC day.
+    enabled: ${GUEST_ACCESS_ENABLED:false}
+    daily-messages: ${GUEST_DAILY_MESSAGES:10}
+    network-daily-messages: ${GUEST_NETWORK_DAILY_MESSAGES:30}
+    total-daily-messages: ${GUEST_TOTAL_DAILY_MESSAGES:300}
+    network-daily-guests: ${GUEST_NETWORK_DAILY_GUESTS:5}
+    max-characters: ${GUEST_MAX_CHARACTERS:5}
+    max-concurrent: ${GUEST_MAX_CONCURRENT:8}
+    session-days: ${GUEST_SESSION_DAYS:30}
   portraits:
     directory: ${PORTRAIT_STORAGE_DIR:./.mortis-ai/portraits}
   chat-images:

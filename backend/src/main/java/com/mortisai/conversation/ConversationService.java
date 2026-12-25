@@ -20,12 +20,15 @@ public class ConversationService {
     private final CharacterRepository characters;
     private final Clock clock;
     private final com.mortisai.chatimage.ChatImageStore images;
+    private final com.mortisai.guest.GuestUsage guests;
 
     public ConversationService(
             ConversationRepository repository,
             CharacterRepository characters,
             Clock clock,
-            com.mortisai.chatimage.ChatImageStore images) {
+            com.mortisai.chatimage.ChatImageStore images,
+            com.mortisai.guest.GuestUsage guests) {
+        this.guests = guests;
         this.repository = repository;
         this.characters = characters;
         this.clock = clock;
@@ -46,6 +49,7 @@ public class ConversationService {
 
     @Transactional
     public ConversationResponse create(CreateConversationRequest request) {
+        guests.requireConversationRoom();
         if (request.characterId() != null
                 && !characters.existsByIdAndOwnerId(request.characterId(), com.mortisai.security.CurrentUser.id())) {
             throw new InvalidReferenceException("characterId must reference an existing character.");

@@ -2,21 +2,38 @@ import {
   ApiAuthError,
   ApiError,
   createApiClient,
+  type ApiClient,
 } from "../api/client.server.ts";
 import { isId } from "../api/models.ts";
 
-type Endpoint = "csrf" | "login" | "me" | "logout" | "password";
+type Endpoint = "csrf" | "login" | "guest" | "me" | "logout" | "password";
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+function replies(value: unknown) {
+  if (
+    !object(value) ||
+    !Number.isSafeInteger(value.limit) ||
+    !Number.isSafeInteger(value.remaining)
+  )
+    throw new Error("Invalid guest allowance");
+  return {
+    limit: value.limit as number,
+    remaining: value.remaining as number,
+  };
+}
 
 export function user(value: unknown) {
   if (
     !object(value) ||
     !isId(value.id) ||
-    typeof value.email !== "string" ||
+    // Only guests have no email.
+    (value.role === "GUEST"
+      ? value.email !== null
+      : typeof value.email !== "string") ||
     typeof value.displayName !== "string" ||
     typeof value.role !== "string" ||
-    !["ADMIN", "MEMBER"].includes(value.role) ||
+    !["ADMIN", "MEMBER", "GUEST"].includes(value.role) ||
     typeof value.status !== "string" ||
     !["ACTIVE", "DISABLED"].includes(value.status)
   )
@@ -24,14 +41,28 @@ export function user(value: unknown) {
   // Explicit allowlist: never serialize credentials or session internals.
   return {
     id: value.id,
-    email: value.email,
+    email: value.email as string | null,
     displayName: value.displayName,
-    role: value.role as "ADMIN" | "MEMBER",
+    role: value.role as "ADMIN" | "MEMBER" | "GUEST",
     status: value.status as "ACTIVE" | "DISABLED",
+    ...(value.role === "GUEST"
+      ? { guestReplies: replies(value.guestReplies) }
+      : {}),
   };
 }
 
 export type AuthUser = ReturnType<typeof user>;
+
+/** Whether visitors may chat without an account. Unknown counts as no. */
+export function guestAccess(client: Pick<ApiClient, "request">) {
+  return client
+    .request(
+      "/api/auth/guest",
+      (value) => object(value) && value.enabled === true,
+      { expectedStatus: 200 },
+    )
+    .catch(() => false);
+}
 
 function csrf(value: unknown) {
   if (
@@ -92,7 +123,7 @@ export async function authResource(request: Request, endpoint: Endpoint) {
         ]),
       }),
     );
-  const mutation = ["login", "logout", "password"].includes(endpoint);
+  const mutation = ["login", "guest", "logout", "password"].includes(endpoint);
   if (!(mutation ? ["POST"] : ["GET", "HEAD"]).includes(request.method)) {
     headers.set("Allow", mutation ? "POST" : "GET, HEAD");
     return json({ code: "method_not_allowed" }, 405);
@@ -131,6 +162,13 @@ export async function authResource(request: Request, endpoint: Endpoint) {
         }),
       );
     }
+    if (endpoint === "guest")
+      return json(
+        await client.request("/api/auth/guest", user, {
+          method: "POST",
+          expectedStatus: 200,
+        }),
+      );
     if (endpoint === "logout") {
       await client.request(
         "/api/auth/logout",

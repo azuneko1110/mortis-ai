@@ -1,4 +1,4 @@
-import { character, empty } from "./models.ts";
+import { character, empty, isId } from "./models.ts";
 import type { ApiClient } from "./client.server";
 import {
   publicCards,
@@ -31,6 +31,21 @@ export const publicCharactersApi = {
       // Copies the portrait files too.
       timeout: 60000,
     }),
+  /** Returns to the latest chat with an earlier copy, or creates both. */
+  chat: (client: ApiClient, id: string, title: string, signal: AbortSignal) =>
+    client.request(
+      `${base}/${encodeURIComponent(id)}/chats`,
+      (value) => {
+        const chat = value as Record<string, unknown> | null;
+        if (!isId(chat?.characterId) || !isId(chat.conversationId))
+          throw new Error("Invalid public chat");
+        return {
+          characterId: chat.characterId,
+          conversationId: chat.conversationId,
+        };
+      },
+      { method: "POST", body: { title }, signal, timeout: 60000 },
+    ),
   takeDown: (client: ApiClient, id: string, signal: AbortSignal) =>
     client.request(
       `/api/admin/public-characters/${encodeURIComponent(id)}`,

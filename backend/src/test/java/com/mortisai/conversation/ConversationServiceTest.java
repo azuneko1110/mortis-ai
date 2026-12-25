@@ -23,8 +23,8 @@ class ConversationServiceTest {
     private final CharacterRepository characters = mock(CharacterRepository.class);
     private final Instant at = Instant.parse("2026-11-13T12:00:00Z");
     private final com.mortisai.chatimage.ChatImageStore images = mock(com.mortisai.chatimage.ChatImageStore.class);
-    private final ConversationService service =
-            new ConversationService(repository, characters, Clock.fixed(at, ZoneOffset.UTC), images);
+    private final ConversationService service = new ConversationService(
+            repository, characters, Clock.fixed(at, ZoneOffset.UTC), images, mock(com.mortisai.guest.GuestUsage.class));
 
     @Test
     void createsGenericConversationWithoutLookingUpCharacters() {

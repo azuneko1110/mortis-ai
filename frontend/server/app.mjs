@@ -1,9 +1,12 @@
 import express from "express";
 import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { join } from "node:path";
 import { createRequestHandler } from "@react-router/express";
 
 const address = (ip) => ip?.replace(/^::ffff:/, "");
+/** Tells the backend which address to rate-limit; see ClientNetwork.java. */
+const clientIpHeader = "x-mortis-client-ip";
 const loopback = (ip) => ["127.0.0.1", "::1"].includes(address(ip));
 
 export function publicOrigin(value) {
@@ -26,6 +29,8 @@ export function configureProxy(
     (ip, hop) => origin && hop === 0 && peers.has(address(ip)),
   );
   app.use(async (req, res, next) => {
+    // Ours alone: set below from the trusted peer, never taken from a browser.
+    delete req.headers[clientIpHeader];
     res.setHeader("Cache-Control", "private, no-store");
     if (
       req.method === "GET" &&
@@ -56,6 +61,9 @@ export function configureProxy(
       req.headers["x-forwarded-proto"] !== "https"
     )
       return res.sendStatus(400);
+    // Caddy discards what the browser sent and writes the one address it saw.
+    const client = req.headers["x-forwarded-for"]?.split(",").at(-1).trim();
+    if (client && isIP(client)) req.headers[clientIpHeader] = address(client);
     delete req.headers["x-forwarded-for"];
     delete req.headers.forwarded;
     // The adapter constructs the canonical HTTPS URL; Origin is never rewritten.

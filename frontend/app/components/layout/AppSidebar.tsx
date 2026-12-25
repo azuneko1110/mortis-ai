@@ -8,6 +8,7 @@ import { ConversationList } from "~/features/conversations/components/Conversati
 import {
   Globe,
   Images,
+  LogIn,
   UserRoundPlus,
   Settings,
   UserRound,
@@ -27,6 +28,8 @@ export function AppSidebar({
   const { t } = useTranslation();
   const manager = useConversations();
   const logout = useLogout();
+  // A guest who logs out could never return, so only signing in is offered.
+  const guest = user.role === "GUEST";
   const createCharacterLink = useRef<HTMLAnchorElement>(null);
   return (
     <nav
@@ -89,8 +92,25 @@ export function AppSidebar({
           <Settings size={17} aria-hidden="true" />
           {t("sidebar.settings")}
         </NavLink>
+        {guest && (
+          <div className="px-2 text-sm">
+            <p className="text-ink">{t("guest.label")}</p>
+            <p className="mt-1 text-xs leading-5 text-muted">
+              {t("guest.dataNotice")}
+            </p>
+            <Link
+              to="/login"
+              onClick={onNavigate}
+              className="secondary-button mt-3 w-full gap-2"
+            >
+              <LogIn size={16} aria-hidden="true" />
+              {t("auth.login")}
+            </Link>
+          </div>
+        )}
         <div
-          className="flex w-full min-w-0 items-center gap-3 rounded-control p-2 text-left"
+          hidden={guest}
+          className="flex w-full min-w-0 items-center gap-3 rounded-control p-2 text-left [&[hidden]]:hidden"
           aria-label={t("auth.account")}
         >
           <span className="flex size-9 shrink-0 items-center justify-center rounded-control text-muted">
@@ -105,7 +125,7 @@ export function AppSidebar({
             </span>
           </span>
         </div>
-        {logout && (
+        {logout && !guest && (
           <>
             <button
               type="button"

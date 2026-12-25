@@ -115,6 +115,16 @@ export async function action({ request }: Route.ActionArgs) {
         case "publicCharacter.copy":
           value = await publicCharactersApi.copy(client, input.id, signal);
           break;
+        case "publicCharacter.chat":
+          if (typeof input.title !== "string" || !input.title.trim())
+            throw new ApiError("validation", 400);
+          value = await publicCharactersApi.chat(
+            client,
+            input.id,
+            input.title,
+            signal,
+          );
+          break;
         case "publicCharacter.takeDown":
           value = await publicCharactersApi.takeDown(client, input.id, signal);
           break;

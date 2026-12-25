@@ -17,9 +17,14 @@ public class CharacterService {
     private final CharacterRepository repository;
     private final Clock clock;
     private final com.mortisai.portrait.PortraitStore portraits;
+    private final com.mortisai.guest.GuestUsage guests;
 
     public CharacterService(
-            CharacterRepository repository, Clock clock, com.mortisai.portrait.PortraitStore portraits) {
+            CharacterRepository repository,
+            Clock clock,
+            com.mortisai.portrait.PortraitStore portraits,
+            com.mortisai.guest.GuestUsage guests) {
+        this.guests = guests;
         this.portraits = portraits;
         this.repository = repository;
         this.clock = clock;
@@ -37,6 +42,7 @@ public class CharacterService {
 
     @Transactional
     public CharacterResponse create(CharacterRequest request) {
+        guests.requireCharacterRoom();
         var character = new Character(
                 com.mortisai.security.CurrentUser.id(),
                 request.name(),

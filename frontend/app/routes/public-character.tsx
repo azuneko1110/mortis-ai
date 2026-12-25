@@ -7,12 +7,13 @@ import { PublicCharacterView } from "~/features/public-characters/PublicCharacte
 import { ApiError, safeError } from "~/lib/api/client.server";
 import { isId } from "~/lib/api/models";
 import { publicCharactersApi } from "~/lib/api/public-characters.server";
-import { protectedLoader } from "~/lib/auth/guard.server";
+import { visitorLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 
 export function loader({ params, request }: Route.LoaderArgs) {
-  return protectedLoader(request, async (client, account) => {
-    const canTakeDown = account.role === "ADMIN";
+  return visitorLoader(request, async (client, account) => {
+    const canTakeDown = account?.role === "ADMIN";
+    const member = account !== null && account.role !== "GUEST";
     try {
       if (!isId(params.characterId)) throw new ApiError("notFound", 404);
       const shared = await publicCharactersApi.get(
@@ -20,9 +21,9 @@ export function loader({ params, request }: Route.LoaderArgs) {
         params.characterId,
         request.signal,
       );
-      return { shared, canTakeDown, error: null };
+      return { shared, member, canTakeDown, error: null };
     } catch (error) {
-      return { shared: null, canTakeDown, error: safeError(error) };
+      return { shared: null, member, canTakeDown, error: safeError(error) };
     }
   });
 }
@@ -31,12 +32,13 @@ export default function PublicCharacterPage({
   loaderData,
 }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const { shared, canTakeDown, error } = loaderData;
+  const { shared, member, canTakeDown, error } = loaderData;
   if (shared)
     return (
       <PublicCharacterView
         key={shared.character.id}
         shared={shared}
+        member={member}
         canTakeDown={canTakeDown}
       />
     );

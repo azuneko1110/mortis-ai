@@ -39,5 +39,6 @@ export function loader({ request, params }: Route.LoaderArgs) {
       throw new ApiError("notFound", 404);
     },
     (error) => ({ error }),
+    { visitors: params.kind === "public-characters" },
   );
 }

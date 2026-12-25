@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { InterruptedReplyNotice } from "./components/InterruptedReplyNotice";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessageList } from "./components/ChatMessageList";
+import { GuestQuota } from "~/features/guest/GuestQuota";
 import { useChat } from "./hooks/useChat";
 import { useLoaderData } from "react-router";
 import type { loader } from "~/routes/home";
@@ -122,6 +123,7 @@ export function ChatPanel() {
           onRetry={retryGeneration}
         />
       )}
+      <GuestQuota generating={isGenerating} />
       <ChatInput
         imagesEnabled={imagesEnabled}
         conversationId={conversationId}

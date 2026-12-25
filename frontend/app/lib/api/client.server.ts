@@ -89,6 +89,8 @@ export function createApiClient(
   };
   const cookie = sessionCookie(incoming);
   const submittedCsrf = incoming.headers.get("X-CSRF-TOKEN") ?? undefined;
+  // Set by server/app.mjs. The backend rate-limits by it.
+  const clientIp = incoming.headers.get("X-Mortis-Client-IP") ?? undefined;
   const cookies: string[] = [];
   let pending = 0;
   let sealed = false;
@@ -136,6 +138,7 @@ export function createApiClient(
         {
           cookie,
           csrfToken,
+          clientIp,
           receive: (headers) => cookies.push(...headers.getSetCookie()),
         },
         read,
@@ -183,6 +186,7 @@ async function performRequest<T>(
   auth?: {
     cookie?: string;
     csrfToken?: string;
+    clientIp?: string;
     receive: (headers: Headers) => void;
   },
   read?: (response: Response) => Promise<T>,
@@ -217,6 +221,7 @@ async function performRequest<T>(
           new Headers(options.headers).get("Accept") ??
           "application/json, application/problem+json",
         ...(auth?.cookie ? { Cookie: auth.cookie } : {}),
+        ...(auth?.clientIp ? { "X-Mortis-Client-IP": auth.clientIp } : {}),
         ...(auth?.csrfToken ? { "X-CSRF-TOKEN": auth.csrfToken } : {}),
         ...(options.body === undefined
           ? {}
@@ -277,6 +282,7 @@ async function performRequest<T>(
         legacy_import_overlap: "importConflict",
         chat_images_disabled: "imagesDisabled",
         gallery_full: "galleryFull",
+        guest_storage_limit: "guestStorageLimit",
       };
       const kind =
         response.status === 409 &&

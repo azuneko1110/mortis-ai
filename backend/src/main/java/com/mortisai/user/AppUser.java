@@ -10,7 +10,9 @@ import java.util.UUID;
 public class AppUser {
     public enum Role {
         ADMIN,
-        MEMBER
+        MEMBER,
+        /** A visitor: no email and no password. */
+        GUEST
     }
 
     public enum Status {
@@ -21,14 +23,14 @@ public class AppUser {
     @Id
     private UUID id;
 
-    @Column(nullable = false, length = 254)
+    @Column(length = 254)
     private String email;
 
-    @Column(name = "normalized_email", nullable = false, unique = true, length = 254)
+    @Column(name = "normalized_email", unique = true, length = 254)
     private String normalizedEmail;
 
     @JsonIgnore
-    @Column(name = "password_hash", nullable = false, length = 255)
+    @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
     @Column(name = "display_name", nullable = false, length = 80)

@@ -403,6 +403,19 @@ sudo -v && account create-member
 
 每个朋友账号每天最多请求 100 次回复，UTC 0 点（北京时间 8:00）重置，重试也算一次。要调整就改 `.env` 里的 `MEMBER_DAILY_MESSAGES`，再运行 `c up -d --no-deps --no-build --pull never --wait --wait-timeout 180 backend`。这个上限只管聊天回复，不含语义记忆、摘要和状态评估的调用。
 
+### 开放游客访问
+
+默认关闭。打开后，未登录的人可以查看所有已发布的角色（包括系统提示词和已启用的设定）并与之对话，所以请先通知已发布角色的朋友。
+
+在 `.env` 里设置，然后用上面的 `c up` 命令重建 backend：
+
+- `GUEST_ACCESS_ENABLED=true`：打开；改回 `false` 即关闭；
+- `GUEST_DAILY_MESSAGES`：每个游客每天的回复次数，默认 10；
+- `GUEST_NETWORK_DAILY_MESSAGES`：同一网络地址每天的回复次数，默认 30；
+- `GUEST_TOTAL_DAILY_MESSAGES`：所有游客每天合计的回复次数，默认 300，用来控制费用。
+
+游客 30 天未使用，其角色和对话会被自动删除。
+
 ## 附：常用检查
 
 ```bash

@@ -2,6 +2,8 @@
 import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
 let imagesEnabled = true;
+let guestAccess = false;
+const guestLimit = 10;
 // Newest first: { owner, bytes, image }.
 const galleryImages = [];
 let galleryClock = Date.parse("2026-11-01T00:00:00Z");
@@ -52,6 +54,17 @@ const adminAccount = {
   role: "ADMIN",
 };
 const accounts = [fixtureAccount, friendAccount, adminAccount];
+const accountView = (account) =>
+  account.role === "GUEST"
+    ? {
+        ...account,
+        guestReplies: {
+          limit: guestLimit,
+          remaining: guestLimit - (guestReplies.get(account.id) ?? 0),
+        },
+      }
+    : account;
+const guestReplies = new Map();
 const fixtureReply =
   "This is a local demo response. Your messages are saved by the test backend.";
 function finishStreams(partial = false, text) {
@@ -149,6 +162,8 @@ createServer(async (req, res) => {
     const body = multipart ? {} : raw ? JSON.parse(raw) : {};
     if (path === "/__reset" && req.method === "POST") {
       imagesEnabled = true;
+      guestAccess = false;
+      guestReplies.clear();
       galleryImages.length = 0;
       authSessions.clear();
       generationStarts = 0;
@@ -184,6 +199,10 @@ createServer(async (req, res) => {
     }
     if (path === "/__images-enabled" && req.method === "POST") {
       imagesEnabled = body.enabled;
+      return reply(200, {});
+    }
+    if (path === "/__guest-access" && req.method === "POST") {
+      guestAccess = body.enabled;
       return reply(200, {});
     }
     if (path === "/__fault" && req.method === "POST") {
@@ -293,6 +312,29 @@ createServer(async (req, res) => {
         setSession(key);
         return reply(200, account);
       }
+      if (path === "/api/auth/guest" && req.method === "GET")
+        return reply(200, { enabled: guestAccess });
+      if (path === "/api/auth/guest" && !session.authenticated) {
+        if (!guestAccess) return fail(403, "guest_access_disabled");
+        authSessions.delete(id);
+        const key = randomUUID();
+        session = {
+          token: randomUUID(),
+          authenticated: true,
+          disabled: false,
+          account: {
+            id: randomUUID(),
+            email: null,
+            displayName: "Guest",
+            role: "GUEST",
+            status: "ACTIVE",
+          },
+        };
+        authSessions.set(key, session);
+        setSession(key);
+      }
+      if (path === "/api/auth/guest")
+        return reply(200, accountView(session.account));
       if (!session?.authenticated || session.disabled) {
         res.setHeader(
           "Set-Cookie",
@@ -301,7 +343,7 @@ createServer(async (req, res) => {
         return fail(401, "unauthenticated");
       }
       if (path === "/api/auth/me" && req.method === "GET")
-        return reply(200, session.account);
+        return reply(200, accountView(session.account));
       if (path === "/api/auth/password" && req.method === "POST") {
         if (body.currentPassword !== "fixture-password")
           return reply(400, {
@@ -324,7 +366,9 @@ createServer(async (req, res) => {
       return fail(405);
     }
     const visitor =
-      req.method === "GET" && /^\/api\/v1\/gallery(\/[^/]+)?$/.test(path);
+      req.method === "GET" &&
+      (/^\/api\/v1\/gallery(\/[^/]+)?$/.test(path) ||
+        (guestAccess && path.startsWith("/api/v1/public-characters")));
     if (path.startsWith("/api/v1/") && !seed && !visitor) {
       const id = (req.headers.cookie ?? "").match(
         /(?:^|;\s*)MORTIS_SESSION=([^;]+)/,
@@ -341,7 +385,9 @@ createServer(async (req, res) => {
     const sessionId = (req.headers.cookie ?? "").match(
       /(?:^|;\s*)MORTIS_SESSION=([^;]+)/,
     )?.[1];
-    const actor = authSessions.get(sessionId)?.account?.id ?? fixtureAccount.id;
+    const actor =
+      authSessions.get(sessionId)?.account?.id ??
+      (visitor ? null : fixtureAccount.id);
     const parentId = path.match(
       /^\/api\/v1\/(?:characters|conversations)\/([^/]+)/,
     )?.[1];
@@ -786,7 +832,7 @@ createServer(async (req, res) => {
       return reply(200, target);
     }
     const publicRoute = path.match(
-      /^\/api\/v1\/public-characters(?:\/([^/]+)(?:\/(copies|portraits)(?:\/([^/]+))?)?)?$/,
+      /^\/api\/v1\/public-characters(?:\/([^/]+)(?:\/(copies|chats|portraits)(?:\/([^/]+))?)?)?$/,
     );
     if (publicRoute) {
       const [, characterId, child, expression] = publicRoute;
@@ -830,6 +876,38 @@ createServer(async (req, res) => {
       const portraits = [...portraitRows.values()].filter(
         (p) => p.characterId === characterId,
       );
+      if (child === "chats" && req.method === "POST") {
+        const mine = characters.find(
+          (c) => c.copiedFromId === target.id && ownerOf(c) === actor,
+        );
+        const at = now();
+        const copy = mine ?? {
+          ...target,
+          id: randomUUID(),
+          createdAt: at,
+          updatedAt: at,
+          publishedAt: null,
+          copiedFromAuthor: authorOf(target),
+        };
+        if (!mine) {
+          owners.set(copy.id, actor);
+          characters.push(copy);
+          Object.defineProperty(copy, "copiedFromId", { value: target.id });
+        }
+        let chat = conversations.find((c) => c.characterId === copy.id);
+        if (!chat) {
+          chat = {
+            id: randomUUID(),
+            title: body.title,
+            characterId: copy.id,
+            createdAt: at,
+            updatedAt: at,
+          };
+          owners.set(chat.id, actor);
+          conversations.push(chat);
+        }
+        return reply(200, { characterId: copy.id, conversationId: chat.id });
+      }
       if (child === "copies" && req.method === "POST") {
         const at = now();
         const copy = {
@@ -1538,6 +1616,7 @@ createServer(async (req, res) => {
         return;
       }
       generationStarts++;
+      guestReplies.set(actor, (guestReplies.get(actor) ?? 0) + 1);
       pendingStreams.set(id, {
         res,
         conversation: item,

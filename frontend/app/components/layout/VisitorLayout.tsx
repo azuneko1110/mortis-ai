@@ -1,10 +1,16 @@
 import type { ReactNode } from "react";
 import { LogIn } from "lucide-react";
-import { Link, useLocation } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 
 /** The frame of public pages for visitors who are not signed in. */
-export function VisitorLayout({ children }: { children: ReactNode }) {
+export function VisitorLayout({
+  children,
+  guestAccess,
+}: {
+  children: ReactNode;
+  guestAccess: boolean;
+}) {
   const { t } = useTranslation();
   const { pathname, search } = useLocation();
   return (
@@ -24,8 +30,33 @@ export function VisitorLayout({ children }: { children: ReactNode }) {
             height={32}
             className="size-8 shrink-0 object-contain"
           />
-          <span className="font-semibold tracking-tight">{t("app.name")}</span>
+          <span
+            className={`font-semibold tracking-tight ${guestAccess ? "sr-only sm:not-sr-only" : ""}`}
+          >
+            {t("app.name")}
+          </span>
         </div>
+        {guestAccess && (
+          <nav
+            aria-label={t("sidebar.navigation")}
+            className="flex min-w-0 flex-1 gap-1"
+          >
+            {(
+              [
+                ["/discover", "publicCharacters.navigation"],
+                ["/gallery", "gallery.navigation"],
+              ] as const
+            ).map(([to, label]) => (
+              <NavLink
+                key={to}
+                to={to}
+                className="flex min-h-11 items-center rounded-control px-3 text-sm text-muted hover:bg-hover aria-[current=page]:text-ink"
+              >
+                {t(label)}
+              </NavLink>
+            ))}
+          </nav>
+        )}
         <Link
           to={`/login?returnTo=${encodeURIComponent(pathname + search)}`}
           className="secondary-button gap-2"

@@ -77,4 +77,18 @@ class GenerationPermitsTest {
         granted.forEach(GenerationPermits.Permit::close);
         assertThat(permits.total()).isZero();
     }
+
+    @Test
+    void guestsRunOneStreamEachAndNeverTakeEverySlot() {
+        var permits = new GenerationPermits(new GenerationLimits(4, 2, 5, 2));
+        var guest = UUID.randomUUID();
+        var held = permits.acquire(guest, true);
+        assertThatThrownBy(() -> permits.acquire(guest, true)).isInstanceOf(GenerationCapacityExceeded.class);
+        permits.acquire(UUID.randomUUID(), true);
+        assertThatThrownBy(() -> permits.acquire(UUID.randomUUID(), true))
+                .isInstanceOf(GenerationCapacityExceeded.class);
+        assertThatCode(() -> permits.acquire(alice)).doesNotThrowAnyException();
+        held.close();
+        assertThatCode(() -> permits.acquire(UUID.randomUUID(), true)).doesNotThrowAnyException();
+    }
 }

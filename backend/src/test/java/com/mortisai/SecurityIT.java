@@ -935,4 +935,17 @@ class SecurityIT {
                         .statusCode())
                 .isEqualTo(401);
     }
+
+    @Test
+    void guestAccessIsOffUnlessConfigured() throws Exception {
+        var visitor = new Client();
+        visitor.csrf();
+        assertThat(visitor.call("GET", "/api/auth/guest", null, false).body()).contains("false");
+        assertThat(visitor.call("GET", "/api/v1/public-characters", null, false).statusCode())
+                .isEqualTo(401);
+        var refused = visitor.call("POST", "/api/auth/guest", null, true);
+        assertThat(refused.statusCode()).isEqualTo(403);
+        assertThat(refused.body()).contains("guest_access_disabled");
+        assertThat(visitor.call("POST", "/api/auth/guest", null, false).body()).contains("csrf_invalid");
+    }
 }

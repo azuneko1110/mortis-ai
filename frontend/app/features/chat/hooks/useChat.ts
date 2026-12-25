@@ -5,12 +5,14 @@ import { useLoaderData, useNavigation, useNavigate } from "react-router";
 import type { loader } from "~/routes/home";
 import { useConversations } from "../../conversations/ConversationProvider";
 import { useCharacters } from "../../characters/CharacterProvider";
+import { useIsGuest } from "~/lib/auth/account";
 import { ChatWindowContext } from "../ChatWindowProvider";
 
 export function useChat() {
   const navigation = useNavigation();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const guest = useIsGuest();
   const manager = useConversations();
   const history = useLoaderData<typeof loader>();
   const id = history.conversationId;
@@ -47,7 +49,7 @@ export function useChat() {
   );
   return {
     conversationId: id,
-    imagesEnabled: manager.imagesEnabled,
+    imagesEnabled: manager.imagesEnabled && !guest,
     targetMessage: history.target,
     browsing: history.browsing,
     hasOlder: window.hasOlder,

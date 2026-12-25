@@ -1,9 +1,13 @@
 package com.mortisai.security;
 
+import com.mortisai.guest.*;
 import jakarta.servlet.http.*;
+import java.time.Duration;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.security.authentication.*;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
@@ -34,6 +38,10 @@ public class AuthController {
     private final AccountRecords records;
     private final AccountSessions accounts;
     private final LoginLimiter limiter;
+    private final GuestAccounts guests;
+    private final GuestUsage guestUsage;
+    private final GuestSettings guestSettings;
+    private final Duration sessionTimeout;
 
     public AuthController(
             AuthenticationManager manager,
@@ -41,13 +49,21 @@ public class AuthController {
             SecurityContextRepository contexts,
             AccountRecords records,
             AccountSessions accounts,
-            LoginLimiter limiter) {
+            LoginLimiter limiter,
+            GuestAccounts guests,
+            GuestUsage guestUsage,
+            GuestSettings guestSettings,
+            @Value("${spring.session.timeout:30m}") Duration sessionTimeout) {
         this.manager = manager;
         this.sessions = sessions;
         this.contexts = contexts;
         this.records = records;
         this.accounts = accounts;
         this.limiter = limiter;
+        this.guests = guests;
+        this.guestUsage = guestUsage;
+        this.guestSettings = guestSettings;
+        this.sessionTimeout = sessionTimeout;
     }
 
     @GetMapping("/csrf")
@@ -76,7 +92,7 @@ public class AuthController {
                     .cacheControl(CacheControl.noStore())
                     .body(Map.of("code", "invalid_credentials"));
         String normalized = input.email().strip().toLowerCase(Locale.ROOT);
-        if (!limiter.allow(request.getRemoteAddr(), normalized))
+        if (!limiter.allow(ClientNetwork.current(), normalized))
             return ResponseEntity.status(429)
                     .header("Retry-After", "60")
                     .cacheControl(CacheControl.noStore())
@@ -96,16 +112,9 @@ public class AuthController {
                     || account.securityVersion()
                             != ((SecurityConfiguration.AccountDetails) authentication.getPrincipal()).version)
                 throw new BadCredentialsException("Invalid credentials.");
-            sessions.onAuthentication(authentication, request, response);
-            var identity = new CurrentUser.Identity(
-                    account.id(),
-                    account.role(),
-                    account.securityVersion(),
-                    request.getSession().getId());
-            var context = SecurityContextHolder.createEmptyContext();
-            context.setAuthentication(CurrentUser.authentication(identity));
-            SecurityContextHolder.setContext(context);
-            contexts.saveContext(context, request, response);
+            // The session may have belonged to a guest, whose sessions last much longer.
+            request.getSession().setMaxInactiveInterval(Math.toIntExact(sessionTimeout.toSeconds()));
+            signIn(account.id(), account.role(), account.securityVersion(), authentication, request, response);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(accounts.view());
         } catch (AuthenticationException | IllegalArgumentException error) {
             return ResponseEntity.status(401)
@@ -114,6 +123,45 @@ public class AuthController {
         } finally {
             limiter.endVerification();
         }
+    }
+
+    private void signIn(
+            UUID id,
+            String role,
+            long version,
+            Authentication authentication,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        sessions.onAuthentication(authentication, request, response);
+        var identity =
+                new CurrentUser.Identity(id, role, version, request.getSession().getId());
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(CurrentUser.authentication(identity));
+        SecurityContextHolder.setContext(context);
+        contexts.saveContext(context, request, response);
+    }
+
+    @GetMapping("/guest")
+    public ResponseEntity<Map<String, Boolean>> guestAccess() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("enabled", guestSettings.enabled));
+    }
+
+    /**
+     * Gives a visitor an account that only this browser can use. Called when they first create something, not while
+     * they browse. Anyone already signed in keeps their account.
+     */
+    @PostMapping("/guest")
+    public ResponseEntity<Map<String, Object>> guest(HttpServletRequest request, HttpServletResponse response) {
+        if (CurrentUser.optional().isEmpty()) {
+            UUID id = guests.create();
+            request.setAttribute(SecurityConfiguration.PERSISTENT_SESSION, true);
+            var session = request.getSession();
+            session.setMaxInactiveInterval(
+                    Math.toIntExact(Duration.ofDays(guestSettings.sessionDays).toSeconds()));
+            var authentication = CurrentUser.authentication(new CurrentUser.Identity(id, "GUEST", 0, session.getId()));
+            signIn(id, "GUEST", 0, authentication, request, response);
+        }
+        return me();
     }
 
     /**
@@ -133,7 +181,7 @@ public class AuthController {
             return invalid("currentPassword");
         if (input.currentPassword().equals(input.newPassword())) return invalid("newPassword");
         var account = records.byId(CurrentUser.id());
-        if (!limiter.allow(request.getRemoteAddr(), account.normalizedEmail()) || !limiter.beginVerification())
+        if (!limiter.allow(ClientNetwork.current(), account.normalizedEmail()) || !limiter.beginVerification())
             return ResponseEntity.status(429)
                     .header("Retry-After", "60")
                     .cacheControl(CacheControl.noStore())
@@ -163,6 +211,8 @@ public class AuthController {
 
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> me() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(accounts.view());
+        var view = accounts.view();
+        if (CurrentUser.identity().guest()) view.put("guestReplies", guestUsage.replies(CurrentUser.id()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(view);
     }
 }

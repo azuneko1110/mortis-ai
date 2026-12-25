@@ -3,6 +3,8 @@ package com.mortisai.publication;
 import com.mortisai.character.CharacterService;
 import com.mortisai.character.dto.CharacterResponse;
 import com.mortisai.portrait.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
 import java.net.URI;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -10,6 +12,9 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 public class PublicationController {
+    /** {@code title} names the conversation if a new one is needed. */
+    public record ChatRequest(@NotBlank @Size(max = 160) String title) {}
+
     private final PublicationStore store;
     private final PublicationService service;
     private final CharacterService characters;
@@ -60,6 +65,11 @@ public class PublicationController {
         var copy = characters.get(service.copy(id));
         return ResponseEntity.created(URI.create("/api/v1/characters/" + copy.id()))
                 .body(copy);
+    }
+
+    @PostMapping("/api/v1/public-characters/{id}/chats")
+    public PublicCharacters.Chat chat(@PathVariable UUID id, @Valid @RequestBody ChatRequest input) {
+        return service.chat(id, input.title());
     }
 
     @DeleteMapping("/api/admin/public-characters/{id}")

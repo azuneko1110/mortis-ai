@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
+import { useIsGuest } from "~/lib/auth/account";
 import type { UiError } from "~/lib/api/types";
 import { Select } from "~/components/common/Select";
 import { CsrfForm as Form } from "~/lib/auth/CsrfForm";
@@ -22,6 +23,10 @@ export function ExtractionSettings({
 }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState(saved);
+  const guest = useIsGuest();
+  const modes = extractionModes.filter(
+    (value) => !guest || value !== "LLM_ASSISTED",
+  );
   return (
     <section className="memory-card" aria-labelledby="extraction-heading">
       <h2 id="extraction-heading" className="memory-heading">
@@ -45,7 +50,7 @@ export function ExtractionSettings({
             onChange={(e) => setMode(e.target.value as ExtractionMode)}
             aria-describedby="mode-help"
           >
-            {extractionModes.map((value) => (
+            {modes.map((value) => (
               <option key={value} value={value}>
                 {t(`memories.modes.${value}`)}
               </option>

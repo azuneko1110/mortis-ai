@@ -22,7 +22,7 @@ export function loader({ request }: Route.LoaderArgs) {
   return visitorLoader(request, async (client, account) => {
     const imageId = new URL(request.url).searchParams.get("image");
     return {
-      canUpload: account !== null,
+      canUpload: account !== null && account.role !== "GUEST",
       page: await loadGallery(
         client,
         isId(imageId) ? { imageId } : {},

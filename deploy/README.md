@@ -294,7 +294,7 @@ V12 prepares ownership, V13 seals it, V14 creates JDBC sessions, V15 adds exampl
 dialogues, V16 adds character event progress and reset epochs, V17 adds stable
 choice receipts, V18 adds deterministic progression, V19 adds invitations, and V20
 adds event scenes. V21–V23 add romance progression, confession and break-up events,
-and romantic expression style. V24 adds chat message images. V25 adds pg_trgm and search, navigation and cleanup indexes. V26 drops the retired character event tables. V27 adds the private image gallery. V28 adds the daily message count of member accounts. V29 adds publishing for characters. The current backend requires V29.
+and romantic expression style. V24 adds chat message images. V25 adds pg_trgm and search, navigation and cleanup indexes. V26 drops the retired character event tables. V27 adds the private image gallery. V28 adds the daily message count of member accounts. V29 adds publishing for characters. V30 adds guest accounts and their daily limits. The current backend requires V30.
 Subsequent application-schema verification/upgrade does not repeat bootstrap/backfill.
 See the [backend installation and recovery guide](../backend/README.md#explicit-installation-and-upgrades).
 
@@ -392,7 +392,7 @@ local driver with three 10 MB files per container.
 The [production backup and recovery runbook](backup/README.md) provides an online
 PostgreSQL logical dump, portrait/configuration collection, encrypted off-server
 Restic snapshots, a daily systemd timer and an isolated restore drill. The current drill requires
-the exact successful Flyway history V1–V29 and verifies ownership and referenced
+the exact successful Flyway history V1–V30 and verifies ownership and referenced
 portraits, chat and gallery originals and their recorded thumbnails. Use the matching historical recovery tool for older snapshots.
 Installation
 and the first production backup remain manual operator actions. Restic runs as
@@ -507,8 +507,11 @@ host and network administrator are trusted; it is not protection against a compr
 Docker daemon or Caddy container.
 
 Host, X-Forwarded-Host and X-Forwarded-Proto must match the configured canonical HTTPS
-origin. Only that immediate peer is trusted by Express. Client IP forwarding is
-removed, and the browser's Origin is preserved for React Router's own validation.
+origin. Only that immediate peer is trusted by Express. Forwarding headers are
+removed; the last `X-Forwarded-For` address, which Caddy itself added, goes to the backend as
+`X-Mortis-Client-IP`. A value sent by the browser is always discarded. The backend reads this
+header only with `TRUST_CLIENT_IP_HEADER=true`, which the production Compose file sets because
+only the frontend can reach the backend. The browser's Origin is preserved for React Router's own validation.
 Spring CSRF, Secure cookies and ownership checks remain enabled. Loopback `/healthz`
 is the only production exception. Without PUBLIC_ORIGIN, the launcher permits only
 loopback binding/peers and ignores forwarded headers, for direct local HTTP tests.
@@ -529,10 +532,10 @@ initialization feedback remains visible, with no automatic unsafe retry.
    samples under emulation do not establish production capacity.
 2. Require complete OpenAI and xAI HTTPS suite passes for release images, including
    the compatibility regressions above. Retain all isolation preflight checks.
-3. Decide a client-IP/rate-limit policy and backend logging redaction. The frontend
-   deliberately drops client-IP forwarding and Java ignores forwarded headers:
-   login IP limits remain shared across users behind Node. Do not introduce broad
-   proxy trust or weaken CSRF/Secure cookies to change that policy.
+3. Confirm that Caddy sees real client addresses, over IPv4 and IPv6: login and guest
+   limits count per address, and a Docker gateway address would put all users behind one
+   limit. Decide backend logging redaction. Do not introduce broad proxy trust or weaken
+   CSRF/Secure cookies.
 4. Decide proper internal readiness endpoints, least-privilege database roles,
    secret-file ingestion, security headers, and monitoring. This foundation still
    shares the PostgreSQL bootstrap role with the application; backend exceptions
