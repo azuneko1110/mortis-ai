@@ -23,7 +23,7 @@ The application keeps running during the daily job. Migration releases request a
 coordinated checkpoint with writers stopped (see [Migration checkpoints](#migration-checkpoints)).
 
 **Schema coverage.** The [restore drill](restore-test.py) runs `pg_restore` into an
-empty database, then requires the successful Flyway history to be exactly V1–V26 in
+empty database, then requires the successful Flyway history to be exactly V1–V27 in
 order and checks application tables, columns and indexes (V26 drops the retired
 character event tables, so the drill requires them to be absent). A backup from any
 other schema version fails the drill. When a backend migration is added, update
@@ -44,7 +44,7 @@ It produces one uncompressed `bundle.tar` containing:
 | Path                                              | Contents                                                                           |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `database.dump`                                   | PostgreSQL 17 custom-format logical dump (`pg_dump -Fc`)                           |
-| `portraits/`                                      | Entire media volume, including `chat-images/`, pending uploads and unreferenced files |
+| `portraits/`                                      | Entire media volume, including `chat-images/`, `gallery/`, pending uploads and unreferenced files |
 | `deployment/compose.yaml`, `deployment/Caddyfile` | Deployment configuration                                                           |
 | `deployment/.env`                                 | Private runtime configuration, including secrets                                   |
 | `metadata.json`                                   | Collection times, container/image identities, actual deployed digests, limitations |
@@ -250,7 +250,7 @@ Run it from a checkout whose `restore-test.py` matches the snapshot's schema. Th
 verifies every checksum, extracts without following links, restores into a new
 container with `--network none` and tmpfs storage, checks the exact Flyway history,
 tables, columns, indexes, installation state, active administrator, workspace
-ownership and every referenced portrait and chat image file, and writes
+ownership and every referenced portrait, chat image and gallery file, and writes
 `extracted/restore-report.json` (counts only, no content). On Docker Desktop it touches
 only the container it labeled itself and refuses to start while an earlier drill
 container is left over; on Linux it still requires an empty daemon. When finished,
@@ -312,7 +312,7 @@ Run `check-full` monthly alongside the drill. Neither command is part of the tim
 5. With the backend stopped, copy the recovered `portraits/` (including
    `chat-images/`) into a **new empty** media volume and set UID/GID 10001, directories
    `0700`, files `0600` on that copy only.
-6. Check counts, sign-in, conversations, portraits and chat images in isolation. Decide
+6. Check counts, sign-in, conversations, portraits, chat images and gallery in isolation. Decide
    on session revocation and credential rotation, then switch DNS separately.
 
 There is no automated in-place restore. Daily logical dumps give no point-in-time
@@ -460,7 +460,7 @@ stop timeout and `KillMode=control-group`.
 
 The harness restores the actual custom dump into a fresh network-isolated PostgreSQL
 17/pgvector container, and checks real database/portrait preservation. Extraction is
-performed as deploy. It uses the application's V1–V26 SQL with a synthetic migration
+performed as deploy. It uses the application's V1–V27 SQL with a synthetic migration
 history fixture: **it does not validate Flyway checksums or the installer engine**.
 
 Cleanup first stops the exact owned transient unit, including failure, timeout,

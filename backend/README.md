@@ -102,6 +102,8 @@ the backend environment, never frontend configuration or model input.
 | `PORTRAIT_STORAGE_DIR`                              | `./.mortis-ai/portraits`, relative to JVM working directory                   |
 | `CHAT_IMAGE_STORAGE_DIR`                            | `./.mortis-ai/chat-images`, relative to JVM working directory                 |
 | `CHAT_IMAGES_ENABLED`                               | `true`; set `false` when the configured model cannot read images              |
+| `GALLERY_STORAGE_DIR`                               | `./.mortis-ai/gallery`, relative to JVM working directory                     |
+| `GALLERY_MAX_BYTES`                                 | `1073741824` (1 GiB) of gallery files per account                             |
 | `LLM_PROVIDER`                                      | `openai`, `xai` or `anthropic`; default `openai`, no switching between them   |
 | `OPENAI_API_KEY`, `XAI_API_KEY`                     | Empty; only the selected provider requires its key                            |
 | `OPENAI_MODEL`, `XAI_MODEL`                         | `gpt-4.1-mini`, `grok-4.7`; account/model access is operator responsibility   |
@@ -461,7 +463,7 @@ guarantees and default-disabled owner opt-in. Character State settings expose
 `basicProgressionEnabled` and `basicProgressionEffective`; the atomic versioned PUT
 accepts the optional saved preference. OFF preserves consent but vetoes progression.
 The dashboard switch and bounded post-completion chat refresh add no provider calls
-or automatic semantic evaluation. V26 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style, and V24 adds images in chat messages (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
+or automatic semantic evaluation. V27 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style, and V24 adds images in chat messages (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
 
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.
@@ -668,7 +670,7 @@ persistent absolute path for deployment, outside public/build roots. POSIX 0700/
 and `SecureDirectoryStream` are required; symlink roots/objects are rejected. Storage
 opens lazily and fails closed on unsupported filesystems while ordinary chat can run.
 
-Static PNG/JPEG/WebP inputs: 5 MiB, 4096×4096; multipart request cap 6 MiB. One decoder
+Static PNG/JPEG/WebP inputs: 5 MiB, 4096×4096; multipart request cap 11 MiB (the gallery accepts 10 MiB files). One decoder
 runs at a time; images normalize to PNG with metadata removed, output max 16 MiB.
 SVG/GIF/animated/corrupt inputs fail. Serving checks ownership before conditional
 304 and uses image/png, nosniff, revision ETag, `private, no-cache, must-revalidate`.
@@ -714,6 +716,19 @@ rows. A minute timer drains up to ten batches of 50 retired or expired uploads p
 Storage errors defer the affected keys for five minutes. Files that lost their references
 before this change need a separate storage reconciliation.
 
+### Gallery
+
+`POST /gallery` stores one static PNG, JPEG or WebP (`file`, at most 10 MiB and 4096×4096)
+for the signed-in account and returns `{id, contentType, width, height, createdAt}`.
+Unlike chat images and portraits, the original bytes are kept unchanged, including any
+metadata such as EXIF; only the owner can read them back. A JPEG or transparent PNG
+thumbnail (long edge 720 or 480 px) is generated with the photo's EXIF orientation applied.
+`GET /gallery?cursor=&imageId=` returns 50 images, newest first, with the total and, when
+`imageId` lies outside the page, that image as `focused`. `GET /gallery/{id}[?variant=thumbnail]`
+reads the bytes with a private ETag and `DELETE /gallery/{id}` removes the image; a minute
+timer then deletes its files. An account at `GALLERY_MAX_BYTES` gets 409 `gallery_full`.
+Files live in `GALLERY_STORAGE_DIR`, in production `gallery/` inside the media volume.
+
 ### Navigation and turn refresh
 
 Authenticated `GET /api/v1/navigation/characters` and `GET /api/v1/navigation/conversations`
@@ -752,7 +767,7 @@ mines browser storage, deletes originals, or generates replies.
 
 ## PostgreSQL and Flyway migrations
 
-Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V26),
+Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V27),
 [db/ownership-finalization](src/main/resources/db/ownership-finalization) (V13), and
 [db/authentication](src/main/resources/db/authentication) (V14). Keep all three in
 validation. Never edit applied migrations or use Hibernate schema updates.
@@ -775,18 +790,19 @@ V25 requires the PostgreSQL `pg_trgm` extension and adds five indexes for messag
 latest conversations and image cleanup. The upgrade builds indexes while writers are
 stopped. Allow disk space for the GIN index and time for a scan of existing messages.
 V26 drops the retired character event tables (progress, invitations, scenes).
+V27 adds `gallery_images` and `gallery_image_cleanup` for the private image gallery.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
-COMPLETE ownership, a valid recorded initial administrator, constraints, and V26
+COMPLETE ownership, a valid recorded initial administrator, constraints, and V27
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
 
 ### Coordinated backup and restore
 
 Before maintenance on existing data, stop application writers/AI workers/imports/
 uploads/cleanup and keep them stopped. Identify the actual DB target/schema and
-absolute portrait and chat image paths. The production image stores both in the portrait
+absolute portrait, chat image and gallery paths. The production image stores all in the portrait
 volume. For a source checkout or custom storage paths outside that volume, also archive
-the entire `CHAT_IMAGE_STORAGE_DIR` and restore it to the corresponding staging path.
-Back up PostgreSQL and both image directories together. Commands below are operator
+the entire `CHAT_IMAGE_STORAGE_DIR` and `GALLERY_STORAGE_DIR` and restore them to the corresponding staging paths.
+Back up PostgreSQL and all image directories together. Commands below are operator
 procedures, not tests; use a new private destination and verify each command succeeds.
 
 ```sh
@@ -862,7 +878,7 @@ java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
 hidden password confirmation; use a terminal and packaged JAR, not Maven launching.
 Backfill assigns only NULL roots to that administrator and rejects conflicting
 owners. Finalize applies V13 atomically with COMPLETE; upgrade-security applies V14.
-`upgrade-schema` applies the current application schema (V26) after ownership
+`upgrade-schema` applies the current application schema (V27) after ownership
 completion; `verify-schema` validates it without migrating. Already verified V14–V18
 installations need only these last two commands, after coordinated verified backups
 and with writers stopped. Do not repeat bootstrap/backfill or run migrations from
@@ -878,7 +894,7 @@ Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` re
 the journal, not completion safety. Recover by checking target/backups and resuming
 prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
 `verify` checks ownership through V13, `verify-security` checks V14 security, and
-`verify-schema` validates the installed V26 schema. For application releases, the
+`verify-schema` validates the installed V27 schema. For application releases, the
 release tool checks live migration history and invokes `verify-release-schema`
 from the selected backend image, with one [pinned legacy exception](../deploy/PRODUCTION_UPDATE.md#schema-evidence).
 Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
@@ -925,7 +941,7 @@ establishes contracts/persistence, not live account access or model quality.
 ## Troubleshooting and operational notes
 
 - Startup validation failure: inspect confirmed target, Flyway locations/checksums,
-  installation state and V26; use explicit maintenance, not automatic migration.
+  installation state and V27; use explicit maintenance, not automatic migration.
 - Local login does not persist: check loopback bind and local-only Secure override;
   keep HttpOnly/SameSite and production Secure. Restart to apply environment changes.
 - 403: distinguish csrf_invalid from forbidden; obtain fresh CSRF after login/logout.

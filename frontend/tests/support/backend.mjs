@@ -2,6 +2,9 @@
 import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
 let imagesEnabled = true;
+// Newest first: { owner, bytes, image }.
+const galleryImages = [];
+let galleryClock = Date.parse("2026-11-01T00:00:00Z");
 let memories = [];
 const portraitRows = new Map(),
   portraitObjects = new Map(),
@@ -138,6 +141,7 @@ createServer(async (req, res) => {
     const body = multipart ? {} : raw ? JSON.parse(raw) : {};
     if (path === "/__reset" && req.method === "POST") {
       imagesEnabled = true;
+      galleryImages.length = 0;
       authSessions.clear();
       generationStarts = 0;
       generationStops = 0;
@@ -632,6 +636,57 @@ createServer(async (req, res) => {
       }
       summaryRows.set(id, saved);
       return reply(200, saved);
+    }
+    const galleryRoute = path.match(/^\/api\/v1\/gallery(?:\/([^/]+))?$/);
+    if (galleryRoute) {
+      const imageId = galleryRoute[1];
+      const own = galleryImages.filter((row) => row.owner === actor);
+      if (!imageId && req.method === "GET") {
+        const offset = Number(url.searchParams.get("cursor") ?? 0);
+        const page = own.slice(offset, offset + 50);
+        const focused = own.find(
+          (row) => row.image.id === url.searchParams.get("imageId"),
+        );
+        return reply(200, {
+          items: page.map((row) => row.image),
+          nextCursor: own.length > offset + 50 ? String(offset + 50) : null,
+          total: own.length,
+          focused: focused && !page.includes(focused) ? focused.image : null,
+        });
+      }
+      if (!imageId && req.method === "POST") {
+        const bytes = Buffer.from((await uploaded?.arrayBuffer()) ?? []);
+        if (
+          bytes.length > 10 * 1024 * 1024 ||
+          bytes.readUInt32BE(0) !== 0x89504e47
+        )
+          return fail(400);
+        const image = {
+          id: randomUUID(),
+          contentType: "image/png",
+          width: bytes.readUInt32BE(16),
+          height: bytes.readUInt32BE(20),
+          createdAt: new Date(galleryClock++).toISOString(),
+        };
+        galleryImages.unshift({ owner: actor, bytes, image });
+        return reply(201, image);
+      }
+      const row = own.find((candidate) => candidate.image.id === imageId);
+      if (!row) return fail();
+      if (req.method === "DELETE") {
+        galleryImages.splice(galleryImages.indexOf(row), 1);
+        return reply(204);
+      }
+      if (req.method === "GET") {
+        res.writeHead(200, {
+          "Content-Type": "image/png",
+          "Cache-Control": "private, no-cache, must-revalidate",
+          ETag: '"' + imageId + '"',
+        });
+        res.end(row.bytes);
+        return;
+      }
+      return fail(405);
     }
     const chatImageRoute = path.match(
       /^\/api\/v1\/conversations\/([^/]+)\/images(?:\/([^/]+))?$/,

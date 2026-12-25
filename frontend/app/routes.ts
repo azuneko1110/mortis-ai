@@ -38,10 +38,13 @@ export default [
     "routes/chat-image.ts",
   ),
   route("resources/portraits/:characterId/:expression", "routes/portraits.ts"),
+  route("resources/gallery", "routes/gallery-images.ts"),
+  route("resources/gallery/:imageId", "routes/gallery-image.ts"),
   route("resources/generate", "routes/generate.ts"),
   route("resources/mutations", "routes/mutations.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/home.tsx"),
+    route("gallery", "routes/gallery.tsx"),
     route("settings", "routes/settings.tsx"),
     route(
       "conversations/:conversationId/summary",

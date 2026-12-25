@@ -25,7 +25,13 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
   nextUrl,
   defaultShouldRevalidate,
 }) =>
-  defaultShouldRevalidate ||
+  // Opening or switching a gallery image changes nothing in the sidebar.
+  (defaultShouldRevalidate &&
+    !(
+      currentUrl.pathname === "/gallery" &&
+      nextUrl.pathname === "/gallery" &&
+      currentUrl.search !== nextUrl.search
+    )) ||
   (currentUrl.pathname !== nextUrl.pathname &&
     nextUrl.pathname.startsWith("/characters/"));
 
@@ -94,8 +100,10 @@ function AuthenticatedApplication({
     const imageError = async (event: Event) => {
       if (
         !(event.target instanceof HTMLImageElement) ||
-        !event.target.src.startsWith(
-          window.location.origin + "/resources/portraits/",
+        !["portraits", "gallery"].some((kind) =>
+          (event.target as HTMLImageElement).src.startsWith(
+            `${window.location.origin}/resources/${kind}/`,
+          ),
         ) ||
         checking
       )

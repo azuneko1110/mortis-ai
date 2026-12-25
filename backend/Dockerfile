@@ -21,7 +21,8 @@ ENV APP_HOST=0.0.0.0 \
     APP_PORT=8080 \
     SESSION_COOKIE_SECURE=true \
     PORTRAIT_STORAGE_DIR=/var/lib/mortis/portraits \
-    CHAT_IMAGE_STORAGE_DIR=/var/lib/mortis/portraits/chat-images
+    CHAT_IMAGE_STORAGE_DIR=/var/lib/mortis/portraits/chat-images \
+    GALLERY_STORAGE_DIR=/var/lib/mortis/portraits/gallery
 # Full JRE retains java.desktop/ImageIO, CA certificates and Linux filesystem support.
 COPY --from=build /workspace/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar /app/app.jar
 USER mortis

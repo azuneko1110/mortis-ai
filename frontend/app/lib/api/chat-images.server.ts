@@ -2,48 +2,11 @@ import { binaryHeaders } from "../auth/binary.server.ts";
 import { featureRoute } from "../auth/feature.server.ts";
 import { ApiError } from "./client.server.ts";
 import { chatImage, empty, isId } from "./models.ts";
+import { uploadForm } from "./upload-form.server.ts";
 import { maxImageUpload } from "../../features/chat/images.ts";
 
 const base = (conversationId: string) =>
   `/api/v1/conversations/${conversationId}/images`;
-
-/** Reads a bounded multipart body, so an oversized upload never reaches the backend. */
-async function uploadForm(request: Request) {
-  const limit = maxImageUpload + 65536;
-  const declared = Number(request.headers.get("Content-Length") ?? 0);
-  if (declared > limit) throw new ApiError("validation", 413);
-  const reader = request.body?.getReader();
-  if (!reader) throw new ApiError("validation", 400);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > limit) {
-        await reader.cancel();
-        throw new ApiError("validation", 413);
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  try {
-    return await new Response(bytes, {
-      headers: { "Content-Type": request.headers.get("Content-Type") ?? "" },
-    }).formData();
-  } catch {
-    throw new ApiError("validation", 400);
-  }
-}
 
 /** POST: uploads one image to a conversation and returns its metadata. */
 export function chatImageUpload(request: Request, conversationId: unknown) {
@@ -56,7 +19,7 @@ export function chatImageUpload(request: Request, conversationId: unknown) {
         !request.headers.get("Content-Type")?.startsWith("multipart/form-data")
       )
         throw new ApiError("validation", 415);
-      const form = await uploadForm(request);
+      const form = await uploadForm(request, maxImageUpload);
       const file = form.get("file");
       if (
         !(file instanceof File) ||

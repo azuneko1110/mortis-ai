@@ -70,6 +70,8 @@ def main():
         require(report["flyway"] == f"V1-V{version}" and report["missing_or_wrong_size_portraits"] == 0)
         if version >= 24:
             require(report["missing_or_wrong_size_chat_image_files"] == 0)
+        if version >= 27:
+            require(report["missing_or_wrong_size_gallery_files"] == 0)
     print("Verified checkpoint " + snapshot)
 
 

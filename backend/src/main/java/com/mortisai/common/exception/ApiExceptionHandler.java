@@ -82,6 +82,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.CONFLICT, "chat_images_disabled", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(com.mortisai.gallery.GalleryFull.class)
+    ResponseEntity<Object> galleryFull(com.mortisai.gallery.GalleryFull ex, WebRequest request) {
+        return problem(HttpStatus.CONFLICT, "gallery_full", ex.getMessage(), request);
+    }
+
     @Override
     protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
             org.springframework.web.multipart.MaxUploadSizeExceededException ex,
