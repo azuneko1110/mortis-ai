@@ -14,10 +14,10 @@ import type { ChatMessage } from "~/features/chat/types/chat";
 import type { UiError } from "~/lib/api/types";
 
 export async function loader({ request }: Route.LoaderArgs) {
+  const params = new URL(request.url).searchParams;
+  const id = params.get("conversation");
+  if (!id) throw redirect("/characters");
   return protectedLoader(request, async (client) => {
-    const params = new URL(request.url).searchParams;
-    const id = params.get("conversation");
-    if (!id) throw redirect("/characters");
     const target = params.get("message");
     const windowParams = new URLSearchParams();
     for (const [key, value] of [

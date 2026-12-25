@@ -115,6 +115,36 @@ test("a visitor creates a character but cannot publish it or upload portraits", 
   }
 });
 
+test("the site opens on the characters, without a login page", async ({
+  page,
+  browser,
+}) => {
+  await publishLuna(page);
+  await allowGuests(page);
+  const { context, visitor } = await visit(browser);
+  try {
+    await visitor.goto("/");
+    await expect(visitor).toHaveURL("/characters");
+    await expect(visitor.getByRole("link", { name: "Luna" })).toBeVisible();
+    await expect(
+      visitor.getByRole("link", { name: "Discover" }),
+    ).toHaveAttribute("aria-current", "page");
+    // A chat link belongs to an account.
+    await visitor.goto("/?conversation=12345678-1234-1234-1234-123456789012");
+    await expect(visitor).toHaveURL(/\/login\?returnTo=/);
+    // With an account, the same page is the user's own library.
+    await visitor.goto("/characters");
+    await visitor.getByRole("button", { name: "Create Character" }).click();
+    await expect(visitor).toHaveURL("/characters/new");
+    await visitor.goto("/");
+    await expect(
+      visitor.getByRole("heading", { name: "Character Library" }),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 test("without guest access, visitors are asked to sign in", async ({
   page,
   browser,

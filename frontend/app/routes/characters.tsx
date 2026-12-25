@@ -1,4 +1,7 @@
-export { pageLoader as loader } from "~/lib/auth/guard.server";
+import type { Route } from "./+types/characters";
+import { PublicCharacterList } from "~/features/public-characters/PublicCharacterList";
+import { publicCharactersApi } from "~/lib/api/public-characters.server";
+import { visitorLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { ArrowUpRight } from "lucide-react";
@@ -10,7 +13,22 @@ import { CharacterAvatar } from "~/features/characters/components/CharacterAvata
 import { CharacterPage } from "~/features/characters/components/CharacterPage";
 import { StartCharacterChat } from "~/features/characters/components/StartCharacterChat";
 
-export default function Characters() {
+/** Visitors have no library yet and start with the published characters. */
+export function loader({ request }: Route.LoaderArgs) {
+  return visitorLoader(request, async (client, account) =>
+    account ? null : publicCharactersApi.page(client, null, request.signal),
+  );
+}
+
+export default function Characters({ loaderData }: Route.ComponentProps) {
+  return loaderData ? (
+    <PublicCharacterList access="VISITOR" firstPage={loaderData} />
+  ) : (
+    <CharacterLibrary />
+  );
+}
+
+function CharacterLibrary() {
   const { t } = useTranslation();
   const manager = useCharacters();
   return (

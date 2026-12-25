@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { LogIn } from "lucide-react";
-import { Link, NavLink, useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 
 /** The frame of public pages for visitors who are not signed in. */
@@ -47,13 +47,20 @@ export function VisitorLayout({
                 ["/gallery", "gallery.navigation"],
               ] as const
             ).map(([to, label]) => (
-              <NavLink
+              <Link
                 key={to}
                 to={to}
+                aria-current={
+                  pathname === to ||
+                  // The start page shows the same list as Discover.
+                  (to === "/discover" && pathname === "/characters")
+                    ? "page"
+                    : undefined
+                }
                 className="flex min-h-11 items-center rounded-control px-3 text-sm text-muted hover:bg-hover aria-[current=page]:text-ink"
               >
                 {t(label)}
-              </NavLink>
+              </Link>
             ))}
           </nav>
         )}
