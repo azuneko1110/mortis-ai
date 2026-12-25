@@ -19,6 +19,7 @@ async function fixture(t, options) {
       host: req.hostname,
       origin: req.headers.origin,
       forwardedFor: req.headers["x-forwarded-for"] ?? null,
+      clientIp: req.headers["x-mortis-client-ip"],
     }),
   );
   const server = app.listen(0, "127.0.0.1");
@@ -78,6 +79,7 @@ test("exact proxy peer and canonical headers reconstruct HTTPS without rewriting
     host: "mortis.example",
     origin: "https://evil.example",
     forwardedFor: null,
+    clientIp: "198.51.100.1",
   });
 });
 test("direct peers cannot spoof Caddy forwarding headers", async (t) => {
@@ -115,6 +117,7 @@ test("loopback development ignores all forwarded headers", async (t) => {
   const call = await fixture(t, {});
   const response = await call({
     Host: "localhost",
+    "X-Mortis-Client-IP": "203.0.113.9",
     "X-Forwarded-For": "198.51.100.1",
   });
   assert.deepEqual(await response.json(), {
@@ -122,4 +125,19 @@ test("loopback development ignores all forwarded headers", async (t) => {
     host: "localhost",
     forwardedFor: null,
   });
+});
+test("the client address comes from the trusted peer, never from the browser", async (t) => {
+  const call = await fixture(t, {
+    origin: canonical,
+    resolveProxy: async () => [{ address: "127.0.0.1" }],
+  });
+  const spoofed = { "X-Mortis-Client-IP": "203.0.113.9" };
+  const seen = async (extra) =>
+    (await (await call({ ...spoofed, ...extra })).json()).clientIp;
+  assert.equal(await seen({}), undefined);
+  assert.equal(await seen({ "X-Forwarded-For": "not an address" }), undefined);
+  assert.equal(
+    await seen({ "X-Forwarded-For": "203.0.113.9, 2001:db8::1" }),
+    "2001:db8::1",
+  );
 });

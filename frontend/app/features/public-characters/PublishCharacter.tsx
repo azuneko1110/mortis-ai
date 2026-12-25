@@ -4,12 +4,14 @@ import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { ConfirmDialog } from "~/components/common/ConfirmDialog";
 import { useActionMutation } from "~/lib/api/useActionMutation";
+import { useIsGuest } from "~/lib/auth/account";
 import type { Character } from "../characters/types/character";
 
 /** Publishing controls on the owner's character page. */
 export function PublishCharacter({ character }: { character: Character }) {
   const { t } = useTranslation();
   const mutation = useActionMutation();
+  const guest = useIsGuest();
   const { id, name } = character;
   if (character.copiedFromAuthor)
     return (
@@ -19,6 +21,7 @@ export function PublishCharacter({ character }: { character: Character }) {
         })}
       </p>
     );
+  if (guest) return null;
   if (character.publishedAt)
     return (
       <>

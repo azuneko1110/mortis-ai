@@ -12,6 +12,7 @@ import type {
   Portrait,
   PortraitView,
 } from "~/features/portraits/model";
+import { useIsGuest } from "~/lib/auth/account";
 import { PortraitEditor } from "~/features/portraits/PortraitEditor";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 export { loader, headers } from "./characters-detail";
@@ -48,6 +49,7 @@ function Editor({
   portraits: PortraitView | null;
 }) {
   const { t } = useTranslation();
+  const guest = useIsGuest();
   const manager = useCharacters();
   const navigate = useNavigate();
   const { token } = useCsrf();
@@ -67,16 +69,20 @@ function Editor({
     <CharacterForm
       title={t("characters.edit")}
       appearance={
-        <PortraitEditor
-          id={character.id}
-          view={portraits}
-          confirmedPortrait={confirmedPortrait}
-          edit={edit}
-          onChange={(next) => {
-            setEdit(next);
-            setPortraitError(null);
-          }}
-        />
+        guest ? (
+          <p className="text-sm text-muted">{t("guest.noPortraits")}</p>
+        ) : (
+          <PortraitEditor
+            id={character.id}
+            view={portraits}
+            confirmedPortrait={confirmedPortrait}
+            edit={edit}
+            onChange={(next) => {
+              setEdit(next);
+              setPortraitError(null);
+            }}
+          />
+        )
       }
       portraitDirty={edit !== null}
       feedback={

@@ -31,6 +31,8 @@ public final class AuthorizedLlmProvider implements LlmProvider {
     public String extract(
             ConversationContextBuilder.Context context, Cancellation cancellation, Map<String, Object> schema) {
         accounts.verify();
+        // Guests pay for replies only; no quota covers memory, summary or state calls.
+        if (CurrentUser.identity().guest()) throw new GenerationFailure("unavailable");
         return delegate.extract(context, cancellation, schema);
     }
 }

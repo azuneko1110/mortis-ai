@@ -118,10 +118,11 @@ public class PortraitService {
      * Writes each portrait of a public character under a new key, then hands the keys to {@code commit}. Its
      * transaction must claim them; when anything fails the new files are left to the cleanup.
      */
-    public void copyPublished(UUID character, Consumer<Map<ObjectRow, String>> commit) {
+    public void copyPublished(UUID character, boolean defaultOnly, Consumer<Map<ObjectRow, String>> commit) {
         var files = new LinkedHashMap<ObjectRow, String>();
         try {
             for (var row : store.listPublished(character)) {
+                if (defaultOnly && !row.metadata().expression().equals("DEFAULT")) continue;
                 byte[] bytes = storage.read(row.storageKey(), row.metadata().fileSize());
                 if (bytes == null) continue; // A missing file already shows as no portrait.
                 String key = UUID.randomUUID().toString();

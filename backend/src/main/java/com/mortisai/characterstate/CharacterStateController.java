@@ -34,6 +34,10 @@ public class CharacterStateController {
 
     @PutMapping
     public CharacterState.View update(@PathVariable UUID characterId, @Valid @RequestBody CharacterState.Input input) {
+        // Automatic evaluation calls the provider after replies, which no guest quota counts.
+        if (input.mode() == CharacterState.Mode.LLM_ASSISTED
+                && com.mortisai.security.CurrentUser.identity().guest())
+            throw new com.mortisai.common.exception.InvalidReferenceException("Assisted evaluation needs an account.");
         return service.update(characterId, input);
     }
 

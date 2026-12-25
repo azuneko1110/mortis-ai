@@ -150,7 +150,7 @@ cookie security attributes. ADMIN has no private-data ownership bypass.
 
 ### Independent guards and caller CSRF
 
-Use `visitorLoader` only for pages open to everyone (the gallery); its account is null for visitors.
+Use `visitorLoader` only for pages open to everyone (the gallery, and Discover while guest access is on); its account is null for visitors.
 Use `protectedLoader(request, callback)` for each protected page loader, including
 children. It verifies `/api/auth/me`, passes the same scoped client/account to reads,
 awaits parallel work and preserves collected cookies. Session 401 redirects to safe
@@ -535,7 +535,8 @@ SSR runtime. The custom launcher in `server/index.mjs` uses the official React
 Router Express adapter. Direct HTTP serving is loopback-only. Production Compose
 sets `PUBLIC_ORIGIN` to the canonical HTTPS origin; application traffic must come
 from the Docker-resolved `caddy` peer with matching forwarded scheme/host. Origin
-validation remains enabled and arbitrary forwarded client headers are not trusted.
+validation remains enabled and arbitrary forwarded client headers are not trusted. The
+launcher replaces `X-Mortis-Client-IP` with the address Caddy reports, for backend rate limits.
 See the [proxy boundary](../deploy/README.md#frontend-reverse-proxy-boundary).
 Keep backend credentials/keys off the client and preserve separate
 backend installation/backup procedures in the [backend README](../backend/README.md).

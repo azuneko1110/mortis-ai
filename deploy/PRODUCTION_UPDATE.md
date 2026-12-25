@@ -89,7 +89,21 @@ host's Caddyfile also serves other sites, merge only this change. Gallery files 
 may store 1 GiB by default (`GALLERY_MAX_BYTES`). Backups stage the whole volume: keep the
 total below half of the backup policy's `max_staging_bytes` and check free disk space.
 
-The current backend requires V29, which adds `published_at` and `copied_from_author` to
+The current backend requires V30, which adds guest accounts: the `GUEST` role, optional
+credentials on `app_users`, `characters.copied_from_id`, `guest_daily_usage` and
+`guest_network_keys`. Existing accounts and characters keep their data. Before the V29 → V30
+upgrade, retain the V29 restore tool for the pre-upgrade checkpoint; afterwards run the V30
+restore drill on a new backup. This release changes the pinned Compose file to pass the
+`GUEST_*` settings and `TRUST_CLIENT_IP_HEADER`. Install the matching Compose file,
+`restore-test.py` and release tool together, and reconcile the Compose change with the current
+image pair before migration preflight. The Caddyfile is unchanged.
+
+Guest access stays off until `GUEST_ACCESS_ENABLED=true`. Turning it on makes every published
+character, with its system prompt and enabled lore, readable without an account: tell the
+authors first. To stop it, set `false` and recreate the backend; existing guests can then no
+longer request replies.
+
+V29 adds `published_at` and `copied_from_author` to
 `characters`, a constraint that keeps copies private, and an index for the public list. Every
 existing character stays private. Before the V28 → V29 upgrade, retain the V28 restore tool for
 the pre-upgrade checkpoint; afterwards run the V29 restore drill on a new backup with the

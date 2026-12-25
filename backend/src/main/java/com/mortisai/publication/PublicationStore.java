@@ -4,6 +4,7 @@ import static com.mortisai.publication.PublicCharacters.*;
 
 import com.mortisai.character.*;
 import com.mortisai.common.exception.*;
+import com.mortisai.guest.GuestUsage;
 import com.mortisai.lore.Lore;
 import com.mortisai.portrait.*;
 import com.mortisai.security.CurrentUser;
@@ -24,17 +25,26 @@ public class PublicationStore {
     private final ObjectMapper json;
     private final Clock clock;
     private final PortraitStore portraits;
+    private final GuestUsage guests;
 
-    public PublicationStore(JdbcTemplate jdbc, ObjectMapper json, Clock clock, PortraitStore portraits) {
+    public PublicationStore(
+            JdbcTemplate jdbc, ObjectMapper json, Clock clock, PortraitStore portraits, GuestUsage guests) {
+        this.guests = guests;
         this.jdbc = jdbc;
         this.json = json;
         this.clock = clock;
         this.portraits = portraits;
     }
 
+    /** Null for visitors who are not signed in; nothing is theirs. */
+    private static UUID viewer() {
+        return CurrentUser.optional().map(CurrentUser.Identity::id).orElse(null);
+    }
+
     /** Newest publication first. */
     public Page page(String cursor) {
-        var args = new ArrayList<Object>(List.of(CurrentUser.id()));
+        var args = new ArrayList<Object>();
+        args.add(viewer());
         String after = "";
         if (cursor != null) {
             after = " AND (c.published_at,c.id)<(?,?)";
@@ -43,7 +53,7 @@ public class PublicationStore {
         args.add(PAGE_SIZE + 1);
         var items = jdbc.query(
                 """
-                SELECT c.id,c.name,c.description,c.avatar,c.published_at,u.display_name,c.owner_id=? AS mine,p.id AS portrait_id
+                SELECT c.id,c.name,c.description,c.avatar,c.published_at,u.display_name,c.owner_id IS NOT DISTINCT FROM ?::uuid AS mine,p.id AS portrait_id
                 FROM characters c JOIN app_users u ON u.id=c.owner_id
                 LEFT JOIN character_portraits p ON p.character_id=c.id AND p.expression='DEFAULT'
                 WHERE c.published_at IS NOT NULL AND u.status='ACTIVE'
@@ -99,7 +109,8 @@ public class PublicationStore {
         return jdbc
                 .query(
                         """
-                        SELECT c.*,u.display_name,c.owner_id=? AS mine FROM characters c JOIN app_users u ON u.id=c.owner_id
+                        SELECT c.*,u.display_name,c.owner_id IS NOT DISTINCT FROM ?::uuid AS mine
+                        FROM characters c JOIN app_users u ON u.id=c.owner_id
                         WHERE c.id=? AND c.published_at IS NOT NULL AND u.status='ACTIVE'
                         """,
                         (rs, n) -> new Detail(
@@ -119,16 +130,40 @@ public class PublicationStore {
                                 rs.getTimestamp("published_at").toInstant(),
                                 published,
                                 lore),
-                        CurrentUser.id(),
+                        viewer(),
                         id)
                 .stream()
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Character"));
     }
 
+    /** The caller's newest copy of this public character. */
+    public Optional<UUID> copyOf(UUID source) {
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM characters WHERE copied_from_id=? AND owner_id=? ORDER BY created_at DESC,id DESC LIMIT 1",
+                        UUID.class,
+                        source,
+                        CurrentUser.id())
+                .stream()
+                .findFirst();
+    }
+
+    public Optional<UUID> latestConversation(UUID character) {
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM conversations WHERE character_id=? AND owner_id=? ORDER BY updated_at DESC,id DESC LIMIT 1",
+                        UUID.class,
+                        character,
+                        CurrentUser.id())
+                .stream()
+                .findFirst();
+    }
+
     /** Creates the copy and claims its already written portrait files, or nothing at all. */
     @Transactional
     public void insertCopy(UUID source, UUID copy, Map<Portraits.ObjectRow, String> files) {
+        guests.requireCharacterRoom();
         var at = Timestamp.from(clock.instant().truncatedTo(ChronoUnit.MICROS));
         // The share lock keeps the source published, and its settings unchanged, until this commits.
         if (jdbc.queryForList("""
@@ -137,11 +172,11 @@ public class PublicationStore {
                         """, source).isEmpty()) throw new ResourceNotFoundException("Character");
         jdbc.update("""
                 INSERT INTO characters(id,owner_id,name,description,avatar,personality,system_prompt,example_dialogues,initiative,
-                    expression_style,response_length,internal_monologue_enabled,expression_variants_enabled,copied_from_author,
+                    expression_style,response_length,internal_monologue_enabled,expression_variants_enabled,copied_from_author,copied_from_id,
                     created_at,updated_at)
                 SELECT ?,?,c.name,c.description,c.avatar,c.personality,c.system_prompt,c.example_dialogues,c.initiative,
                     c.expression_style,c.response_length,c.internal_monologue_enabled,c.expression_variants_enabled,
-                    u.display_name,?,?
+                    u.display_name,c.id,?,?
                 FROM characters c JOIN app_users u ON u.id=c.owner_id WHERE c.id=?
                 """, copy, CurrentUser.id(), at, at, source);
         jdbc.update("""

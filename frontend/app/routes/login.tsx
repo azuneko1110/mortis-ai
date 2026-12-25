@@ -3,6 +3,8 @@ import { data, Link } from "react-router";
 import { Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/login";
+import { createApiClient } from "~/lib/api/client.server";
+import { guestAccess, user } from "~/lib/auth/resources.server";
 import { safeReturnTo } from "~/lib/auth/return-to";
 import {
   initializeCsrf,
@@ -12,12 +14,25 @@ import {
 } from "~/lib/auth/login.client";
 export { authHeaders as headers } from "~/lib/auth/headers";
 
-export function loader({ request }: Route.LoaderArgs) {
+export async function loader({ request }: Route.LoaderArgs) {
+  // Both only add hints: the form must also work while the backend does not answer.
+  const client = createApiClient(request, { timeout: 2000 });
+  const [guests, guest] = await Promise.all([
+    guestAccess(client),
+    client
+      .request("/api/auth/me", user, { expectedStatus: 200 })
+      .then((account) => account.role === "GUEST")
+      .catch(() => false),
+  ]);
   return data(
     {
       returnTo: safeReturnTo(new URL(request.url).searchParams.get("returnTo")),
+      guests,
+      guest,
     },
-    { headers: { "Cache-Control": "private, no-store" } },
+    {
+      headers: client.responseHeaders({ "Cache-Control": "private, no-store" }),
+    },
   );
 }
 
@@ -122,6 +137,11 @@ export default function Login({ loaderData }: Route.ComponentProps) {
           {t("auth.welcomeBack")}
         </h1>
         <p className="login-muted mt-2 text-sm">{t("auth.subtitle")}</p>
+        {loaderData.guest && (
+          <p className="login-muted mt-4 text-sm leading-6">
+            {t("guest.signInWarning")}
+          </p>
+        )}
         <form
           method="post"
           action="/auth/login"
@@ -238,6 +258,14 @@ export default function Login({ loaderData }: Route.ComponentProps) {
             </p>
           </noscript>
         </form>
+        {loaderData.guests && (
+          <Link
+            to="/discover"
+            className="secondary-button mt-6 w-full justify-center"
+          >
+            {t("guest.browse")}
+          </Link>
+        )}
         <Link
           to="/gallery"
           className="login-muted mt-6 block text-center text-sm underline underline-offset-4"

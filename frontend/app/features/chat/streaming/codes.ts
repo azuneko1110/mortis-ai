@@ -9,6 +9,7 @@ export const generationCodes = [
   "providerUnavailable",
   "quotaExceeded",
   "dailyLimit",
+  "guestLimit",
   "modelUnavailable",
   "permissionDenied",
   "providerRequest",

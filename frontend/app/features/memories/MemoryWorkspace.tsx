@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigation } from "react-router";
 import { ArrowLeft, BookOpen, ChevronUp, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useIsGuest } from "~/lib/auth/account";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useCsrf } from "~/lib/auth/CsrfForm";
 import type { UiError } from "~/lib/api/types";
@@ -46,6 +47,7 @@ export function MemoryWorkspace({
   actionError?: UiError;
 }) {
   const { t } = useTranslation();
+  const guest = useIsGuest();
   const { token } = useCsrf();
   const navigating = useNavigation().state !== "idle";
   const busy = navigating || !!error;
@@ -263,7 +265,7 @@ export function MemoryWorkspace({
               error={posted?.intent === "settings" ? actionError : undefined}
               busy={busy}
             />
-            {capabilities && (
+            {capabilities && !guest && (
               <AdvancedMemory
                 capabilities={capabilities}
                 saved={settings.extractionMode}

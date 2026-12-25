@@ -6,6 +6,7 @@ import { Select } from "~/components/common/Select";
 import { Link, redirect, useNavigation } from "react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useIsGuest } from "~/lib/auth/account";
 import { conversationsApi } from "~/lib/api/conversations.server";
 import { summariesApi } from "~/lib/api/summaries.server";
 import { ApiError, safeError } from "~/lib/api/client.server";
@@ -134,6 +135,7 @@ export default function ConversationSummary({
 }: Route.ComponentProps) {
   const { t } = useTranslation();
   const busy = useNavigation().state !== "idle";
+  const guest = useIsGuest();
   const { conversation, summary, jobs, requestId, error } = loaderData;
   const dialog = useRef<HTMLDialogElement>(null),
     trigger = useRef<HTMLButtonElement>(null);
@@ -230,22 +232,26 @@ export default function ConversationSummary({
           {!summary.text && (
             <p className="text-muted">{t("summaries.empty")}</p>
           )}
-          <p className="text-sm text-muted">{t("summaries.cost")}</p>
+          {!guest && (
+            <p className="text-sm text-muted">{t("summaries.cost")}</p>
+          )}
           <div className="flex flex-wrap gap-3">
-            <Form method="post">
-              <input type="hidden" name="intent" value="generate" />
-              <input type="hidden" name="requestId" value={requestId} />
-              <button
-                className="secondary-button"
-                disabled={
-                  busy ||
-                  summary.mode === "OFF" ||
-                  summary.eligibleOlderTurns < summary.minTurns
-                }
-              >
-                {t("summaries.generate")}
-              </button>
-            </Form>
+            {!guest && (
+              <Form method="post">
+                <input type="hidden" name="intent" value="generate" />
+                <input type="hidden" name="requestId" value={requestId} />
+                <button
+                  className="secondary-button"
+                  disabled={
+                    busy ||
+                    summary.mode === "OFF" ||
+                    summary.eligibleOlderTurns < summary.minTurns
+                  }
+                >
+                  {t("summaries.generate")}
+                </button>
+              </Form>
+            )}
             <Form method="get">
               <button className="secondary-button" disabled={busy}>
                 {t("summaries.refresh")}

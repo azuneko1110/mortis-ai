@@ -26,6 +26,26 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfiguration {
+    /** Request attribute that makes the session cookie written by this request outlive the browser. */
+    static final String PERSISTENT_SESSION = "mortis.persistent-session";
+
+    /** What guests may not do: publish, upload, import, or start AI work that their reply quota does not count. */
+    private static final String[] MEMBERS_ONLY_WRITES = {
+        "/api/auth/password",
+        "/api/v1/imports/**",
+        "/api/v1/gallery",
+        "/api/v1/gallery/*",
+        "/api/v1/characters/*/publication",
+        "/api/v1/characters/*/portraits/*",
+        "/api/v1/characters/*/memory-extractions",
+        "/api/v1/characters/*/memory-embeddings/backfill",
+        "/api/v1/characters/*/state/evaluations",
+        "/api/v1/conversations/*/images",
+        "/api/v1/conversations/*/images/*",
+        "/api/v1/conversations/*/messages",
+        "/api/v1/conversations/*/summary-generations"
+    };
+
     static final class AccountDetails extends User {
         final long version;
 
@@ -106,6 +126,7 @@ public class SecurityConfiguration {
         serializer.setUseHttpOnlyCookie(true);
         serializer.setUseSecureCookie(secure);
         serializer.setSameSite("Lax");
+        serializer.setRememberMeRequestAttribute(PERSISTENT_SESSION);
         return serializer;
     }
 
@@ -130,7 +151,8 @@ public class SecurityConfiguration {
             AccountSessions accounts,
             HttpSessionCsrfTokenRepository csrf,
             SecurityContextRepository contexts,
-            CorsConfigurationSource cors)
+            CorsConfigurationSource cors,
+            @Value("${mortis.guest.enabled:false}") boolean guestAccess)
             throws Exception {
         http.cors(c -> c.configurationSource(cors))
                 .csrf(c -> c.csrfTokenRepository(csrf))
@@ -138,9 +160,25 @@ public class SecurityConfiguration {
                 .requestCache(c -> c.disable())
                 .formLogin(c -> c.disable())
                 .httpBasic(c -> c.disable())
+                .authorizeHttpRequests(c -> {
+                    if (guestAccess)
+                        c.requestMatchers(
+                                        org.springframework.http.HttpMethod.GET,
+                                        "/api/v1/public-characters",
+                                        "/api/v1/public-characters/*",
+                                        "/api/v1/public-characters/*/portraits/*")
+                                .permitAll();
+                    for (var method : List.of(
+                            org.springframework.http.HttpMethod.POST,
+                            org.springframework.http.HttpMethod.PUT,
+                            org.springframework.http.HttpMethod.DELETE))
+                        c.requestMatchers(method, MEMBERS_ONLY_WRITES).hasAnyRole("ADMIN", "MEMBER");
+                })
                 .authorizeHttpRequests(c -> c.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
                         .permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/auth/csrf")
+                        .permitAll()
+                        .requestMatchers("/api/auth/guest")
                         .permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/auth/login")
                         .permitAll()

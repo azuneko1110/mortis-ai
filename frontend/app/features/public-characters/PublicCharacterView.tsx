@@ -8,13 +8,17 @@ import { useActionMutation } from "~/lib/api/useActionMutation";
 import type { Character } from "../characters/types/character";
 import { CharacterAvatar } from "../characters/components/CharacterAvatar";
 import { CharacterInformation } from "../characters/components/CharacterInformation";
+import { StartPublicChat } from "../guest/GuestEntry";
 import { publicPortraitUrl, type PublicCharacter } from "./model";
 
 export function PublicCharacterView({
   shared,
+  member,
   canTakeDown,
 }: {
   shared: PublicCharacter;
+  /** False for visitors and guests, who chat right away instead of collecting copies. */
+  member: boolean;
   canTakeDown: boolean;
 }) {
   const { t } = useTranslation();
@@ -77,6 +81,8 @@ export function PublicCharacterView({
               >
                 {t("publicCharacters.manage")}
               </Link>
+            ) : !member ? (
+              <StartPublicChat id={character.id} name={character.name} />
             ) : (
               <>
                 <button

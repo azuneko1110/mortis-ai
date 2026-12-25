@@ -61,7 +61,7 @@ public class Character {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /** Set while every signed-in user can see this character. */
+    /** Set while everyone can see this character. */
     @Column(name = "published_at")
     private Instant publishedAt;
 

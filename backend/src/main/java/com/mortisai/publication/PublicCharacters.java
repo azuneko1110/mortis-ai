@@ -5,7 +5,7 @@ import com.mortisai.lore.Lore;
 import java.time.Instant;
 import java.util.*;
 
-/** What signed-in users see of a published character. Never add owner ids, emails, filenames or relationship data. */
+/** What everyone sees of a published character. Never add owner ids, emails, filenames or relationship data. */
 public final class PublicCharacters {
     private PublicCharacters() {}
 
@@ -21,6 +21,9 @@ public final class PublicCharacters {
             UUID portraitId) {}
 
     public record Page(List<Card> items, String nextCursor) {}
+
+    /** The caller's conversation with their own copy of a public character. */
+    public record Chat(UUID characterId, UUID conversationId) {}
 
     public record Portrait(UUID id, String expression) {}
 

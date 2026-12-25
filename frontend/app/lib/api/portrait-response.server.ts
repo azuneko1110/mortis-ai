@@ -52,5 +52,6 @@ export function portraitResponse(
       return new Response(response.body, { status: response.status, headers });
     },
     (error) => ({ error }),
+    { visitors: base === "/api/v1/public-characters" },
   );
 }

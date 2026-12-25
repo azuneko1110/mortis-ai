@@ -9,6 +9,7 @@ import com.mortisai.memory.MemoryRetrievalService;
 import com.mortisai.message.ReplyPresentationStream;
 import com.mortisai.message.dto.MessageResponse;
 import com.mortisai.security.AccountSessions;
+import com.mortisai.security.ClientNetwork;
 import com.mortisai.security.CurrentUser;
 import com.mortisai.summary.ConversationSummaryContextBuilder;
 import jakarta.annotation.PreDestroy;
@@ -133,7 +134,7 @@ public class ChatGenerationService {
         // A conversation that is already generating is a conflict (409), checked before capacity (429).
         if (active.putIfAbsent(conversationId, s) != null) throw new GenerationFailure("busy");
         try {
-            s.permit = permits.acquire(s.actor.id());
+            s.permit = permits.acquire(s.actor.id(), s.actor.guest());
         } catch (GenerationCapacityExceeded e) {
             active.remove(conversationId, s);
             throw e;
@@ -142,7 +143,8 @@ public class ChatGenerationService {
         s.emitter.onTimeout(() -> s.stop("timeout"));
         s.emitter.onError(error -> s.stop("cancelled"));
         try {
-            workers.execute(CurrentUser.task(() -> run(s, content, confession, List.copyOf(imageIds))));
+            workers.execute(
+                    ClientNetwork.task(CurrentUser.task(() -> run(s, content, confession, List.copyOf(imageIds)))));
         } catch (RejectedExecutionException e) {
             s.permit.close();
             active.remove(conversationId, s);

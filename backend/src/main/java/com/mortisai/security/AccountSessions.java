@@ -2,6 +2,7 @@ package com.mortisai.security;
 
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -82,16 +83,13 @@ public class AccountSessions {
     public Map<String, Object> view() {
         var row = jdbc.queryForMap(
                 "SELECT id,email,display_name,role,status FROM app_users WHERE id=?", CurrentUser.id());
-        return Map.of(
-                "id",
-                row.get("id"),
-                "email",
-                row.get("email"),
-                "displayName",
-                row.get("display_name"),
-                "role",
-                row.get("role"),
-                "status",
-                row.get("status"));
+        // Not Map.of: a guest has no email.
+        var view = new LinkedHashMap<String, Object>();
+        view.put("id", row.get("id"));
+        view.put("email", row.get("email"));
+        view.put("displayName", row.get("display_name"));
+        view.put("role", row.get("role"));
+        view.put("status", row.get("status"));
+        return view;
     }
 }

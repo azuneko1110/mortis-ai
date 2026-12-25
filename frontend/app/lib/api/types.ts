@@ -18,6 +18,8 @@ export type ErrorKind =
   | "providerUnavailable"
   | "quotaExceeded"
   | "dailyLimit"
+  | "guestLimit"
+  | "guestStorageLimit"
   | "modelUnavailable"
   | "permissionDenied"
   | "providerRequest"
@@ -59,6 +61,7 @@ export type Mutation =
         | "publicCharacter.takeDown";
       id: string;
     }
+  | { operation: "publicCharacter.chat"; id: string; title: string }
   | {
       operation: "conversation.create";
       title: string;

@@ -1273,6 +1273,20 @@
         "required" : [ "author", "avatar", "description", "id", "mine", "name", "portraitId", "publishedAt" ],
         "type" : "object"
       },
+      "PublicCharacters.Chat" : {
+        "properties" : {
+          "characterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "conversationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "characterId", "conversationId" ],
+        "type" : "object"
+      },
       "PublicCharacters.Detail" : {
         "properties" : {
           "author" : {
@@ -1407,6 +1421,17 @@
         "required" : [ "expression", "id" ],
         "type" : "object"
       },
+      "PublicationController.ChatRequest" : {
+        "properties" : {
+          "title" : {
+            "maxLength" : 160,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "title" ],
+        "type" : "object"
+      },
       "ReplyPresentation" : {
         "properties" : {
           "mode" : {
@@ -1530,6 +1555,44 @@
                   "additionalProperties" : {
                     "type" : "string"
                   },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/guest" : {
+      "get" : {
+        "operationId" : "guestAccess",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "boolean"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      },
+      "post" : {
+        "operationId" : "guest",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
                   "type" : "object"
                 }
               }
@@ -3778,6 +3841,43 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PublicCharacters.Detail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "publication-controller" ]
+      }
+    },
+    "/api/v1/public-characters/{id}/chats" : {
+      "post" : {
+        "operationId" : "chat",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PublicationController.ChatRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicCharacters.Chat"
                 }
               }
             },

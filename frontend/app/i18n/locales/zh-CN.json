@@ -245,6 +245,8 @@
     "providerUnavailable": "AI 服务暂时不可用。后端可能仍在正常运行，请稍后重试。",
     "quotaExceeded": "AI 服务额度已耗尽。请检查 API 账户的账单和使用上限，然后重试。",
     "dailyLimit": "今日消息额度已用完，将在 UTC 0 点（北京时间 8:00）重置。",
+    "guestLimit": "今天的游客对话额度已用完，或游客对话已关闭。登录后可以继续，额度在 UTC 0 点（北京时间 8:00）重置。",
+    "guestStorageLimit": "游客可保存的角色或对话数量已达上限。请先删除一些，或登录后继续。",
     "modelUnavailable": "此 API 账户无法使用配置的模型。请检查所选服务的模型设置和访问权限。",
     "permissionDenied": "AI 服务拒绝了此请求。请检查账户权限以及地区或组织限制。",
     "providerRequest": "AI 服务拒绝了生成请求。请检查后端模型配置及请求兼容性。",
@@ -660,6 +662,7 @@
       "invalid_request": "请输入有效的电子邮箱和密码。",
       "invalid_credentials": "电子邮箱或密码不正确。",
       "login_rate_limited": "登录尝试次数过多，请稍后重试。",
+      "rate_limited": "尝试次数过多，请稍后重试。",
       "csrf_invalid": "登录会话已过期，请重新初始化后再试。",
       "forbidden": "不允许登录。",
       "backend_unavailable": "无法连接到 Mortis AI，请稍后重试。"
@@ -800,11 +803,11 @@
     "copiedFrom": "复制自 {{author}} 的公开角色，副本不能发布。",
     "publish": "发布",
     "publishTitle": "发布“{{name}}”？",
-    "publishHelp": "所有已登录用户都能看到这个角色和你的昵称，并可添加副本。之后的修改会立即显示在公开页。",
+    "publishHelp": "任何人都能看到这个角色和你的昵称，无需登录，也可以与它的副本对话。之后的修改会立即显示在公开页。",
     "becomesPublic": "将会公开",
     "publicParts": "名称、简介、头像和全部立绘、性格、系统提示词、对话示例、表达设置，以及已启用的设定。",
     "staysPrivate": "不会公开",
-    "privateParts": "你的对话、记忆、好感度与剧情状态、摘要、画廊、未启用的设定和邮箱。",
+    "privateParts": "你的对话、记忆、好感度与剧情状态、摘要、未启用的设定和邮箱。",
     "publishWarning": "发布前，请检查系统提示词和设定里有没有个人隐私。",
     "viewPublic": "查看公开页",
     "unpublish": "撤回发布",
@@ -814,5 +817,19 @@
     "takeDownTitle": "下架这个角色？",
     "takeDownHelp": "“{{name}}”将不再公开。{{author}} 仍保留该角色，也可以重新发布。已有副本不受影响。",
     "lore": "设定"
+  },
+  "guest": {
+    "label": "游客",
+    "dataNotice": "角色和对话只能在此浏览器中打开，30 天未使用会被删除。",
+    "chatHelp": "无需注册。对话只能在此浏览器中打开，每天的回复次数有限。",
+    "starting": "正在准备…",
+    "tooManyGuests": "你所在的网络今天新建的游客已达上限，请明天再试，或登录后继续。",
+    "unavailable": "目前未开放游客访问，请登录后继续。",
+    "failed": "暂时无法开始，请稍后重试。",
+    "remaining": "今日剩余 {{remaining}} / {{limit}} 次回复。",
+    "discoverIntro": "选择一个角色，无需注册即可开始对话。",
+    "noPortraits": "游客不能上传图片。登录后可以为角色上传立绘。",
+    "signInWarning": "你正在以游客身份使用。登录后，游客的角色和对话不会转入你的账户，也无法找回。",
+    "browse": "无需登录，和角色聊天"
   }
 }

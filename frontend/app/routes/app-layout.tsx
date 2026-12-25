@@ -18,7 +18,7 @@ import { cards, chats } from "~/lib/api/navigation";
 import { isId } from "~/lib/api/models";
 import type { ShouldRevalidateFunction } from "react-router";
 import { safeError, type ApiClient } from "~/lib/api/client.server";
-import type { AuthUser } from "~/lib/auth/resources.server";
+import { guestAccess, type AuthUser } from "~/lib/auth/resources.server";
 import type { UiError } from "~/lib/api/types";
 
 // Deep links to a character outside the first page need that specific card.
@@ -40,13 +40,19 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
 export async function loader({ request }: Route.LoaderArgs) {
   const load = (client: ApiClient, account: AuthUser) =>
     loadWorkspace(request, client, account);
-  // The gallery is open to everyone; every other page requires an account.
-  return new URL(request.url).pathname === "/gallery"
-    ? visitorLoader(request, (client, account) =>
-        account ? load(client, account) : null,
+  // These pages are open to everyone, Discover only while the backend allows guests.
+  return /^\/(gallery|discover(\/[^/]+)?)\/?$/.test(
+    new URL(request.url).pathname,
+  )
+    ? visitorLoader(request, async (client, account) =>
+        account
+          ? load(client, account)
+          : { account: null, guestAccess: await guestAccess(client) },
       )
     : protectedLoader(request, load);
 }
+
+type Workspace = Awaited<ReturnType<typeof loadWorkspace>>;
 
 async function loadWorkspace(
   request: Request,
@@ -73,14 +79,14 @@ async function loadWorkspace(
       }),
     ]);
     return {
-      user: account,
+      account,
       characters,
       conversations,
       error: null as UiError | null,
     };
   } catch (error) {
     return {
-      user: account,
+      account,
       characters: { items: [], focused: null, nextCursor: null },
       conversations: {
         items: [],
@@ -95,23 +101,19 @@ async function loadWorkspace(
 export default function ApplicationLayout({
   loaderData,
 }: Route.ComponentProps) {
-  if (!loaderData)
+  if (!loaderData.account)
     return (
-      <VisitorLayout>
+      <VisitorLayout guestAccess={loaderData.guestAccess}>
         <Outlet />
       </VisitorLayout>
     );
   return (
-    <ProtectedSession key={loaderData.user.id}>
+    <ProtectedSession key={loaderData.account.id}>
       <AuthenticatedApplication loaderData={loaderData} />
     </ProtectedSession>
   );
 }
-function AuthenticatedApplication({
-  loaderData,
-}: {
-  loaderData: NonNullable<Route.ComponentProps["loaderData"]>;
-}) {
+function AuthenticatedApplication({ loaderData }: { loaderData: Workspace }) {
   const navigation = useNavigation();
   const revalidator = useRevalidator();
   useEffect(() => {
@@ -172,7 +174,7 @@ function AuthenticatedApplication({
     <CsrfProvider>
       <LogoutProvider>
         <ConversationProvider
-          ownerId={loaderData.user.id}
+          ownerId={loaderData.account.id}
           conversations={loaderData.conversations}
           ready={!loaderData.error}
           error={loaderData.error}
@@ -182,7 +184,7 @@ function AuthenticatedApplication({
             ready={!loaderData.error}
           >
             <ChatWindowProvider>
-              <AppLayout user={loaderData.user}>
+              <AppLayout user={loaderData.account}>
                 <ApiFeedback error={loaderData.error} retry />
                 {navigation.state === "loading" && (
                   <p role="status" className="px-4 py-2 text-sm text-muted">

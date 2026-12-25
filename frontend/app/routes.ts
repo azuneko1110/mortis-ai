@@ -9,6 +9,7 @@ export default [
   route("login", "routes/login.tsx"),
   route("auth/csrf", "routes/auth-csrf.ts"),
   route("auth/login", "routes/auth-login.ts"),
+  route("auth/guest", "routes/auth-guest.ts"),
   route("auth/me", "routes/auth-me.ts"),
   route("auth/logout", "routes/auth-logout.ts"),
   route("auth/password", "routes/auth-password.ts"),

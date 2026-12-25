@@ -131,9 +131,26 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             case "configuration", "unavailable" -> HttpStatus.SERVICE_UNAVAILABLE;
             case "busy", "stale" -> HttpStatus.CONFLICT;
             case "validation" -> HttpStatus.BAD_REQUEST;
+            case "dailyLimit", "guestLimit" -> HttpStatus.TOO_MANY_REQUESTS;
             default -> HttpStatus.BAD_GATEWAY;
         };
         return problem(status, "generation_" + ex.code(), "Generation could not be started.", request);
+    }
+
+    @ExceptionHandler(com.mortisai.guest.GuestLimit.class)
+    ResponseEntity<Object> guestLimit(com.mortisai.guest.GuestLimit ex, WebRequest request) {
+        return switch (ex.reason()) {
+            case DISABLED ->
+                problem(HttpStatus.FORBIDDEN, "guest_access_disabled", "Guest access is not available.", request);
+            case NEW_GUESTS ->
+                problem(HttpStatus.TOO_MANY_REQUESTS, "guest_rate_limited", "Too many new guests today.", request);
+            case STORAGE ->
+                problem(
+                        HttpStatus.CONFLICT,
+                        "guest_storage_limit",
+                        "Guests cannot keep more characters or conversations.",
+                        request);
+        };
     }
 
     @ExceptionHandler(LegacyImportException.class)

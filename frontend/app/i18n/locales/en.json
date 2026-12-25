@@ -245,6 +245,8 @@
     "providerUnavailable": "The AI provider is temporarily unavailable. Your backend may still be running; try again later.",
     "quotaExceeded": "AI provider credits or quota are exhausted. Check billing and usage limits for the API account, then retry.",
     "dailyLimit": "Your daily message limit is used up. It resets at 00:00 UTC.",
+    "guestLimit": "Guest replies are used up for today, or guest chat is switched off. Sign in to continue. The limit resets at 00:00 UTC.",
+    "guestStorageLimit": "Guests cannot keep more characters or conversations. Delete some first, or sign in to continue.",
     "modelUnavailable": "The configured model is unavailable to this API account. Check the selected provider’s model setting and model access.",
     "permissionDenied": "The AI provider denied access to this request. Check account permissions and regional or organization restrictions.",
     "providerRequest": "The AI provider rejected the generation request. Check backend model configuration and request compatibility.",
@@ -660,6 +662,7 @@
       "invalid_request": "Enter a valid email address and password.",
       "invalid_credentials": "The email or password is incorrect.",
       "login_rate_limited": "Too many sign-in attempts. Please wait before trying again.",
+      "rate_limited": "Too many attempts. Try again later.",
       "csrf_invalid": "Your sign-in session expired. Initialize it again before retrying.",
       "forbidden": "Sign-in is not permitted.",
       "backend_unavailable": "Unable to connect to Mortis AI. Please try again later."
@@ -800,11 +803,11 @@
     "copiedFrom": "Copied from a public character by {{author}}. Copies cannot be published.",
     "publish": "Publish",
     "publishTitle": "Publish “{{name}}”?",
-    "publishHelp": "Every signed-in user will see this character with your display name, and can add a copy. Later edits show up immediately.",
+    "publishHelp": "Everyone can see this character with your display name, even without an account, and chat with their own copy. Later edits show up immediately.",
     "becomesPublic": "Becomes public",
     "publicParts": "Name, description, avatar and all portraits, personality, system prompt, example dialogues, expression settings and enabled lore.",
     "staysPrivate": "Stays private",
-    "privateParts": "Your conversations, memories, affection and story state, summaries, gallery, disabled lore and email.",
+    "privateParts": "Your conversations, memories, affection and story state, summaries, disabled lore and email.",
     "publishWarning": "Check the system prompt and lore for personal information before publishing.",
     "viewPublic": "View Public Page",
     "unpublish": "Unpublish",
@@ -814,5 +817,19 @@
     "takeDownTitle": "Take this character down?",
     "takeDownHelp": "“{{name}}” will no longer be public. {{author}} keeps the character and can publish it again. Existing copies are not affected.",
     "lore": "Lore"
+  },
+  "guest": {
+    "label": "Guest",
+    "dataNotice": "Characters and conversations can only be opened in this browser. They are deleted after 30 days without use.",
+    "chatHelp": "No account needed. The conversation can only be opened in this browser, with a limited number of replies per day.",
+    "starting": "Getting ready…",
+    "tooManyGuests": "Your network has reached today’s limit for new guests. Try again tomorrow, or sign in to continue.",
+    "unavailable": "Guest access is not available right now. Sign in to continue.",
+    "failed": "The chat could not be started. Try again later.",
+    "remaining": "{{remaining}} of {{limit}} replies left today.",
+    "discoverIntro": "Pick a character and start chatting. No account needed.",
+    "noPortraits": "Guests cannot upload images. Sign in to add portraits to your characters.",
+    "signInWarning": "You are using a guest session. Its characters and conversations do not move to your account and cannot be recovered after you sign in.",
+    "browse": "Chat with characters without signing in"
   }
 }

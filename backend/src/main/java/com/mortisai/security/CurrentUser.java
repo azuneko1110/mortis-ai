@@ -17,6 +17,11 @@ public final class CurrentUser {
             return "ADMIN".equals(role);
         }
 
+        /** A visitor without credentials, limited by {@code GuestSettings}. */
+        public boolean guest() {
+            return "GUEST".equals(role);
+        }
+
         public String getName() {
             return id.toString();
         }
