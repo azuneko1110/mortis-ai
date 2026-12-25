@@ -540,12 +540,17 @@ class BackupTests(unittest.TestCase):
             calls.append(args)
             if "--version" in args:
                 return types.SimpleNamespace(stdout=b"pg_dump (PostgreSQL) 17.12")
-            if "pg_restore" not in args:
+            if "pg_restore" in args:
+                # What a child process reads: the OS file offset, not Python's buffer.
+                stdin_seen.append(os.read(kwargs["stdin"].fileno(), 1 << 20))
+            else:
                 kwargs["stdout"].write(b"PGDMPfixture")
             return types.SimpleNamespace(returncode=0)
+        stdin_seen = []
         with patch.object(collect, "PORTRAITS", source), patch.object(collect, "DEPLOY", deployment), patch.object(collect, "command", side_effect=command), patch.object(collect, "inventory", return_value={"postgres": {"container_id": "a" * 64}}), patch.object(safety, "stream_process", side_effect=lambda args, output, *rest: output.write(b"PGDMPfixture")):
             collect.capture(output, safety.Budget(self.base, 8 * 1024**2, 0))
         self.assertTrue(any("pg_restore" in args for args in calls))
+        self.assertEqual(stdin_seen, [b"PGDMPfixture"])
         checksums = json.loads((output / "checksums.json").read_text())
         self.assertIn("deployment/.env", checksums)
         self.assertEqual(checksums[f"portraits/chat-images/{CHAT_KEY}.img"], hashlib.sha256(b"original").hexdigest())
@@ -701,9 +706,11 @@ class BackupTests(unittest.TestCase):
         with patch.object(restore, "SHARED_DAEMON", True), patch.object(restore, "docker", side_effect=docker):
             restore.assert_isolated()
         self.assertEqual(calls, [("ps", "--all", "--quiet", "--filter", "label=mortis.restore-run")])
-        with patch.object(restore, "SHARED_DAEMON", True), patch.object(restore, "docker", return_value=b"leftover"):
-            with self.assertRaises(RuntimeError):
+        stderr = io.StringIO()
+        with patch.object(restore, "SHARED_DAEMON", True), patch.object(restore, "docker", return_value=b"279e2bc3cc5c\n"):
+            with contextlib.redirect_stderr(stderr), self.assertRaises(RuntimeError):
                 restore.assert_isolated()
+        self.assertIn("Leftover restore drill container(s): 279e2bc3cc5c.", stderr.getvalue())
         with patch.object(restore.sys, "platform", "linux"), self.assertRaises(RuntimeError):
             restore.use_mac_docker_desktop()
 

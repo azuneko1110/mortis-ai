@@ -220,6 +220,8 @@ after downtime. It never restarts application services and never retries on its 
 
 Run monthly and after any change to the backup tools or a migration. The Mac uses
 the **read-only** R2 token, so a drill can never modify the off-host repository.
+That token cannot create Restic lock files, so every Restic command here takes
+`--no-lock`.
 
 One-time: `brew install restic`, keep Docker Desktop running, and create a private
 `~/.config/mortis/r2-readonly.env` (`chmod 600`) with `RESTIC_REPOSITORY`,
@@ -231,11 +233,11 @@ password from the password manager.
 umask 077
 set -a; . ~/.config/mortis/r2-readonly.env; set +a
 export AWS_DEFAULT_REGION=auto RESTIC_PASSWORD_FILE=~/.config/mortis/restic-password
-restic cat config          # the "id" must equal the recorded R2 repository ID
-restic snapshots --host mortis-ai-production --tag mortis-ai-production,verified
+restic --no-lock cat config   # the "id" must equal the recorded R2 repository ID
+restic --no-lock snapshots --host mortis-ai-production --tag mortis-ai-production,verified
 SNAPSHOT=<full ID of the snapshot to drill>
 DRILL=$(mktemp -d ~/mortis-drill.XXXXXXXX)
-restic dump "$SNAPSHOT" /var/lib/mortis-backup/work/bundle.tar > "$DRILL/bundle.tar"
+restic --no-lock dump "$SNAPSHOT" /var/lib/mortis-backup/work/bundle.tar > "$DRILL/bundle.tar"
 tar -xOf "$DRILL/bundle.tar" metadata.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["postgres"]["repository_digests"])'
 RESTORE_PG_IMAGE='pgvector/pgvector@sha256:<digest from the line above>'
 docker pull "$RESTORE_PG_IMAGE"

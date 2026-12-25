@@ -201,7 +201,12 @@ def wait_database(identity, seconds=90):
 def assert_isolated():
     if SHARED_DAEMON:
         # No leftover drill container; cleanup below is limited to this run's label.
-        require(not docker("ps", "--all", "--quiet", "--filter", "label=mortis.restore-run").strip())
+        leftover = docker("ps", "--all", "--quiet", "--filter", "label=mortis.restore-run").decode().split()
+        if leftover:
+            # IDs only: say why preflight stops; the operator decides whether to remove them.
+            print("Leftover restore drill container(s): " + " ".join(leftover) +
+                  ". Inspect and remove them (docker rm --force --volumes <id>) before drilling.", file=sys.stderr)
+        require(not leftover)
         return
     # Stronger than checking names: a dedicated empty daemon is required.
     require(not docker("ps", "--all", "--quiet").strip())
