@@ -89,7 +89,13 @@ host's Caddyfile also serves other sites, merge only this change. Gallery files 
 may store 1 GiB by default (`GALLERY_MAX_BYTES`). Backups stage the whole volume: keep the
 total below half of the backup policy's `max_staging_bytes` and check free disk space.
 
-The current backend requires V28, which adds `daily_message_usage` for the daily limit of
+The current backend requires V29, which adds `published_at` and `copied_from_author` to
+`characters`, a constraint that keeps copies private, and an index for the public list. Every
+existing character stays private. Before the V28 → V29 upgrade, retain the V28 restore tool for
+the pre-upgrade checkpoint; afterwards run the V29 restore drill on a new backup with the
+matching `restore-test.py`. The Compose file and Caddyfile are unchanged.
+
+V28 adds `daily_message_usage` for the daily limit of
 member accounts. It changes no existing table. Before the V27 → V28 upgrade, retain the V27
 restore tool for the pre-upgrade checkpoint; afterwards run the V28 restore drill on a new
 backup. This release changes the pinned Compose file to pass `MEMBER_DAILY_MESSAGES`

@@ -41,6 +41,8 @@ export function character(v: unknown): Character {
       !initiativeLevels.some((level) => level === v.initiative)) ||
     !date(v.createdAt) ||
     !date(v.updatedAt) ||
+    !(v.publishedAt == null || date(v.publishedAt)) ||
+    !(v.copiedFromAuthor == null || typeof v.copiedFromAuthor === "string") ||
     !(v.avatar === null || avatarPresets.some((a) => a === v.avatar))
   )
     return invalid();
@@ -61,6 +63,8 @@ export function character(v: unknown): Character {
     avatar: v.avatar as Character["avatar"],
     createdAt: v.createdAt,
     updatedAt: v.updatedAt,
+    publishedAt: v.publishedAt ?? null,
+    copiedFromAuthor: v.copiedFromAuthor ?? null,
   };
 }
 export function conversation(v: unknown): Conversation {

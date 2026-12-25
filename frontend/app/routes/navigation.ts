@@ -1,6 +1,7 @@
 import type { Route } from "./+types/navigation";
 import { featureRoute } from "~/lib/auth/feature.server";
 import { ApiError } from "~/lib/api/client.server";
+import { publicCards } from "~/features/public-characters/model";
 import { cards, chats } from "~/lib/api/navigation";
 
 export function loader({ request, params }: Route.LoaderArgs) {
@@ -24,6 +25,14 @@ export function loader({ request, params }: Route.LoaderArgs) {
           await client.request(
             "/api/v1/navigation/conversations" + query,
             chats,
+            options,
+          ),
+        );
+      if (params.kind === "public-characters")
+        return Response.json(
+          await client.request(
+            "/api/v1/public-characters" + query,
+            publicCards,
             options,
           ),
         );

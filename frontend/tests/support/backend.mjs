@@ -44,6 +44,14 @@ const friendAccount = {
   email: "friend@example.test",
   displayName: "Fixture Friend",
 };
+const adminAccount = {
+  ...fixtureAccount,
+  id: "12345678-1234-1234-1234-123456789014",
+  email: "admin@example.test",
+  displayName: "Fixture Admin",
+  role: "ADMIN",
+};
+const accounts = [fixtureAccount, friendAccount, adminAccount];
 const fixtureReply =
   "This is a local demo response. Your messages are saved by the test backend.";
 function finishStreams(partial = false, text) {
@@ -264,7 +272,7 @@ createServer(async (req, res) => {
       )
         return fail(403, "csrf_invalid");
       if (path === "/api/auth/login" && req.method === "POST") {
-        const account = [fixtureAccount, friendAccount].find(
+        const account = accounts.find(
           (candidate) => candidate.email === body.email,
         );
         if (
@@ -742,6 +750,130 @@ createServer(async (req, res) => {
         return;
       }
       return fail(405);
+    }
+    const takeDownRoute = path.match(
+      /^\/api\/admin\/public-characters\/([^/]+)$/,
+    );
+    if (takeDownRoute && req.method === "DELETE") {
+      if (authSessions.get(sessionId)?.account?.role !== "ADMIN")
+        return fail(403, "forbidden");
+      const target = characters.find(
+        (c) => c.id === takeDownRoute[1] && c.publishedAt,
+      );
+      if (!target) return fail();
+      target.publishedAt = null;
+      return reply(204);
+    }
+    const publicationRoute = path.match(
+      /^\/api\/v1\/characters\/([^/]+)\/publication$/,
+    );
+    if (publicationRoute) {
+      const target = characters.find((c) => c.id === publicationRoute[1]);
+      if (!target) return fail();
+      if (req.method === "PUT" && target.copiedFromAuthor) return fail(400);
+      target.publishedAt =
+        req.method === "PUT" ? (target.publishedAt ?? now()) : null;
+      return reply(200, target);
+    }
+    const publicRoute = path.match(
+      /^\/api\/v1\/public-characters(?:\/([^/]+)(?:\/(copies|portraits)(?:\/([^/]+))?)?)?$/,
+    );
+    if (publicRoute) {
+      const [, characterId, child, expression] = publicRoute;
+      const ownerOf = (c) => owners.get(c.id) ?? fixtureAccount.id;
+      const authorOf = (c) =>
+        accounts.find((account) => account.id === ownerOf(c)).displayName;
+      const shared = (c) => ({
+        id: c.id,
+        name: c.name,
+        description: c.description,
+        avatar: c.avatar,
+        author: authorOf(c),
+        mine: ownerOf(c) === actor,
+        publishedAt: c.publishedAt,
+      });
+      const published = characters.filter((c) => c.publishedAt);
+      if (!characterId) {
+        const offset = Number(url.searchParams.get("cursor") ?? 0);
+        const rows = published.sort((a, b) =>
+          b.publishedAt.localeCompare(a.publishedAt),
+        );
+        return reply(200, {
+          items: rows.slice(offset, offset + 24).map((c) => ({
+            ...shared(c),
+            portraitId: portraitRows.get(c.id + ":DEFAULT")?.id ?? null,
+          })),
+          nextCursor: rows.length > offset + 24 ? String(offset + 24) : null,
+        });
+      }
+      const target = published.find((c) => c.id === characterId);
+      if (!target) return fail();
+      if (child === "portraits") {
+        const bytes = portraitObjects.get(characterId + ":" + expression);
+        if (!bytes) return fail();
+        res.writeHead(200, { "Content-Type": "image/png" });
+        return res.end(bytes);
+      }
+      const targetLore = loreEntries.filter(
+        (e) => e.characterId === characterId && e.enabled,
+      );
+      const portraits = [...portraitRows.values()].filter(
+        (p) => p.characterId === characterId,
+      );
+      if (child === "copies" && req.method === "POST") {
+        const at = now();
+        const copy = {
+          ...target,
+          id: randomUUID(),
+          createdAt: at,
+          updatedAt: at,
+          publishedAt: null,
+          copiedFromAuthor: authorOf(target),
+        };
+        owners.set(copy.id, actor);
+        characters.push(copy);
+        for (const entry of targetLore)
+          loreEntries.push({
+            ...entry,
+            id: randomUUID(),
+            characterId: copy.id,
+          });
+        for (const row of portraits) {
+          const key = copy.id + ":" + row.expression;
+          portraitRows.set(key, {
+            ...row,
+            id: randomUUID(),
+            characterId: copy.id,
+            originalFilename: "portrait.png",
+          });
+          portraitObjects.set(
+            key,
+            portraitObjects.get(characterId + ":" + row.expression),
+          );
+        }
+        return reply(201, copy);
+      }
+      return reply(200, {
+        ...shared(target),
+        personality: target.personality,
+        systemPrompt: target.systemPrompt,
+        exampleDialogues: target.exampleDialogues,
+        initiative: target.initiative,
+        expressionStyle: target.expressionStyle,
+        responseLength: target.responseLength,
+        internalMonologueEnabled: target.internalMonologueEnabled,
+        portraits: portraits.map(({ id, expression }) => ({ id, expression })),
+        lore: targetLore.map((e) => ({
+          id: e.id,
+          name: e.name,
+          content: e.content,
+          keywords: e.keywords,
+          category: e.category,
+          canonType: e.canonType,
+          activationMode: e.activationMode,
+          priority: e.priority,
+        })),
+      });
     }
     const portraitRoute = path.match(
       /^\/api\/v1\/characters\/([^/]+)\/(portraits|portrait-settings)(?:\/([^/]+))?$/,
@@ -1531,6 +1663,10 @@ createServer(async (req, res) => {
         ...fields,
         createdAt: timestamp,
         updatedAt: timestamp,
+        ...(resource === "characters" && {
+          publishedAt: null,
+          copiedFromAuthor: null,
+        }),
       };
       owners.set(created.id, actor);
       collection.push(created);

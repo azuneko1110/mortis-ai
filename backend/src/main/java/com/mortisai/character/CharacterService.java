@@ -2,6 +2,7 @@ package com.mortisai.character;
 
 import com.mortisai.character.dto.CharacterRequest;
 import com.mortisai.character.dto.CharacterResponse;
+import com.mortisai.common.exception.InvalidReferenceException;
 import com.mortisai.common.exception.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
@@ -55,9 +56,7 @@ public class CharacterService {
 
     @Transactional
     public CharacterResponse update(UUID id, CharacterRequest request) {
-        var character = repository
-                .findLockedByIdAndOwnerId(id, com.mortisai.security.CurrentUser.id())
-                .orElseThrow(() -> new ResourceNotFoundException("Character"));
+        var character = locked(id);
         if (request.expectedUpdatedAt() != null && !request.expectedUpdatedAt().equals(character.getUpdatedAt()))
             throw new CharacterConflict();
         character.update(
@@ -76,12 +75,35 @@ public class CharacterService {
         return CharacterResponse.from(character);
     }
 
+    /** Publishing does not count as an edit, so an open edit form stays valid. */
+    @Transactional
+    public CharacterResponse publish(UUID id) {
+        var character = locked(id);
+        if (character.getCopiedFromAuthor() != null)
+            throw new InvalidReferenceException("A copy of a public character cannot be published.");
+        character.publish(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        return CharacterResponse.from(character);
+    }
+
+    @Transactional
+    public CharacterResponse unpublish(UUID id) {
+        var character = locked(id);
+        character.unpublish();
+        return CharacterResponse.from(character);
+    }
+
     @Transactional
     public void delete(UUID id) {
         // The FK detaches conversations atomically without touching their metadata or messages.
         var character = find(id);
         portraits.deletingCharacter(id);
         repository.delete(character);
+    }
+
+    private Character locked(UUID id) {
+        return repository
+                .findLockedByIdAndOwnerId(id, com.mortisai.security.CurrentUser.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Character"));
     }
 
     private Character find(UUID id) {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -13,11 +13,9 @@ import type { Character } from "../types/character";
 import type { PortraitAvatar } from "../../portraits/model";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { StartCharacterChat } from "./StartCharacterChat";
+import { CharacterInformation } from "./CharacterInformation";
+import { PublishCharacter } from "../../public-characters/PublishCharacter";
 import { CharacterDestructiveDialog } from "./CharacterDestructiveDialog";
-import { CharacterDocument } from "../document/CharacterDocument";
-
-const tabs = ["profile", "examples", "rules"] as const;
-type Tab = (typeof tabs)[number];
 
 export function CharacterDetailView({
   character,
@@ -27,12 +25,9 @@ export function CharacterDetailView({
   portrait: PortraitAvatar;
 }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>("profile");
-  const [source, setSource] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const page = useRef<HTMLElement>(null);
   const start = useRef<HTMLDivElement>(null);
-  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const id = useId();
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -55,15 +50,6 @@ export function CharacterDetailView({
     { path: "state", label: t("characterState.title"), icon: Heart },
     { path: "lore", label: t("lore.title"), icon: BookOpen },
   ];
-  const field = (label: string, text: string) => (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold text-ink">{label}</h2>
-      <CharacterDocument
-        text={text || t("characters.notSet")}
-        source={source}
-      />
-    </section>
-  );
   return (
     <section
       ref={page}
@@ -122,6 +108,9 @@ export function CharacterDetailView({
                   </Link>
                 ))}
               </nav>
+              <div className="character-profile-publication mt-1">
+                <PublishCharacter character={character} />
+              </div>
               <details
                 className="character-profile-more mt-3 border-t border-line pt-3"
                 onKeyDown={(event) => {
@@ -146,172 +135,7 @@ export function CharacterDetailView({
                 </div>
               </details>
             </aside>
-            <div className="min-w-0 rounded-card border border-line bg-surface-raised p-4 sm:p-6">
-              <div
-                role="tablist"
-                aria-label={t("characters.detail.information")}
-                className="character-detail-tabs grid grid-cols-3 border-b border-line"
-              >
-                {tabs.map((name, index) => (
-                  <button
-                    key={name}
-                    ref={(node) => {
-                      buttons.current[index] = node;
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`${id}-tab-${name}`}
-                    aria-controls={`${id}-panel-${name}`}
-                    aria-selected={tab === name}
-                    tabIndex={tab === name ? 0 : -1}
-                    onClick={() => setTab(name)}
-                    onKeyDown={(event) => {
-                      const next =
-                        event.key === "ArrowRight"
-                          ? (index + 1) % tabs.length
-                          : event.key === "ArrowLeft"
-                            ? (index + tabs.length - 1) % tabs.length
-                            : event.key === "Home"
-                              ? 0
-                              : event.key === "End"
-                                ? tabs.length - 1
-                                : null;
-                      if (next === null) return;
-                      event.preventDefault();
-                      setTab(tabs[next]);
-                      buttons.current[next]?.focus();
-                    }}
-                    className="min-h-12 border-b-2 border-transparent px-1 py-2 text-sm font-medium"
-                  >
-                    {t(`characters.detail.${name}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="my-4 flex justify-end">
-                <button
-                  type="button"
-                  aria-pressed={source}
-                  onClick={() => setSource(!source)}
-                  className="min-h-11 rounded-button-md px-2 text-sm text-muted underline underline-offset-4"
-                >
-                  {t("characters.detail.source")}
-                </button>
-              </div>
-              {tabs.map((name) => (
-                <div
-                  key={name}
-                  id={`${id}-panel-${name}`}
-                  role="tabpanel"
-                  aria-labelledby={`${id}-tab-${name}`}
-                  tabIndex={0}
-                  hidden={tab !== name}
-                  className="mx-auto max-w-[760px] space-y-8 rounded-control text-base leading-7 text-muted"
-                >
-                  {name === "profile" && (
-                    <>
-                      {field(
-                        t("characters.description"),
-                        character.description,
-                      )}
-                      {field(
-                        t("characters.personality"),
-                        character.personality,
-                      )}
-                    </>
-                  )}
-                  {name === "examples" && (
-                    <>
-                      {!character.exampleDialogues?.length ? (
-                        <p>{t("characters.detail.noExamples")}</p>
-                      ) : (
-                        character.exampleDialogues.map((example, index) => (
-                          <section
-                            key={index}
-                            className="space-y-4 border-b border-line pb-6 last:border-0 last:pb-0"
-                          >
-                            <h2 className="text-lg font-semibold text-ink">
-                              {t("characters.examples.number", {
-                                count: index + 1,
-                              })}
-                            </h2>
-                            <div>
-                              <h3 className="mb-2 text-sm font-semibold text-ink">
-                                {t("characters.examples.user")}
-                              </h3>
-                              <CharacterDocument
-                                text={example.user}
-                                source={source}
-                              />
-                            </div>
-                            <div>
-                              <h3 className="mb-2 text-sm font-semibold text-ink">
-                                {t("characters.examples.assistant")}
-                              </h3>
-                              <CharacterDocument
-                                text={example.assistant}
-                                source={source}
-                              />
-                            </div>
-                          </section>
-                        ))
-                      )}
-                    </>
-                  )}
-                  {name === "rules" && (
-                    <>
-                      {field(
-                        t("characters.systemPrompt"),
-                        character.systemPrompt,
-                      )}
-                      <dl className="space-y-4">
-                        {[
-                          [
-                            t("characters.initiative.label"),
-                            character.initiative
-                              ? t(
-                                  `characters.initiative.${character.initiative}`,
-                                )
-                              : t("characters.notSet"),
-                          ],
-                          [
-                            t("characters.expression.style"),
-                            character.expressionStyle
-                              ? t(
-                                  `characters.expression.styles.${character.expressionStyle}`,
-                                )
-                              : t("characters.notSet"),
-                          ],
-                          [
-                            t("characters.expression.length"),
-                            character.responseLength
-                              ? t(
-                                  `characters.expression.lengths.${character.responseLength}`,
-                                )
-                              : t("characters.notSet"),
-                          ],
-                          [
-                            t("characters.expression.monologue"),
-                            character.internalMonologueEnabled === undefined
-                              ? t("characters.notSet")
-                              : t(
-                                  character.internalMonologueEnabled
-                                    ? "characters.detail.enabled"
-                                    : "characters.detail.disabled",
-                                ),
-                          ],
-                        ].map(([label, value]) => (
-                          <div key={label}>
-                            <dt className="font-medium text-ink">{label}</dt>
-                            <dd className="mt-1">{value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                      <p className="text-sm">{t("characters.demoNotice")}</p>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
+            <CharacterInformation character={character} />
           </div>
         </div>
       </div>

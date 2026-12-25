@@ -43,7 +43,10 @@ public class PortraitController {
             @PathVariable String expression,
             @RequestParam(defaultValue = "original") String variant,
             @RequestHeader(value = "If-None-Match", required = false) String match) {
-        var content = service.content(characterId, expression, "avatar".equals(variant), match);
+        return response(service.content(characterId, expression, "avatar".equals(variant), match));
+    }
+
+    public static ResponseEntity<byte[]> response(PortraitService.Content content) {
         return ResponseEntity.status(content.bytes() == null ? HttpStatus.NOT_MODIFIED : HttpStatus.OK)
                 .contentType(MediaType.IMAGE_PNG)
                 .cacheControl(CacheControl.noCache().cachePrivate().mustRevalidate())

@@ -9,7 +9,7 @@ import java.util.*;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.*;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.*;
 
 @Service
 @Transactional(readOnly = true)
@@ -50,6 +50,15 @@ public class PortraitStore {
                 "SELECT * FROM character_portraits WHERE character_id=? ORDER BY expression", mapper(), character);
     }
 
+    /** The portraits of a public character, for any signed-in user. */
+    public List<ObjectRow> listPublished(UUID character) {
+        return jdbc.query("""
+                SELECT p.* FROM character_portraits p JOIN characters c ON c.id=p.character_id
+                JOIN app_users u ON u.id=c.owner_id
+                WHERE c.id=? AND c.published_at IS NOT NULL AND u.status='ACTIVE' ORDER BY p.expression
+                """, mapper(), character);
+    }
+
     public ObjectRow find(UUID character, String expression) {
         require(character, false);
         return jdbc
@@ -83,12 +92,38 @@ public class PortraitStore {
     @Transactional
     public void reserve(UUID character, String key) {
         require(character, false);
+        reserveCopy(key);
+    }
+
+    /** Reserves a key for a character that does not exist yet. */
+    @Transactional
+    public void reserveCopy(String key) {
         int inserted = jdbc.update(
                 "INSERT INTO portrait_cleanup(storage_key,eligible_after) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM character_portraits WHERE storage_key=?)",
                 key,
                 Timestamp.from(clock.instant().plusSeconds(3600)),
                 key);
         if (inserted != 1) throw new PortraitStorageException();
+    }
+
+    /** Claims a reserved key. Must run in the transaction that creates the copied character. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void insertCopy(UUID character, Metadata source, String key) {
+        if (jdbc.update("DELETE FROM portrait_cleanup WHERE storage_key=?", key) != 1)
+            throw new PortraitStorageException();
+        var now = Timestamp.from(clock.instant());
+        // The author's filename may be personal, so copies get a neutral one.
+        jdbc.update(
+                "INSERT INTO character_portraits(id,character_id,expression,storage_key,original_filename,content_type,file_size,width,height,created_at,updated_at) VALUES (?,?,?,?,'portrait.png','image/png',?,?,?,?,?)",
+                UUID.randomUUID(),
+                character,
+                source.expression(),
+                key,
+                source.fileSize(),
+                source.width(),
+                source.height(),
+                now,
+                now);
     }
 
     private void retire(String key) {

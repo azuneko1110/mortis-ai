@@ -61,6 +61,14 @@ public class Character {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Set while every signed-in user can see this character. */
+    @Column(name = "published_at")
+    private Instant publishedAt;
+
+    /** The original author's display name when this is a copy of a public character. */
+    @Column(name = "copied_from_author", length = 80, updatable = false)
+    private String copiedFromAuthor;
+
     protected Character() {}
 
     public Character(
@@ -134,6 +142,22 @@ public class Character {
 
     public void setInternalMonologueEnabled(boolean value) {
         internalMonologueEnabled = value;
+    }
+
+    public Instant getPublishedAt() {
+        return publishedAt;
+    }
+
+    public void publish(Instant at) {
+        if (publishedAt == null) publishedAt = at;
+    }
+
+    public void unpublish() {
+        publishedAt = null;
+    }
+
+    public String getCopiedFromAuthor() {
+        return copiedFromAuthor;
     }
 
     public UUID getId() {

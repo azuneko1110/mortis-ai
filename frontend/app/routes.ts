@@ -39,6 +39,10 @@ export default [
     "routes/chat-image.ts",
   ),
   route("resources/portraits/:characterId/:expression", "routes/portraits.ts"),
+  route(
+    "resources/public-portraits/:characterId/:expression",
+    "routes/public-portraits.ts",
+  ),
   route("resources/gallery", "routes/gallery-images.ts"),
   route("resources/gallery/:imageId", "routes/gallery-image.ts"),
   route("resources/generate", "routes/generate.ts"),
@@ -46,6 +50,8 @@ export default [
   layout("routes/app-layout.tsx", [
     index("routes/home.tsx"),
     route("gallery", "routes/gallery.tsx"),
+    route("discover", "routes/public-characters.tsx"),
+    route("discover/:characterId", "routes/public-character.tsx"),
     route("settings", "routes/settings.tsx"),
     route(
       "conversations/:conversationId/summary",

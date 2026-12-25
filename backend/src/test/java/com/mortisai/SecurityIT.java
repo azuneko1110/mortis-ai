@@ -905,4 +905,20 @@ class SecurityIT {
         assertThatThrownBy(() -> accounts.resetPassword("missing@example.test", PASSWORD.toCharArray()))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void onlyAdministratorsTakePublicCharactersDown() throws Exception {
+        jdbc.update("UPDATE characters SET published_at=CURRENT_TIMESTAMP WHERE id=?", adminCharacter);
+        String path = "/api/admin/public-characters/" + adminCharacter;
+        var member = member();
+        assertThat(member.call("GET", "/api/v1/public-characters/" + adminCharacter, null, false)
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(member.call("DELETE", path, null, true).statusCode()).isEqualTo(403);
+        assertThat(admin().call("DELETE", path, null, true).statusCode()).isEqualTo(204);
+        assertThat(new Client()
+                        .call("GET", "/api/v1/public-characters", null, false)
+                        .statusCode())
+                .isEqualTo(401);
+    }
 }

@@ -85,6 +85,9 @@
           "avatar" : {
             "type" : "string"
           },
+          "copiedFromAuthor" : {
+            "type" : "string"
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -119,6 +122,10 @@
           "personality" : {
             "type" : "string"
           },
+          "publishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "responseLength" : {
             "enum" : [ "SHORT", "MEDIUM", "DETAILED" ],
             "type" : "string"
@@ -131,7 +138,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "avatar", "createdAt", "description", "exampleDialogues", "expressionStyle", "id", "initiative", "internalMonologueEnabled", "name", "personality", "responseLength", "systemPrompt", "updatedAt" ],
+        "required" : [ "avatar", "copiedFromAuthor", "createdAt", "description", "exampleDialogues", "expressionStyle", "id", "initiative", "internalMonologueEnabled", "name", "personality", "publishedAt", "responseLength", "systemPrompt", "updatedAt" ],
         "type" : "object"
       },
       "CharacterState.Emotion" : {
@@ -1230,6 +1237,173 @@
         "required" : [ "expressionVariantsEnabled", "portraits", "selectedExpression" ],
         "type" : "object"
       },
+      "PublicCharacters.Card" : {
+        "properties" : {
+          "author" : {
+            "type" : "string"
+          },
+          "avatar" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "portraitId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "publishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "author", "avatar", "description", "id", "mine", "name", "portraitId", "publishedAt" ],
+        "type" : "object"
+      },
+      "PublicCharacters.Detail" : {
+        "properties" : {
+          "author" : {
+            "type" : "string"
+          },
+          "avatar" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "exampleDialogues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ExampleDialogue"
+            },
+            "type" : "array"
+          },
+          "expressionStyle" : {
+            "enum" : [ "DIALOGUE", "ROLEPLAY", "LIGHT_NOVEL" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "initiative" : {
+            "enum" : [ "LOW", "MEDIUM", "HIGH" ],
+            "type" : "string"
+          },
+          "internalMonologueEnabled" : {
+            "type" : "boolean"
+          },
+          "lore" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PublicCharacters.LoreEntry"
+            },
+            "type" : "array"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "personality" : {
+            "type" : "string"
+          },
+          "portraits" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PublicCharacters.Portrait"
+            },
+            "type" : "array"
+          },
+          "publishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "responseLength" : {
+            "enum" : [ "SHORT", "MEDIUM", "DETAILED" ],
+            "type" : "string"
+          },
+          "systemPrompt" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "author", "avatar", "description", "exampleDialogues", "expressionStyle", "id", "initiative", "internalMonologueEnabled", "lore", "mine", "name", "personality", "portraits", "publishedAt", "responseLength", "systemPrompt" ],
+        "type" : "object"
+      },
+      "PublicCharacters.LoreEntry" : {
+        "properties" : {
+          "activationMode" : {
+            "enum" : [ "KEYWORD", "ALWAYS" ],
+            "type" : "string"
+          },
+          "canonType" : {
+            "enum" : [ "CANON", "HEADCANON", "ALTERNATE_UNIVERSE" ],
+            "type" : "string"
+          },
+          "category" : {
+            "enum" : [ "CHARACTER", "LOCATION", "EVENT", "ORGANIZATION", "OTHER" ],
+            "type" : "string"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "keywords" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "priority" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "activationMode", "canonType", "category", "content", "id", "keywords", "name", "priority" ],
+        "type" : "object"
+      },
+      "PublicCharacters.Page" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PublicCharacters.Card"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "items", "nextCursor" ],
+        "type" : "object"
+      },
+      "PublicCharacters.Portrait" : {
+        "properties" : {
+          "expression" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "expression", "id" ],
+        "type" : "object"
+      },
       "ReplyPresentation" : {
         "properties" : {
           "mode" : {
@@ -1314,6 +1488,26 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/admin/public-characters/{id}" : {
+      "delete" : {
+        "operationId" : "takeDown",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "publication-controller" ]
+      }
+    },
     "/api/auth/csrf" : {
       "get" : {
         "operationId" : "csrf",
@@ -2467,6 +2661,58 @@
         "tags" : [ "character-controller" ]
       }
     },
+    "/api/v1/characters/{id}/publication" : {
+      "delete" : {
+        "operationId" : "unpublish",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "publication-controller" ]
+      },
+      "put" : {
+        "operationId" : "publish",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "publication-controller" ]
+      }
+    },
     "/api/v1/characters/{id}/reset" : {
       "post" : {
         "operationId" : "reset",
@@ -3483,6 +3729,136 @@
           }
         },
         "tags" : [ "portrait-recovery-controller" ]
+      }
+    },
+    "/api/v1/public-characters" : {
+      "get" : {
+        "operationId" : "publicCharacters",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicCharacters.Page"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "publication-controller" ]
+      }
+    },
+    "/api/v1/public-characters/{id}" : {
+      "get" : {
+        "operationId" : "publicCharacter",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicCharacters.Detail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "publication-controller" ]
+      }
+    },
+    "/api/v1/public-characters/{id}/copies" : {
+      "post" : {
+        "operationId" : "copy",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CharacterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "publication-controller" ]
+      }
+    },
+    "/api/v1/public-characters/{id}/portraits/{expression}" : {
+      "get" : {
+        "operationId" : "publicPortrait",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "expression",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "variant",
+          "required" : false,
+          "schema" : {
+            "default" : "original",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "publication-controller" ]
       }
     }
   }

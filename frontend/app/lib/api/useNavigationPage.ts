@@ -8,7 +8,7 @@ import { instantKey } from "./instant";
 export function useNavigationPage<
   T extends { id: string; createdAt: string; updatedAt?: string },
 >(
-  kind: "characters" | "conversations",
+  kind: "characters" | "conversations" | "public-characters",
   first: NavigationPage<T>,
   decode: (raw: unknown) => NavigationPage<T>,
 ) {

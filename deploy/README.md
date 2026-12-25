@@ -294,7 +294,7 @@ V12 prepares ownership, V13 seals it, V14 creates JDBC sessions, V15 adds exampl
 dialogues, V16 adds character event progress and reset epochs, V17 adds stable
 choice receipts, V18 adds deterministic progression, V19 adds invitations, and V20
 adds event scenes. V21–V23 add romance progression, confession and break-up events,
-and romantic expression style. V24 adds chat message images. V25 adds pg_trgm and search, navigation and cleanup indexes. V26 drops the retired character event tables. V27 adds the private image gallery. V28 adds the daily message count of member accounts. The current backend requires V28.
+and romantic expression style. V24 adds chat message images. V25 adds pg_trgm and search, navigation and cleanup indexes. V26 drops the retired character event tables. V27 adds the private image gallery. V28 adds the daily message count of member accounts. V29 adds publishing for characters. The current backend requires V29.
 Subsequent application-schema verification/upgrade does not repeat bootstrap/backfill.
 See the [backend installation and recovery guide](../backend/README.md#explicit-installation-and-upgrades).
 
@@ -392,7 +392,7 @@ local driver with three 10 MB files per container.
 The [production backup and recovery runbook](backup/README.md) provides an online
 PostgreSQL logical dump, portrait/configuration collection, encrypted off-server
 Restic snapshots, a daily systemd timer and an isolated restore drill. The current drill requires
-the exact successful Flyway history V1–V28 and verifies ownership and referenced
+the exact successful Flyway history V1–V29 and verifies ownership and referenced
 portraits, chat and gallery originals and their recorded thumbnails. Use the matching historical recovery tool for older snapshots.
 Installation
 and the first production backup remain manual operator actions. Restic runs as
