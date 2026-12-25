@@ -1,8 +1,9 @@
 spring:
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
+      # The gallery limit; portraits and chat images enforce their own 5 MiB.
+      max-file-size: 10MB
+      max-request-size: 11MB
       file-size-threshold: 0
   application:
     name: mortis-ai-backend
@@ -56,6 +57,10 @@ mortis:
     directory: ${CHAT_IMAGE_STORAGE_DIR:./.mortis-ai/chat-images}
     # Set false when the configured model cannot read images; the image button is then hidden.
     enabled: ${CHAT_IMAGES_ENABLED:true}
+  gallery:
+    directory: ${GALLERY_STORAGE_DIR:./.mortis-ai/gallery}
+    # Per account. Backups stage the whole media volume, so raise this together with their staging limit.
+    max-bytes: ${GALLERY_MAX_BYTES:1073741824}
   summary:
     recent-turns: ${SUMMARY_RECENT_TURNS:9}
     min-turns: ${SUMMARY_MIN_TURNS:4}

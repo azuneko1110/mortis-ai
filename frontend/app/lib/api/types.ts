@@ -12,6 +12,7 @@ export type ErrorKind =
   | "stateConflict"
   | "importConflict"
   | "imagesDisabled"
+  | "galleryFull"
   | "configuration"
   | "authentication"
   | "providerUnavailable"

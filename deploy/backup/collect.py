@@ -110,6 +110,9 @@ def inventory(checkpoint=False):
             if "CHAT_IMAGE_STORAGE_DIR" in variables:
                 require(variables["CHAT_IMAGE_STORAGE_DIR"] == "/var/lib/mortis/portraits/chat-images")
                 require(not any(m["Destination"].startswith("/var/lib/mortis/portraits/") for m in item["Mounts"]))
+            if "GALLERY_STORAGE_DIR" in variables:
+                require(variables["GALLERY_STORAGE_DIR"] == "/var/lib/mortis/portraits/gallery")
+                require(not any(m["Destination"].startswith("/var/lib/mortis/portraits/") for m in item["Mounts"]))
             require(variables.get("DB_HOST") == "postgres" and variables.get("DB_PORT") == "5432"
                     and variables.get("DB_NAME") == result["postgres"]["database"]
                     and variables.get("DB_USER") == database_user)

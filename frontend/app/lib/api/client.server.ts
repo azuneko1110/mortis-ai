@@ -276,6 +276,7 @@ async function performRequest<T>(
         state_conflict: "stateConflict",
         legacy_import_overlap: "importConflict",
         chat_images_disabled: "imagesDisabled",
+        gallery_full: "galleryFull",
       };
       const kind =
         response.status === 409 &&

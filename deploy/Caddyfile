@@ -1,6 +1,12 @@
 {$DOMAIN} {
-	# Match the existing maximum multipart request size; no unbounded login JSON.
-	request_body {
+	# Gallery uploads carry originals of up to 10 MiB. Everything else keeps the
+	# smaller multipart limit; no unbounded login JSON.
+	@gallery_upload path /resources/gallery
+	request_body @gallery_upload {
+		max_size 11MiB
+	}
+	@other not path /resources/gallery
+	request_body @other {
 		max_size 6MiB
 	}
 	# Compress only hashed static build assets. Never widen this matcher to

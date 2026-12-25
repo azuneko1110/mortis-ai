@@ -19,7 +19,7 @@ public class PortraitImages {
 
     private InvalidReferenceException invalid() {
         return new InvalidReferenceException(
-                "Upload a valid static PNG, JPEG or WebP within 5 MiB and 4096 × 4096 pixels.");
+                "Upload a valid static PNG, JPEG or WebP within the size limit and 4096 × 4096 pixels.");
     }
 
     public Image validate(MultipartFile upload) {
@@ -42,7 +42,11 @@ public class PortraitImages {
      * decoding slot, which bounds the memory of full-size decodes across portraits and chat images.
      */
     public <T> T decode(MultipartFile upload, Normalized<T> use) {
-        if (upload == null || upload.isEmpty() || upload.getSize() > MAX_UPLOAD) throw invalid();
+        return decode(upload, MAX_UPLOAD, use);
+    }
+
+    public <T> T decode(MultipartFile upload, int maxUpload, Normalized<T> use) {
+        if (upload == null || upload.isEmpty() || upload.getSize() > maxUpload) throw invalid();
         try {
             // Stay within the memory budget while accommodating overlapping chat and portrait uploads.
             if (!decoding.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS))
@@ -52,8 +56,8 @@ public class PortraitImages {
             throw new InvalidReferenceException("Image processing interrupted.");
         }
         try (var stream = upload.getInputStream()) {
-            byte[] bytes = stream.readNBytes(MAX_UPLOAD + 1);
-            if (bytes.length < 12 || bytes.length > MAX_UPLOAD) throw invalid();
+            byte[] bytes = stream.readNBytes(maxUpload + 1);
+            if (bytes.length < 12 || bytes.length > maxUpload) throw invalid();
             String format = signature(bytes);
             rejectAnimation(bytes, format);
             if (format.equals("JPEG")

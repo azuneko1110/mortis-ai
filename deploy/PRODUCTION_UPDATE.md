@@ -69,12 +69,25 @@ index. Run the coordinated procedure above with writers stopped. Verify ordered
 V1–V25 history and run the V25 restore drill on a new backup. Set
 `CHAT_IMAGES_ENABLED=false` for a text-only provider. Existing V24 media paths are unchanged.
 
-The current backend requires V26, which drops the unused tables of the removed
+V26 drops the unused tables of the removed
 character event feature (`character_event_progress`, `character_event_invitations`,
 `character_event_scenes`) and the `character_state_settings.natural_event_invitations_enabled`
 column. The drop cannot be undone without a backup. Before the V25 → V26 upgrade, retain
 the V25 restore tool for the pre-upgrade checkpoint, run the coordinated procedure above
 with writers stopped, verify ordered V1–V26 history and run the V26 restore drill on a new backup.
+
+The current backend requires V27, which adds `gallery_images` and `gallery_image_cleanup`
+for the private gallery. It changes no existing table. Before the V26 → V27 upgrade, retain
+the V26 restore tool for the pre-upgrade checkpoint; afterwards run the V27 restore drill on
+a new backup. Install the matching `collect.py`, `restore-test.py`, `verify-checkpoint.py`
+and release tool.
+
+This release also changes the pinned Caddyfile: `/resources/gallery` accepts 11 MiB requests,
+every other path keeps 6 MiB. Reconcile and reload it before the application release. If the
+host's Caddyfile also serves other sites, merge only this change. Gallery files live in
+`gallery/` inside the existing media volume, so the Compose file is unchanged. Each account
+may store 1 GiB by default (`GALLERY_MAX_BYTES`). Backups stage the whole volume: keep the
+total below half of the backup policy's `max_staging_bytes` and check free disk space.
 
 ### V24 with a manual backup on the operator's Mac
 

@@ -28,14 +28,17 @@ SHARED_DAEMON = False
 STAGE = "preflight"
 PROJECT = "mortis-ai-production"
 # Highest Flyway version the drill accepts. Bump it, and the checks below, with every new migration.
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 REQUIRED_INDEXES = ("messages_content_trgm_idx", "conversations_latest_character_idx",
-                    "message_images_expiry_idx", "chat_image_cleanup_due_idx", "message_images_conversation_idx")
+                    "message_images_expiry_idx", "chat_image_cleanup_due_idx", "message_images_conversation_idx",
+                    "gallery_images_owner_created_idx", "gallery_image_cleanup_due_idx")
 CHAT_IMAGE_QUERY = "SELECT storage_key, file_size, thumbnail_size FROM public.message_images;"
+GALLERY_QUERY = "SELECT storage_key, file_size, thumbnail_size FROM public.gallery_images;"
 # Check restored application tables and columns alongside the migration history.
 REQUIRED_TABLES = ("character_event_epochs", "character_progression_controls",
                    "character_turn_progression", "character_event_invitation_turns",
-                   "character_romance_events", "message_images", "chat_image_cleanup")
+                   "character_romance_events", "message_images", "chat_image_cleanup",
+                   "gallery_images", "gallery_image_cleanup")
 # Dropped by V26 with the removed character event feature.
 RETIRED_TABLES = ("character_event_progress", "character_event_invitations", "character_event_scenes")
 REQUIRED_COLUMNS = (("characters", "example_dialogues"),
@@ -46,7 +49,8 @@ REQUIRED_COLUMNS = (("characters", "example_dialogues"),
                     ("character_turn_progression", "affection_change"),
                     ("character_romance_events", "outcome"), ("character_romance_events", "request_id"),
                     ("character_relationships", "romance_style"), ("message_images", "message_id"),
-                    ("message_images", "storage_key"))
+                    ("message_images", "storage_key"), ("gallery_images", "owner_id"),
+                    ("gallery_images", "storage_key"))
 
 
 def require(condition):
@@ -237,18 +241,18 @@ def verify_navigation_indexes(identity):
     require(rows == [str(len(REQUIRED_INDEXES))])
 
 
-def chat_image_files(rows):
+def chat_image_files(rows, folder="chat-images"):
     for row in rows:
         key, original, thumbnail = row.rstrip("\n").split("|")
         require(re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", key))
-        yield f"chat-images/{key}.img", int(original)
+        yield f"{folder}/{key}.img", int(original)
         if thumbnail:
-            yield f"chat-images/{key}.thumb", int(thumbnail)
+            yield f"{folder}/{key}.thumb", int(thumbnail)
 
 
-def check_chat_image_files(rows, media_directory):
+def check_chat_image_files(rows, media_directory, folder="chat-images"):
     missing = 0
-    for name, size in chat_image_files(rows):
+    for name, size in chat_image_files(rows, folder):
         path = media_directory / name
         if not path.is_file() or path.stat().st_size != size:
             missing += 1
@@ -326,14 +330,16 @@ def drill(bundle, output, image, confirmed_host):
             if not portrait.is_file() or portrait.stat().st_size != int(size):
                 missing += 1
         missing_chat_files = check_chat_image_files(query(identity, CHAT_IMAGE_QUERY), output / "portraits")
+        missing_gallery = check_chat_image_files(query(identity, GALLERY_QUERY), output / "portraits", "gallery")
         counts = query(identity, "SELECT (SELECT count(*) FROM app_users), (SELECT count(*) FROM characters), (SELECT count(*) FROM conversations), (SELECT count(*) FROM messages);")
         report = {"database_restore": "passed", "flyway": f"V1-V{SCHEMA_VERSION}", "ownership": "passed",
                   "counts_accounts_characters_conversations_messages": counts,
                   "missing_or_wrong_size_portraits": missing, "missing_or_wrong_size_chat_image_files": missing_chat_files,
+                  "missing_or_wrong_size_gallery_files": missing_gallery,
                   "source_started_at": metadata["started_at"]}
         (output / "restore-report.json").write_text(json.dumps(report, indent=2) + "\n")
-        require(missing == 0 and missing_chat_files == 0)
-        print(f"Isolated restore passed: V{SCHEMA_VERSION}, ownership, portraits and chat image files verified.")
+        require(missing == 0 and missing_chat_files == 0 and missing_gallery == 0)
+        print(f"Isolated restore passed: V{SCHEMA_VERSION}, ownership, portraits, chat images and gallery files verified.")
     finally:
         if identity:
             previous_stage = STAGE

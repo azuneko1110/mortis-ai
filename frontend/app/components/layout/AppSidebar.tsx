@@ -5,7 +5,13 @@ import { useRef } from "react";
 import { Link, NavLink } from "react-router";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { ConversationList } from "~/features/conversations/components/ConversationList";
-import { UserRoundPlus, Settings, UserRound, UsersRound } from "lucide-react";
+import {
+  Images,
+  UserRoundPlus,
+  Settings,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLogout } from "~/lib/auth/LogoutProvider";
 import { LogOut } from "lucide-react";
@@ -47,6 +53,14 @@ export function AppSidebar({
       >
         <UsersRound size={17} aria-hidden="true" />
         {t("characters.navigation")}
+      </NavLink>
+      <NavLink
+        to="/gallery"
+        onClick={onNavigate}
+        className="sidebar-action mt-1"
+      >
+        <Images size={17} aria-hidden="true" />
+        {t("gallery.navigation")}
       </NavLink>
       <div className="mt-6 min-h-0 flex-1 overflow-y-auto">
         <h2 className="px-2 text-xs font-medium text-muted">

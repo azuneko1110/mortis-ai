@@ -44,6 +44,7 @@ R2 = "s3:https://" + "0123456789abcdef" * 2 + ".r2.cloudflarestorage.com/mortis-
 CANDIDATE = "e" * 64
 IMAGE = "pgvector/pgvector@sha256:" + "b" * 64
 CHAT_KEY = "abcdef01-2345-6789-abcd-0123456789ab"
+GALLERY_KEY = "22222222-3333-4444-5555-666666666666"
 
 
 class BackupTests(unittest.TestCase):
@@ -73,6 +74,8 @@ class BackupTests(unittest.TestCase):
                  "portraits/" + "a" * 36 + ".png": b"image",
                  "portraits/chat-images/" + CHAT_KEY + ".img": b"original",
                  "portraits/chat-images/" + CHAT_KEY + ".thumb": b"thumb",
+                 "portraits/gallery/" + GALLERY_KEY + ".img": b"painting",
+                 "portraits/gallery/" + GALLERY_KEY + ".thumb": b"small",
                  "metadata.json": json.dumps({"format": 1, "project": "mortis-ai-production",
                                                "started_at": "fixture", "services": {"postgres": {"repository_digests": [IMAGE]}}}).encode()}
         files["checksums.json"] = json.dumps({name: hashlib.sha256(data).hexdigest() for name, data in files.items()}).encode()
@@ -80,7 +83,7 @@ class BackupTests(unittest.TestCase):
             mutate(files)
         archive = self.base / "bundle.tar"
         with tarfile.open(archive, "w") as target:
-            for directory in ("deployment", "portraits", "portraits/chat-images"):
+            for directory in ("deployment", "portraits", "portraits/chat-images", "portraits/gallery"):
                 info = tarfile.TarInfo(directory)
                 info.type = tarfile.DIRTYPE
                 target.addfile(info)
@@ -514,6 +517,7 @@ class BackupTests(unittest.TestCase):
         changes = [lambda s: s["postgres"]["Mounts"][0].update(Name="development_volume"),
                    lambda s: s["backend"]["Mounts"][0].update(Source="/wrong"),
                    lambda s: s["backend"]["Config"]["Env"].append("CHAT_IMAGE_STORAGE_DIR=/tmp/chat-images"),
+                   lambda s: s["backend"]["Config"]["Env"].append("GALLERY_STORAGE_DIR=/tmp/gallery"),
                    lambda s: s["postgres"]["State"]["Health"].update(Status="unhealthy"),
                    lambda s: s["postgres"]["HostConfig"].update(PortBindings={"5432/tcp": [{}]}),
                    lambda s: s["backend"]["Config"]["Env"].append("DB_HOST=development"),
@@ -573,6 +577,7 @@ class BackupTests(unittest.TestCase):
                 self.assertIn("'character_romance_events'", sql)
                 self.assertIn("'message_images'", sql)
                 self.assertIn("'chat_image_cleanup'", sql)
+                self.assertIn("'gallery_images'", sql)
                 return [str(len(restore.REQUIRED_TABLES))]
             if "information_schema.columns" in sql:
                 for column in ("romance_enabled", "romance_disposition", "affection", "romance_status",
@@ -591,6 +596,8 @@ class BackupTests(unittest.TestCase):
                 return ["COMPLETE"]
             if sql == restore.CHAT_IMAGE_QUERY:
                 return [f"{CHAT_KEY}|8|5"]
+            if sql == restore.GALLERY_QUERY:
+                return [f"{GALLERY_KEY}|8|5"]
             if "storage_key" in sql:
                 return ["a" * 36 + "|5"]
             return ["1"]
@@ -605,6 +612,16 @@ class BackupTests(unittest.TestCase):
         report = json.loads((self.base / "restore/restore-report.json").read_text())
         self.assertEqual(report["missing_or_wrong_size_portraits"], 0)
         self.assertEqual(report["missing_or_wrong_size_chat_image_files"], 0)
+        self.assertEqual(report["missing_or_wrong_size_gallery_files"], 0)
+
+    def test_missing_gallery_files_are_reported(self):
+        media = self.base / "media"
+        (media / "gallery").mkdir(parents=True)
+        (media / "gallery" / (GALLERY_KEY + ".img")).write_bytes(b"painting")
+        row = f"{GALLERY_KEY}|8|5"
+        self.assertEqual(restore.check_chat_image_files([row], media, "gallery"), 1)
+        (media / "gallery" / (GALLERY_KEY + ".thumb")).write_bytes(b"small")
+        self.assertEqual(restore.check_chat_image_files([row], media, "gallery"), 0)
 
     def test_manual_and_extracted_chat_media_checks_agree(self):
         media = self.base / "media"

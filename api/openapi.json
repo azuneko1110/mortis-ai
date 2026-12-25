@@ -594,6 +594,53 @@
         "required" : [ "assistant", "user" ],
         "type" : "object"
       },
+      "GalleryImage" : {
+        "properties" : {
+          "contentType" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "height" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "width" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contentType", "createdAt", "height", "id", "width" ],
+        "type" : "object"
+      },
+      "GalleryStore.Page" : {
+        "properties" : {
+          "focused" : {
+            "$ref" : "#/components/schemas/GalleryImage"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GalleryImage"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "focused", "items", "nextCursor", "total" ],
+        "type" : "object"
+      },
       "GenerationController.Request" : {
         "properties" : {
           "confession" : {
@@ -3100,6 +3147,133 @@
           }
         },
         "tags" : [ "chat-archive-controller" ]
+      }
+    },
+    "/api/v1/gallery" : {
+      "get" : {
+        "operationId" : "galleryImages",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "imageId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GalleryStore.Page"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "gallery-controller" ]
+      },
+      "post" : {
+        "operationId" : "uploadGalleryImage",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GalleryImage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "gallery-controller" ]
+      }
+    },
+    "/api/v1/gallery/{imageId}" : {
+      "delete" : {
+        "operationId" : "deleteGalleryImage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "imageId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "gallery-controller" ]
+      },
+      "get" : {
+        "operationId" : "galleryImage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "imageId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "variant",
+          "required" : false,
+          "schema" : {
+            "default" : "original",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "gallery-controller" ]
       }
     },
     "/api/v1/imports/legacy" : {

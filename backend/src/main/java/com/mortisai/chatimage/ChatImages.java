@@ -54,6 +54,23 @@ public class ChatImages {
         }
     }
 
+    public record Preview(byte[] bytes, String contentType) {}
+
+    /** A bounded preview: JPEG when opaque, PNG when transparent. {@code turn} may return a reoriented copy. */
+    public static Preview preview(
+            BufferedImage original, int edge, int transparentEdge, java.util.function.UnaryOperator<BufferedImage> turn)
+            throws IOException {
+        boolean alpha = translucent(original);
+        BufferedImage small = scaled(original, alpha ? transparentEdge : edge);
+        BufferedImage turned = turn.apply(small);
+        try {
+            return new Preview(write(turned, alpha, MAX_THUMBNAIL), alpha ? "image/png" : "image/jpeg");
+        } finally {
+            if (turned != small) turned.flush();
+            if (small != original) small.flush();
+        }
+    }
+
     /** Halves repeatedly before the final bicubic step, so large reductions do not alias. */
     static BufferedImage scaled(BufferedImage source, int edge) {
         int longest = Math.max(source.getWidth(), source.getHeight());
