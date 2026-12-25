@@ -15,7 +15,7 @@ public final class InstallationPasswords {
                 "argon2", Map.of("argon2", new Argon2PasswordEncoder(16, 32, 1, 19456, 2)));
     }
 
-    static CharBuffer validated(char[] password) {
+    public static CharBuffer validated(char[] password) {
         if (password == null || password.length < 15 || password.length > 1024)
             throw new IllegalArgumentException("Password must contain 15–1024 characters.");
         for (char c : password)

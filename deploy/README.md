@@ -294,9 +294,17 @@ V12 prepares ownership, V13 seals it, V14 creates JDBC sessions, V15 adds exampl
 dialogues, V16 adds character event progress and reset epochs, V17 adds stable
 choice receipts, V18 adds deterministic progression, V19 adds invitations, and V20
 adds event scenes. V21–V23 add romance progression, confession and break-up events,
-and romantic expression style. V24 adds chat message images. V25 adds pg_trgm and search, navigation and cleanup indexes. V26 drops the retired character event tables. V27 adds the private image gallery. The current backend requires V27.
+and romantic expression style. V24 adds chat message images. V25 adds pg_trgm and search, navigation and cleanup indexes. V26 drops the retired character event tables. V27 adds the private image gallery. V28 adds the daily message count of member accounts. The current backend requires V28.
 Subsequent application-schema verification/upgrade does not repeat bootstrap/backfill.
 See the [backend installation and recovery guide](../backend/README.md#explicit-installation-and-upgrades).
+
+Add or manage other people's accounts with the same installer, while the application
+runs; see [member accounts](../backend/README.md#member-accounts):
+
+```sh
+docker compose --env-file .env -f compose.yaml run --rm --no-deps installer \
+  --installation-command=create-member --confirm-database="$INSTALL_TARGET" --acknowledge-backup=true
+```
 
 ## HTTPS, startup, and shutdown
 
@@ -384,7 +392,7 @@ local driver with three 10 MB files per container.
 The [production backup and recovery runbook](backup/README.md) provides an online
 PostgreSQL logical dump, portrait/configuration collection, encrypted off-server
 Restic snapshots, a daily systemd timer and an isolated restore drill. The current drill requires
-the exact successful Flyway history V1–V27 and verifies ownership and referenced
+the exact successful Flyway history V1–V28 and verifies ownership and referenced
 portraits, chat and gallery originals and their recorded thumbnails. Use the matching historical recovery tool for older snapshots.
 Installation
 and the first production backup remain manual operator actions. Restic runs as
@@ -403,7 +411,7 @@ snapshot alone is not an off-server backup. Keep recovery credentials independen
 Earlier disposable image checks exercised a V16 installation on ARM64 under
 AMD64 emulation. The frontend builds portable assets on `BUILDPLATFORM` to avoid
 emulated build-tool failures. Verify each release image against its required
-schema (currently V27) and on native AMD64 under the target resource budget.
+schema (currently V28) and on native AMD64 under the target resource budget.
 
 Check that normal startup rejects an empty database and leaves migration history
 unchanged after installation and recreation. Verify JDBC sessions, Secure cookies

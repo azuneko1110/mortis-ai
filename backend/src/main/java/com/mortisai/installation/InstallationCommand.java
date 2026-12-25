@@ -16,7 +16,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** No application context: no web server, scheduled work, AI providers or cleanup. */
 public final class InstallationCommand {
-    public static final String APPLICATION_SCHEMA_VERSION = "27";
+    public static final String APPLICATION_SCHEMA_VERSION = "28";
     private static final Set<String> COMMANDS = Set.of(
             "prepare",
             "bootstrap",
@@ -29,7 +29,11 @@ public final class InstallationCommand {
             "plan-schema",
             "upgrade-schema",
             "verify-schema",
-            "verify-release-schema");
+            "verify-release-schema",
+            "create-member",
+            "reset-password",
+            "disable-member",
+            "enable-member");
     private static final String[] LOCATIONS = {
         "classpath:db/migration", "classpath:db/ownership-finalization", "classpath:db/authentication"
     };
@@ -70,7 +74,7 @@ public final class InstallationCommand {
                 case "bootstrap" -> {
                     try (var input = options.containsKey("bootstrap-file")
                             ? secretFile(Path.of(options.get("bootstrap-file")))
-                            : interactive(console)) {
+                            : interactive(console, "Initial administrator email: ", true)) {
                         service.bootstrap(input.email, input.name, input.password);
                     }
                 }
@@ -122,11 +126,18 @@ public final class InstallationCommand {
                 case "status" -> {
                     /* Only report the journal, never claim constraint verification. */
                 }
+                case "create-member", "reset-password", "disable-member", "enable-member" -> {
+                    service.validate(true);
+                    account(command, new MemberAccounts(dataSource), console);
+                }
                 default -> throw new IllegalArgumentException("Unsupported maintenance command.");
             }
             output.println("Installation " + command + " succeeded. State: " + service.state()
                     + (command.equals("status") ? " (journal only; run verify)." : "."));
             return 0;
+        } catch (AccountFailure error) {
+            output.println("Account command failed; nothing was changed. " + error.getMessage());
+            return 1;
         } catch (Exception error) {
             // Never render SQL exceptions, arguments, credentials, hashes or content.
             output.println(
@@ -229,10 +240,39 @@ public final class InstallationCommand {
         return uri.getHost() + ":" + (uri.getPort() < 0 ? 5432 : uri.getPort()) + uri.getPath();
     }
 
-    private static BootstrapInput interactive(Console console) {
+    /** Carries only the fixed validation text of {@link MemberAccounts}, never an entered value. */
+    private static final class AccountFailure extends RuntimeException {
+        AccountFailure(RuntimeException cause) {
+            super(cause.getMessage(), cause);
+        }
+    }
+
+    /** Account details are only ever typed at a prompt, so none reach arguments or shell history. */
+    private static void account(String command, MemberAccounts accounts, Console console) {
+        try {
+            if (console == null) throw new IllegalStateException("Account commands require a terminal.");
+            switch (command) {
+                case "create-member" -> {
+                    try (var input = interactive(console, "Member email: ", true)) {
+                        accounts.create(input.email, input.name, input.password);
+                    }
+                }
+                case "reset-password" -> {
+                    try (var input = interactive(console, "Account email: ", false)) {
+                        accounts.resetPassword(input.email, input.password);
+                    }
+                }
+                default -> accounts.setActive(console.readLine("Member email: "), command.equals("enable-member"));
+            }
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            throw new AccountFailure(error);
+        }
+    }
+
+    private static BootstrapInput interactive(Console console, String emailPrompt, boolean named) {
         if (console == null) throw new IllegalStateException("A terminal or protected bootstrap file is required.");
-        String email = console.readLine("Initial administrator email: ");
-        String name = console.readLine("Display name: ");
+        String email = console.readLine(emailPrompt);
+        String name = named ? console.readLine("Display name: ") : null;
         char[] password = console.readPassword("Password (15–1024 characters): ");
         char[] confirmation = console.readPassword("Confirm password: ");
         try {

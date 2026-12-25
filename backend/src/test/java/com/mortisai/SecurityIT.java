@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
         classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "mortis.security.cookie-secure=false")
+        properties = {"mortis.security.cookie-secure=false", "mortis.generation.member-daily-messages=3"})
 @Import({AuthTestConfiguration.class, SecurityIT.Providers.class})
 class SecurityIT {
     @Container
@@ -783,5 +783,126 @@ class SecurityIT {
                         .call("GET", "/api/v1/conversations/" + memberConversation + "/messages", null, false)
                         .body())
                 .contains("needle fixture");
+    }
+
+    private String generate(Client client, UUID conversation, UUID requestId, String content) throws Exception {
+        var response = client.call(
+                "POST",
+                "/api/v1/conversations/" + conversation + "/generate",
+                Map.of("requestId", requestId, "content", content),
+                true);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return response.body();
+    }
+
+    @Test
+    void membersHaveADailyMessageLimitThatDeletingAConversationDoesNotReset() throws Exception {
+        var client = member();
+        UUID first = UUID.randomUUID();
+        assertThat(generate(client, memberConversation, first, "One")).contains("event:completed");
+        // Replaying a finished reply calls no provider and is free.
+        assertThat(generate(client, memberConversation, first, "One")).contains("event:completed");
+        for (String text : List.of("Two", "Three"))
+            assertThat(generate(client, memberConversation, UUID.randomUUID(), text))
+                    .contains("event:completed");
+        assertThat(client.call("DELETE", "/api/v1/conversations/" + memberConversation, null, true)
+                        .statusCode())
+                .isEqualTo(204);
+        UUID next = conversation(member, memberCharacter);
+        assertThat(generate(client, next, UUID.randomUUID(), "Four"))
+                .contains("event:error", "\"code\":\"dailyLimit\"", "\"userPersisted\":false");
+        assertThat(provider.calls).hasValue(3);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM messages WHERE conversation_id=?", Integer.class, next))
+                .isZero();
+        jdbc.update("UPDATE daily_message_usage SET usage_date=usage_date-1 WHERE user_id=?", member);
+        assertThat(generate(client, next, UUID.randomUUID(), "Tomorrow")).contains("event:completed");
+
+        var admin = admin();
+        for (int i = 0; i < 4; i++)
+            assertThat(generate(admin, adminConversation, UUID.randomUUID(), "Admin " + i))
+                    .contains("event:completed");
+    }
+
+    @Test
+    void changingThePasswordNeedsTheCurrentOneAndEndsEverySession() throws Exception {
+        var client = member();
+        var otherDevice = member();
+        String path = "/api/auth/password", replacement = "replacement-passphrase";
+        assertThat(client.call("POST", path, Map.of("currentPassword", PASSWORD, "newPassword", replacement), false)
+                        .statusCode())
+                .isEqualTo(403);
+        for (var invalid : List.of(
+                List.of("wrong passphrase!", replacement, "currentPassword"),
+                List.of(PASSWORD, "too short", "newPassword"),
+                List.of(PASSWORD, PASSWORD, "newPassword"))) {
+            var response = client.call(
+                    "POST", path, Map.of("currentPassword", invalid.get(0), "newPassword", invalid.get(1)), true);
+            assertThat(response.statusCode()).isEqualTo(400);
+            assertThat(json.readTree(response.body()).path("errors").has(invalid.get(2)))
+                    .isTrue();
+            assertThat(response.body()).doesNotContain(invalid.get(0), invalid.get(1));
+        }
+        assertThat(client.call("GET", "/api/auth/me", null, false).statusCode()).isEqualTo(200);
+        assertThat(client.call("POST", path, Map.of("currentPassword", PASSWORD, "newPassword", replacement), true)
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(client.call("GET", "/api/auth/me", null, false).statusCode()).isEqualTo(401);
+        assertThat(otherDevice.call("GET", "/api/auth/me", null, false).statusCode())
+                .isEqualTo(401);
+        assertThat(new Client().login(memberEmail, PASSWORD).statusCode()).isEqualTo(401);
+        assertThat(new Client().login(memberEmail, replacement).statusCode()).isEqualTo(200);
+        var anonymous = new Client();
+        anonymous.csrf();
+        assertThat(anonymous
+                        .call("POST", path, Map.of("currentPassword", replacement, "newPassword", PASSWORD), true)
+                        .statusCode())
+                .isEqualTo(401);
+    }
+
+    @Test
+    void passwordGuessesThroughASessionAreBounded() throws Exception {
+        var client = member();
+        var guess = Map.of("currentPassword", "wrong passphrase!", "newPassword", "replacement-passphrase");
+        for (int i = 0; i < 5; i++)
+            assertThat(client.call("POST", "/api/auth/password", guess, true).statusCode())
+                    .isEqualTo(400);
+        assertThat(client.call("POST", "/api/auth/password", guess, true).statusCode())
+                .isEqualTo(429);
+    }
+
+    @Test
+    void operatorAccountCommandsCreateResetDisableAndEnable() throws Exception {
+        var accounts = new com.mortisai.installation.MemberAccounts(jdbc.getDataSource());
+        String email = "Friend-" + UUID.randomUUID() + "@Example.test";
+        accounts.create(email, "Friend", PASSWORD.toCharArray());
+        assertThatThrownBy(() -> accounts.create(email.toLowerCase(Locale.ROOT), "Again", PASSWORD.toCharArray()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> accounts.create("other@example.test", "Other", "short".toCharArray()))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var friend = new Client();
+        var signedIn = friend.login(email, PASSWORD);
+        assertThat(signedIn.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(signedIn.body()).path("role").asText()).isEqualTo("MEMBER");
+        assertThat(friend.call("GET", "/api/v1/characters", null, false).body()).isEqualTo("[]");
+
+        accounts.resetPassword(email, "operator-reset-passphrase".toCharArray());
+        assertThat(friend.call("GET", "/api/auth/me", null, false).statusCode()).isEqualTo(401);
+        assertThat(friend.login(email, PASSWORD).statusCode()).isEqualTo(401);
+        assertThat(friend.login(email, "operator-reset-passphrase").statusCode())
+                .isEqualTo(200);
+
+        accounts.setActive(email, false);
+        assertThat(friend.call("GET", "/api/auth/me", null, false).statusCode()).isEqualTo(401);
+        assertThat(friend.login(email, "operator-reset-passphrase").statusCode())
+                .isEqualTo(401);
+        accounts.setActive(email, true);
+        assertThat(friend.login(email, "operator-reset-passphrase").statusCode())
+                .isEqualTo(200);
+
+        assertThatThrownBy(() -> accounts.setActive("operator@example.test", false))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> accounts.resetPassword("missing@example.test", PASSWORD.toCharArray()))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

@@ -146,7 +146,7 @@ public class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers("/api/admin/**", "/api/v1/portraits/cleanup")
                         .hasRole("ADMIN")
-                        .requestMatchers("/api/auth/me", "/api/auth/logout", "/api/v1/**")
+                        .requestMatchers("/api/auth/me", "/api/auth/logout", "/api/auth/password", "/api/v1/**")
                         .authenticated()
                         .anyRequest()
                         .denyAll())

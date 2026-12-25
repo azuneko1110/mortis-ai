@@ -72,34 +72,8 @@ public class GenerationStore {
     /** Null only in unit tests that wire the store by hand; image messages are then refused. */
     private final com.mortisai.chatimage.ChatImageStore images;
 
-    public GenerationStore(
-            ConversationRepository conversations,
-            CharacterRepository characters,
-            MessageRepository messages,
-            MessageService service,
-            JdbcTemplate jdbc,
-            ConversationContextBuilder builder,
-            LlmSettings settings,
-            com.mortisai.memory.MemoryService memories,
-            com.mortisai.characterstate.CharacterStateService states,
-            com.mortisai.progression.ProgressionScope progression,
-            com.mortisai.progression.ConversationProgressionStore progressionStore) {
-        this(
-                conversations,
-                characters,
-                messages,
-                service,
-                jdbc,
-                builder,
-                settings,
-                memories,
-                states,
-                progression,
-                progressionStore,
-                null);
-    }
+    private final DailyMessageLimit dailyLimit;
 
-    @org.springframework.beans.factory.annotation.Autowired
     public GenerationStore(
             ConversationRepository conversations,
             CharacterRepository characters,
@@ -112,8 +86,10 @@ public class GenerationStore {
             com.mortisai.characterstate.CharacterStateService states,
             com.mortisai.progression.ProgressionScope progression,
             com.mortisai.progression.ConversationProgressionStore progressionStore,
-            com.mortisai.chatimage.ChatImageStore images) {
+            com.mortisai.chatimage.ChatImageStore images,
+            DailyMessageLimit dailyLimit) {
         this.images = images;
+        this.dailyLimit = dailyLimit;
         this.progression = progression;
         this.progressionStore = progressionStore;
         this.conversations = conversations;
@@ -192,6 +168,7 @@ public class GenerationStore {
                         Integer.class,
                         conversationId)
                 > 0) throw new GenerationFailure("busy");
+        dailyLimit.claim();
         if (user == null) {
             UUID owner = com.mortisai.security.CurrentUser.id();
             if (jdbc.queryForObject(

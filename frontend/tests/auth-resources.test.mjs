@@ -14,6 +14,11 @@ import {
   action as logout,
 } from "../app/routes/auth-logout.ts";
 
+import {
+  loader as passwordLoader,
+  action as password,
+} from "../app/routes/auth-password.ts";
+
 const profile = {
   id: "12345678-1234-1234-1234-123456789012",
   email: "member@example.test",
@@ -469,6 +474,7 @@ test("unsupported methods return 405 with Allow and no-store without backend cal
       for (const [handler, endpoint, method, allow] of [
         [loginLoader, "login", "GET", "POST"],
         [logoutLoader, "logout", "GET", "POST"],
+        [passwordLoader, "password", "GET", "POST"],
         [csrfAction, "csrf", "POST", "GET, HEAD"],
         [meAction, "me", "POST", "GET, HEAD"],
         [login, "login", "DELETE", "POST"],
@@ -495,5 +501,50 @@ test("HEAD keeps resource headers and cookies while omitting the body", async ()
       assert.equal(response.headers.get("Cache-Control"), "no-store");
       assert.deepEqual(response.headers.getSetCookie(), [cookie("head")]);
     },
+  );
+});
+
+test("password change forwards only its two fields and maps rejections to safe codes", async () => {
+  const body = {
+    currentPassword: "current passphrase",
+    newPassword: "replacement passphrase",
+  };
+  const change = (extra = {}) =>
+    password({
+      request: mutation("password", { body: { ...body, ...extra } }),
+    });
+  await withFetch(
+    async (url, options) => {
+      assert.equal(url.pathname, "/api/auth/password");
+      assert.equal(options.headers["X-CSRF-TOKEN"], csrf.token);
+      assert.deepEqual(JSON.parse(options.body), body);
+      return new Response(null, { status: 204 });
+    },
+    async () => assert.equal((await change({ role: "ADMIN" })).status, 204),
+  );
+  for (const [status, problem, expected, code] of [
+    [
+      400,
+      { errors: { currentPassword: "x" } },
+      400,
+      "invalid_current_password",
+    ],
+    [400, { errors: { newPassword: "x" } }, 400, "invalid_new_password"],
+    [401, { code: "unauthenticated" }, 401, "unauthenticated"],
+    [429, { code: "rate_limited" }, 429, "rate_limited"],
+    [500, { detail: "private" }, 503, "backend_unavailable"],
+  ])
+    await withFetch(
+      async () => json(problem, status),
+      async () => {
+        const response = await change();
+        assert.deepEqual(await response.json(), { code });
+        if (status !== 500) assert.equal(response.status, expected);
+      },
+    );
+  await withFetch(
+    async () => assert.fail("Invalid input must not reach backend"),
+    async () =>
+      expectError(await change({ newPassword: 1 }), 400, "invalid_request"),
   );
 });

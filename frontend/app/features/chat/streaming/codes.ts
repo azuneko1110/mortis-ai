@@ -8,6 +8,7 @@ export const generationCodes = [
   "authentication",
   "providerUnavailable",
   "quotaExceeded",
+  "dailyLimit",
   "modelUnavailable",
   "permissionDenied",
   "providerRequest",

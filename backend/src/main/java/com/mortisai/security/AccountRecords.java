@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Typed reads of {@code app_users} for authentication. */
+/** Typed access to {@code app_users} for authentication. */
 @Repository
 public class AccountRecords {
     /** One account row; {@code status} is the raw column value, e.g. {@code ACTIVE}. */
@@ -38,5 +38,22 @@ public class AccountRecords {
                 .param(normalizedEmail)
                 .query(ACCOUNT)
                 .optional();
+    }
+
+    public Account byId(UUID id) {
+        return jdbc.sql(
+                        "SELECT id,normalized_email,password_hash,role,status,security_version FROM app_users WHERE id=?")
+                .param(id)
+                .query(ACCOUNT)
+                .single();
+    }
+
+    /** Stores a new hash only if the account is unchanged since {@code seen}; ends all of its sessions. */
+    public boolean changePassword(Account seen, String passwordHash) {
+        return jdbc.sql(
+                                "UPDATE app_users SET password_hash=?,security_version=security_version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND security_version=? AND status='ACTIVE'")
+                        .params(passwordHash, seen.id(), seen.securityVersion())
+                        .update()
+                == 1;
     }
 }
