@@ -47,6 +47,10 @@ export interface Character {
   systemPrompt: string;
   createdAt: string;
   updatedAt: string;
+  /** Set while the character is public. */
+  publishedAt?: string | null;
+  /** The original author's name when this is a copy of a public character. */
+  copiedFromAuthor?: string | null;
 }
 
 export type CharacterInput = Pick<

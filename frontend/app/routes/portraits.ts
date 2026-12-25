@@ -1,52 +1,14 @@
-import { binaryHeaders } from "~/lib/auth/binary.server";
 import { featureRoute } from "~/lib/auth/feature.server";
 import type { Route } from "./+types/portraits";
-import { isId } from "~/lib/api/models";
+import {
+  portraitIdentifiers,
+  portraitResponse,
+} from "~/lib/api/portrait-response.server";
 import { portraitsApi } from "~/lib/api/portraits.server";
 import { ApiError } from "~/lib/api/client.server";
-import {
-  portraitSlots,
-  validUpload,
-  type PortraitSlot,
-  type Portrait,
-} from "~/features/portraits/model";
-function identifiers(params: Route.LoaderArgs["params"]) {
-  if (
-    !isId(params.characterId) ||
-    !portraitSlots.includes(params.expression as PortraitSlot)
-  )
-    throw new ApiError("notFound", 404);
-  return { id: params.characterId, slot: params.expression as PortraitSlot };
-}
-export async function loader({ params, request }: Route.LoaderArgs) {
-  return featureRoute(
-    request,
-    async (client) => {
-      const { id, slot } = identifiers(params);
-      const avatar =
-        new URL(request.url).searchParams.get("variant") === "avatar";
-      const response = await client.raw(
-        `/api/v1/characters/${id}/portraits/${slot}${avatar ? "?variant=avatar" : ""}`,
-        {
-          headers: request.headers.has("If-None-Match")
-            ? { "If-None-Match": request.headers.get("If-None-Match")! }
-            : {},
-        },
-      );
-      const headers = binaryHeaders(
-        response,
-        "private, no-cache, must-revalidate",
-      );
-      if (response.status === 304)
-        return new Response(null, { status: 304, headers });
-      if (response.headers.get("Content-Type")?.split(";")[0] !== "image/png") {
-        await response.body?.cancel();
-        throw new ApiError("unexpected", 502);
-      }
-      return new Response(response.body, { status: response.status, headers });
-    },
-    (error) => ({ error }),
-  );
+import { validUpload, type Portrait } from "~/features/portraits/model";
+export function loader({ params, request }: Route.LoaderArgs) {
+  return portraitResponse(request, "/api/v1/characters", params);
 }
 async function uploadForm(request: Request, limit = 5 * 1024 * 1024 + 65536) {
   const reader = request.body?.getReader();
@@ -81,7 +43,7 @@ export async function action({ params, request }: Route.ActionArgs) {
   return featureRoute(
     request,
     async (client, csrf) => {
-      const { id, slot } = identifiers(params);
+      const { id, slot } = portraitIdentifiers(params);
       if (request.method !== "POST") throw new ApiError("validation", 405);
       let savedPortrait: Portrait | null = null;
       if (

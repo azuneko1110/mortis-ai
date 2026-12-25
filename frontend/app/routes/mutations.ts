@@ -4,6 +4,7 @@ import { maxImportBytes } from "~/features/legacy-import/snapshot";
 import type { Route } from "./+types/mutations";
 import { ApiError } from "~/lib/api/client.server";
 import { charactersApi } from "~/lib/api/characters.server";
+import { publicCharactersApi } from "~/lib/api/public-characters.server";
 import { conversationsApi } from "~/lib/api/conversations.server";
 import { isId } from "~/lib/api/models";
 import type { Mutation } from "~/lib/api/types";
@@ -53,7 +54,9 @@ export async function action({ request }: Route.ActionArgs) {
       )
         throw new ApiError("validation", 400);
       if (
-        (input.operation.endsWith(".update") ||
+        (input.operation.startsWith("publicCharacter.") ||
+          input.operation.endsWith("publish") ||
+          input.operation.endsWith(".update") ||
           input.operation.endsWith(".delete") ||
           input.operation.endsWith(".rename")) &&
         (!("id" in input) || !isId(input.id))
@@ -102,6 +105,18 @@ export async function action({ request }: Route.ActionArgs) {
           break;
         case "character.delete":
           value = await charactersApi.delete(input.id, signal, client);
+          break;
+        case "character.publish":
+          value = await publicCharactersApi.publish(client, input.id, signal);
+          break;
+        case "character.unpublish":
+          value = await publicCharactersApi.unpublish(client, input.id, signal);
+          break;
+        case "publicCharacter.copy":
+          value = await publicCharactersApi.copy(client, input.id, signal);
+          break;
+        case "publicCharacter.takeDown":
+          value = await publicCharactersApi.takeDown(client, input.id, signal);
           break;
         case "conversation.create":
           value = await conversationsApi.create(

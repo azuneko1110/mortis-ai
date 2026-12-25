@@ -100,7 +100,7 @@ function AuthenticatedApplication({
     const imageError = async (event: Event) => {
       if (
         !(event.target instanceof HTMLImageElement) ||
-        !["portraits", "gallery"].some((kind) =>
+        !["portraits", "public-portraits", "gallery"].some((kind) =>
           (event.target as HTMLImageElement).src.startsWith(
             `${window.location.origin}/resources/${kind}/`,
           ),

@@ -242,4 +242,12 @@ test("the e2e REST fixture follows the backend API contract", async (t) => {
   await call("GET", `/api/v1/conversations/${conversation.id}/summary`);
   await call("GET", `/api/v1/characters/${character.id}/portraits`);
   await call("GET", "/api/v1/gallery");
+
+  await call("PUT", `/api/v1/characters/${character.id}/publication`);
+  const discover = await call("GET", "/api/v1/public-characters");
+  assert.equal(discover.items[0].id, character.id);
+  const shared = await call("GET", `/api/v1/public-characters/${character.id}`);
+  assert.equal(shared.lore.length, 1);
+  await call("POST", `/api/v1/public-characters/${character.id}/copies`);
+  await call("DELETE", `/api/v1/characters/${character.id}/publication`);
 });

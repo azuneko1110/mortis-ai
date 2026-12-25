@@ -50,7 +50,15 @@ export type Mutation =
       expectedUpdatedAt: string;
     }
   | { operation: "character.reset"; id: string; versions: Versions }
-  | { operation: "character.delete"; id: string }
+  | {
+      operation:
+        | "character.delete"
+        | "character.publish"
+        | "character.unpublish"
+        | "publicCharacter.copy"
+        | "publicCharacter.takeDown";
+      id: string;
+    }
   | {
       operation: "conversation.create";
       title: string;

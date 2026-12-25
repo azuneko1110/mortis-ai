@@ -6,6 +6,7 @@ import { Link, NavLink } from "react-router";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { ConversationList } from "~/features/conversations/components/ConversationList";
 import {
+  Globe,
   Images,
   UserRoundPlus,
   Settings,
@@ -53,6 +54,14 @@ export function AppSidebar({
       >
         <UsersRound size={17} aria-hidden="true" />
         {t("characters.navigation")}
+      </NavLink>
+      <NavLink
+        to="/discover"
+        onClick={onNavigate}
+        className="sidebar-action mt-1"
+      >
+        <Globe size={17} aria-hidden="true" />
+        {t("publicCharacters.navigation")}
       </NavLink>
       <NavLink
         to="/gallery"

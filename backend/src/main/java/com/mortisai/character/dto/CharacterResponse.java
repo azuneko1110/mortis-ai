@@ -17,7 +17,9 @@ public record CharacterResponse(
         com.mortisai.character.ExpressionStyle expressionStyle,
         com.mortisai.character.ResponseLength responseLength,
         boolean internalMonologueEnabled,
-        java.util.List<com.mortisai.character.ExampleDialogue> exampleDialogues) {
+        java.util.List<com.mortisai.character.ExampleDialogue> exampleDialogues,
+        Instant publishedAt,
+        String copiedFromAuthor) {
     public CharacterResponse(
             UUID id,
             String name,
@@ -41,7 +43,9 @@ public record CharacterResponse(
                 com.mortisai.character.ExpressionStyle.DIALOGUE,
                 com.mortisai.character.ResponseLength.MEDIUM,
                 false,
-                java.util.List.of());
+                java.util.List.of(),
+                null,
+                null);
     }
 
     public static CharacterResponse from(Character character) {
@@ -58,6 +62,8 @@ public record CharacterResponse(
                 character.getExpressionStyle(),
                 character.getResponseLength(),
                 character.isInternalMonologueEnabled(),
-                character.getExampleDialogues());
+                character.getExampleDialogues(),
+                character.getPublishedAt(),
+                character.getCopiedFromAuthor());
     }
 }
