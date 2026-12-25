@@ -6,31 +6,14 @@ import { Link, NavLink, useLocation } from "react-router";
 import { onCharacterPage } from "~/features/public-characters/model";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { ConversationList } from "~/features/conversations/components/ConversationList";
-import {
-  Images,
-  LogIn,
-  UserRoundPlus,
-  Settings,
-  UserRound,
-  UsersRound,
-} from "lucide-react";
+import { Images, UserRoundPlus, Settings, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useLogout } from "~/lib/auth/LogoutProvider";
-import { LogOut } from "lucide-react";
+import { AccountSection } from "./AccountSection";
 
-export function AppSidebar({
-  onNavigate,
-  user,
-}: {
-  onNavigate?: () => void;
-  user: AuthUser;
-}) {
+export function AppSidebar({ user }: { user: AuthUser }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const manager = useConversations();
-  const logout = useLogout();
-  // A guest who logs out could never return, so only signing in is offered.
-  const guest = user.role === "GUEST";
   const createCharacterLink = useRef<HTMLAnchorElement>(null);
   return (
     <nav
@@ -40,31 +23,22 @@ export function AppSidebar({
       <Link
         to="/characters/new"
         ref={createCharacterLink}
-        onClick={onNavigate}
         className="sidebar-action font-medium"
       >
         <UserRoundPlus size={17} aria-hidden="true" />
         {t("sidebar.createCharacter")}
       </Link>
       <ApiFeedback error={manager.error} />
-      <ChatSearchDialog
-        conversationId={manager.activeConversationId}
-        onNavigate={onNavigate}
-      />
+      <ChatSearchDialog conversationId={manager.activeConversationId} />
       <Link
         to="/characters"
-        onClick={onNavigate}
         aria-current={onCharacterPage(pathname) ? "page" : undefined}
         className="sidebar-action mt-1"
       >
         <UsersRound size={17} aria-hidden="true" />
         {t("characters.navigation")}
       </Link>
-      <NavLink
-        to="/gallery"
-        onClick={onNavigate}
-        className="sidebar-action mt-1"
-      >
+      <NavLink to="/gallery" className="sidebar-action mt-1">
         <Images size={17} aria-hidden="true" />
         {t("gallery.navigation")}
       </NavLink>
@@ -73,71 +47,18 @@ export function AppSidebar({
           {t("sidebar.recent")}
         </h2>
         <ConversationList
-          onNavigate={onNavigate}
           onFallbackFocus={() => createCharacterLink.current?.focus()}
         />
       </div>
       <div className="mt-6 shrink-0">
         <NavLink
           to="/settings"
-          onClick={onNavigate}
           className="mb-2 flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm text-muted hover:bg-hover aria-[current=page]:bg-active aria-[current=page]:text-ink"
         >
           <Settings size={17} aria-hidden="true" />
           {t("sidebar.settings")}
         </NavLink>
-        {guest && (
-          <div className="px-2 text-sm">
-            <p className="text-ink">{t("guest.label")}</p>
-            <p className="mt-1 text-xs leading-5 text-muted">
-              {t("guest.dataNotice")}
-            </p>
-            <Link
-              to="/login"
-              onClick={onNavigate}
-              className="secondary-button mt-3 w-full gap-2"
-            >
-              <LogIn size={16} aria-hidden="true" />
-              {t("auth.login")}
-            </Link>
-          </div>
-        )}
-        <div
-          hidden={guest}
-          className="flex w-full min-w-0 items-center gap-3 rounded-control p-2 text-left [&[hidden]]:hidden"
-          aria-label={t("auth.account")}
-        >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-control text-muted">
-            <UserRound size={17} aria-hidden="true" />
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm text-ink">
-              {user.displayName || user.email}
-            </span>
-            <span className="mt-0.5 block text-xs text-muted">
-              {t("auth.signedIn")}
-            </span>
-          </span>
-        </div>
-        {logout && !guest && (
-          <>
-            <button
-              type="button"
-              className="sidebar-action mt-1"
-              disabled={logout.busy || !logout.ready}
-              aria-busy={logout.busy}
-              onClick={() => void logout.logout()}
-            >
-              <LogOut size={17} aria-hidden="true" />
-              {t(logout.busy ? "auth.loggingOut" : "auth.logout")}
-            </button>
-            {logout.error && (
-              <p role="alert" className="mt-2 px-3 text-sm text-ink">
-                {t(`auth.logoutErrors.${logout.error}`)}
-              </p>
-            )}
-          </>
-        )}
+        <AccountSection user={user} />
         <p className="mt-4 px-2 text-[11px] text-muted">
           {t("sidebar.footer")}
         </p>

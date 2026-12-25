@@ -31,9 +31,7 @@ async function seed(page: Page, title: string, count = 1) {
   return { c, rows };
 }
 async function openSearch(page: Page) {
-  await navigation(page)
-    .getByRole("button", { name: "Search chats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Search chats", exact: true }).click();
   return page.getByRole("dialog", { name: "Search chats", exact: true });
 }
 test("search jumps to an unloaded historical message, survives refresh and preserves paging", async ({
@@ -185,11 +183,7 @@ test("conversation menus download complete Markdown and JSON, show errors and su
   );
   await setLanguage(page, "zh-CN");
   await page.setViewportSize({ width: 390, height: 844 });
-  const menu = page.getByRole("button", {
-    name: "打开导航",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
+  await page.goto("/chats");
   await page.getByRole("button", { name: "搜索聊天", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "搜索聊天" })).toBeVisible();
   expect(
@@ -207,10 +201,9 @@ for (const appearance of ["light", "dark"] as const) {
     await seed(page, "Keyboard search");
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.goto("/");
-      if (width === 390)
-        await page.getByRole("button", { name: "Open navigation" }).click();
-      const trigger = navigation(page).getByRole("button", {
+      await page.goto(width === 390 ? "/chats" : "/");
+      const area = width === 390 ? page.getByRole("main") : navigation(page);
+      const trigger = area.getByRole("button", {
         name: "Search chats",
         exact: true,
       });

@@ -4,11 +4,13 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "~/components/common/LanguageSwitcher";
 import { ChangePassword } from "~/features/account/ChangePassword";
-import { useIsGuest } from "~/lib/auth/account";
+import { AccountSection } from "~/components/layout/AccountSection";
+import { useAccount } from "~/lib/auth/account";
 import { ChatStyleSwitcher } from "~/components/common/ChatStyleSwitcher";
 export default function Settings() {
   const { t } = useTranslation();
-  const guest = useIsGuest();
+  const account = useAccount();
+  const guest = account?.role === "GUEST";
   const heading = useRef<HTMLHeadingElement>(null);
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -31,6 +33,11 @@ export default function Settings() {
         >
           {t("sidebar.settings")}
         </h1>
+        {account && (
+          <div className="mb-6 rounded-panel border border-line p-2 py-3 md:hidden">
+            <AccountSection user={account} />
+          </div>
+        )}
         <h2 className="border-b border-line pb-3 text-sm font-semibold">
           {t("settings.general")}
         </h2>

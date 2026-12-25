@@ -1,5 +1,6 @@
 import type { PortraitAvatar } from "../../portraits/model";
-import { memo, useMemo, useSyncExternalStore } from "react";
+import { memo, useMemo } from "react";
+import { useHydrated } from "~/lib/useHydrated";
 import { ExpressionRenderer } from "../expression/ExpressionRenderer";
 import { displaySegments } from "../expression/presentation";
 import { readLegacyMessage } from "../expression/blocks";
@@ -10,10 +11,6 @@ import type { AvatarPreset } from "../../characters/types/character";
 import { useChatStyle } from "../style/ChatStyleProvider";
 import { StageNameplate } from "./StagePortrait";
 import { imageUrl } from "../images";
-
-const subscribe = () => () => {};
-const clientSnapshot = () => true;
-const serverSnapshot = () => false;
 
 // Memoized: while a reply streams, only the streaming bubble should re-render.
 export const ChatMessage = memo(function ChatMessage({
@@ -34,11 +31,7 @@ export const ChatMessage = memo(function ChatMessage({
   const { t, i18n } = useTranslation();
   const stage = useChatStyle().style === "VISUAL_NOVEL";
   // SSR and initial hydration agree; subsequent renders preserve local time.
-  const hydrated = useSyncExternalStore(
-    subscribe,
-    clientSnapshot,
-    serverSnapshot,
-  );
+  const hydrated = useHydrated();
   const isUser = message.role === "user";
   const characterLayout = message.presentation
     ? message.presentation.mode === "character"

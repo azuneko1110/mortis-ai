@@ -164,12 +164,16 @@ export async function setLanguage(
   language: "en" | "zh-CN" | "AUTO",
 ) {
   const previous = page.url();
+  let steps = 1;
   if (new URL(previous).pathname !== "/settings") {
     const settings = page.getByRole("link", { name: /^(Settings|设置)$/ });
-    if (!(await settings.isVisible()))
-      await page
-        .getByRole("button", { name: /^(Open navigation|打开导航)$/ })
-        .click();
+    // Phones show Settings only on the main pages: follow the back links there.
+    while (!(await settings.isVisible())) {
+      const { pathname } = new URL(page.url());
+      await page.locator("header a").first().click();
+      await expect(page).not.toHaveURL((url) => url.pathname === pathname);
+      steps++;
+    }
     await settings.click();
   }
   await page
@@ -184,7 +188,7 @@ export async function setLanguage(
   if (language !== "AUTO")
     await expect(page.locator("html")).toHaveAttribute("lang", language);
   if (new URL(previous).pathname !== "/settings") {
-    await page.goBack();
+    while (steps--) await page.goBack();
     await expect(page).toHaveURL(previous);
   }
 }

@@ -60,7 +60,7 @@ export function CharacterDetailView({
         <div className="mx-auto w-full max-w-[1280px]">
           <Link
             to="/characters"
-            className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-control text-sm text-muted hover:text-ink"
+            className="mb-5 inline-flex max-md:hidden min-h-11 items-center gap-2 rounded-control text-sm text-muted hover:text-ink"
           >
             <ArrowLeft size={18} aria-hidden="true" />
             {t("characters.backToLibrary")}

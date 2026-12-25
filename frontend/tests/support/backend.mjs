@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
 let imagesEnabled = true;
 let guestAccess = false;
-const guestLimit = 10;
+let guestLimit = 10;
 // Newest first: { owner, bytes, image }.
 const galleryImages = [];
 let galleryClock = Date.parse("2026-11-01T00:00:00Z");
@@ -203,6 +203,7 @@ createServer(async (req, res) => {
     }
     if (path === "/__guest-access" && req.method === "POST") {
       guestAccess = body.enabled;
+      guestLimit = body.limit ?? 10;
       return reply(200, {});
     }
     if (path === "/__fault" && req.method === "POST") {

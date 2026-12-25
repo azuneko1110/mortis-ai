@@ -160,7 +160,7 @@ export function ChatInput({
             }
           : undefined
       }
-      className="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pt-2 sm:px-8 sm:pb-6"
+      className="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))] pt-2 sm:px-8 sm:pb-6"
     >
       {confessMode && (
         <p
@@ -233,7 +233,7 @@ export function ChatInput({
                 ? t("chat.confession.cooldown", { time: cooldownEnds })
                 : undefined
             }
-            className={`flex size-9 shrink-0 items-center justify-center rounded-round hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${confessMode ? "bg-active text-brand-primary" : "text-muted"}`}
+            className={`relative flex size-9 shrink-0 items-center justify-center rounded-round before:absolute before:-inset-1 before:content-[''] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${confessMode ? "bg-active text-brand-primary" : "text-muted"}`}
           >
             <Heart
               size={18}
@@ -315,7 +315,7 @@ export function ChatInput({
               onClick={() => fileInput.current?.click()}
               aria-label={t("chat.images.attach")}
               title={t("chat.images.attach")}
-              className="flex size-9 shrink-0 items-center justify-center rounded-round text-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+              className="relative flex size-9 shrink-0 items-center justify-center rounded-round before:absolute before:-inset-1 before:content-[''] text-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ImagePlus size={18} aria-hidden="true" />
             </button>

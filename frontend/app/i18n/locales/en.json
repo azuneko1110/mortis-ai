@@ -11,10 +11,10 @@
     "auto": "Auto (System)"
   },
   "header": {
-    "openSidebar": "Open navigation",
-    "closeSidebar": "Close navigation",
     "collapseSidebar": "Collapse sidebar",
-    "expandSidebar": "Expand sidebar"
+    "expandSidebar": "Expand sidebar",
+    "back": "Back",
+    "backToChats": "Back to Chats"
   },
   "sidebar": {
     "navigation": "Main navigation",
@@ -72,6 +72,12 @@
       "size": "Images must be 5 MB or smaller after resizing.",
       "failed": "The image could not be uploaded. Try another image.",
       "confession": "Images cannot be sent with a confession."
+    },
+    "starters": {
+      "label": "Conversation starters",
+      "greeting": "Hi, how was your day?",
+      "introduction": "Could you introduce yourself?",
+      "story": "Tell me what has been going on lately."
     }
   },
   "errors": {
@@ -82,6 +88,8 @@
     "home": "Back to home"
   },
   "conversations": {
+    "navigation": "Chats",
+    "findCharacter": "Choose a character to chat with",
     "loadMore": "Load more conversations",
     "empty": "No conversations yet.",
     "loading": "Loading conversations…",
@@ -101,7 +109,7 @@
     "library": "Character Library",
     "mine": "My Characters",
     "lists": "Character lists",
-    "libraryDescription": "Create companions for your conversations. Characters are saved to your local backend.",
+    "libraryDescription": "Create companions for your conversations.",
     "create": "Create Character",
     "edit": "Edit Character",
     "delete": "Delete Character",
@@ -832,6 +840,7 @@
     "discoverIntro": "Pick a character and start chatting. No account needed.",
     "noPortraits": "Guests cannot upload images. Sign in to add portraits to your characters.",
     "signInWarning": "You are using a guest session. Its characters and conversations do not move to your account and cannot be recovered after you sign in.",
-    "browse": "Chat with characters without signing in"
+    "browse": "Chat with characters without signing in",
+    "signInForMore": "Sign in to keep chatting"
   }
 }

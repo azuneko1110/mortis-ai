@@ -176,7 +176,7 @@ export function CharacterStateDashboard({
           <header>
             <Link
               to={`/characters/${state.characterId}`}
-              className="mb-3 inline-flex min-h-11 items-center gap-2 rounded-button-md text-sm text-muted hover:text-ink"
+              className="mb-3 inline-flex max-md:hidden min-h-11 items-center gap-2 rounded-button-md text-sm text-muted hover:text-ink"
             >
               <ArrowLeft size={18} aria-hidden="true" />
               {t("characterState.back")}

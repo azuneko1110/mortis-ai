@@ -288,7 +288,7 @@ Documents are private/no-store and vary on Cookie/Accept-Language.
 
 Follow [THEME.md](THEME.md) for tokens, native selects, component styling, responsive
 layout and accessibility. Native dialogs/disclosures, visible focus, translated
-accessible labels, focus restoration, motion preferences and mobile drawer behavior
+accessible labels, focus restoration, motion preferences and mobile navigation behavior
 remain required. Automated keyboard tests complement manual screen-reader/IME review.
 
 ## Legacy import and compatibility

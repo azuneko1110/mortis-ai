@@ -429,7 +429,10 @@ test("Chinese forms and library preserve all user-created content", async ({
   await expect(
     page.getByRole("heading", { name: "角色库", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "创建角色", exact: true }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "创建角色", exact: true })
+    .click();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("此项为必填项。");
   await page.getByRole("textbox", { name: /角色名称/ }).fill("Luna / 星光");
@@ -796,16 +799,13 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 test.describe("mobile character library", () => {
   test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
-  test("drawer navigation, responsive cards, and creation use the existing shell", async ({
+  test("bottom navigation, responsive cards, and creation use the existing shell", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+    await page.goto("/settings");
     await navigation(page)
       .getByRole("link", { name: "Characters", exact: true })
       .click();
-    await expect(
-      page.getByRole("dialog", { name: "Main navigation", exact: true }),
-    ).not.toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Character Library", exact: true }),
     ).toBeVisible();

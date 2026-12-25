@@ -25,14 +25,11 @@ for (const [width, language] of [
     await page.setViewportSize({ width, height: 844 });
     const chinese = language === "zh-CN";
     async function openEditor() {
-      if (width === 320)
-        await page
-          .getByRole("button", { name: "打开导航", exact: true })
-          .click();
+      // Phones have no sidebar; the library itself offers the link.
       await page
-        .getByRole("navigation")
+        .getByRole(width === 320 ? "main" : "navigation")
         .getByRole("link", {
-          name: chinese ? "新建角色" : "Create Character",
+          name: chinese ? "创建角色" : "Create Character",
           exact: true,
         })
         .click();

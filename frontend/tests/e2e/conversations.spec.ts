@@ -203,23 +203,9 @@ for (const theme of ["light", "dark"] as const) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    const openNavigation = header.getByRole("button", {
-      name: "Open navigation",
-      exact: true,
-    });
-    await openNavigation.press("Enter");
-    const drawer = page.getByRole("dialog", {
-      name: "Main navigation",
-      exact: true,
-    });
     await expect(
-      navigation(page).getByRole("link", { name: "Settings", exact: true }),
-    ).toBeVisible();
-    await drawer
-      .getByRole("button", { name: "Close navigation", exact: true })
-      .press("Enter");
-    await expect(drawer).not.toBeVisible();
-    await expect(openNavigation).toBeFocused();
+      header.getByRole("link", { name: "Back to Chats", exact: true }),
+    ).toBeInViewport();
     await menu.focus();
     await menu.press("Enter");
     const remove = header.getByRole("button", { name: "Delete", exact: true });
