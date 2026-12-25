@@ -1,4 +1,4 @@
-import { protectedLoader } from "~/lib/auth/guard.server";
+import { protectedLoader, visitorLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { Outlet, useNavigation, useRevalidator } from "react-router";
 import { useEffect } from "react";
@@ -9,6 +9,7 @@ import { LogoutProvider } from "~/lib/auth/LogoutProvider";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/app-layout";
 import { AppLayout } from "~/components/layout/AppLayout";
+import { VisitorLayout } from "~/components/layout/VisitorLayout";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { CharacterProvider } from "~/features/characters/CharacterProvider";
 import { ChatWindowProvider } from "~/features/chat/ChatWindowProvider";
@@ -16,7 +17,8 @@ import { ConversationProvider } from "~/features/conversations/ConversationProvi
 import { cards, chats } from "~/lib/api/navigation";
 import { isId } from "~/lib/api/models";
 import type { ShouldRevalidateFunction } from "react-router";
-import { safeError } from "~/lib/api/client.server";
+import { safeError, type ApiClient } from "~/lib/api/client.server";
+import type { AuthUser } from "~/lib/auth/resources.server";
 import type { UiError } from "~/lib/api/types";
 
 // Deep links to a character outside the first page need that specific card.
@@ -36,50 +38,69 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
     nextUrl.pathname.startsWith("/characters/"));
 
 export async function loader({ request }: Route.LoaderArgs) {
-  return protectedLoader(request, async (client, account) => {
-    try {
-      const url = new URL(request.url);
-      const conversationId = url.searchParams.get("conversation");
-      const characterId = url.pathname.split("/")[2];
-      const chatQuery = isId(conversationId)
-        ? "?conversationId=" + conversationId
-        : "";
-      const cardQuery =
-        url.pathname.startsWith("/characters/") && isId(characterId)
-          ? "?characterId=" + characterId
-          : chatQuery;
-      const [characters, conversations] = await Promise.all([
-        client.request("/api/v1/navigation/characters" + cardQuery, cards, {
-          signal: request.signal,
-        }),
-        client.request("/api/v1/navigation/conversations" + chatQuery, chats, {
-          signal: request.signal,
-        }),
-      ]);
-      return {
-        user: account,
-        characters,
-        conversations,
-        error: null as UiError | null,
-      };
-    } catch (error) {
-      return {
-        user: account,
-        characters: { items: [], focused: null, nextCursor: null },
-        conversations: {
-          items: [],
-          focused: null,
-          nextCursor: null,
-          imagesEnabled: false,
-        },
-        error: safeError(error),
-      };
-    }
-  });
+  const load = (client: ApiClient, account: AuthUser) =>
+    loadWorkspace(request, client, account);
+  // The gallery is open to everyone; every other page requires an account.
+  return new URL(request.url).pathname === "/gallery"
+    ? visitorLoader(request, (client, account) =>
+        account ? load(client, account) : null,
+      )
+    : protectedLoader(request, load);
+}
+
+async function loadWorkspace(
+  request: Request,
+  client: ApiClient,
+  account: AuthUser,
+) {
+  try {
+    const url = new URL(request.url);
+    const conversationId = url.searchParams.get("conversation");
+    const characterId = url.pathname.split("/")[2];
+    const chatQuery = isId(conversationId)
+      ? "?conversationId=" + conversationId
+      : "";
+    const cardQuery =
+      url.pathname.startsWith("/characters/") && isId(characterId)
+        ? "?characterId=" + characterId
+        : chatQuery;
+    const [characters, conversations] = await Promise.all([
+      client.request("/api/v1/navigation/characters" + cardQuery, cards, {
+        signal: request.signal,
+      }),
+      client.request("/api/v1/navigation/conversations" + chatQuery, chats, {
+        signal: request.signal,
+      }),
+    ]);
+    return {
+      user: account,
+      characters,
+      conversations,
+      error: null as UiError | null,
+    };
+  } catch (error) {
+    return {
+      user: account,
+      characters: { items: [], focused: null, nextCursor: null },
+      conversations: {
+        items: [],
+        focused: null,
+        nextCursor: null,
+        imagesEnabled: false,
+      },
+      error: safeError(error),
+    };
+  }
 }
 export default function ApplicationLayout({
   loaderData,
 }: Route.ComponentProps) {
+  if (!loaderData)
+    return (
+      <VisitorLayout>
+        <Outlet />
+      </VisitorLayout>
+    );
   return (
     <ProtectedSession key={loaderData.user.id}>
       <AuthenticatedApplication loaderData={loaderData} />
@@ -89,7 +110,7 @@ export default function ApplicationLayout({
 function AuthenticatedApplication({
   loaderData,
 }: {
-  loaderData: Route.ComponentProps["loaderData"];
+  loaderData: NonNullable<Route.ComponentProps["loaderData"]>;
 }) {
   const navigation = useNavigation();
   const revalidator = useRevalidator();

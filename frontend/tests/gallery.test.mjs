@@ -20,6 +20,7 @@ const image = (n) => ({
   width: 20,
   height: 30,
   createdAt: new Date(Date.UTC(2026, 0, 1) + n * 1000).toISOString(),
+  canDelete: true,
 });
 const range = (from, to) =>
   Array.from({ length: from - to + 1 }, (_, i) => image(from - i));
@@ -91,6 +92,7 @@ test("gallery pages reject malformed images", () => {
     { id: "../x" },
     { width: 0 },
     { contentType: "image/svg+xml" },
+    { canDelete: undefined },
   ])
     assert.throws(() =>
       galleryPage({ ...page, items: [{ ...image(1), ...change }] }),
@@ -145,6 +147,32 @@ test("oversized uploads stop before the backend and a full gallery is distinct",
       const full = await galleryCollection(upload(new File(["x"], "a.png")));
       assert.equal(full.init.status, 409);
       assert.equal(full.data.error.kind, "galleryFull");
+    },
+  );
+});
+
+test("visitors read images but cannot change the gallery", async () => {
+  const calls = [];
+  await mock(
+    async (url, options) => {
+      calls.push(`${options.method} ${url.pathname}`);
+      return url.pathname === "/api/auth/me"
+        ? Response.json({ code: "unauthenticated" }, { status: 401 })
+        : new Response("bytes", { headers: { "Content-Type": "image/png" } });
+    },
+    async () => {
+      const url = `https://mortis.example/resources/gallery/${id(1)}`;
+      const read = await galleryResource(new Request(url), id(1));
+      assert.equal(read.status, 200);
+      const remove = await galleryResource(
+        new Request(url, { method: "DELETE", headers }),
+        id(1),
+      );
+      assert.equal(remove.init.status, 401);
+      assert.deepEqual(calls, [
+        `GET /api/v1/gallery/${id(1)}`,
+        "GET /api/auth/me",
+      ]);
     },
   );
 });

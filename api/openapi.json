@@ -614,6 +614,9 @@
       },
       "GalleryImage" : {
         "properties" : {
+          "canDelete" : {
+            "type" : "boolean"
+          },
           "contentType" : {
             "type" : "string"
           },
@@ -634,7 +637,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "contentType", "createdAt", "height", "id", "width" ],
+        "required" : [ "canDelete", "contentType", "createdAt", "height", "id", "width" ],
         "type" : "object"
       },
       "GalleryStore.Page" : {

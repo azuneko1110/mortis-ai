@@ -188,3 +188,41 @@ test("phones show two columns without horizontal scrolling", async ({
     ),
   ).toBe(true);
 });
+
+test("visitors browse the gallery without an account", async ({
+  page,
+  browser,
+}) => {
+  await openGallery(page, [file("a.png"), file("b.png")]);
+  await expect(page.getByText("Everyone can see these images")).toBeVisible();
+  const context = await browser.newContext({ locale: "en-US" });
+  try {
+    const visitor = await context.newPage();
+    await visitor.goto(new URL("/login", page.url()).href);
+    await visitor
+      .getByRole("link", { name: "Browse the gallery without signing in" })
+      .click();
+    await expect(thumbnails(visitor)).toHaveCount(2);
+    await expect(visitor.getByRole("button", { name: "Upload" })).toHaveCount(
+      0,
+    );
+    await expect(visitor.getByTestId("gallery-input")).toHaveCount(0);
+    await expect(visitor.getByRole("navigation")).toHaveCount(0);
+    await thumbnails(visitor).first().click();
+    await expect(viewer(visitor)).toContainText("1 / 2");
+    const picture = viewer(visitor).getByRole("img");
+    await expect
+      .poll(() =>
+        picture.evaluate((element: HTMLImageElement) => element.naturalWidth),
+      )
+      .toBe(600);
+    await expect(button(visitor, "Delete image")).toHaveCount(0);
+    await button(visitor, "Close viewer").click();
+    await visitor.getByRole("link", { name: "Sign in", exact: true }).click();
+    await expect(visitor).toHaveURL(/\/login\?returnTo=%2Fgallery$/);
+    await visitor.goto(new URL("/characters", page.url()).href);
+    await expect(visitor).toHaveURL(/\/login\?returnTo=%2Fcharacters$/);
+  } finally {
+    await context.close();
+  }
+});

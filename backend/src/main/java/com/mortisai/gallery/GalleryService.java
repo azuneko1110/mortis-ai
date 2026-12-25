@@ -42,12 +42,13 @@ public class GalleryService {
 
     /** {@code bytes} is null when the caller already holds this version. */
     public Content content(UUID id, boolean thumbnail, String match) {
-        var row = store.find(id); // Includes the owner check before conditional responses.
+        var row = store.find(id); // A deleted image is gone even for conditional requests.
         String etag = "\"" + id + (thumbnail ? "-thumbnail" : "") + "\"";
         String type = thumbnail ? row.thumbnailType() : row.image().contentType();
         if (etag.equals(match)) return new Content(etag, type, null);
         byte[] bytes = storage.read(row.storageKey(), thumbnail ? row.thumbnailSize() : row.fileSize(), thumbnail);
         if (bytes == null) throw new ResourceNotFoundException("Image");
-        return new Content(etag, type, bytes);
+        // Images uploaded while the gallery was private still have their metadata on disk.
+        return new Content(etag, type, thumbnail ? bytes : ImageMetadata.strip(bytes));
     }
 }

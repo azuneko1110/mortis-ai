@@ -337,6 +337,20 @@ class SecurityIT {
     }
 
     @Test
+    void visitorsReadTheGalleryWithoutASessionButCannotChangeIt() throws Exception {
+        var visitor = new Client();
+        var page = visitor.call("GET", "/api/v1/gallery", null, false);
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.headers().firstValue("Set-Cookie")).isEmpty();
+        String image = "/api/v1/gallery/" + UUID.randomUUID();
+        assertThat(visitor.call("GET", image, null, false).statusCode()).isEqualTo(404);
+        visitor.csrf();
+        assertThat(visitor.call("DELETE", image, null, true).statusCode()).isEqualTo(401);
+        assertThat(visitor.call("POST", "/api/v1/gallery", null, true).statusCode())
+                .isEqualTo(401);
+    }
+
+    @Test
     void membersCanManageTheirCharactersButNeitherRoleBypassesOwnership() throws Exception {
         var member = member();
         var admin = admin();

@@ -9,9 +9,20 @@ import { user, type AuthUser } from "./resources.server.ts";
 import { safeReturnTo } from "./return-to.ts";
 
 /** Each loader owns its check and transport, including parallel child loaders. */
-export async function protectedLoader<T>(
+export function protectedLoader<T>(
   request: Request,
   load: (client: ApiClient, account: AuthUser) => T | Promise<T>,
+) {
+  return visitorLoader(request, (client, account) => {
+    if (!account) throw new ApiAuthError("unauthenticated", 401);
+    return load(client, account);
+  });
+}
+
+/** For pages open to everyone: visitors who are not signed in load with a null account. */
+export async function visitorLoader<T>(
+  request: Request,
+  load: (client: ApiClient, account: AuthUser | null) => T | Promise<T>,
 ) {
   const transport = createApiClient(request);
   const tasks: Promise<unknown>[] = [];
@@ -32,12 +43,14 @@ export async function protectedLoader<T>(
   let result: T;
   let failure: unknown;
   try {
-    const account = await client.request("/api/auth/me", user, {
-      expectedStatus: 200,
-    });
-    if (account.status !== "ACTIVE")
-      throw new ApiAuthError("unauthenticated", 401);
-    result = await load(client, account);
+    // Not tracked in failures: whether a missing session matters is up to load.
+    const account = await transport
+      .request("/api/auth/me", user, { expectedStatus: 200 })
+      .catch((error: unknown) => {
+        if (error instanceof ApiAuthError && error.status === 401) return null;
+        throw error;
+      });
+    result = await load(client, account?.status === "ACTIVE" ? account : null);
   } catch (error) {
     failure = error;
   }

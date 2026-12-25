@@ -9,11 +9,15 @@ import {
 import type { UiError } from "../api/types";
 import { user } from "./resources.server.ts";
 
-/** Resource/action boundary. Authentication failures are JSON/data, never redirects. */
+/**
+ * Resource/action boundary. Authentication failures are JSON/data, never redirects.
+ * With `visitors`, the account check is left to the backend endpoint, which must be open to everyone.
+ */
 export async function featureRoute<T, E>(
   request: Request,
   run: (client: ApiClient, csrf: (token: unknown) => void) => Promise<T>,
   failure: (error: UiError) => E,
+  { visitors = false } = {},
 ) {
   const transport = createApiClient(request);
   let token = request.headers.get("X-CSRF-TOKEN") ?? undefined;
@@ -52,11 +56,13 @@ export async function featureRoute<T, E>(
   let value: T | E;
   let error: unknown;
   try {
-    const account = await client.request("/api/auth/me", user, {
-      expectedStatus: 200,
-    });
-    if (account.status !== "ACTIVE")
-      throw new ApiAuthError("unauthenticated", 401);
+    if (!visitors) {
+      const account = await client.request("/api/auth/me", user, {
+        expectedStatus: 200,
+      });
+      if (account.status !== "ACTIVE")
+        throw new ApiAuthError("unauthenticated", 401);
+    }
     value = await run(client, (submitted) => {
       if (!token && typeof submitted === "string") token = submitted;
     });

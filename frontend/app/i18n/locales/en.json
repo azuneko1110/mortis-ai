@@ -256,7 +256,7 @@
     "forbidden": "You do not have permission to perform this action.",
     "csrfInvalid": "The security token is invalid or expired. Reload the page before trying again.",
     "imagesDisabled": "Sending images is turned off because the configured model cannot read them.",
-    "galleryFull": "The gallery is full. Delete some images first."
+    "galleryFull": "Your gallery space is full. Delete some of your images first."
   },
   "legacyImport": {
     "title": "Import legacy browser data",
@@ -643,6 +643,7 @@
   },
   "auth": {
     "login": "Sign in",
+    "browseGallery": "Browse the gallery without signing in",
     "welcomeBack": "Welcome back",
     "subtitle": "Continue your story.",
     "email": "Email",
@@ -756,7 +757,9 @@
     "uploading": "Uploading {{current}} of {{total}}…",
     "loadMore": "Load more images",
     "empty": "No images yet",
-    "emptyDescription": "Upload PNG, JPEG or WebP images, up to 10 MB each. Only you can see them.",
+    "emptyDescription": "Upload PNG, JPEG or WebP images, up to 10 MB each. Everyone can see them.",
+    "emptyVisitor": "Images will appear here once they are uploaded.",
+    "publicNotice": "Everyone can see these images, even without signing in",
     "open": "Open image {{index}}",
     "viewer": "Image viewer",
     "image": "Full-size image",
@@ -774,7 +777,7 @@
     "problems": {
       "type": "{{name}}: choose a PNG, JPEG or WebP image.",
       "size": "{{name}}: images must be 10 MB or smaller.",
-      "full": "{{name}}: the gallery is full. Delete some images first.",
+      "full": "{{name}}: your gallery space is full. Delete some of your images first.",
       "failed": "{{name}}: upload failed. Use a static image no larger than 4096 × 4096 pixels, then try again."
     }
   },

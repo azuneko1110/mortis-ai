@@ -144,6 +144,9 @@ public class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/auth/login")
                         .permitAll()
+                        .requestMatchers(
+                                org.springframework.http.HttpMethod.GET, "/api/v1/gallery", "/api/v1/gallery/*")
+                        .permitAll()
                         .requestMatchers("/api/admin/**", "/api/v1/portraits/cleanup")
                         .hasRole("ADMIN")
                         .requestMatchers("/api/auth/me", "/api/auth/logout", "/api/auth/password", "/api/v1/**")

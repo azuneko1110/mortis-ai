@@ -256,7 +256,7 @@
     "forbidden": "你没有执行此操作的权限。",
     "csrfInvalid": "安全令牌无效或已过期。请刷新页面后重试。",
     "imagesDisabled": "当前配置的模型无法识别图片，已关闭发送图片。",
-    "galleryFull": "画廊空间已满，请先删除一些图片。"
+    "galleryFull": "你的画廊空间已满，请先删除一些自己的图片。"
   },
   "legacyImport": {
     "title": "导入旧版浏览器数据",
@@ -643,6 +643,7 @@
   },
   "auth": {
     "login": "登录",
+    "browseGallery": "无需登录，浏览画廊",
     "welcomeBack": "欢迎回来",
     "subtitle": "继续你的故事。",
     "email": "电子邮箱",
@@ -756,7 +757,9 @@
     "uploading": "正在上传第 {{current}} / {{total}} 张…",
     "loadMore": "加载更多图片",
     "empty": "还没有图片",
-    "emptyDescription": "可上传 PNG、JPEG 或 WebP 图片，每张不超过 10 MB。只有你能看到。",
+    "emptyDescription": "可上传 PNG、JPEG 或 WebP 图片，每张不超过 10 MB。所有人都能看到。",
+    "emptyVisitor": "有人上传后，图片会显示在这里。",
+    "publicNotice": "所有人无需登录即可看到这些图片",
     "open": "查看第 {{index}} 张图片",
     "viewer": "图片查看器",
     "image": "原尺寸图片",
@@ -774,7 +777,7 @@
     "problems": {
       "type": "{{name}}：请选择 PNG、JPEG 或 WebP 图片。",
       "size": "{{name}}：图片不能超过 10 MB。",
-      "full": "{{name}}：画廊空间已满，请先删除一些图片。",
+      "full": "{{name}}：你的画廊空间已满，请先删除一些自己的图片。",
       "failed": "{{name}}：上传失败。请使用不超过 4096 × 4096 像素的静态图片重试。"
     }
   },

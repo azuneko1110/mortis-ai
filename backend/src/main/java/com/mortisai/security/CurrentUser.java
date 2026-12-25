@@ -2,6 +2,7 @@ package com.mortisai.security;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -12,6 +13,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 public final class CurrentUser {
     public record Identity(UUID id, String role, long version, String sessionId)
             implements Serializable, java.security.Principal {
+        public boolean admin() {
+            return "ADMIN".equals(role);
+        }
+
         public String getName() {
             return id.toString();
         }
@@ -29,6 +34,14 @@ public final class CurrentUser {
         if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof Identity identity))
             throw new InsufficientAuthenticationException("Authentication required.");
         return identity;
+    }
+
+    /** Empty for visitors who are not signed in; only endpoints open to them need this. */
+    public static Optional<Identity> optional() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof Identity identity
+                ? Optional.of(identity)
+                : Optional.empty();
     }
 
     public static UUID id() {
