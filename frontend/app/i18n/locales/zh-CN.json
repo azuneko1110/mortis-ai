@@ -244,6 +244,7 @@
     "refused": "AI 服务无法回复此请求。",
     "providerUnavailable": "AI 服务暂时不可用。后端可能仍在正常运行，请稍后重试。",
     "quotaExceeded": "AI 服务额度已耗尽。请检查 API 账户的账单和使用上限，然后重试。",
+    "dailyLimit": "今日消息额度已用完，将在 UTC 0 点（北京时间 8:00）重置。",
     "modelUnavailable": "此 API 账户无法使用配置的模型。请检查所选服务的模型设置和访问权限。",
     "permissionDenied": "AI 服务拒绝了此请求。请检查账户权限以及地区或组织限制。",
     "providerRequest": "AI 服务拒绝了生成请求。请检查后端模型配置及请求兼容性。",
@@ -619,6 +620,25 @@
     "chatStyles": {
       "CLASSIC": "经典",
       "VISUAL_NOVEL": "视觉小说"
+    },
+    "account": "账号",
+    "password": {
+      "title": "修改密码",
+      "description": "密码需为 15–1024 个字符。修改后，所有设备都需要重新登录。",
+      "current": "当前密码",
+      "next": "新密码",
+      "confirm": "确认新密码",
+      "save": "修改密码",
+      "saving": "正在修改…",
+      "errors": {
+        "invalid_current_password": "当前密码不正确。",
+        "invalid_new_password": "新密码需为 15–1024 个字符，且不能与当前密码相同。",
+        "mismatch": "两次输入的新密码不一致。",
+        "rate_limited": "尝试次数过多，请一分钟后再试。",
+        "csrf_invalid": "安全令牌已过期，请刷新页面后重试。",
+        "unauthenticated": "会话已过期，请重新登录。",
+        "backend_unavailable": "无法确认是否修改成功。请重试；如仍失败，请尝试用新密码登录。"
+      }
     }
   },
   "auth": {

@@ -28,7 +28,7 @@ SHARED_DAEMON = False
 STAGE = "preflight"
 PROJECT = "mortis-ai-production"
 # Highest Flyway version the drill accepts. Bump it, and the checks below, with every new migration.
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 28
 REQUIRED_INDEXES = ("messages_content_trgm_idx", "conversations_latest_character_idx",
                     "message_images_expiry_idx", "chat_image_cleanup_due_idx", "message_images_conversation_idx",
                     "gallery_images_owner_created_idx", "gallery_image_cleanup_due_idx")
@@ -38,7 +38,7 @@ GALLERY_QUERY = "SELECT storage_key, file_size, thumbnail_size FROM public.galle
 REQUIRED_TABLES = ("character_event_epochs", "character_progression_controls",
                    "character_turn_progression", "character_event_invitation_turns",
                    "character_romance_events", "message_images", "chat_image_cleanup",
-                   "gallery_images", "gallery_image_cleanup")
+                   "gallery_images", "gallery_image_cleanup", "daily_message_usage")
 # Dropped by V26 with the removed character event feature.
 RETIRED_TABLES = ("character_event_progress", "character_event_invitations", "character_event_scenes")
 REQUIRED_COLUMNS = (("characters", "example_dialogues"),
@@ -50,7 +50,7 @@ REQUIRED_COLUMNS = (("characters", "example_dialogues"),
                     ("character_romance_events", "outcome"), ("character_romance_events", "request_id"),
                     ("character_relationships", "romance_style"), ("message_images", "message_id"),
                     ("message_images", "storage_key"), ("gallery_images", "owner_id"),
-                    ("gallery_images", "storage_key"))
+                    ("gallery_images", "storage_key"), ("daily_message_usage", "message_count"))
 
 
 def require(condition):

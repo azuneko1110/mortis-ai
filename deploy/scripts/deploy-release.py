@@ -35,7 +35,7 @@ class ProductionTarget:
 
     compose_file = "compose.yaml"
     file_pins = (
-        (compose_file, "1b395fc6179b4c874c16c048306b0d34ffa3de15c1fe80c0755956921400e584"),
+        (compose_file, "9c1563f712ce7d75008dd8234075a7dc02e4a347955f2411add9bef5a28309ce"),
         ("Caddyfile", "cf4920f21398052dce579f378e4079a2656cd3ba2f47b2c7f92fed4f45856440"),
     )
     volumes = (("backend", "portraits", "/var/lib/mortis/portraits"),

@@ -11,6 +11,7 @@ export default [
   route("auth/login", "routes/auth-login.ts"),
   route("auth/me", "routes/auth-me.ts"),
   route("auth/logout", "routes/auth-logout.ts"),
+  route("auth/password", "routes/auth-password.ts"),
   route(
     "resources/character-reset/:characterId",
     "routes/character-reset-preview.ts",

@@ -83,6 +83,8 @@ mortis:
     max-concurrent: ${GENERATION_MAX_CONCURRENT:16}
     max-per-user: ${GENERATION_MAX_PER_USER:2}
     retry-after-seconds: ${GENERATION_RETRY_AFTER_SECONDS:5}
+    # Replies each MEMBER may request per UTC day, retries included; ADMIN is not limited.
+    member-daily-messages: ${MEMBER_DAILY_MESSAGES:100}
   xai:
     api-key: ${XAI_API_KEY:}
     model: ${XAI_MODEL:grok-4.7}

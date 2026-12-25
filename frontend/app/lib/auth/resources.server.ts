@@ -5,7 +5,7 @@ import {
 } from "../api/client.server.ts";
 import { isId } from "../api/models.ts";
 
-type Endpoint = "csrf" | "login" | "me" | "logout";
+type Endpoint = "csrf" | "login" | "me" | "logout" | "password";
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -63,6 +63,21 @@ function login(value: unknown) {
   return { email: value.email.trim(), password: value.password };
 }
 
+function passwordChange(value: unknown) {
+  if (
+    !object(value) ||
+    typeof value.currentPassword !== "string" ||
+    typeof value.newPassword !== "string" ||
+    value.currentPassword.length > 1024 ||
+    value.newPassword.length > 1024
+  )
+    return null;
+  return {
+    currentPassword: value.currentPassword,
+    newPassword: value.newPassword,
+  };
+}
+
 /** Resource handlers only: no redirects, global auth state, or token bootstrap. */
 export async function authResource(request: Request, endpoint: Endpoint) {
   const client = createApiClient(request);
@@ -77,7 +92,7 @@ export async function authResource(request: Request, endpoint: Endpoint) {
         ]),
       }),
     );
-  const mutation = endpoint === "login" || endpoint === "logout";
+  const mutation = ["login", "logout", "password"].includes(endpoint);
   if (!(mutation ? ["POST"] : ["GET", "HEAD"]).includes(request.method)) {
     headers.set("Allow", mutation ? "POST" : "GET, HEAD");
     return json({ code: "method_not_allowed" }, 405);
@@ -86,15 +101,26 @@ export async function authResource(request: Request, endpoint: Endpoint) {
     return json({ code: "csrf_invalid" }, 403);
 
   try {
+    if (
+      (endpoint === "login" || endpoint === "password") &&
+      request.headers
+        .get("Content-Type")
+        ?.split(";")[0]
+        .trim()
+        .toLowerCase() !== "application/json"
+    )
+      return json({ code: "invalid_request" }, 400);
+    if (endpoint === "password") {
+      const input = passwordChange(await request.json().catch(() => null));
+      if (!input) return json({ code: "invalid_request" }, 400);
+      await client.request("/api/auth/password", () => null, {
+        method: "POST",
+        body: input,
+        expectedStatus: 204,
+      });
+      return client.respond(new Response(null, { status: 204, headers }));
+    }
     if (endpoint === "login") {
-      if (
-        request.headers
-          .get("Content-Type")
-          ?.split(";")[0]
-          .trim()
-          .toLowerCase() !== "application/json"
-      )
-        return json({ code: "invalid_request" }, 400);
       const input = login(await request.json().catch(() => null));
       if (!input) return json({ code: "invalid_request" }, 400);
       return json(
@@ -145,6 +171,10 @@ export async function authResource(request: Request, endpoint: Endpoint) {
           429,
         );
       }
+      if (endpoint === "password" && error.fields?.includes("currentPassword"))
+        return json({ code: "invalid_current_password" }, 400);
+      if (endpoint === "password" && error.fields?.includes("newPassword"))
+        return json({ code: "invalid_new_password" }, 400);
       if (error.status === 400 || error.status === 413)
         return json({ code: "invalid_request" }, 400);
       if (

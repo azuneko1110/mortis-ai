@@ -21,6 +21,13 @@ public class AuthController {
         }
     }
 
+    public record PasswordChange(String currentPassword, String newPassword) {
+        @Override
+        public String toString() {
+            return "PasswordChange[redacted]";
+        }
+    }
+
     private final AuthenticationManager manager;
     private final SessionAuthenticationStrategy sessions;
     private final SecurityContextRepository contexts;
@@ -107,6 +114,51 @@ public class AuthController {
         } finally {
             limiter.endVerification();
         }
+    }
+
+    /**
+     * Replaces the signed-in user's password and ends every session of the account, this one included. Attempts share
+     * the login limits, so a stolen session cannot be used to guess the current password.
+     */
+    @PostMapping("/password")
+    public ResponseEntity<?> password(@RequestBody PasswordChange input, HttpServletRequest request) {
+        char[] replacement =
+                input.newPassword() == null ? null : input.newPassword().toCharArray();
+        try {
+            com.mortisai.installation.InstallationPasswords.validated(replacement);
+        } catch (IllegalArgumentException error) {
+            return invalid("newPassword");
+        }
+        if (input.currentPassword() == null || input.currentPassword().length() > 1024)
+            return invalid("currentPassword");
+        if (input.currentPassword().equals(input.newPassword())) return invalid("newPassword");
+        var account = records.byId(CurrentUser.id());
+        if (!limiter.allow(request.getRemoteAddr(), account.normalizedEmail()) || !limiter.beginVerification())
+            return ResponseEntity.status(429)
+                    .header("Retry-After", "60")
+                    .cacheControl(CacheControl.noStore())
+                    .body(Map.of("code", "rate_limited"));
+        try {
+            var encoder = com.mortisai.installation.InstallationPasswords.encoder();
+            // 400, not 401: the session is still valid, and 401 would sign the browser out.
+            if (!encoder.matches(input.currentPassword(), account.passwordHash())) return invalid("currentPassword");
+            // A reset or disable that won the race leaves nothing to update.
+            if (!records.changePassword(account, encoder.encode(input.newPassword())))
+                return ResponseEntity.status(401)
+                        .cacheControl(CacheControl.noStore())
+                        .body(Map.of("code", "unauthenticated"));
+        } finally {
+            limiter.endVerification();
+        }
+        request.getSession().invalidate();
+        SecurityContextHolder.clearContext();
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private static ResponseEntity<Map<String, Object>> invalid(String field) {
+        return ResponseEntity.badRequest()
+                .cacheControl(CacheControl.noStore())
+                .body(Map.of("code", "validation_failed", "errors", Map.of(field, "is not accepted")));
     }
 
     @GetMapping("/me")

@@ -381,6 +381,28 @@ c exec -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 python3 -I "$RELEASE_TOOL" --manifest <当前线上那份 release.json> --expect-noop
 ```
 
+## 附：管理朋友的账号
+
+不需要停服，在 VPS 上运行。第一条里的 `d`、`c` 见第 3 步：
+
+```bash
+account(){ c --profile maintenance run --rm --no-deps --pull never installer --installation-command="$1" --confirm-database=postgres:5432/mortis_ai_production --acknowledge-backup=true; }
+```
+
+```bash
+sudo -v && account create-member
+```
+
+按提示输入邮箱、昵称和初始密码（15–1024 个字符，不会显示）。把初始密码私下发给对方，让对方登录后在“设置 → 修改密码”里改掉。
+
+其它命令用法相同，把 `create-member` 换成：
+
+- `reset-password`：重置密码，对任何账号都有效，包括你自己的；
+- `disable-member`：停用账号并让它退出登录，数据保留；
+- `enable-member`：恢复已停用的账号。
+
+每个朋友账号每天最多请求 100 次回复，UTC 0 点（北京时间 8:00）重置，重试也算一次。要调整就改 `.env` 里的 `MEMBER_DAILY_MESSAGES`，再运行 `c up -d --no-deps --no-build --pull never --wait --wait-timeout 180 backend`。这个上限只管聊天回复，不含语义记忆、摘要和状态评估的调用。
+
 ## 附：常用检查
 
 ```bash

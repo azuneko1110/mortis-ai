@@ -17,6 +17,7 @@ export type ErrorKind =
   | "authentication"
   | "providerUnavailable"
   | "quotaExceeded"
+  | "dailyLimit"
   | "modelUnavailable"
   | "permissionDenied"
   | "providerRequest"

@@ -294,6 +294,17 @@ createServer(async (req, res) => {
       }
       if (path === "/api/auth/me" && req.method === "GET")
         return reply(200, session.account);
+      if (path === "/api/auth/password" && req.method === "POST") {
+        if (body.currentPassword !== "fixture-password")
+          return reply(400, {
+            code: "validation_failed",
+            errors: { currentPassword: "is not accepted" },
+          });
+        const owner = session.account.id;
+        for (const [key, other] of authSessions)
+          if (other.account?.id === owner) authSessions.delete(key);
+        return reply(204);
+      }
       if (path === "/api/auth/logout" && req.method === "POST") {
         authSessions.delete(id);
         res.setHeader(

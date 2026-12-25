@@ -23,7 +23,7 @@ The application keeps running during the daily job. Migration releases request a
 coordinated checkpoint with writers stopped (see [Migration checkpoints](#migration-checkpoints)).
 
 **Schema coverage.** The [restore drill](restore-test.py) runs `pg_restore` into an
-empty database, then requires the successful Flyway history to be exactly V1–V27 in
+empty database, then requires the successful Flyway history to be exactly V1–V28 in
 order and checks application tables, columns and indexes (V26 drops the retired
 character event tables, so the drill requires them to be absent). A backup from any
 other schema version fails the drill. When a backend migration is added, update
@@ -460,7 +460,7 @@ stop timeout and `KillMode=control-group`.
 
 The harness restores the actual custom dump into a fresh network-isolated PostgreSQL
 17/pgvector container, and checks real database/portrait preservation. Extraction is
-performed as deploy. It uses the application's V1–V27 SQL with a synthetic migration
+performed as deploy. It uses the application's V1–V28 SQL with a synthetic migration
 history fixture: **it does not validate Flyway checksums or the installer engine**.
 
 Cleanup first stops the exact owned transient unit, including failure, timeout,

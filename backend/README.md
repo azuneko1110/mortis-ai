@@ -9,8 +9,9 @@ same-origin resource routes. See [frontend authentication transport](../frontend
 and [isolated full-stack testing](../frontend/README.md#disposable-full-stack-environment).
 
 Java and PostgreSQL should remain private behind the browser-facing application.
-Authentication is implemented; registration, invitations, password reset, account
-management, usage quotas, and distributed cost controls are not. Passing tests is
+Authentication, operator-created member accounts, password changes and a daily message
+limit for members are implemented; registration, invitations, self-service password
+reset, an account management UI and distributed cost controls are not. Passing tests is
 not a declaration that a public deployment is ready. Use one backend replica:
 stream coordination, login limits, and optional workers are process-local.
 
@@ -121,6 +122,7 @@ the backend environment, never frontend configuration or model input.
 | `LLM_CONTEXT_CHARACTERS`                            | `32000`; clamped to 16000–64000                                               |
 | `GENERATION_MAX_CONCURRENT`                         | `16`; streamed replies at once across all users, clamped to 1–256             |
 | `GENERATION_MAX_PER_USER`                           | `2`; streamed replies at once per user, clamped to 1–max concurrent           |
+| `MEMBER_DAILY_MESSAGES`                             | `100`; replies per MEMBER and UTC day, clamped to 1–100000                    |
 | `GENERATION_RETRY_AFTER_SECONDS`                    | `5`; `Retry-After` on the 429 returned when either limit is full, 1–60        |
 
 The reviewed production `deploy/compose.yaml` does not forward the `GENERATION_*`
@@ -175,6 +177,11 @@ are not returned. Authentication endpoints also have the compact contracts below
 | `GET /api/auth/me`      | Session cookie                               | 200 safe user; 401 `unauthenticated`                                                      |
 | `POST /api/auth/logout` | Session cookie and CSRF header               | 204; invalidate session and delete cookie                                                 |
 
+`POST /api/auth/password` takes `{currentPassword, newPassword}` with the session cookie
+and CSRF header. 204 ends every session of the account, including the caller's. A wrong
+current password or an unacceptable new one returns 400 with that field in `errors`, so
+the session stays usable. Attempts share the login limits (429 `rate_limited`).
+
 Safe user fields are `{id, displayName, email, role, status}`. Authentication/CSRF
 responses are no-store. Invalid, unknown, and disabled accounts receive generic
 credential failures. Login rotates the session ID and saves the security context.
@@ -211,7 +218,7 @@ ownership. Owner-inaccessible resources return 404; nested IDs and provenance mu
 match their parent/owner. The server assigns ownership; IDs are not authorization.
 All `/api/v1/**` endpoints require authentication. `/portraits/cleanup` and the
 reserved `/api/admin/**` namespace require ADMIN; unlisted routes are denied.
-There is no supported public account-provisioning API beyond initial CLI bootstrap.
+There is no account-provisioning API: the operator creates [member accounts](#member-accounts) with the CLI.
 
 Login limits are six attempts per normalized account/minute, thirty per direct
 client IP/minute, and two concurrent password checks. Limits are bounded,
@@ -463,7 +470,7 @@ guarantees and default-disabled owner opt-in. Character State settings expose
 `basicProgressionEnabled` and `basicProgressionEffective`; the atomic versioned PUT
 accepts the optional saved preference. OFF preserves consent but vetoes progression.
 The dashboard switch and bounded post-completion chat refresh add no provider calls
-or automatic semantic evaluation. V27 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style, and V24 adds images in chat messages (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
+or automatic semantic evaluation. V28 is now the required schema; V21–V23 add the opt-in romance track, its confession and break-up events, and the romantic expression style, and V24 adds images in chat messages (see [CONVERSATION_PROGRESSION.md](CONVERSATION_PROGRESSION.md#romance-track)).
 
 `GET/PUT /characters/{id}/state`, `POST .../state/reset`, and
 `GET/POST .../state/evaluations` manage independent fictional portrayal state.
@@ -501,6 +508,10 @@ Each stream runs on a virtual thread with no waiting queue. A conversation that 
 already generating returns 409 `generation_busy`; a full global
 (`GENERATION_MAX_CONCURRENT`) or per-user (`GENERATION_MAX_PER_USER`) limit returns
 429 `generation_busy` with `Retry-After`. Both fail before a new user save.
+A MEMBER over `MEMBER_DAILY_MESSAGES` receives the SSE error `dailyLimit` and nothing is saved.
+Each started reply counts, including retries and failures; replaying a finished one does not,
+and deleting conversations refunds nothing. ADMIN is exempt. The limit covers chat replies,
+not embeddings or the summary, memory and state jobs that completed turns make eligible.
 Short transactions save USER/receipt and later commit ASSISTANT
 only for a valid completed provider response. No partial assistant is persisted.
 
@@ -767,7 +778,7 @@ mines browser storage, deletes originals, or generates replies.
 
 ## PostgreSQL and Flyway migrations
 
-Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V27),
+Migration locations are [db/migration](src/main/resources/db/migration) (V1–V12, V15–V28),
 [db/ownership-finalization](src/main/resources/db/ownership-finalization) (V13), and
 [db/authentication](src/main/resources/db/authentication) (V14). Keep all three in
 validation. Never edit applied migrations or use Hibernate schema updates.
@@ -791,8 +802,9 @@ latest conversations and image cleanup. The upgrade builds indexes while writers
 stopped. Allow disk space for the GIN index and time for a scan of existing messages.
 V26 drops the retired character event tables (progress, invitations, scenes).
 V27 adds `gallery_images` and `gallery_image_cleanup` for the private image gallery.
+V28 adds `daily_message_usage`, the message count of each MEMBER on its latest active UTC day.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires
-COMPLETE ownership, a valid recorded initial administrator, constraints, and V27
+COMPLETE ownership, a valid recorded initial administrator, constraints, and V28
 before HTTP starts. Disabling Flyway fails startup; it is not a bypass.
 
 ### Coordinated backup and restore
@@ -878,7 +890,7 @@ java -jar backend/target/mortis-ai-backend-0.0.1-SNAPSHOT.jar \
 hidden password confirmation; use a terminal and packaged JAR, not Maven launching.
 Backfill assigns only NULL roots to that administrator and rejects conflicting
 owners. Finalize applies V13 atomically with COMPLETE; upgrade-security applies V14.
-`upgrade-schema` applies the current application schema (V27) after ownership
+`upgrade-schema` applies the current application schema (V28) after ownership
 completion; `verify-schema` validates it without migrating. Already verified V14–V18
 installations need only these last two commands, after coordinated verified backups
 and with writers stopped. Do not repeat bootstrap/backfill or run migrations from
@@ -890,11 +902,26 @@ exactly three UTF-8 lines (email, display name, password), operator-owned regula
 with a trusted secret mechanism; never put passwords in shell arguments/history.
 Remove after bootstrap. Identical bootstrap retries verify, never overwrite accounts.
 
+#### Member accounts
+
+These commands work on a completed installation while the application runs. Each needs a
+terminal and prompts for the email (and password), so nothing reaches shell history:
+
+| `--installation-command=` | Effect                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| `create-member`           | Adds an ACTIVE MEMBER with an email, display name and 15–1024 character password |
+| `reset-password`          | Replaces the password of any account, the administrator included                 |
+| `disable-member`          | Blocks sign-in and ends sessions; all data is kept                               |
+| `enable-member`           | Reverses `disable-member`                                                        |
+
+All take `--confirm-database` and `--acknowledge-backup=true`. Members change their own
+password under Settings.
+
 Journal: UNINITIALIZED → BOOTSTRAPPED → BACKFILLED → COMPLETE. `status` reads only
 the journal, not completion safety. Recover by checking target/backups and resuming
 prepare/bootstrap/backfill/finalize as appropriate; each operation is atomic.
 `verify` checks ownership through V13, `verify-security` checks V14 security, and
-`verify-schema` validates the installed V27 schema. For application releases, the
+`verify-schema` validates the installed V28 schema. For application releases, the
 release tool checks live migration history and invokes `verify-release-schema`
 from the selected backend image, with one [pinned legacy exception](../deploy/PRODUCTION_UPDATE.md#schema-evidence).
 Do not use status as a deployment gate. Never run Flyway clean, drop volumes,
@@ -941,7 +968,7 @@ establishes contracts/persistence, not live account access or model quality.
 ## Troubleshooting and operational notes
 
 - Startup validation failure: inspect confirmed target, Flyway locations/checksums,
-  installation state and V27; use explicit maintenance, not automatic migration.
+  installation state and V28; use explicit maintenance, not automatic migration.
 - Local login does not persist: check loopback bind and local-only Secure override;
   keep HttpOnly/SameSite and production Secure. Restart to apply environment changes.
 - 403: distinguish csrf_invalid from forbidden; obtain fresh CSRF after login/logout.

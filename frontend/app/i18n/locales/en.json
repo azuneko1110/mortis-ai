@@ -244,6 +244,7 @@
     "refused": "The AI provider could not respond to this request.",
     "providerUnavailable": "The AI provider is temporarily unavailable. Your backend may still be running; try again later.",
     "quotaExceeded": "AI provider credits or quota are exhausted. Check billing and usage limits for the API account, then retry.",
+    "dailyLimit": "Your daily message limit is used up. It resets at 00:00 UTC.",
     "modelUnavailable": "The configured model is unavailable to this API account. Check the selected provider’s model setting and model access.",
     "permissionDenied": "The AI provider denied access to this request. Check account permissions and regional or organization restrictions.",
     "providerRequest": "The AI provider rejected the generation request. Check backend model configuration and request compatibility.",
@@ -619,6 +620,25 @@
     "chatStyles": {
       "CLASSIC": "Classic",
       "VISUAL_NOVEL": "Visual novel"
+    },
+    "account": "Account",
+    "password": {
+      "title": "Change password",
+      "description": "Use 15 to 1024 characters. Changing it signs you out on every device.",
+      "current": "Current password",
+      "next": "New password",
+      "confirm": "Confirm new password",
+      "save": "Change password",
+      "saving": "Changing password…",
+      "errors": {
+        "invalid_current_password": "The current password is incorrect.",
+        "invalid_new_password": "Use 15 to 1024 characters that differ from the current password.",
+        "mismatch": "The new passwords do not match.",
+        "rate_limited": "Too many attempts. Wait a minute before trying again.",
+        "csrf_invalid": "The security token expired. Reload the page, then try again.",
+        "unauthenticated": "Your session expired. Sign in again.",
+        "backend_unavailable": "The change could not be confirmed. Try again; if that fails, sign in with the new password."
+      }
     }
   },
   "auth": {
