@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { LogIn } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
+import { onCharacterPage } from "~/features/public-characters/model";
 
 /** The frame of public pages for visitors who are not signed in. */
 export function VisitorLayout({
@@ -43,7 +44,7 @@ export function VisitorLayout({
           >
             {(
               [
-                ["/discover", "publicCharacters.navigation"],
+                ["/characters", "characters.navigation"],
                 ["/gallery", "gallery.navigation"],
               ] as const
             ).map(([to, label]) => (
@@ -51,9 +52,11 @@ export function VisitorLayout({
                 key={to}
                 to={to}
                 aria-current={
-                  pathname === to ||
-                  // The start page shows the same list as Discover.
-                  (to === "/discover" && pathname === "/characters")
+                  (
+                    to === "/characters"
+                      ? onCharacterPage(pathname)
+                      : pathname === to
+                  )
                     ? "page"
                     : undefined
                 }

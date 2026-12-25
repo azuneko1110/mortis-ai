@@ -27,11 +27,11 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
   nextUrl,
   defaultShouldRevalidate,
 }) =>
-  // Opening or switching a gallery image changes nothing in the sidebar.
+  // Opening a gallery image or switching a characters tab changes nothing in the sidebar.
   (defaultShouldRevalidate &&
     !(
-      currentUrl.pathname === "/gallery" &&
-      nextUrl.pathname === "/gallery" &&
+      ["/gallery", "/characters"].includes(currentUrl.pathname) &&
+      nextUrl.pathname === currentUrl.pathname &&
       currentUrl.search !== nextUrl.search
     )) ||
   (currentUrl.pathname !== nextUrl.pathname &&
@@ -42,7 +42,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     loadWorkspace(request, client, account);
   // Pages open to everyone; all but the gallery only while the backend allows guests.
   // The home page is listed for its redirect: a chat link still requires an account.
-  return /^\/(gallery|characters|discover(\/[^/]+)?)?\/?$/.test(
+  return /^\/(gallery|characters|discover\/[^/]+)?\/?$/.test(
     new URL(request.url).pathname,
   )
     ? visitorLoader(request, async (client, account) =>

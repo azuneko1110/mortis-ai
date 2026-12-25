@@ -150,7 +150,7 @@ cookie security attributes. ADMIN has no private-data ownership bypass.
 
 ### Independent guards and caller CSRF
 
-Use `visitorLoader` only for pages open to everyone (the gallery, and `/characters` and Discover while guest access is on); its account is null for visitors.
+Use `visitorLoader` only for pages open to everyone (the gallery, and `/characters` and public character pages while guest access is on); its account is null for visitors.
 Use `protectedLoader(request, callback)` for each protected page loader, including
 children. It verifies `/api/auth/me`, passes the same scoped client/account to reads,
 awaits parallel work and preserves collected cookies. Session 401 redirects to safe

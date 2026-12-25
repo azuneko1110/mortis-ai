@@ -39,7 +39,7 @@ export function PublicCharacterView({
     >
       <div className="mx-auto w-full max-w-[1280px]">
         <Link
-          to="/discover"
+          to="/characters?tab=discover"
           className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-control text-sm text-muted hover:text-ink"
         >
           <ArrowLeft size={18} aria-hidden="true" />
@@ -123,7 +123,8 @@ export function PublicCharacterView({
                           operation: "publicCharacter.takeDown",
                           id: character.id,
                         });
-                        if (result.ok) void navigate("/discover");
+                        if (result.ok)
+                          void navigate("/characters?tab=discover");
                         return result.ok;
                       }}
                     >

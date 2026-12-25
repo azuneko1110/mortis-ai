@@ -99,6 +99,8 @@
     "loadMore": "加载更多角色",
     "navigation": "角色",
     "library": "角色库",
+    "mine": "我的",
+    "lists": "角色列表",
     "libraryDescription": "创建伙伴并开始对话。角色保存在本地后端。",
     "create": "创建角色",
     "edit": "编辑角色",

@@ -3,30 +3,28 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { CharacterAvatar } from "~/features/characters/components/CharacterAvatar";
-import { CharacterPage } from "~/features/characters/components/CharacterPage";
 import { CreateAsGuest } from "~/features/guest/GuestEntry";
 import { useNavigationPage } from "~/lib/api/useNavigationPage";
-import type { AuthUser } from "~/lib/auth/resources.server";
+import { useAccount } from "~/lib/auth/account";
 import type { NavigationPage } from "~/lib/api/navigation";
 import { publicCards, publicPortraitUrl, type PublicCard } from "./model";
 
-/** The published characters: Discover, and the start page of visitors. */
+/** The published characters: the Discover tab, and the start page of visitors. */
 export function PublicCharacterList({
-  access,
   firstPage,
 }: {
-  access: AuthUser["role"] | "VISITOR";
   firstPage: NavigationPage<PublicCard>;
 }) {
   const { t } = useTranslation();
+  const account = useAccount();
   const page = useNavigationPage("public-characters", firstPage, publicCards);
-  const member = access !== "VISITOR" && access !== "GUEST";
+  const member = account !== null && account.role !== "GUEST";
   return (
-    <CharacterPage title={t("publicCharacters.title")}>
+    <>
       <p className="mb-6 max-w-xl text-sm leading-6 text-muted">
         {t(member ? "publicCharacters.intro" : "guest.discoverIntro")}
       </p>
-      {access === "VISITOR" && <CreateAsGuest />}
+      {!account && <CreateAsGuest />}
       {page.items.length === 0 ? (
         <div className="rounded-panel border border-line bg-surface-raised p-8 text-center">
           <h2 className="font-medium">{t("publicCharacters.empty")}</h2>
@@ -104,6 +102,6 @@ export function PublicCharacterList({
           {t(page.loading ? "api.loading" : "characters.loadMore")}
         </button>
       )}
-    </CharacterPage>
+    </>
   );
 }

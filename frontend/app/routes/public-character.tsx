@@ -57,7 +57,7 @@ export default function PublicCharacterPage({
         <ApiFeedback error={error} retry />
       )}
       <Link
-        to="/discover"
+        to="/characters?tab=discover"
         className="mt-6 inline-block text-focus underline underline-offset-4"
       >
         {t("publicCharacters.back")}

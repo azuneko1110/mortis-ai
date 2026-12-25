@@ -1,6 +1,8 @@
 import type { Route } from "./+types/characters";
 import { PublicCharacterList } from "~/features/public-characters/PublicCharacterList";
 import { publicCharactersApi } from "~/lib/api/public-characters.server";
+import { cards } from "~/lib/api/navigation";
+import { useAccount } from "~/lib/auth/account";
 import { visitorLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
@@ -13,30 +15,57 @@ import { CharacterAvatar } from "~/features/characters/components/CharacterAvata
 import { CharacterPage } from "~/features/characters/components/CharacterPage";
 import { StartCharacterChat } from "~/features/characters/components/StartCharacterChat";
 
-/** Visitors have no library yet and start with the published characters. */
+/** Loads the published characters for Discover, or null for the user's own library. */
 export function loader({ request }: Route.LoaderArgs) {
-  return visitorLoader(request, async (client, account) =>
-    account ? null : publicCharactersApi.page(client, null, request.signal),
-  );
+  return visitorLoader(request, async (client, account) => {
+    const published = () =>
+      publicCharactersApi.page(client, null, request.signal);
+    if (!account) return published();
+    const tab = new URL(request.url).searchParams.get("tab");
+    if (tab === "discover") return published();
+    if (tab === "mine") return null;
+    // An empty library opens on Discover, unless that is empty or fails too.
+    try {
+      const own = await client.request("/api/v1/navigation/characters", cards, {
+        signal: request.signal,
+      });
+      if (own.items.length) return null;
+      const page = await published();
+      return page.items.length ? page : null;
+    } catch {
+      return null;
+    }
+  });
 }
 
 export default function Characters({ loaderData }: Route.ComponentProps) {
-  return loaderData ? (
-    <PublicCharacterList access="VISITOR" firstPage={loaderData} />
-  ) : (
-    <CharacterLibrary />
-  );
-}
-
-function CharacterLibrary() {
   const { t } = useTranslation();
-  const manager = useCharacters();
+  if (!useAccount() && loaderData)
+    return (
+      <CharacterPage title={t("publicCharacters.title")}>
+        <PublicCharacterList firstPage={loaderData} />
+      </CharacterPage>
+    );
   return (
     <CharacterPage title={t("characters.library")}>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-xl text-sm leading-6 text-muted">
-          {t("characters.libraryDescription")}
-        </p>
+        <nav aria-label={t("characters.lists")} className="flex gap-2">
+          {(
+            [
+              ["mine", "characters.mine", !loaderData],
+              ["discover", "publicCharacters.navigation", !!loaderData],
+            ] as const
+          ).map(([tab, label, current]) => (
+            <Link
+              key={tab}
+              to={`/characters?tab=${tab}`}
+              aria-current={current ? "page" : undefined}
+              className="inline-flex min-h-11 items-center border-b-2 border-transparent px-3 text-sm font-medium text-muted hover:text-ink aria-[current=page]:border-focus aria-[current=page]:text-ink"
+            >
+              {t(label)}
+            </Link>
+          ))}
+        </nav>
         <Link
           to="/characters/new"
           className="primary-button brand-button brand-button-page"
@@ -44,6 +73,23 @@ function CharacterLibrary() {
           {t("characters.create")}
         </Link>
       </div>
+      {loaderData ? (
+        <PublicCharacterList firstPage={loaderData} />
+      ) : (
+        <CharacterLibrary />
+      )}
+    </CharacterPage>
+  );
+}
+
+function CharacterLibrary() {
+  const { t } = useTranslation();
+  const manager = useCharacters();
+  return (
+    <>
+      <p className="mb-6 max-w-xl text-sm leading-6 text-muted">
+        {t("characters.libraryDescription")}
+      </p>
       {!manager.isReady ? null : manager.characters.length === 0 ? (
         <div className="rounded-panel border border-line bg-surface-raised p-8 text-center">
           <h2 className="font-medium">{t("characters.empty")}</h2>
@@ -110,6 +156,6 @@ function CharacterLibrary() {
           {t(manager.page.loading ? "api.loading" : "characters.loadMore")}
         </button>
       )}
-    </CharacterPage>
+    </>
   );
 }
