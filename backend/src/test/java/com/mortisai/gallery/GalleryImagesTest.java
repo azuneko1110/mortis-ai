@@ -82,7 +82,8 @@ class GalleryImagesTest {
         boolean turned = orientation >= 5;
         assertThat(encoded.width()).isEqualTo(turned ? 20 : 40);
         assertThat(encoded.height()).isEqualTo(turned ? 40 : 20);
-        assertThat(encoded.bytes()).isEqualTo(bytes);
+        // Orientation 1 is the default, so its EXIF is dropped like other metadata.
+        assertThat(encoded.bytes()).isEqualTo(orientation == 1 ? jpeg(0) : bytes);
         var thumbnail = ImageIO.read(new ByteArrayInputStream(encoded.thumbnail()));
         assertThat(thumbnail.getWidth()).isEqualTo(encoded.width());
         for (char h : new char[] {'l', 'r'})

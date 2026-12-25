@@ -323,7 +323,9 @@ createServer(async (req, res) => {
       }
       return fail(405);
     }
-    if (path.startsWith("/api/v1/") && !seed) {
+    const visitor =
+      req.method === "GET" && /^\/api\/v1\/gallery(\/[^/]+)?$/.test(path);
+    if (path.startsWith("/api/v1/") && !seed && !visitor) {
       const id = (req.headers.cookie ?? "").match(
         /(?:^|;\s*)MORTIS_SESSION=([^;]+)/,
       )?.[1];
@@ -659,18 +661,22 @@ createServer(async (req, res) => {
     const galleryRoute = path.match(/^\/api\/v1\/gallery(?:\/([^/]+))?$/);
     if (galleryRoute) {
       const imageId = galleryRoute[1];
-      const own = galleryImages.filter((row) => row.owner === actor);
+      const account = authSessions.get(sessionId)?.account;
+      const canDelete = (row) =>
+        account?.role === "ADMIN" || row.owner === account?.id;
+      const view = (row) => ({ ...row.image, canDelete: canDelete(row) });
       if (!imageId && req.method === "GET") {
         const offset = Number(url.searchParams.get("cursor") ?? 0);
-        const page = own.slice(offset, offset + 50);
-        const focused = own.find(
+        const page = galleryImages.slice(offset, offset + 50);
+        const focused = galleryImages.find(
           (row) => row.image.id === url.searchParams.get("imageId"),
         );
         return reply(200, {
-          items: page.map((row) => row.image),
-          nextCursor: own.length > offset + 50 ? String(offset + 50) : null,
-          total: own.length,
-          focused: focused && !page.includes(focused) ? focused.image : null,
+          items: page.map(view),
+          nextCursor:
+            galleryImages.length > offset + 50 ? String(offset + 50) : null,
+          total: galleryImages.length,
+          focused: focused && !page.includes(focused) ? view(focused) : null,
         });
       }
       if (!imageId && req.method === "POST") {
@@ -687,12 +693,16 @@ createServer(async (req, res) => {
           height: bytes.readUInt32BE(20),
           createdAt: new Date(galleryClock++).toISOString(),
         };
-        galleryImages.unshift({ owner: actor, bytes, image });
-        return reply(201, image);
+        const row = { owner: actor, bytes, image };
+        galleryImages.unshift(row);
+        return reply(201, view(row));
       }
-      const row = own.find((candidate) => candidate.image.id === imageId);
+      const row = galleryImages.find(
+        (candidate) => candidate.image.id === imageId,
+      );
       if (!row) return fail();
       if (req.method === "DELETE") {
+        if (!canDelete(row)) return fail();
         galleryImages.splice(galleryImages.indexOf(row), 1);
         return reply(204);
       }

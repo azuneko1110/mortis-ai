@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Everyone, signed in or not, can read every image. Only its uploader and administrators can delete one. */
 @Service
 @Transactional(readOnly = true)
 public class GalleryStore {
@@ -34,20 +35,27 @@ public class GalleryStore {
         this.maxBytes = maxBytes;
     }
 
+    private static boolean canDelete(UUID owner) {
+        return CurrentUser.optional()
+                .filter(user -> user.admin() || user.id().equals(owner))
+                .isPresent();
+    }
+
     private static final RowMapper<Row> ROW = (rs, n) -> new Row(
             new GalleryImage(
                     rs.getObject("id", UUID.class),
                     rs.getString("content_type"),
                     rs.getInt("width"),
                     rs.getInt("height"),
-                    rs.getTimestamp("created_at").toInstant()),
+                    rs.getTimestamp("created_at").toInstant(),
+                    canDelete(rs.getObject("owner_id", UUID.class))),
             rs.getString("storage_key"),
             rs.getInt("file_size"),
             rs.getInt("thumbnail_size"),
             rs.getString("thumbnail_type"));
 
     private Optional<Row> lookup(UUID id) {
-        return jdbc.query("SELECT * FROM gallery_images WHERE id=? AND owner_id=?", ROW, id, CurrentUser.id()).stream()
+        return jdbc.query("SELECT * FROM gallery_images WHERE id=?", ROW, id).stream()
                 .findFirst();
     }
 
@@ -57,18 +65,16 @@ public class GalleryStore {
 
     /** Newest first. */
     public Page page(String cursor, UUID imageId) {
-        UUID owner = CurrentUser.id();
-        var args = new ArrayList<Object>(List.of(owner));
+        var args = new ArrayList<Object>();
         String after = "";
         if (cursor != null) {
-            after = " AND (created_at,id)<(?,?)";
+            after = " WHERE (created_at,id)<(?,?)";
             args.addAll(position(cursor));
         }
         args.add(PAGE_SIZE + 1);
         var items = new ArrayList<>(jdbc
                 .query(
-                        "SELECT * FROM gallery_images WHERE owner_id=?" + after
-                                + " ORDER BY created_at DESC,id DESC LIMIT ?",
+                        "SELECT * FROM gallery_images" + after + " ORDER BY created_at DESC,id DESC LIMIT ?",
                         ROW,
                         args.toArray())
                 .stream()
@@ -79,7 +85,7 @@ public class GalleryStore {
             items.removeLast();
             next = items.getLast().createdAt() + "|" + items.getLast().id();
         }
-        int total = jdbc.queryForObject("SELECT count(*) FROM gallery_images WHERE owner_id=?", Integer.class, owner);
+        int total = jdbc.queryForObject("SELECT count(*) FROM gallery_images", Integer.class);
         var focused =
                 imageId == null || items.stream().anyMatch(item -> item.id().equals(imageId))
                         ? null
@@ -156,10 +162,11 @@ public class GalleryStore {
     @Transactional
     public void delete(UUID id) {
         var keys = jdbc.queryForList(
-                "DELETE FROM gallery_images WHERE id=? AND owner_id=? RETURNING storage_key",
+                "DELETE FROM gallery_images WHERE id=? AND (owner_id=? OR ?) RETURNING storage_key",
                 String.class,
                 id,
-                CurrentUser.id());
+                CurrentUser.id(),
+                CurrentUser.identity().admin());
         if (keys.isEmpty()) throw new ResourceNotFoundException("Image");
         jdbc.update(
                 "INSERT INTO gallery_image_cleanup(storage_key,eligible_after) VALUES (?,?)",

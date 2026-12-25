@@ -10,8 +10,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Validates a gallery upload and derives its thumbnail. The original bytes are kept untouched, so the full-size view
- * is lossless; they may therefore contain metadata, which only the owner can read back.
+ * Validates a gallery upload and derives its thumbnail. The image is never re-encoded, so the full-size view is
+ * lossless; its metadata is removed because everyone can see the gallery.
  */
 @Component
 public class GalleryImages {
@@ -42,7 +42,7 @@ public class GalleryImages {
             var preview = ChatImages.preview(
                     pixels, THUMBNAIL_EDGE, TRANSPARENT_THUMBNAIL_EDGE, small -> oriented(small, orientation));
             return new Encoded(
-                    bytes,
+                    ImageMetadata.strip(bytes),
                     type,
                     turned ? pixels.getHeight() : pixels.getWidth(),
                     turned ? pixels.getWidth() : pixels.getHeight(),

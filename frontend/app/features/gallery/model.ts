@@ -7,6 +7,8 @@ export interface GalleryImage {
   width: number;
   height: number;
   createdAt: string;
+  /** The current account uploaded it or is an administrator. */
+  canDelete: boolean;
 }
 export interface GalleryPage {
   items: GalleryImage[];
@@ -35,7 +37,8 @@ export function galleryImage(raw: unknown): GalleryImage {
     !size(v.width) ||
     !size(v.height) ||
     typeof v.createdAt !== "string" ||
-    !Number.isFinite(Date.parse(v.createdAt))
+    !Number.isFinite(Date.parse(v.createdAt)) ||
+    typeof v.canDelete !== "boolean"
   )
     throw new Error("Invalid gallery image");
   return {
@@ -44,6 +47,7 @@ export function galleryImage(raw: unknown): GalleryImage {
     width: v.width,
     height: v.height,
     createdAt: v.createdAt,
+    canDelete: v.canDelete,
   };
 }
 

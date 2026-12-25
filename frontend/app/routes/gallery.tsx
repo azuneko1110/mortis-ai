@@ -15,17 +15,20 @@ import { galleryTypes } from "~/features/gallery/model";
 import { useGallery } from "~/features/gallery/useGallery";
 import { loadGallery } from "~/lib/api/gallery.server";
 import { isId } from "~/lib/api/models";
-import { protectedLoader } from "~/lib/auth/guard.server";
+import { visitorLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 
 export function loader({ request }: Route.LoaderArgs) {
-  return protectedLoader(request, (client) => {
+  return visitorLoader(request, async (client, account) => {
     const imageId = new URL(request.url).searchParams.get("image");
-    return loadGallery(
-      client,
-      isId(imageId) ? { imageId } : {},
-      request.signal,
-    );
+    return {
+      canUpload: account !== null,
+      page: await loadGallery(
+        client,
+        isId(imageId) ? { imageId } : {},
+        request.signal,
+      ),
+    };
   });
 }
 
@@ -41,7 +44,8 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
-  const gallery = useGallery(loaderData);
+  const { canUpload, page } = loaderData;
+  const gallery = useGallery(page);
   const picker = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -53,8 +57,8 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
   const selected =
     index >= 0
       ? items[index]
-      : loaderData.focused?.id === selectedId
-        ? loaderData.focused
+      : page.focused?.id === selectedId
+        ? page.focused
         : null;
 
   // Load ahead of the scroll position, and ahead of the viewer near the end.
@@ -121,34 +125,43 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
             <p className="mt-1 text-sm text-muted">
               {t("gallery.count", { count: gallery.total })}
             </p>
+            {canUpload && (
+              <p className="mt-1 text-sm text-muted">
+                {t("gallery.publicNotice")}
+              </p>
+            )}
           </div>
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            accept={galleryTypes.join(",")}
-            data-testid="gallery-input"
-            onChange={(event) => {
-              const files = [...(event.target.files ?? [])];
-              event.target.value = "";
-              void gallery.upload(files);
-            }}
-          />
-          <button
-            type="button"
-            className="secondary-button gap-2"
-            disabled={gallery.progress !== null}
-            onClick={() => picker.current?.click()}
-          >
-            <Upload size={16} aria-hidden="true" />
-            {gallery.progress
-              ? t("gallery.uploading", {
-                  current: gallery.progress.done + 1,
-                  total: gallery.progress.count,
-                })
-              : t("gallery.upload")}
-          </button>
+          {canUpload && (
+            <>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                accept={galleryTypes.join(",")}
+                data-testid="gallery-input"
+                onChange={(event) => {
+                  const files = [...(event.target.files ?? [])];
+                  event.target.value = "";
+                  void gallery.upload(files);
+                }}
+              />
+              <button
+                type="button"
+                className="secondary-button gap-2"
+                disabled={gallery.progress !== null}
+                onClick={() => picker.current?.click()}
+              >
+                <Upload size={16} aria-hidden="true" />
+                {gallery.progress
+                  ? t("gallery.uploading", {
+                      current: gallery.progress.done + 1,
+                      total: gallery.progress.count,
+                    })
+                  : t("gallery.upload")}
+              </button>
+            </>
+          )}
         </div>
         {gallery.failures.length > 0 && (
           <ul
@@ -168,7 +181,9 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
           <div className="rounded-panel border border-line bg-surface-raised p-8 text-center">
             <h2 className="font-medium">{t("gallery.empty")}</h2>
             <p className="mt-2 text-sm text-muted">
-              {t("gallery.emptyDescription")}
+              {t(
+                canUpload ? "gallery.emptyDescription" : "gallery.emptyVisitor",
+              )}
             </p>
           </div>
         ) : (

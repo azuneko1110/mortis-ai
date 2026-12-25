@@ -746,9 +746,12 @@ before this change need a separate storage reconciliation.
 ### Gallery
 
 `POST /gallery` stores one static PNG, JPEG or WebP (`file`, at most 10 MiB and 4096×4096)
-for the signed-in account and returns `{id, contentType, width, height, createdAt}`.
-Unlike chat images and portraits, the original bytes are kept unchanged, including any
-metadata such as EXIF; only the owner can read them back. A JPEG or transparent PNG
+for the signed-in account and returns `{id, contentType, width, height, createdAt, canDelete}`.
+The gallery is public: both `GET` endpoints work without signing in and cover the images of
+every account. Uploading requires an account, and only the uploader or an ADMIN can delete an
+image, which each response reports as `canDelete`. Unlike chat images and portraits, images are
+not re-encoded, but metadata such as EXIF location is removed. Images stored before the gallery
+became public keep it on disk and lose it when served. A JPEG or transparent PNG
 thumbnail (long edge 720 or 480 px) is generated with the photo's EXIF orientation applied.
 `GET /gallery?cursor=&imageId=` returns 50 images, newest first, with the total and, when
 `imageId` lies outside the page, that image as `focused`. `GET /gallery/{id}[?variant=thumbnail]`
@@ -817,7 +820,7 @@ V25 requires the PostgreSQL `pg_trgm` extension and adds five indexes for messag
 latest conversations and image cleanup. The upgrade builds indexes while writers are
 stopped. Allow disk space for the GIN index and time for a scan of existing messages.
 V26 drops the retired character event tables (progress, invitations, scenes).
-V27 adds `gallery_images` and `gallery_image_cleanup` for the private image gallery.
+V27 adds `gallery_images` and `gallery_image_cleanup` for the image gallery.
 V28 adds `daily_message_usage`, the message count of each MEMBER on its latest active UTC day.
 V29 adds `characters.published_at` and `characters.copied_from_author` for publishing characters.
 Normal startup **validates**, it does not migrate/bootstrap/backfill. It requires

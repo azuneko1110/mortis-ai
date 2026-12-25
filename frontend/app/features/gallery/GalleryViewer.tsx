@@ -90,17 +90,19 @@ export function GalleryViewer(props: ViewerProps) {
                 {position}
               </span>
             )}
-            <button
-              type="button"
-              className="gallery-control"
-              aria-label={t("gallery.delete")}
-              onClick={() => {
-                setError(null);
-                setConfirming(true);
-              }}
-            >
-              <Trash2 size={18} aria-hidden="true" />
-            </button>
+            {image.canDelete && (
+              <button
+                type="button"
+                className="gallery-control"
+                aria-label={t("gallery.delete")}
+                onClick={() => {
+                  setError(null);
+                  setConfirming(true);
+                }}
+              >
+                <Trash2 size={18} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
         {onPrevious && (

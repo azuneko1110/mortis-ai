@@ -19,7 +19,6 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.*;
 import org.springframework.util.LinkedMultiValueMap;
 import org.testcontainers.junit.jupiter.*;
@@ -85,7 +84,7 @@ class GalleryIT {
     }
 
     @Test
-    void uploadKeepsTheOriginalBytesAndServesAThumbnail() throws Exception {
+    void uploadIsLosslessAndServesAThumbnail() throws Exception {
         byte[] png = ChatImageIT.png(1200, 1800);
         var form = new LinkedMultiValueMap<String, Object>();
         form.add("file", new ByteArrayResource(png) {
@@ -139,25 +138,39 @@ class GalleryIT {
     }
 
     @Test
-    void imagesAreInvisibleToOtherAccounts() {
+    void everyoneSeesEveryImageButOnlyItsUploaderOrAnAdministratorDeletesIt() {
         var image = upload();
-        var original = SecurityContextHolder.getContext();
-        try {
-            var stranger = SecurityContextHolder.createEmptyContext();
-            stranger.setAuthentication(
-                    CurrentUser.authentication(new CurrentUser.Identity(UUID.randomUUID(), "MEMBER", 0, "other")));
-            SecurityContextHolder.setContext(stranger);
-            assertThatThrownBy(() -> gallery.content(image.id(), false, "\"" + image.id() + "\""))
-                    .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(image.canDelete()).isTrue();
+        CurrentUser.runAs(new CurrentUser.Identity(UUID.randomUUID(), "MEMBER", 0, "other"), () -> {
+            var page = store.page(null, null);
+            assertThat(page.total()).isEqualTo(1);
+            assertThat(page.items()).extracting(GalleryImage::id).containsExactly(image.id());
+            assertThat(page.items().getFirst().canDelete()).isFalse();
+            assertThat(gallery.content(image.id(), false, null).bytes()).isNotEmpty();
             assertThatThrownBy(() -> store.delete(image.id())).isInstanceOf(ResourceNotFoundException.class);
-            var page = store.page(null, image.id());
-            assertThat(page.items()).isEmpty();
-            assertThat(page.total()).isZero();
-            assertThat(page.focused()).isNull();
-        } finally {
-            SecurityContextHolder.setContext(original);
-        }
-        assertThat(store.page(null, null).items()).containsExactly(image);
+        });
+        CurrentUser.runAs(new CurrentUser.Identity(UUID.randomUUID(), "ADMIN", 0, "other"), () -> {
+            assertThat(store.page(null, null).items().getFirst().canDelete()).isTrue();
+            store.delete(image.id());
+        });
+        assertThat(store.page(null, null).items()).isEmpty();
+    }
+
+    @Test
+    void metadataStoredWhileTheGalleryWasPrivateIsNotServed() throws Exception {
+        var image = upload();
+        String key = jdbc.queryForObject("SELECT storage_key FROM gallery_images", String.class);
+        byte[] clean = Files.readAllBytes(files.resolve(key + ".img"));
+        // A text chunk directly after the 33 bytes of signature and IHDR.
+        var old = java.nio.ByteBuffer.allocate(clean.length + 20)
+                .put(clean, 0, 33)
+                .putInt(8)
+                .put("tEXtGPS\0Home".getBytes())
+                .putInt(0)
+                .put(clean, 33, clean.length - 33);
+        Files.write(files.resolve(key + ".img"), old.array());
+        jdbc.update("UPDATE gallery_images SET file_size=?", old.capacity());
+        assertThat(gallery.content(image.id(), false, null).bytes()).isEqualTo(clean);
     }
 
     @Test

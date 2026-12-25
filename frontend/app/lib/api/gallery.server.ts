@@ -60,6 +60,7 @@ export function galleryCollection(request: Request) {
       return Response.json({ image });
     },
     (error) => ({ error }),
+    { visitors: request.method === "GET" },
   );
 }
 
@@ -105,5 +106,6 @@ export function galleryResource(request: Request, imageId: unknown) {
       return new Response(response.body, { status: 200, headers });
     },
     (error) => ({ error }),
+    { visitors: request.method === "GET" },
   );
 }

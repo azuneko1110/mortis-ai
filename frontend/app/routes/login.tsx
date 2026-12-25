@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { data } from "react-router";
+import { data, Link } from "react-router";
 import { Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/login";
@@ -238,6 +238,12 @@ export default function Login({ loaderData }: Route.ComponentProps) {
             </p>
           </noscript>
         </form>
+        <Link
+          to="/gallery"
+          className="login-muted mt-6 block text-center text-sm underline underline-offset-4"
+        >
+          {t("auth.browseGallery")}
+        </Link>
       </section>
     </main>
   );
