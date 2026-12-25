@@ -27,7 +27,7 @@ export function ApiFeedback({
       {retry && (
         <button
           type="button"
-          className="mt-2 text-focus underline"
+          className="mt-2 text-link underline"
           disabled={revalidator.state !== "idle"}
           onClick={() => void revalidator.revalidate()}
         >

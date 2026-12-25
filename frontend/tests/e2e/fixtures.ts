@@ -176,15 +176,14 @@ export async function setLanguage(
     }
     await settings.click();
   }
-  await page
-    .getByRole("combobox", { name: /^(Language|语言)$/ })
-    .selectOption(
-      language === "en"
-        ? "ENGLISH"
-        : language === "zh-CN"
-          ? "SIMPLIFIED_CHINESE"
-          : "AUTO",
-    );
+  await choose(
+    page.getByRole("radiogroup", { name: /^(Language|语言)$/ }),
+    language === "en"
+      ? "ENGLISH"
+      : language === "zh-CN"
+        ? "SIMPLIFIED_CHINESE"
+        : "AUTO",
+  );
   if (language !== "AUTO")
     await expect(page.locator("html")).toHaveAttribute("lang", language);
   if (new URL(previous).pathname !== "/settings") {
@@ -192,6 +191,12 @@ export async function setLanguage(
     await expect(page).toHaveURL(previous);
   }
 }
+
+/** Selects an option of a radio group by its value. */
+export const choose = (group: Locator, value: string) =>
+  group.locator(`input[value="${value}"]`).check();
+/** The checked option of a radio group. */
+export const chosen = (group: Locator) => group.locator("input:checked");
 
 export async function editorSection(
   page: Page,

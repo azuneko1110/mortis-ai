@@ -218,7 +218,7 @@ export function CharacterForm({
       className="space-y-6"
     >
       <div>
-        <h2 className="text-xl font-semibold">
+        <h2 className="text-xl font-bold">
           {t(`characters.editor.${name}.title`)}
         </h2>
         <p className="mt-2 text-sm text-muted">
@@ -233,13 +233,13 @@ export function CharacterForm({
       className="character-editor flex min-h-0 flex-1 flex-col bg-page"
       aria-labelledby={`${prefix}-title`}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-9 md:pt-2">
         <div className="mx-auto max-w-[1280px]">
           <h1
             id={`${prefix}-title`}
             ref={heading}
             tabIndex={-1}
-            className="mb-5 text-2xl font-semibold outline-none"
+            className="page-title mb-6 outline-none"
           >
             {title}
           </h1>
@@ -281,7 +281,7 @@ export function CharacterForm({
                       setSection(sections[next]);
                       nav.current[next]?.focus();
                     }}
-                    className="flex min-h-11 shrink-0 items-center gap-2 rounded-button-md px-3 py-2 text-left text-sm"
+                    className="flex min-h-11 shrink-0 items-center gap-2 rounded-button-md px-3 py-2 text-left text-sm font-medium"
                   >
                     <Icon size={18} aria-hidden="true" />
                     <span className="hidden lg:inline">
@@ -294,7 +294,7 @@ export function CharacterForm({
                 );
               })}
             </div>
-            <div className="min-w-0 rounded-card border border-line bg-card p-4 sm:p-6">
+            <div className="min-w-0 rounded-card bg-card p-4 sm:p-6">
               <form
                 id={`${prefix}-form`}
                 ref={form}
@@ -350,7 +350,7 @@ export function CharacterForm({
                     >
                       <h2
                         id={`${prefix}-expression-title`}
-                        className="text-sm font-semibold"
+                        className="text-sm font-bold"
                       >
                         {t("characters.expression.title")}
                       </h2>

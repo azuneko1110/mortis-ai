@@ -160,7 +160,7 @@ export function ChatInput({
             }
           : undefined
       }
-      className="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))] pt-2 sm:px-8 sm:pb-6"
+      className="relative mx-auto w-full max-w-[52rem] shrink-0 px-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))] pt-2 sm:px-8 sm:pb-6"
     >
       {confessMode && (
         <p
@@ -197,7 +197,7 @@ export function ChatInput({
               {!item.image && (
                 <span className="absolute inset-0 flex items-center justify-center">
                   <LoaderCircle
-                    size={18}
+                    size={20}
                     className="animate-spin text-ink"
                     aria-label={t("chat.images.uploading")}
                   />
@@ -215,7 +215,7 @@ export function ChatInput({
           ))}
         </ul>
       )}
-      <div className="chat-composer flex items-end gap-2 rounded-composer border bg-surface-raised p-2.5">
+      <div className="chat-composer flex items-end gap-2 rounded-composer border bg-surface-raised p-2">
         {confession !== "hidden" && (
           <button
             type="button"
@@ -233,10 +233,10 @@ export function ChatInput({
                 ? t("chat.confession.cooldown", { time: cooldownEnds })
                 : undefined
             }
-            className={`relative flex size-9 shrink-0 items-center justify-center rounded-round before:absolute before:-inset-1 before:content-[''] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${confessMode ? "bg-active text-brand-primary" : "text-muted"}`}
+            className={`relative flex size-11 shrink-0 items-center justify-center rounded-control enabled:hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${confessMode ? "bg-tint text-on-tint" : "text-muted"}`}
           >
             <Heart
-              size={18}
+              size={20}
               fill={confessMode ? "currentColor" : "none"}
               aria-hidden="true"
             />
@@ -293,7 +293,7 @@ export function ChatInput({
                 ? t("chat.characterPlaceholder", { name: characterName })
                 : t("chat.placeholder")
           }
-          className="my-1.5 block max-h-40 min-h-6 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-0 text-base leading-6 text-ink placeholder:truncate placeholder:text-muted"
+          className="my-2.5 block max-h-40 min-h-6 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-0 text-base leading-6 text-ink placeholder:truncate placeholder:text-muted"
         />
         {imagesEnabled && (
           <>
@@ -315,9 +315,9 @@ export function ChatInput({
               onClick={() => fileInput.current?.click()}
               aria-label={t("chat.images.attach")}
               title={t("chat.images.attach")}
-              className="relative flex size-9 shrink-0 items-center justify-center rounded-round before:absolute before:-inset-1 before:content-[''] text-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+              className="relative flex size-11 shrink-0 items-center justify-center rounded-control enabled:hover:bg-hover text-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <ImagePlus size={18} aria-hidden="true" />
+              <ImagePlus size={20} aria-hidden="true" />
             </button>
           </>
         )}
@@ -345,7 +345,7 @@ export function ChatInput({
           {showStop ? (
             <Square size={14} fill="currentColor" aria-hidden="true" />
           ) : (
-            <ArrowUp size={18} aria-hidden="true" />
+            <ArrowUp size={20} aria-hidden="true" />
           )}
         </button>
       </div>

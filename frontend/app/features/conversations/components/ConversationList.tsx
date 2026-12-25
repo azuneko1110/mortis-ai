@@ -2,9 +2,9 @@ import { Link, useNavigation } from "react-router";
 import { ConversationExportButtons } from "~/features/chat-archive/ConversationExportButtons";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
-import { MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ConversationRow } from "./ConversationRow";
+import { ConversationAvatar, ConversationRow } from "./ConversationRow";
 import { useConversations } from "../ConversationProvider";
 
 interface ConversationListProps {
@@ -91,7 +91,7 @@ export function ConversationList({
   return (
     <>
       {!actionsOnly && manager.isReady && conversations.length === 0 && (
-        <p className="mt-4 px-2 text-sm leading-6 text-muted">
+        <p className="mt-3 px-3.5 text-sm leading-6 text-muted">
           {t(manager.isReady ? "conversations.empty" : "conversations.loading")}
         </p>
       )}
@@ -103,7 +103,7 @@ export function ConversationList({
               className={
                 actionsOnly
                   ? ""
-                  : "flex min-w-0 items-center gap-1 rounded-control border border-transparent data-[selected=true]:border-line data-[selected=true]:bg-active"
+                  : "flex min-w-0 items-center gap-1 rounded-control hover:bg-hover data-[selected=true]:bg-canvas motion-safe:transition-colors"
               }
               data-selected={conversation.id === manager.activeConversationId}
             >
@@ -121,7 +121,7 @@ export function ConversationList({
                   }}
                   className={
                     page
-                      ? "flex min-w-0 flex-1 items-center gap-3 rounded-control py-2.5 text-left hover:bg-hover"
+                      ? "flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2.5 text-left"
                       : "conversation-item min-w-0 flex-1"
                   }
                 >
@@ -129,11 +129,7 @@ export function ConversationList({
                     <ConversationRow conversation={conversation} />
                   ) : (
                     <>
-                      <MessageSquare
-                        size={16}
-                        className="shrink-0"
-                        aria-hidden="true"
-                      />
+                      <ConversationAvatar conversation={conversation} />
                       <span className="truncate">{conversation.title}</span>
                     </>
                   )}
@@ -289,7 +285,7 @@ export function ConversationList({
             }
           }}
         >
-          <h2 id={headingId} className="text-lg font-semibold">
+          <h2 id={headingId} className="text-lg font-bold">
             {t(
               operation?.kind === "delete"
                 ? "conversations.deleteTitle"
@@ -313,7 +309,7 @@ export function ConversationList({
                 id={inputId}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
-                className="mt-2 w-full rounded-control border border-input-line bg-canvas px-3 py-2 text-sm outline-focus"
+                className="text-field"
                 maxLength={160}
                 required
               />
@@ -324,7 +320,7 @@ export function ConversationList({
             <button
               ref={cancel}
               type="button"
-              className="rounded-button-md border border-line px-4 py-2 text-sm hover:bg-hover motion-safe:transition-colors"
+              className="secondary-button"
               onClick={() => dialog.current?.close()}
             >
               {t("conversations.cancel")}
@@ -334,7 +330,7 @@ export function ConversationList({
               disabled={
                 manager.busy || (operation?.kind === "rename" && !draft.trim())
               }
-              className="primary-button px-4 py-2 text-sm disabled:border-line disabled:bg-surface disabled:text-muted"
+              className="primary-button min-h-11 px-4 py-2 text-sm disabled:border-line disabled:bg-surface disabled:text-muted"
             >
               {t(
                 operation?.kind === "delete"

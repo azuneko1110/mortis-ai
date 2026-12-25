@@ -18,14 +18,14 @@ export function AppSidebar({ user }: { user: AuthUser }) {
   return (
     <nav
       aria-label={t("sidebar.navigation")}
-      className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-6"
+      className="flex min-h-0 flex-1 flex-col pt-3"
     >
       <Link
         to="/characters/new"
         ref={createCharacterLink}
-        className="sidebar-action font-medium"
+        className="primary-button mb-2 flex h-12 shrink-0 items-center justify-center gap-2 px-4 text-[0.9375rem]"
       >
-        <UserRoundPlus size={17} aria-hidden="true" />
+        <UserRoundPlus size={19} aria-hidden="true" />
         {t("sidebar.createCharacter")}
       </Link>
       <ApiFeedback error={manager.error} />
@@ -35,33 +35,33 @@ export function AppSidebar({ user }: { user: AuthUser }) {
         aria-current={onCharacterPage(pathname) ? "page" : undefined}
         className="sidebar-action mt-1"
       >
-        <UsersRound size={17} aria-hidden="true" />
+        <UsersRound size={19} aria-hidden="true" />
         {t("characters.navigation")}
       </Link>
       <NavLink to="/gallery" className="sidebar-action mt-1">
-        <Images size={17} aria-hidden="true" />
+        <Images size={19} aria-hidden="true" />
         {t("gallery.navigation")}
       </NavLink>
       <div className="mt-6 min-h-0 flex-1 overflow-y-auto">
-        <h2 className="px-2 text-xs font-medium text-muted">
+        <h2 className="px-3.5 text-[0.8125rem] font-medium text-muted">
           {t("sidebar.recent")}
         </h2>
         <ConversationList
           onFallbackFocus={() => createCharacterLink.current?.focus()}
         />
       </div>
-      <div className="mt-6 shrink-0">
-        <NavLink
-          to="/settings"
-          className="mb-2 flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm text-muted hover:bg-hover aria-[current=page]:bg-active aria-[current=page]:text-ink"
-        >
-          <Settings size={17} aria-hidden="true" />
+      <div className="mt-3 shrink-0">
+        <NavLink to="/settings" className="sidebar-action mb-1">
+          <Settings size={19} aria-hidden="true" />
           {t("sidebar.settings")}
         </NavLink>
-        <AccountSection user={user} />
-        <p className="mt-4 px-2 text-[11px] text-muted">
-          {t("sidebar.footer")}
-        </p>
+        <div
+          className={
+            user.role === "GUEST" ? "mt-3 border-t border-line pt-4" : undefined
+          }
+        >
+          <AccountSection user={user} />
+        </div>
       </div>
     </nav>
   );

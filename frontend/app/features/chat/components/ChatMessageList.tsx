@@ -103,7 +103,7 @@ export function ChatMessageList({
       }}
       className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:px-8"
     >
-      <div ref={content} className="mx-auto max-w-3xl space-y-6">
+      <div ref={content} className="mx-auto max-w-[48rem] space-y-6">
         <ol
           role="log"
           aria-label={t("chat.messages")}

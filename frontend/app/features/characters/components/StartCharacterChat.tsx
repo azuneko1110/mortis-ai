@@ -1,5 +1,5 @@
 import { ApiFeedback } from "~/components/common/ApiFeedback";
-import { Plus } from "lucide-react";
+import { MessageCircle, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { useNavigation } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -11,9 +11,12 @@ import type { Character } from "../types/character";
 export function StartCharacterChat({
   character,
   className = "min-h-11 px-4 py-2 text-sm",
+  compact = false,
 }: {
   character: Pick<Character, "id" | "name">;
   className?: string;
+  /** Icon buttons, for cards. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const characters = useCharacters();
@@ -63,6 +66,42 @@ export function StartCharacterChat({
   if (!ready && conversations.availabilityError)
     return <ApiFeedback error={conversations.availabilityError} retry />;
 
+  const label = !ready
+    ? t("api.loading")
+    : t(latest ? "characters.continueChat" : "characters.startChat");
+  if (compact)
+    return (
+      <>
+        <div className="flex gap-2" aria-busy={!ready || pending}>
+          {ready && latest && (
+            <button
+              type="button"
+              className="secondary-button size-11 px-0"
+              aria-label={t("characters.newChat")}
+              title={t("characters.newChat")}
+              disabled={busy}
+              onClick={() => void act(true)}
+            >
+              <Plus size={20} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="primary-button brand-button flex size-11 items-center justify-center"
+            aria-label={label}
+            title={label}
+            disabled={!ready || busy}
+            onClick={() => void act(!latest)}
+          >
+            <MessageCircle size={20} aria-hidden="true" />
+          </button>
+        </div>
+        {attempted && (
+          <ApiFeedback error={actionError ?? conversations.error} />
+        )}
+      </>
+    );
+
   return (
     <>
       <div className="character-chat-actions" aria-busy={!ready || pending}>
@@ -72,11 +111,10 @@ export function StartCharacterChat({
           disabled={!ready || busy}
           onClick={() => void act(!latest)}
         >
-          {!ready
-            ? t("api.loading")
-            : latest
-              ? t("characters.continueChat")
-              : t("characters.startChat")}
+          <span className="inline-flex min-w-0 items-center justify-center gap-2">
+            <MessageCircle size={18} className="shrink-0" aria-hidden="true" />
+            <span className="min-w-0">{label}</span>
+          </span>
         </button>
         {ready && latest && (
           <button

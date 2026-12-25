@@ -107,7 +107,7 @@ export const ChatMessage = memo(function ChatMessage({
             }
             className={
               isUser
-                ? "message-bubble rounded-field bg-user-bubble text-message text-user-dialogue"
+                ? "message-bubble rounded-br-[3px] bg-user-bubble text-user-dialogue"
                 : characterLayout
                   ? undefined
                   : "message-bubble bg-assistant-bubble"

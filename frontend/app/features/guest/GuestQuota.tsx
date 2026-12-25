@@ -30,7 +30,7 @@ export function GuestQuota({ generating }: { generating: boolean }) {
           {" "}
           <Link
             to="/login"
-            className="relative font-medium text-focus underline underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+            className="relative font-medium text-link underline underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
           >
             {t("guest.signInForMore")}
           </Link>

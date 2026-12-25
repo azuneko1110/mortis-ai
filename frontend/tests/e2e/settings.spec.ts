@@ -1,8 +1,8 @@
-import { openGeneric } from "./fixtures";
+import { choose, chosen, openGeneric } from "./fixtures";
 import { editorSection } from "./fixtures";
 import { test, expect, type Page } from "@playwright/test";
 import { authenticate, send, conversation, setLanguage } from "./fixtures";
-// Settings also holds the chat style dropdown; these tests target the language one.
+// Settings also holds the chat style choice; these tests target the language one.
 const languageSelect = { name: /^(Language|语言)$/ };
 const api = "http://127.0.0.1:4199";
 const cookieName = "mortis-ai.ui-language";
@@ -36,17 +36,17 @@ test("late hydration preserves focus already placed on the language selector", a
     await route.continue();
   });
   await page.goto("/settings", { waitUntil: "commit" });
-  const select = page.getByRole("combobox", languageSelect);
-  await select.focus();
+  const select = page.getByRole("radiogroup", languageSelect);
+  await chosen(select).focus();
   release();
   // Logout enables only after hydration and CSRF initialization have completed.
   await expect(
     page.getByRole("button", { name: "Log out", exact: true }),
   ).toBeEnabled();
-  await expect(select).toBeFocused();
-  await select.selectOption("SIMPLIFIED_CHINESE");
+  await expect(chosen(select)).toBeFocused();
+  await choose(select, "SIMPLIFIED_CHINESE");
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await expect(select).toBeFocused();
+  await expect(chosen(select)).toBeFocused();
 });
 for (const [locale, language] of [
   ["en-US", "en"],
@@ -61,15 +61,15 @@ for (const [locale, language] of [
       const response = await page.goto("/settings");
       expect(await response!.text()).toContain(`lang="${language}"`);
       await expect(page.locator("html")).toHaveAttribute("lang", language);
-      await expect(page.getByRole("combobox", languageSelect)).toHaveValue(
-        "AUTO",
-      );
       await expect(
-        page.getByRole("combobox", languageSelect).getByRole("option"),
+        chosen(page.getByRole("radiogroup", languageSelect)),
+      ).toHaveValue("AUTO");
+      await expect(
+        page.getByRole("radiogroup", languageSelect).getByRole("radio"),
       ).toHaveCount(3);
-      await expect(page.getByRole("banner").getByRole("combobox")).toHaveCount(
-        0,
-      );
+      await expect(
+        page.getByRole("banner").getByRole("radiogroup"),
+      ).toHaveCount(0);
       await expect(
         page.getByRole("link", {
           name: language === "en" ? "Settings" : "设置",
@@ -88,14 +88,14 @@ test.describe("Chinese browser manual override", () => {
     browser,
   }) => {
     await page.goto("/settings");
-    const select = page.getByRole("combobox", languageSelect);
-    await select.focus();
-    await select.selectOption("ENGLISH");
+    const select = page.getByRole("radiogroup", languageSelect);
+    await chosen(select).focus();
+    await choose(select, "ENGLISH");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(select).toBeFocused();
+    await expect(chosen(select)).toBeFocused();
     await expect(page).toHaveURL(/\/settings$/);
     await page.reload();
-    await expect(select).toHaveValue("ENGLISH");
+    await expect(chosen(select)).toHaveValue("ENGLISH");
     const reopened = await browser.newContext({
       baseURL: "http://127.0.0.1:4173",
       locale: "zh-CN",
@@ -105,19 +105,19 @@ test.describe("Chinese browser manual override", () => {
       const next = await reopened.newPage();
       const response = await next.goto("/settings");
       expect(await response!.text()).toContain('lang="en"');
-      await expect(next.getByRole("combobox", languageSelect)).toHaveValue(
-        "ENGLISH",
-      );
+      await expect(
+        chosen(next.getByRole("radiogroup", languageSelect)),
+      ).toHaveValue("ENGLISH");
     } finally {
       await reopened.close();
     }
-    await select.selectOption("AUTO");
+    await choose(select, "AUTO");
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     expect(
       (await context.cookies()).find((c) => c.name === cookieName)?.value,
     ).toBe("AUTO");
     await page.reload();
-    await expect(select).toHaveValue("AUTO");
+    await expect(chosen(select)).toHaveValue("AUTO");
   });
 });
 test("manual Chinese overrides English without a reload, and Settings works on mobile in both themes", async ({
@@ -129,9 +129,10 @@ test("manual Chinese overrides English without a reload, and Settings works on m
   page.on("request", (r) => {
     if (r.resourceType() === "document") documents++;
   });
-  await page
-    .getByRole("combobox", languageSelect)
-    .selectOption("SIMPLIFIED_CHINESE");
+  await choose(
+    page.getByRole("radiogroup", languageSelect),
+    "SIMPLIFIED_CHINESE",
+  );
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   expect(documents).toBe(0);
   await expect(page).toHaveURL(/\/settings$/);
@@ -139,7 +140,7 @@ test("manual Chinese overrides English without a reload, and Settings works on m
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(
-      page.getByRole("combobox", { name: "语言", exact: true }),
+      page.getByRole("radiogroup", { name: "语言", exact: true }),
     ).toBeInViewport();
     expect(
       await page.evaluate(
@@ -152,10 +153,10 @@ test("manual Chinese overrides English without a reload, and Settings works on m
     page.getByRole("heading", { name: "角色库", exact: true }),
   ).toBeVisible();
   await page.goto("/settings");
-  await expect(page.getByRole("combobox", languageSelect)).toHaveValue(
-    "SIMPLIFIED_CHINESE",
-  );
-  await page.getByRole("combobox", languageSelect).selectOption("AUTO");
+  await expect(
+    chosen(page.getByRole("radiogroup", languageSelect)),
+  ).toHaveValue("SIMPLIFIED_CHINESE");
+  await choose(page.getByRole("radiogroup", languageSelect), "AUTO");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
 for (const legacy of ["en", "zh-CN"]) {
@@ -168,9 +169,9 @@ for (const legacy of ["en", "zh-CN"]) {
       [cookieName, legacy],
     );
     await page.goto("/settings");
-    await expect(page.getByRole("combobox", languageSelect)).toHaveValue(
-      legacy === "en" ? "ENGLISH" : "SIMPLIFIED_CHINESE",
-    );
+    await expect(
+      chosen(page.getByRole("radiogroup", languageSelect)),
+    ).toHaveValue(legacy === "en" ? "ENGLISH" : "SIMPLIFIED_CHINESE");
     await expect(page.locator("html")).toHaveAttribute("lang", legacy);
     expect(
       await page.evaluate((key) => localStorage.getItem(key), cookieName),
@@ -198,12 +199,13 @@ test("cookie beats stale legacy storage and blocked LocalStorage does not preven
   });
   const response = await page.goto("/settings");
   expect(await response!.text()).toContain('lang="en"');
-  await expect(page.getByRole("combobox", languageSelect)).toHaveValue(
-    "ENGLISH",
+  await expect(
+    chosen(page.getByRole("radiogroup", languageSelect)),
+  ).toHaveValue("ENGLISH");
+  await choose(
+    page.getByRole("radiogroup", languageSelect),
+    "SIMPLIFIED_CHINESE",
   );
-  await page
-    .getByRole("combobox", languageSelect)
-    .selectOption("SIMPLIFIED_CHINESE");
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
 });
 test("AUTO follows browser preference order and languagechange without overriding manual selection", async ({
@@ -217,10 +219,10 @@ test("AUTO follows browser preference order and languagechange without overridin
   });
   await page.goto("/settings");
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await page.getByRole("combobox", languageSelect).selectOption("ENGLISH");
+  await choose(page.getByRole("radiogroup", languageSelect), "ENGLISH");
   await page.evaluate(() => window.dispatchEvent(new Event("languagechange")));
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await page.getByRole("combobox", languageSelect).selectOption("AUTO");
+  await choose(page.getByRole("radiogroup", languageSelect), "AUTO");
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await page.evaluate(() => {
     Object.defineProperty(navigator, "languages", {

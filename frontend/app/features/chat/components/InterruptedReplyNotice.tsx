@@ -27,7 +27,7 @@ export function InterruptedReplyNotice({
           <div role="status" aria-atomic="true" className="min-w-0 flex-1">
             <h2
               id={titleId}
-              className="text-base font-semibold leading-6 text-text-primary"
+              className="text-base font-bold leading-6 text-text-primary"
             >
               {t("chat.interruption.title")}
             </h2>
@@ -47,7 +47,7 @@ export function InterruptedReplyNotice({
               disabled={busy}
               aria-busy={busy || undefined}
               aria-describedby={descriptionId}
-              className="interrupted-reply-retry inline-flex min-h-action-compact max-w-full items-center justify-center gap-2 rounded-round bg-brand-primary px-6 py-2.5 text-sm font-semibold text-on-brand hover:bg-brand-hover active:bg-brand-active disabled:cursor-not-allowed disabled:bg-brand-disabled disabled:text-on-brand-disabled motion-safe:transition-colors"
+              className="interrupted-reply-retry inline-flex min-h-action-compact max-w-full items-center justify-center gap-2 rounded-round bg-brand-primary px-6 py-2.5 text-sm font-bold text-on-brand hover:bg-brand-hover active:bg-brand-active disabled:cursor-not-allowed disabled:bg-brand-disabled disabled:text-on-brand-disabled motion-safe:transition-colors"
             >
               {busy && (
                 <LoaderCircle

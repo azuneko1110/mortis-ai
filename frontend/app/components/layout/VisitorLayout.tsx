@@ -15,7 +15,7 @@ export function VisitorLayout({
   const { t } = useTranslation();
   const { pathname, search } = useLocation();
   return (
-    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-canvas">
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-ground">
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-50 rounded-control bg-active px-4 py-2 text-ink focus:not-sr-only"
@@ -27,12 +27,12 @@ export function VisitorLayout({
           <img
             src="/mortis.png"
             alt=""
-            width={32}
-            height={32}
-            className="size-8 shrink-0 object-contain"
+            width={40}
+            height={40}
+            className="size-10 shrink-0 object-contain"
           />
           <span
-            className={`font-semibold tracking-tight ${guestAccess ? "sr-only sm:not-sr-only" : ""}`}
+            className={`wordmark ${guestAccess ? "sr-only sm:not-sr-only" : ""}`}
           >
             {t("app.name")}
           </span>
@@ -60,7 +60,7 @@ export function VisitorLayout({
                     ? "page"
                     : undefined
                 }
-                className="flex min-h-11 items-center rounded-control px-3 text-sm text-muted hover:bg-hover aria-[current=page]:text-ink"
+                className="flex min-h-11 items-center rounded-control px-3 text-[0.9375rem] font-medium text-ink hover:bg-hover aria-[current=page]:bg-canvas aria-[current=page]:font-bold"
               >
                 {t(label)}
               </Link>
@@ -69,7 +69,7 @@ export function VisitorLayout({
         )}
         <Link
           to={`/login?returnTo=${encodeURIComponent(pathname + search)}`}
-          className="secondary-button gap-2"
+          className="primary-button flex min-h-11 items-center gap-2 px-4 text-sm"
         >
           <LogIn size={16} aria-hidden="true" />
           {t("auth.login")}
@@ -78,7 +78,7 @@ export function VisitorLayout({
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none"
+        className="main-page flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none md:mx-3.5 md:mb-3.5 md:rounded-shell md:bg-canvas"
       >
         {children}
       </main>

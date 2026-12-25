@@ -113,166 +113,169 @@ export default function Login({ loaderData }: Route.ComponentProps) {
   }
 
   return (
-    <main className="login-page flex min-h-dvh items-center justify-center px-4 py-6 sm:py-10">
-      <section
-        aria-labelledby="login-title"
-        className="login-card w-full max-w-[420px] rounded-card border p-6 sm:p-auth-padding"
-      >
-        <div className="login-heading mb-6 flex items-center gap-3">
+    <div className="login-page grid min-h-dvh gap-3 max-lg:grid-rows-[auto_1fr] md:p-3.5 lg:grid-cols-2">
+      <div className="flex flex-col justify-between gap-6 px-5 pt-6 lg:px-8 lg:pb-6">
+        <div className="flex items-center gap-3">
           <img
             src="/mortis.png"
             alt=""
             width={40}
             height={40}
-            className="size-10 shrink-0 object-contain"
+            className="size-10 shrink-0 object-contain lg:hidden"
           />
-          <span className="text-xl font-semibold tracking-tight">
-            {t("app.name")}
-          </span>
+          <span className="wordmark">{t("app.name")}</span>
         </div>
-        <h1
-          id="login-title"
-          className="login-heading text-auth-title-mobile font-semibold tracking-tight sm:text-auth-title"
-        >
-          {t("auth.welcomeBack")}
-        </h1>
-        <p className="login-muted mt-2 text-sm">{t("auth.subtitle")}</p>
-        {loaderData.guest && (
-          <p className="login-muted mt-4 text-sm leading-6">
-            {t("guest.signInWarning")}
-          </p>
-        )}
-        <form
-          method="post"
-          action="/auth/login"
-          noValidate
-          onSubmit={submit}
-          aria-busy={busy}
-          className="mt-7 sm:mt-8"
-        >
-          <div className="mb-5">
-            <label
-              htmlFor="login-email"
-              className="mb-2 block text-sm font-medium"
-            >
-              {t("auth.email")}
-            </label>
-            <input
-              id="login-email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              required
-              maxLength={254}
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setError(null);
-              }}
-              disabled={busy}
-              aria-invalid={error === "invalid_request"}
-              aria-describedby={error ? "login-error" : undefined}
-              className="text-field"
-            />
-          </div>
-          <div className="mb-6">
-            <label
-              htmlFor="login-password"
-              className="mb-2 block text-sm font-medium"
-            >
-              {t("auth.password")}
-            </label>
-            <div className="relative">
+        <img
+          src="/mortis-large.webp"
+          alt=""
+          width={720}
+          height={720}
+          className="aspect-square m-auto h-[min(60dvh,32rem)] w-auto object-contain max-lg:hidden"
+        />
+      </div>
+      <main className="flex justify-center px-5 py-8 md:items-center md:rounded-shell md:bg-canvas">
+        <section aria-labelledby="login-title" className="w-full max-w-[400px]">
+          <h1 id="login-title" className="page-title">
+            {t("auth.welcomeBack")}
+          </h1>
+          <p className="text-muted mt-2 text-sm">{t("auth.subtitle")}</p>
+          {loaderData.guest && (
+            <p className="text-muted mt-4 text-sm leading-6">
+              {t("guest.signInWarning")}
+            </p>
+          )}
+          <form
+            method="post"
+            action="/auth/login"
+            noValidate
+            onSubmit={submit}
+            aria-busy={busy}
+            className="mt-7 sm:mt-8"
+          >
+            <div className="mb-5">
+              <label
+                htmlFor="login-email"
+                className="mb-2 block text-sm font-medium"
+              >
+                {t("auth.email")}
+              </label>
               <input
-                id="login-password"
-                name="password"
-                type={visible ? "text" : "password"}
-                autoComplete="current-password"
+                id="login-email"
+                name="email"
+                type="email"
+                autoComplete="username"
                 required
-                maxLength={1024}
-                value={password}
+                maxLength={254}
+                value={email}
                 onChange={(e) => {
-                  setPassword(e.target.value);
+                  setEmail(e.target.value);
                   setError(null);
                 }}
                 disabled={busy}
                 aria-invalid={error === "invalid_request"}
                 aria-describedby={error ? "login-error" : undefined}
-                className="text-field login-password"
+                className="text-field"
               />
+            </div>
+            <div className="mb-6">
+              <label
+                htmlFor="login-password"
+                className="mb-2 block text-sm font-medium"
+              >
+                {t("auth.password")}
+              </label>
+              <div className="relative">
+                <input
+                  id="login-password"
+                  name="password"
+                  type={visible ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  maxLength={1024}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError(null);
+                  }}
+                  disabled={busy}
+                  aria-invalid={error === "invalid_request"}
+                  aria-describedby={error ? "login-error" : undefined}
+                  className="text-field login-password"
+                />
+                <button
+                  type="button"
+                  className="login-password-toggle absolute inset-y-0 right-1 flex w-11 items-center justify-center rounded-button-sm"
+                  aria-label={t(
+                    visible ? "auth.hidePassword" : "auth.showPassword",
+                  )}
+                  aria-pressed={visible}
+                  onClick={() => setVisible(!visible)}
+                >
+                  {visible ? (
+                    <EyeOff size={18} aria-hidden="true" />
+                  ) : (
+                    <Eye size={18} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+            {error && (
+              <p
+                id="login-error"
+                ref={alert}
+                tabIndex={-1}
+                role="alert"
+                className="mb-4 px-3 text-sm outline-none"
+              >
+                {t(`auth.errors.${error}`)}
+              </p>
+            )}
+            {!csrf && !error && (
+              <p role="status" className="text-muted mb-4 text-sm">
+                {t("auth.initializing")}
+              </p>
+            )}
+            {!csrf && error && (
               <button
                 type="button"
-                className="login-password-toggle absolute inset-y-0 right-1 flex w-11 items-center justify-center rounded-button-sm"
-                aria-label={t(
-                  visible ? "auth.hidePassword" : "auth.showPassword",
-                )}
-                aria-pressed={visible}
-                onClick={() => setVisible(!visible)}
+                className="mb-4 text-sm underline underline-offset-4"
+                onClick={() => {
+                  setError(null);
+                  setInitialization((n) => n + 1);
+                }}
               >
-                {visible ? (
-                  <EyeOff size={18} aria-hidden="true" />
-                ) : (
-                  <Eye size={18} aria-hidden="true" />
-                )}
+                {t("auth.retry")}
               </button>
-            </div>
-          </div>
-          {error && (
-            <p
-              id="login-error"
-              ref={alert}
-              tabIndex={-1}
-              role="alert"
-              className="login-error mb-4 px-3 text-sm outline-none"
-            >
-              {t(`auth.errors.${error}`)}
-            </p>
-          )}
-          {!csrf && !error && (
-            <p role="status" className="login-muted mb-4 text-sm">
-              {t("auth.initializing")}
-            </p>
-          )}
-          {!csrf && error && (
+            )}
             <button
-              type="button"
-              className="mb-4 text-sm underline underline-offset-4"
-              onClick={() => {
-                setError(null);
-                setInitialization((n) => n + 1);
-              }}
+              type="submit"
+              disabled={busy || !csrf}
+              className="brand-button brand-button-page w-full"
             >
-              {t("auth.retry")}
+              {t(busy ? "auth.signingIn" : "auth.login")}
             </button>
+            <noscript>
+              <p className="text-muted mt-4 text-sm">
+                {t("auth.requiresJavaScript")}
+              </p>
+            </noscript>
+          </form>
+          {loaderData.guests && (
+            <Link
+              to="/characters?tab=discover"
+              className="soft-button mt-6 min-h-12 w-full"
+            >
+              {t("guest.browse")}
+            </Link>
           )}
-          <button
-            type="submit"
-            disabled={busy || !csrf}
-            className="brand-button brand-button-page w-full"
-          >
-            {t(busy ? "auth.signingIn" : "auth.login")}
-          </button>
-          <noscript>
-            <p className="login-muted mt-4 text-sm">
-              {t("auth.requiresJavaScript")}
-            </p>
-          </noscript>
-        </form>
-        {loaderData.guests && (
           <Link
-            to="/characters?tab=discover"
-            className="secondary-button mt-6 w-full justify-center"
+            to="/gallery"
+            className="text-muted mt-4 flex min-h-11 items-center justify-center text-sm underline underline-offset-4"
           >
-            {t("guest.browse")}
+            {t("auth.browseGallery")}
           </Link>
-        )}
-        <Link
-          to="/gallery"
-          className="login-muted mt-6 block text-center text-sm underline underline-offset-4"
-        >
-          {t("auth.browseGallery")}
-        </Link>
-      </section>
-    </main>
+        </section>
+      </main>
+    </div>
   );
 }

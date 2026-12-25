@@ -150,7 +150,7 @@ export function MemoryWorkspace({
   return (
     <section
       aria-labelledby="memory-title"
-      className="memory-workspace min-h-0 flex-1 overflow-y-auto bg-page px-4 py-5 text-text-primary sm:px-8 sm:py-8"
+      className="memory-workspace min-h-0 flex-1 overflow-y-auto bg-page px-4 py-6 text-text-primary sm:px-9 md:pb-9 md:pt-2"
       onSubmitCapture={capture}
     >
       <div className="mx-auto grid w-full max-w-5xl gap-4 sm:gap-6">
@@ -166,7 +166,7 @@ export function MemoryWorkspace({
             id="memory-title"
             ref={title}
             tabIndex={-1}
-            className="text-2xl font-semibold tracking-tight outline-none sm:text-3xl"
+            className="page-title outline-none"
           >
             {t("memories.title")}
           </h1>
@@ -233,7 +233,7 @@ export function MemoryWorkspace({
                     className="text-brand-primary"
                     aria-hidden="true"
                   />
-                  <h3 className="font-semibold">{t("memories.empty")}</h3>
+                  <h3 className="font-bold">{t("memories.empty")}</h3>
                   <p className="mb-2 max-w-prose text-sm leading-6 text-text-secondary">
                     {t("memories.emptyHelp")}
                   </p>

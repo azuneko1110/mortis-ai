@@ -13,7 +13,7 @@ export function Select({
     >
       <select
         {...props}
-        className="block h-10 max-md:h-11 w-full min-w-0 appearance-none truncate rounded-[10px] border border-input-line bg-surface-raised py-2 pl-3 pr-11 text-sm text-ink disabled:cursor-not-allowed disabled:opacity-60"
+        className="block h-10 max-md:h-11 w-full min-w-0 appearance-none truncate rounded-control border border-input-line bg-surface-raised py-2 pl-3 pr-11 text-sm text-ink disabled:cursor-not-allowed disabled:opacity-60"
       >
         {children}
       </select>

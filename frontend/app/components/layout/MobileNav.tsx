@@ -19,14 +19,14 @@ export function MobileNav() {
   return (
     <nav
       aria-label={t("sidebar.navigation")}
-      className="grid shrink-0 grid-cols-4 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="mx-3 mb-[calc(0.75rem_+_env(safe-area-inset-bottom))] grid shrink-0 grid-cols-4 gap-1 rounded-shell bg-canvas p-1.5 shadow-soft md:hidden"
     >
       {items.map(({ to, label, icon: Icon }) => (
         <Link
           key={to}
           to={to}
           aria-current={pathname.startsWith(to) ? "page" : undefined}
-          className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 text-xs text-muted focus-visible:-outline-offset-4 aria-[current=page]:font-medium aria-[current=page]:text-brand-primary dark:aria-[current=page]:text-brand-soft"
+          className="flex min-h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-control text-xs font-medium text-muted focus-visible:-outline-offset-2 aria-[current=page]:bg-tint aria-[current=page]:font-bold aria-[current=page]:text-on-tint"
         >
           <Icon size={22} aria-hidden="true" />
           <span className="max-w-full truncate px-1">{t(label)}</span>

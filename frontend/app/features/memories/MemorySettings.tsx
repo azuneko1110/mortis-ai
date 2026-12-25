@@ -117,7 +117,7 @@ export function AdvancedMemory({
       </summary>
       <div className="mt-5 grid gap-5 border-t border-border-subtle pt-5">
         <section aria-labelledby="index-heading">
-          <h3 id="index-heading" className="font-semibold">
+          <h3 id="index-heading" className="font-bold">
             {t("memories.semanticTitle")}
           </h3>
           <p className="mt-2 max-w-prose text-sm leading-6 text-text-secondary">
@@ -156,7 +156,7 @@ export function AdvancedMemory({
           aria-labelledby="extract-heading"
           className="border-t border-border-subtle pt-5"
         >
-          <h3 id="extract-heading" className="font-semibold">
+          <h3 id="extract-heading" className="font-bold">
             {t("memories.manualTitle")}
           </h3>
           <p className="mt-2 max-w-prose text-sm leading-6 text-text-secondary">

@@ -82,7 +82,7 @@ export default function LegacyImport() {
               (kind) => (
                 <div key={kind}>
                   <dt>{t(`legacyImport.${kind}`)}</dt>
-                  <dd className="mt-1 text-lg font-semibold">
+                  <dd className="mt-1 text-lg font-bold">
                     {counts[kind].length}
                   </dd>
                 </div>
@@ -176,7 +176,7 @@ export default function LegacyImport() {
               id="import-result"
               ref={resultHeading}
               tabIndex={-1}
-              className="font-semibold"
+              className="font-bold"
             >
               {t(
                 receipt.replayed

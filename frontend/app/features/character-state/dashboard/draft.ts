@@ -20,5 +20,4 @@ export type UpdateDraft = <K extends keyof Draft>(
   key: K,
   value: Draft[K],
 ) => void;
-export const card =
-  "rounded-card border border-border-subtle bg-card p-4 sm:p-6";
+export const card = "rounded-card bg-card p-4 sm:p-7";

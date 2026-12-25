@@ -30,7 +30,7 @@ export function EvaluationCard({
   return (
     <fieldset disabled={disabled} className={`${card} min-w-0`}>
       <legend className="sr-only">{t("characterState.evaluation")}</legend>
-      <h2 className="mb-5 flex items-center gap-3 text-lg font-semibold text-text-primary">
+      <h2 className="mb-5 flex items-center gap-3 text-lg font-bold text-text-primary">
         <Sparkles size={20} className="text-brand-soft" aria-hidden="true" />
         {t("characterState.evaluation")}
       </h2>

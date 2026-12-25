@@ -56,7 +56,7 @@ export function StateConfirmDialog({
         }
       }}
     >
-      <h2 id={`${id}-confirm-title`} className="text-lg font-semibold">
+      <h2 id={`${id}-confirm-title`} className="text-lg font-bold">
         {t(
           confirmation === "reset"
             ? "characterState.resetTitle"

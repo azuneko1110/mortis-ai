@@ -48,7 +48,7 @@ export function RomanceCard({
   return (
     <fieldset disabled={disabled} className={`${card} min-w-0`}>
       <legend className="sr-only">{t("romance.title")}</legend>
-      <h2 className="mb-3 flex items-center gap-3 text-lg font-semibold text-text-primary">
+      <h2 className="mb-3 flex items-center gap-3 text-lg font-bold text-text-primary">
         <Sparkles size={20} className="text-brand-soft" aria-hidden="true" />
         {t("romance.title")}
       </h2>

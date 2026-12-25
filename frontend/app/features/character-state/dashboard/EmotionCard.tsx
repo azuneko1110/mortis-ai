@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Clock3, SlidersHorizontal } from "lucide-react";
-import { Select } from "~/components/common/Select";
+import { Clock3 } from "lucide-react";
 import { moods, type Mood } from "../model";
 import { card, type Draft, type UpdateDraft } from "./draft";
 
@@ -22,30 +21,31 @@ export function EmotionCard({
   return (
     <fieldset disabled={disabled} className={`${card} min-w-0`}>
       <legend className="sr-only">{t("characterState.emotion")}</legend>
-      <h2 className="mb-5 flex items-center gap-3 text-lg font-semibold text-text-primary">
-        <SlidersHorizontal
-          size={20}
-          className="text-brand-soft"
-          aria-hidden="true"
-        />
+      <h2 className="mb-5 text-xl font-bold text-text-primary">
         {t("characterState.emotion")}
       </h2>
-      <label className="mb-2 block text-sm font-medium" htmlFor={`${id}-mood`}>
+      <p id={`${id}-mood`} className="mb-3 text-sm font-medium">
         {t("characterState.mood")}
-      </label>
-      <Select
-        id={`${id}-mood`}
-        name="mood"
-        className="w-full"
-        value={draft.mood}
-        onChange={(event) => onMoodChange(event.target.value as Mood)}
+      </p>
+      <div
+        role="radiogroup"
+        aria-labelledby={`${id}-mood`}
+        className="grid grid-cols-2 gap-3 min-[400px]:grid-cols-3 lg:grid-cols-6"
       >
         {moods.map((mood) => (
-          <option key={mood} value={mood}>
+          <label key={mood} data-mood={mood} className="mood-swatch">
+            <input
+              type="radio"
+              name="mood"
+              value={mood}
+              checked={draft.mood === mood}
+              onChange={() => onMoodChange(mood)}
+              className="choice-input"
+            />
             {t(`characterState.moods.${mood}`)}
-          </option>
+          </label>
         ))}
-      </Select>
+      </div>
       <div className="mb-2 mt-5 flex items-center justify-between gap-4">
         <label className="text-sm font-medium" htmlFor={`${id}-intensity`}>
           {t("characterState.intensity")}
@@ -75,7 +75,7 @@ export function EmotionCard({
         onChange={(event) => update("intensity", event.target.value)}
         aria-label={t("characterState.intensitySlider")}
         aria-describedby={`${id}-intensity-help`}
-        className="min-h-11 w-full cursor-pointer accent-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
+        className="score-range"
       />
       <div
         aria-hidden="true"

@@ -59,7 +59,7 @@ export function ChangePassword() {
 
   return (
     <form ref={form} noValidate onSubmit={submit} className="py-5">
-      <h3 className="text-sm font-medium">{t("settings.password.title")}</h3>
+      <h3 className="font-bold">{t("settings.password.title")}</h3>
       <p id={`${id}-hint`} className="mt-1 text-sm leading-6 text-muted">
         {t("settings.password.description")}
       </p>

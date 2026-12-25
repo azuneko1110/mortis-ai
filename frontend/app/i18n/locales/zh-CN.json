@@ -20,7 +20,6 @@
     "navigation": "主导航",
     "recent": "最近对话",
     "profile": "个人资料",
-    "footer": "在这里，做真实的自己",
     "settings": "设置",
     "createCharacter": "创建角色"
   },
@@ -109,7 +108,6 @@
     "library": "角色库",
     "mine": "我的",
     "lists": "角色列表",
-    "libraryDescription": "创建伙伴并开始对话。",
     "create": "创建角色",
     "edit": "编辑角色",
     "delete": "删除角色",
@@ -230,7 +228,9 @@
       "expand": "展开编辑器",
       "collapse": "收起编辑器",
       "mediaSaved": "表情差分图片和开关仍单独保存。"
-    }
+    },
+    "all": "全部角色",
+    "others": "其他角色"
   },
   "api": {
     "unavailable": "无法连接后端。请确认后端已启动，然后重试。",
@@ -451,7 +451,9 @@
       "stale": "状态、人格、模式或来源消息已变更，评估结果已丢弃。",
       "failed": "评估失败或中断，不会自动重试已预留的对话。"
     },
-    "manualStageHelp": "手动选择关系阶段属于高级管理覆盖操作，仍须满足升级门槛，且每次只能变化一级。"
+    "manualStageHelp": "手动选择关系阶段属于高级管理覆盖操作，仍须满足升级门槛，且每次只能变化一级。",
+    "familiaritySlider": "调整熟悉度",
+    "trustSlider": "调整信任度"
   },
   "summaries": {
     "title": "对话摘要",
@@ -626,6 +628,15 @@
   "settings": {
     "general": "常规",
     "languageDescription": "跟随浏览器语言，或为此应用指定语言。",
+    "theme": "主题颜色",
+    "themeDescription": "用于按钮、选中项和角色气泡，保存在此浏览器中。",
+    "themes": {
+      "GRAY": "灰色",
+      "GREEN": "墨绿",
+      "BLUE": "雾蓝",
+      "TERRACOTTA": "陶土",
+      "VIOLET": "紫色"
+    },
     "chat": "聊天",
     "chatStyle": "聊天样式",
     "chatStyleDescription": "经典样式以气泡显示消息。视觉小说样式会把角色立绘放在故事旁边。",

@@ -58,7 +58,7 @@ export default function PublicCharacterPage({
       )}
       <Link
         to="/characters?tab=discover"
-        className="mt-6 inline-block text-focus underline underline-offset-4"
+        className="mt-6 inline-block text-link underline underline-offset-4"
       >
         {t("publicCharacters.back")}
       </Link>

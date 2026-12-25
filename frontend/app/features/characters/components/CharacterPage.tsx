@@ -4,9 +4,14 @@ import { useTranslation } from "react-i18next";
 
 export function CharacterPage({
   title,
+  aside,
+  wide = false,
   children,
 }: {
   title: string;
+  /** Tabs or an action beside the title. */
+  aside?: ReactNode;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -17,17 +22,22 @@ export function CharacterPage({
   return (
     <section
       aria-labelledby={id}
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8"
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-9 md:pb-9 md:pt-2"
     >
-      <div className="mx-auto w-full max-w-5xl">
-        <h1
-          ref={heading}
-          id={id}
-          tabIndex={-1}
-          className="mb-6 break-words text-2xl font-semibold tracking-tight outline-none"
-        >
-          {title}
-        </h1>
+      <div
+        className={`mx-auto w-full ${wide ? "max-w-[1360px]" : "max-w-5xl"}`}
+      >
+        <div className="mb-6 flex flex-wrap items-center gap-x-7 gap-y-4">
+          <h1
+            ref={heading}
+            id={id}
+            tabIndex={-1}
+            className="page-title min-w-0 break-words outline-none"
+          >
+            {title}
+          </h1>
+          {aside}
+        </div>
         {children}
       </div>
     </section>
@@ -43,7 +53,7 @@ export function CharacterNotFound() {
       </p>
       <Link
         to="/characters"
-        className="mt-6 inline-block text-focus underline underline-offset-4"
+        className="mt-6 inline-block text-link underline underline-offset-4"
       >
         {t("characters.backToLibrary")}
       </Link>

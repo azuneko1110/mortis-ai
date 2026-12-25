@@ -1,4 +1,4 @@
-import { test, expect, setLanguage } from "./fixtures";
+import { choose, chosen, test, expect, setLanguage } from "./fixtures";
 import type { Page } from "@playwright/test";
 async function openState(page: Page) {
   const c = await (
@@ -31,10 +31,11 @@ test("manual relationship and mood persist while evaluation needs explicit opt-i
   ).toBeDisabled();
   await page.getByLabel("Familiarity", { exact: true }).fill("15");
   await page.getByLabel("Trust", { exact: true }).fill("20");
-  await page
-    .getByLabel("Relationship stage", { exact: true })
-    .selectOption("ACQUAINTANCE");
-  await page.getByLabel("Current mood", { exact: true }).selectOption("CALM");
+  await choose(
+    page.getByLabel("Relationship stage", { exact: true }),
+    "ACQUAINTANCE",
+  );
+  await choose(page.getByLabel("Current mood", { exact: true }), "CALM");
   await page.getByLabel("Mood intensity", { exact: true }).fill("30");
   await page.getByLabel("State evaluation mode").selectOption("LLM_ASSISTED");
   await page
@@ -56,9 +57,9 @@ test("manual relationship and mood persist while evaluation needs explicit opt-i
   await expect(page.getByLabel("Familiarity", { exact: true })).toHaveValue(
     "15",
   );
-  await expect(page.getByLabel("Current mood", { exact: true })).toHaveValue(
-    "CALM",
-  );
+  await expect(
+    chosen(page.getByLabel("Current mood", { exact: true })),
+  ).toHaveValue("CALM");
   await expect(
     page.getByRole("button", { name: "Evaluate completed turns", exact: true }),
   ).toBeEnabled();
@@ -69,9 +70,9 @@ test("manual relationship and mood persist while evaluation needs explicit opt-i
     page.getByRole("heading", { name: "关系与情绪", exact: true }),
   ).toBeVisible();
   await expect(page.getByLabel("熟悉度", { exact: true })).toHaveValue("15");
-  await expect(page.getByLabel("当前情绪", { exact: true })).toHaveValue(
-    "CALM",
-  );
+  await expect(
+    chosen(page.getByLabel("当前情绪", { exact: true })),
+  ).toHaveValue("CALM");
 });
 test("reset confirmation supports keyboard Escape focus and restores neutral manual defaults", async ({
   page,
@@ -118,9 +119,9 @@ test("reset confirmation supports keyboard Escape focus and restores neutral man
   await expect(page.getByLabel("Familiarity", { exact: true })).toHaveValue(
     "0",
   );
-  await expect(page.getByLabel("Current mood", { exact: true })).toHaveValue(
-    "NEUTRAL",
-  );
+  await expect(
+    chosen(page.getByLabel("Current mood", { exact: true })),
+  ).toHaveValue("NEUTRAL");
   await expect(page.getByLabel("State evaluation mode")).toHaveValue("MANUAL");
   await expect(trigger).toBeFocused();
 });
@@ -185,7 +186,7 @@ test("neutral and non-neutral intensity controls stay synchronized and enforce b
   await expect(slider(page)).toBeDisabled();
   await expect(intensity(page)).toHaveValue("0");
   await expect(intensity(page)).toHaveAttribute("readonly", "");
-  await page.getByLabel("Current mood", { exact: true }).selectOption("HAPPY");
+  await choose(page.getByLabel("Current mood", { exact: true }), "HAPPY");
   await expect(intensity(page)).toHaveValue("1");
   await expect(slider(page)).toBeEnabled();
   await intensity(page).fill("40");
@@ -198,12 +199,10 @@ test("neutral and non-neutral intensity controls stay synchronized and enforce b
   await expect(intensity(page)).toBeFocused();
   expect((await stored(page, id)).emotion.mood).toBe("NEUTRAL");
   await intensity(page).fill("100");
-  await page
-    .getByLabel("Current mood", { exact: true })
-    .selectOption("NEUTRAL");
+  await choose(page.getByLabel("Current mood", { exact: true }), "NEUTRAL");
   await expect(intensity(page)).toHaveValue("0");
   await expect(slider(page)).toBeDisabled();
-  await page.getByLabel("Current mood", { exact: true }).selectOption("CALM");
+  await choose(page.getByLabel("Current mood", { exact: true }), "CALM");
   await expect(intensity(page)).toHaveValue("1");
   await save(page).click();
   await expect(save(page)).toBeDisabled();
@@ -336,7 +335,7 @@ test("score validation stays bounded and high scores never auto-promote the stag
   await save(page).click();
   await expect(save(page)).toBeDisabled();
   await expect(
-    page.getByLabel("Relationship stage", { exact: true }),
+    chosen(page.getByLabel("Relationship stage", { exact: true })),
   ).toHaveValue("STRANGER");
   for (const [stage, values] of [
     ["Acquaintance", "105"],

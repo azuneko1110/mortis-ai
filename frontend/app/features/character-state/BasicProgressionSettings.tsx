@@ -27,10 +27,7 @@ export function BasicProgressionSettings({
       aria-labelledby={`${id}-title`}
       className="mt-5 border-t border-border-subtle pt-4"
     >
-      <h3
-        id={`${id}-title`}
-        className="text-sm font-semibold text-text-primary"
-      >
+      <h3 id={`${id}-title`} className="text-sm font-bold text-text-primary">
         {t("basicProgression.title")}
       </h3>
       <p

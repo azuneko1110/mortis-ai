@@ -91,6 +91,10 @@ export function defaultPortraitUrl(characterId: string) {
   if (!isId(characterId)) throw new Error("Invalid character ID");
   return `/resources/portraits/${encodeURIComponent(characterId)}/DEFAULT?variant=avatar`;
 }
+/** The same route at full size, for covers much larger than a thumbnail. */
+export function originalPortraitUrl(characterId: string) {
+  return defaultPortraitUrl(characterId).split("?")[0];
+}
 export function portraitSources(
   view: PortraitView | null | undefined,
   defaultOnly = false,
@@ -132,6 +136,13 @@ export function stagePortraitSources(
       }),
     ),
   ];
+}
+/** The default portrait at full size, then its thumbnail. */
+export function defaultPortraitSources(
+  view: PortraitView | null | undefined,
+): string[] {
+  const p = view?.portraits.find((p) => p.expression === "DEFAULT");
+  return p ? [portraitUrl(p), portraitUrl(p, "avatar")] : [];
 }
 export function validUpload(file: Pick<File, "size">) {
   return file.size > 0 && file.size <= 5 * 1024 * 1024;

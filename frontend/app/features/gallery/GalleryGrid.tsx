@@ -43,7 +43,7 @@ function Thumbnail({ image, index }: { image: GalleryImage; index: number }) {
       preventScrollReset
       data-gallery-image={image.id}
       aria-label={t("gallery.open", { index: index + 1 })}
-      className="group relative block overflow-hidden rounded-2xl bg-hover shadow-soft"
+      className="group relative block overflow-hidden rounded-card bg-hover"
       style={{ aspectRatio: `${image.width} / ${image.height}` }}
     >
       {failed ? (

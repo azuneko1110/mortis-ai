@@ -6,12 +6,14 @@ import { useAccount } from "~/lib/auth/account";
 import { visitorLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
-import { ArrowUpRight } from "lucide-react";
+import { Plus } from "lucide-react";
 import { defaultPortraitUrl } from "~/features/portraits/model";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useCharacters } from "~/features/characters/CharacterProvider";
-import { CharacterAvatar } from "~/features/characters/components/CharacterAvatar";
+import { CharacterCard } from "~/features/characters/components/CharacterCard";
+import { CharacterSpotlight } from "~/features/characters/components/CharacterSpotlight";
+import { useConversations } from "~/features/conversations/ConversationProvider";
 import { CharacterPage } from "~/features/characters/components/CharacterPage";
 import { StartCharacterChat } from "~/features/characters/components/StartCharacterChat";
 
@@ -42,37 +44,46 @@ export default function Characters({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   if (!useAccount() && loaderData)
     return (
-      <CharacterPage title={t("publicCharacters.title")}>
+      <CharacterPage wide title={t("publicCharacters.title")}>
         <PublicCharacterList firstPage={loaderData} />
       </CharacterPage>
     );
   return (
-    <CharacterPage title={t("characters.library")}>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <nav aria-label={t("characters.lists")} className="flex gap-2">
-          {(
-            [
-              ["mine", "characters.mine", !loaderData],
-              ["discover", "publicCharacters.navigation", !!loaderData],
-            ] as const
-          ).map(([tab, label, current]) => (
-            <Link
-              key={tab}
-              to={`/characters?tab=${tab}`}
-              aria-current={current ? "page" : undefined}
-              className="inline-flex min-h-11 items-center border-b-2 border-transparent px-3 text-sm font-medium text-muted hover:text-ink aria-[current=page]:border-focus aria-[current=page]:text-ink"
-            >
-              {t(label)}
-            </Link>
-          ))}
-        </nav>
-        <Link
-          to="/characters/new"
-          className="primary-button brand-button brand-button-page"
-        >
-          {t("characters.create")}
-        </Link>
-      </div>
+    <CharacterPage
+      wide
+      title={t("characters.library")}
+      aside={
+        <>
+          <Link
+            to="/characters/new"
+            aria-label={t("characters.create")}
+            className="primary-button ml-auto flex size-12 items-center justify-center md:hidden"
+          >
+            <Plus size={22} aria-hidden="true" />
+          </Link>
+          <nav
+            aria-label={t("characters.lists")}
+            className="segmented max-md:w-full"
+          >
+            {(
+              [
+                ["mine", "characters.mine", !loaderData],
+                ["discover", "publicCharacters.navigation", !!loaderData],
+              ] as const
+            ).map(([tab, label, current]) => (
+              <Link
+                key={tab}
+                to={`/characters?tab=${tab}`}
+                aria-current={current ? "page" : undefined}
+                className="segmented-item max-md:flex-1"
+              >
+                {t(label)}
+              </Link>
+            ))}
+          </nav>
+        </>
+      }
+    >
       {loaderData ? (
         <PublicCharacterList firstPage={loaderData} />
       ) : (
@@ -85,66 +96,67 @@ export default function Characters({ loaderData }: Route.ComponentProps) {
 function CharacterLibrary() {
   const { t } = useTranslation();
   const manager = useCharacters();
+  const { conversations } = useConversations();
+  if (!manager.isReady) return <ApiFeedback error={manager.page.error} />;
+  // The character of the most recent conversation leads the page.
+  const recent = conversations
+    .filter(({ characterId }) => characterId)
+    .reduce<(typeof conversations)[number] | null>(
+      (latest, item) =>
+        latest && latest.updatedAt >= item.updatedAt ? latest : item,
+      null,
+    );
+  const spotlight = manager.characters.find(
+    ({ id }) => id === recent?.characterId,
+  );
+  const others = manager.characters.filter((item) => item !== spotlight);
   return (
     <>
-      <p className="mb-6 max-w-xl text-sm leading-6 text-muted">
-        {t("characters.libraryDescription")}
-      </p>
-      {!manager.isReady ? null : manager.characters.length === 0 ? (
-        <div className="rounded-panel border border-line bg-surface-raised p-8 text-center">
-          <h2 className="font-medium">{t("characters.empty")}</h2>
-          <p className="mt-2 text-sm text-muted">
-            {t("characters.emptyDescription")}
-          </p>
-        </div>
-      ) : (
-        <ul className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {manager.characters.map((character) => (
-            <li
-              key={character.id}
-              className="flex min-w-0 flex-col rounded-panel border border-line bg-surface-raised p-4"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <CharacterAvatar
-                  avatar={character.avatar}
-                  size="card"
-                  portrait={{
-                    sources: [defaultPortraitUrl(character.id)],
-                    alt: t("portraits.avatarAlt", { name: character.name }),
-                  }}
-                />
-                <h2 className="min-w-0 text-base font-semibold leading-6">
-                  <Link
-                    className="inline-flex max-w-full cursor-pointer items-start gap-1 rounded-sm text-ink underline-offset-4 hover:underline"
-                    title={character.name}
-                    to={`/characters/${encodeURIComponent(character.id)}`}
-                  >
-                    <span className="min-w-0 line-clamp-2 [overflow-wrap:anywhere]">
-                      {character.name}
-                    </span>
-                    <ArrowUpRight
-                      size={14}
-                      className="mt-1 shrink-0"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </h2>
-              </div>
-              {character.description && (
-                <p className="mt-3 line-clamp-3 whitespace-pre-wrap break-words text-sm leading-6 text-muted">
-                  {character.description}
-                </p>
-              )}
-              <div className="mt-4">
-                <StartCharacterChat
-                  character={character}
-                  className="brand-button-compact"
-                />
-              </div>
-            </li>
-          ))}
+      {spotlight && (
+        <ul className="mb-7">
+          <CharacterSpotlight character={spotlight} />
         </ul>
       )}
+      <h2
+        className={
+          manager.characters.length ? "mb-3.5 text-lg font-bold" : "sr-only"
+        }
+      >
+        {t(spotlight ? "characters.others" : "characters.all")}
+      </h2>
+      <ul className="character-grid">
+        {others.map((character) => (
+          <CharacterCard
+            key={character.id}
+            character={character}
+            to={`/characters/${encodeURIComponent(character.id)}`}
+            portrait={{
+              sources: [defaultPortraitUrl(character.id)],
+              alt: t("portraits.avatarAlt", { name: character.name }),
+            }}
+            actions={<StartCharacterChat compact character={character} />}
+          />
+        ))}
+        {manager.characters.length === 0 && (
+          <li className="tile flex min-h-60 flex-col justify-center p-6">
+            <h3 className="text-lg font-bold">{t("characters.empty")}</h3>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              {t("characters.emptyDescription")}
+            </p>
+          </li>
+        )}
+        <li className="flex max-md:hidden">
+          <Link
+            to="/characters/new"
+            className="flex min-h-60 w-full flex-col items-center justify-center gap-4 rounded-card border-2 border-dashed border-input-line font-bold text-ink hover:bg-hover motion-safe:transition-colors"
+          >
+            <span className="flex size-14 items-center justify-center rounded-control bg-tint text-on-tint">
+              <Plus size={24} aria-hidden="true" />
+            </span>
+            {t("characters.create")}
+          </Link>
+        </li>
+      </ul>
       <ApiFeedback error={manager.page.error} />
       {manager.page.more && (
         <button

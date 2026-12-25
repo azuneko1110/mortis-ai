@@ -134,7 +134,7 @@ export function ChatSearchDialog({
       >
         <header className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold">{t("archive.search")}</h2>
+            <h2 className="text-lg font-bold">{t("archive.search")}</h2>
             <p
               id={descriptionId}
               className="mt-2 text-sm leading-6 text-text-secondary"

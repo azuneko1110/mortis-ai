@@ -1,8 +1,6 @@
-import { ArrowUpRight } from "lucide-react";
-import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
-import { CharacterAvatar } from "~/features/characters/components/CharacterAvatar";
+import { CharacterCard } from "~/features/characters/components/CharacterCard";
 import { CreateAsGuest } from "~/features/guest/GuestEntry";
 import { useNavigationPage } from "~/lib/api/useNavigationPage";
 import { useAccount } from "~/lib/auth/account";
@@ -26,8 +24,8 @@ export function PublicCharacterList({
       </p>
       {!account && <CreateAsGuest />}
       {page.items.length === 0 ? (
-        <div className="rounded-panel border border-line bg-surface-raised p-8 text-center">
-          <h2 className="font-medium">{t("publicCharacters.empty")}</h2>
+        <div className="tile p-8 text-center">
+          <h2 className="font-bold">{t("publicCharacters.empty")}</h2>
           {member && (
             <p className="mt-2 text-sm text-muted">
               {t("publicCharacters.emptyDescription")}
@@ -35,59 +33,30 @@ export function PublicCharacterList({
           )}
         </div>
       ) : (
-        <ul className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="character-grid">
           {page.items.map((card) => (
-            <li
+            <CharacterCard
               key={card.id}
-              className="flex min-w-0 flex-col rounded-panel border border-line bg-surface-raised p-4"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <CharacterAvatar
-                  avatar={card.avatar}
-                  size="card"
-                  portrait={{
-                    sources: card.portraitId
-                      ? [
-                          publicPortraitUrl(
-                            card.id,
-                            { id: card.portraitId, expression: "DEFAULT" },
-                            true,
-                          ),
-                        ]
-                      : [],
-                    alt: t("portraits.avatarAlt", { name: card.name }),
-                  }}
-                />
-                <div className="min-w-0">
-                  <h2 className="text-base font-semibold leading-6">
-                    <Link
-                      className="inline-flex max-w-full items-start gap-1 rounded-sm text-ink underline-offset-4 hover:underline"
-                      title={card.name}
-                      to={`/discover/${encodeURIComponent(card.id)}`}
-                    >
-                      <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
-                        {card.name}
-                      </span>
-                      <ArrowUpRight
-                        size={14}
-                        className="mt-1 shrink-0"
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </h2>
-                  <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">
-                    {card.mine
-                      ? t("publicCharacters.mine")
-                      : t("publicCharacters.by", { author: card.author })}
-                  </p>
-                </div>
-              </div>
-              {card.description && (
-                <p className="mt-3 line-clamp-3 whitespace-pre-wrap break-words text-sm leading-6 text-muted">
-                  {card.description}
-                </p>
-              )}
-            </li>
+              character={card}
+              to={`/discover/${encodeURIComponent(card.id)}`}
+              note={
+                card.mine
+                  ? t("publicCharacters.mine")
+                  : t("publicCharacters.by", { author: card.author })
+              }
+              portrait={{
+                sources: card.portraitId
+                  ? [
+                      publicPortraitUrl(
+                        card.id,
+                        { id: card.portraitId, expression: "DEFAULT" },
+                        true,
+                      ),
+                    ]
+                  : [],
+                alt: t("portraits.avatarAlt", { name: card.name }),
+              }}
+            />
           ))}
         </ul>
       )}

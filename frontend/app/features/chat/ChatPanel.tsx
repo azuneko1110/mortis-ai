@@ -50,11 +50,11 @@ export function ChatPanel() {
   const state = useCharacterMood(history.characterId, history.state);
   const stage = useChatStyle().style === "VISUAL_NOVEL" && character;
   const column = (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className="stage-story flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {conversationId && (hasOlder || hasNewer || browsing) && (
         <nav
           aria-label={t("chat.history")}
-          className="flex flex-wrap justify-center gap-4 px-4 py-2 text-sm text-focus"
+          className="flex flex-wrap justify-center gap-4 px-4 py-2 text-sm text-link"
         >
           {hasOlder && firstMessageId && (
             <Link
@@ -121,7 +121,7 @@ export function ChatPanel() {
         <button
           type="button"
           onClick={retryGeneration}
-          className="mx-auto text-sm text-focus underline"
+          className="mx-auto text-sm text-link underline"
         >
           {t("chat.retryResponse")}
         </button>

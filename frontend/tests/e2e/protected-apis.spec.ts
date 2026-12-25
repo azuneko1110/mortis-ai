@@ -114,6 +114,8 @@ test("mutation session expiration clears protected UI and does not retry the ope
   page,
 }) => {
   await openCharacter(page);
+  // Let the page's own reads finish, so the mutation is what meets the expiry.
+  await expect(page.getByText("Neutral · Stranger")).toBeVisible();
   await page.request.post(`${fixture}/__auth/revoke`, {
     data: { reason: "expired" },
   });

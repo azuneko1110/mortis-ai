@@ -15,10 +15,10 @@ export default function Chats() {
   const content = useRef<HTMLDivElement>(null);
   return (
     <CharacterPage title={t("conversations.navigation")}>
-      <div ref={content} className="mx-auto max-w-2xl">
+      <div ref={content} className="max-w-3xl">
         <ChatSearchDialog
           conversationId={null}
-          className="flex min-h-11 w-full items-center gap-3 rounded-control border border-input-line px-3 text-left text-sm text-muted hover:bg-hover"
+          className="flex min-h-11 w-full items-center gap-3 rounded-control border border-input-line bg-canvas px-3 text-left text-sm text-muted hover:bg-hover"
         />
         <ConversationList
           page

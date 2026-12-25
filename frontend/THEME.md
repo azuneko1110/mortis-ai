@@ -1,114 +1,109 @@
-# Mortis AI Mini Design System v1
+# Mortis AI Design System v2
 
-The current implementation reference for Chat, Login, and Character Library.
-[app/app.css](app/app.css) is the single source of runtime token values.
+The implementation reference for every page. [app/app.css](app/app.css) is the
+single source of runtime token values.
 
 ## Design principles
 
-- **Quiet, character-focused, readable.** Neutral surfaces provide space for narrative content.
-- **Violet is an accent, not a full-page background.** Use it to distinguish character dialogue, primary actions, and active focus.
-- **Subtle structure.** Light borders, restrained corner radii, no heavy shadows, neon, or gradients.
-- **Narration is editorial; dialogue is interactive.** Narration appears directly on the page; spoken dialogue appears in a violet bubble.
-- **Consistency before novelty.** Prefer existing shared primitives over one-off styles.
+- **Characters lead.** Portraits and names are the largest things on a page.
+- **Silver grey and one theme color.** Content lies in a light panel on a silver grey
+  ground. The theme color carries actions, selection and character dialogue; people
+  choose it in Settings, and it is gray by default.
+- **Small corners.** Controls 8px, cards 12px, the content panel 16px. Only dots
+  and switches are round.
+- **Blocks before borders.** Set areas apart by surface color. Lines separate rows
+  of text; borders belong to controls.
+- **Consistency before novelty.** Prefer the shared classes below over one-off styles.
 
 ## Theme architecture
 
-Use Tailwind v4's existing `@theme` layer. There is no separate Tailwind config,
-React Button/Input library, or new styling dependency. Shared primitives are CSS
-classes applied to native buttons, links, and inputs.
-
-CSS `prefers-color-scheme: dark` overrides semantic colors on `html`. Preserve
-that mechanism; never force a white surface on a dark page. Existing neutral
-tokens (`canvas`, `surface`, `primary`, `ink`, `muted`, `line`, `input-line`) still
-serve the rest of the app. In particular, `surface` is **not** white and
-`radius-control` remains 8px: changing either globally would restyle unrelated UI.
+Tailwind v4 `@theme` holds the tokens; there is no separate Tailwind config.
+`prefers-color-scheme: dark` overrides the semantic colors on `html`. Components
+never contain brand hex values. Exceptions are illustrations (`PresetCover`) and the
+mood colors in `app.css`.
 
 ## Colors
 
-Names below omit the `--color-` prefix.
+Names omit the `--color-` prefix.
 
-| Token                           | Light                 | Dark / use                                    |
-| ------------------------------- | --------------------- | --------------------------------------------- |
-| `brand-primary`                 | `#7F68BB`             | Same; labeled primary actions and dialogue    |
-| `brand-hover`                   | `#725BAE`             | Same                                          |
-| `brand-active`                  | `#684FA5`             | Same                                          |
-| `brand-soft`                    | `#9985CF`             | Same; focus and composer icons only           |
-| `brand-disabled`                | `#D8D0EA`             | Same; inactive primary surface                |
-| `on-brand`                      | `#FFFFFF`             | Same; full opacity                            |
-| `on-brand-disabled`             | `#534567`             | Same; readable inactive text                  |
-| `page`                          | `#F8F7FB`             | `#121212`; Login canvas                       |
-| `card`                          | `#FFFFFF`             | `#202020`; Login and fields                   |
-| `text-primary`                  | `#202024`             | `#F5F5F5`                                     |
-| `text-secondary`                | `#6F6A7D`             | `#B8B1C8`; narration and Login secondary copy |
-| `field-text`                    | `#35323C`             | `#E5E0EB`                                     |
-| `border-subtle`                 | `#EAE7F0`             | `#39343F`                                     |
-| `border-input`                  | `#DCD9E5`             | `#625C70`                                     |
-| `border-input-hover`            | `#C9C4D8`             | `#82788F`                                     |
-| `field-placeholder`             | `#777381`             | `#B7B2C0`                                     |
-| `user-bubble` / `user-dialogue` | `#EFEFF1` / `#242424` | `#262626` / `#F5F5F5`                         |
-| `composer-line`                 | `#E7E7EB`             | `#404047`                                     |
+| Token                 | Light                 | Dark                  | Use                              |
+| --------------------- | --------------------- | --------------------- | -------------------------------- |
+| `ground`              | `#F0F1F4`             | `#101113`             | Behind the panel; sidebar        |
+| `canvas`              | `#FFFFFF`             | `#1A1B1E`             | Content panel                    |
+| `surface`             | `#F3F4F6`             | `#25272A`             | Blocks on the canvas             |
+| `page` / `card`       | `#F7F8F9` / `#FFFFFF` | `#1A1B1E` / `#25272A` | Form pages and the cards on them |
+| `ink` / `muted`       | `#3F4247` / `#5D6167` | `#F0F1F3` / `#ADB0B5` | Text                             |
+| `line` / `input-line` | `#DCDEE2` / `#83878D` | `#343639` / `#7A7D83` | Separators / control borders     |
 
-Existing `character-bubble`, `character-dialogue`, `character-narration`, and
-`chat-accent` names remain semantic aliases/mappings for chat. Do not duplicate
-brand hex values in components. Focus shadows are central `--shadow-field-focus`,
-`--shadow-brand-focus`, and `--shadow-composer-focus` tokens.
+These tokens change with the theme color. The values are those of gray:
 
-## Shape, type, and spacing
+| Token                                     | Light                 | Dark                  | Use                                 |
+| ----------------------------------------- | --------------------- | --------------------- | ----------------------------------- |
+| `brand-primary` / `on-brand`              | `#3D4144` / `#FFFFFF` | `#C3C7C9` / `#1D2022` | Main actions                        |
+| `tint` / `on-tint`                        | `#D8DBE0` / `#363A3D` | `#3D4143` / `#DDE0E1` | Selection, chips, secondary actions |
+| `link`                                    | Same as `on-tint`     | Same                  | Text links                          |
+| `brand-soft`, `focus`                     | `#74797D`             | `#90969A`             | Focus outlines, icons; never text   |
+| `hero-from` / `hero-to`                   | `#F4F5F8` / `#CDD4DE` | `#232528` / `#43484E` | Spotlight gradient, under `ink`     |
+| `character-bubble` / `character-dialogue` | `#3D4144` / `#FFFFFF` | `#565B5E` / `#FFFFFF` | Character speech                    |
+| `user-bubble` / `user-dialogue`           | `#676C70` / `#FDFDFE` | `#E3E5E6` / `#1A1B1E` | The reader's messages               |
 
-- Radii: `dialogue` 10px, `field` 12px, `cta` 14px, `card` and `composer` 20px,
-  `round` 9999px. Neutral `control` 8px and `panel` 12px remain unchanged.
-- Preserve the system/CJK font stack. `text-message` is 16px/1.65 for character
-  dialogue, narration, and user text; generic assistant styling stays unchanged.
-- `text-auth-title` is 30px/1.3 (mobile 28px); `text-card-action` is 15px.
-  Use existing `text-xl` (20px) branding, `text-sm` (14px) labels, and `text-xs`
-  (12px) metadata. Labels remain medium weight, CTA text semibold.
-- Tailwind's existing 4px spacing unit supplies 4/8/12/16/20/24/32/40px utilities.
-  Semantic spacing tokens cover action heights (48/44px), compact CTA inset
-  (18px), desktop auth padding (36px), dialogue padding (12px 16px), and the
-  composer visual action size (38px). Keep approved layout gaps otherwise.
+`primary` equals `brand-primary`. Text pairs keep 4.5:1, control borders and focus
+outlines 3:1; `theme.spec.ts` checks the main pairs in both schemes. In a chat, the
+mood replaces the character bubble and accent and tints the canvas.
 
-## Component adoption
+### Theme colors
 
-- `brand-button` is the opt-in violet variant; combine with `brand-button-page`
-  or `brand-button-compact`. It supports native buttons and navigation links.
-  It owns hover/active/disabled/focus styles, with no border or heavy shadow.
-  Login uses the page size with `rounded-field`; Library uses page/compact sizes.
-  Keep actual `disabled` semantics on buttons; links remain navigation links.
-- `primary-button`, `secondary-button`, `icon-button`, destructive dialogs, and
-  other page controls retain their neutral styles. Never recolor by appearance
-  alone. The shared StartCharacterChat defaults stay unchanged outside Library.
-- `text-field` is the opt-in 48px Login field variant. Labels, autocomplete,
-  validation, password reveal, and form state remain in the route. Focus replaces
-  the global outline with one lavender boundary and soft ring; hover cannot
-  override focus. Other inputs and native selects retain their existing styles.
-- Login retains its 420px card, 36px/24px padding, existing branding, localization,
-  and private sign-in flow. No registration or password-recovery links.
-- Chat uses the existing expression renderer and reliable formatting conventions.
-  Narration stays unboxed/italic; dialogue retains 10px corners, 12px 16px padding,
-  zero paragraph edge margins, and existing internal paragraph gaps. Do not infer
-  narration from punctuation or rewrite persisted text for display.
-- User messages remain neutral and literal. Preserve avatar, timestamp, alignment,
-  streaming presentation, and message actions. No extra message wrappers.
-- Composer retains auto-height and its unified Send/Stop button. The circle stays
-  38px visually with a 44px pointer area; empty Send stays neutral/disabled, and
-  pending Stop retains its existing busy appearance. No cancellation logic changes.
+Settings > Theme color offers five: `GRAY` `#3D4144`, `GREEN` `#35614F`, `BLUE` `#436487`, `TERRACOTTA` `#A04E33`, `VIOLET` `#7F68BB` (light
+`brand-primary`). The choice is saved in the `mortis-ai.theme` cookie, and the server
+writes it to `<html data-theme>`, so the first paint has the right color.
 
-## Accessibility and scope exceptions
+To add one: add the name to `app/features/theme/theme.ts`, its token set to both
+`[data-theme]` blocks and a `.theme-swatch` color in `app.css`, and its label to both
+locales. `theme-color.spec.ts` checks the contrast of every theme. Backgrounds and text
+colors never depend on the theme.
 
-White on primary violet is approximately 4.56:1; white on soft lavender is about
-3.18:1. Use soft lavender behind non-text icons, not small white labels. Disabled
-actions use darker muted text rather than the previous low-contrast white.
-Placeholder text is also darker than the proposal's original pale placeholder.
+## Type
 
-Subtle default field borders are below 3:1 against their surface. Keep visible
-labels, focus borders, and textual error announcements; do not claim universal
-WCAG conformance based on palette checks. Error/success feedback and native select
-conventions remain unchanged. Never globally remove focus outlines.
+- Text uses the device's interface font: San Francisco with PingFang SC on Apple
+  devices, Segoe UI with Microsoft YaHei on Windows. No Chinese font is downloaded.
+- Weights stop at 600: regular for text, `font-medium` (500) for controls and links,
+  `font-bold` (600) for headings and the current item.
+- `font-display` (Bricolage Grotesque) is for the wordmark.
+- `page-title` is 34px/600 (28px on phones); section titles are 18–20px bold; message
+  text is 16px/1.75; visual novel dialogue is 20px.
+- Character display names use `displaySize(name)`, which shrinks long names.
 
-Maintain keyboard navigation, IME composition, Enter/Shift+Enter, autofill,
-password visibility, focus restoration, and reduced-motion support. Test at 320px
-and desktop widths, both color schemes, and short viewports. Physical mobile
-keyboards, native password managers, and screen readers need manual review.
+## Shared classes and components
+
+- **Actions:** `primary-button` for the main action (`brand-button` adds its disabled
+  and focus styles, `brand-button-page` the 48px size), `secondary-button` outlined,
+  `soft-button` tinted, `icon-button` for icons.
+- **One choice of a few:** `segmented` with `segmented-item` for links and tabs, the
+  `Segmented` component for radio buttons. Longer lists use `Select`.
+- **Blocks:** `tile` on the canvas; `bg-card` on `bg-page`. `chip` for short status.
+- **Characters:** `CharacterAvatar` for small squares, `CharacterPicture` to fill a
+  cover, `CharacterCard` in grids. Without a portrait they show the preset's
+  `PresetCover`. `MoodChip` loads mood and stage by itself and stays empty on failure.
+- **Fields:** `text-field`, and the scoped editor, lore, memory and state fields.
+- **Navigation:** `sidebar-action` on the ground; links are `muted`, the current
+  page is canvas-colored with `ink` text.
+
+## Layout
+
+- From 768px: sidebar on the ground, content in one rounded panel. The shell header
+  takes the page's color.
+- Phones: the main pages lie directly on the ground with a floating bottom navigation;
+  other pages fill the screen and have a back link.
+- Visual novel chat: the stage takes the panel's full height and the header sits above
+  the story only.
+
+## Accessibility
+
+Keep 44px pointer areas, visible focus, textual errors, native form semantics, IME
+composition, Enter/Shift+Enter, focus restoration, reduced motion and 16px inputs on
+phones. Never remove focus outlines globally. Icon-only buttons need an `aria-label`.
+Test at 320px and desktop widths, in both color schemes and short viewports. Physical
+mobile keyboards, password managers and screen readers need manual review.
 
 ## Verification
 

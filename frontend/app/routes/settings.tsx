@@ -6,6 +6,7 @@ import { LanguageSwitcher } from "~/components/common/LanguageSwitcher";
 import { ChangePassword } from "~/features/account/ChangePassword";
 import { AccountSection } from "~/components/layout/AccountSection";
 import { useAccount } from "~/lib/auth/account";
+import { ThemeSwitcher } from "~/components/common/ThemeSwitcher";
 import { ChatStyleSwitcher } from "~/components/common/ChatStyleSwitcher";
 export default function Settings() {
   const { t } = useTranslation();
@@ -22,33 +23,34 @@ export default function Settings() {
     <section
       ref={section}
       aria-labelledby="settings-title"
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8"
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-9 md:pb-9 md:pt-2"
     >
-      <div className="mx-auto w-full max-w-2xl">
+      <div className="mx-auto w-full max-w-[50rem]">
         <h1
           ref={heading}
           tabIndex={-1}
           id="settings-title"
-          className="mb-6 text-2xl font-semibold tracking-tight outline-none"
+          className="page-title mb-6 outline-none"
         >
           {t("sidebar.settings")}
         </h1>
         {account && (
-          <div className="mb-6 rounded-panel border border-line p-2 py-3 md:hidden">
+          <div className="tile mb-6 p-3 md:hidden">
             <AccountSection user={account} />
           </div>
         )}
-        <h2 className="border-b border-line pb-3 text-sm font-semibold">
+        <h2 className="border-b border-line pb-3 text-lg font-bold">
           {t("settings.general")}
         </h2>
         <LanguageSwitcher />
-        <h2 className="mt-4 border-b border-line pb-3 text-sm font-semibold">
+        <ThemeSwitcher />
+        <h2 className="mt-4 border-b border-line pb-3 text-lg font-bold">
           {t("settings.chat")}
         </h2>
         <ChatStyleSwitcher />
         {!guest && (
           <>
-            <h2 className="mt-4 border-b border-line pb-3 text-sm font-semibold">
+            <h2 className="mt-4 border-b border-line pb-3 text-lg font-bold">
               {t("settings.account")}
             </h2>
             <ChangePassword />

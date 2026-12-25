@@ -135,7 +135,7 @@ export function GalleryViewer(props: ViewerProps) {
             aria-describedby="gallery-delete-description"
             className="w-full max-w-sm rounded-panel border border-line bg-surface-raised p-6 text-ink"
           >
-            <h2 id="gallery-delete-title" className="text-lg font-semibold">
+            <h2 id="gallery-delete-title" className="text-lg font-bold">
               {t("gallery.deleteTitle")}
             </h2>
             <p
@@ -157,7 +157,7 @@ export function GalleryViewer(props: ViewerProps) {
               </button>
               <button
                 type="button"
-                className="character-delete-action secondary-button font-semibold"
+                className="character-delete-action secondary-button font-bold"
                 disabled={busy}
                 onClick={() => void confirmDelete()}
               >

@@ -11,14 +11,16 @@ export function AccountSection({ user }: { user: AuthUser }) {
   // A guest who logs out could never return, so only signing in is offered.
   if (user.role === "GUEST")
     return (
-      <div className="px-2 text-sm">
-        <p className="text-ink">{t("guest.label")}</p>
-        <p className="mt-1 text-xs leading-5 text-muted">
-          {t("guest.dataNotice")}
-        </p>
+      <div>
+        <div className="px-3.5 max-md:px-1">
+          <p className="text-sm font-bold">{t("guest.label")}</p>
+          <p className="mt-1 text-xs leading-5 text-muted">
+            {t("guest.dataNotice")}
+          </p>
+        </div>
         <Link
           to="/login"
-          className="secondary-button mt-3 w-full gap-2 max-md:min-h-11"
+          className="primary-button mt-3 flex min-h-11 w-full items-center justify-center gap-2 text-sm"
         >
           <LogIn size={16} aria-hidden="true" />
           {t("auth.login")}
@@ -28,14 +30,14 @@ export function AccountSection({ user }: { user: AuthUser }) {
   return (
     <>
       <div
-        className="flex w-full min-w-0 items-center gap-3 rounded-control p-2 text-left"
+        className="flex w-full min-w-0 items-center gap-3 rounded-control px-1.5 py-2 text-left"
         aria-label={t("auth.account")}
       >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-control text-muted">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-tint text-on-tint">
           <UserRound size={17} aria-hidden="true" />
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-sm text-ink">
+          <span className="block truncate text-sm font-medium text-ink">
             {user.displayName || user.email}
           </span>
           <span className="mt-0.5 block text-xs text-muted">
@@ -52,7 +54,7 @@ export function AccountSection({ user }: { user: AuthUser }) {
             aria-busy={logout.busy}
             onClick={() => void logout.logout()}
           >
-            <LogOut size={17} aria-hidden="true" />
+            <LogOut size={19} aria-hidden="true" />
             {t(logout.busy ? "auth.loggingOut" : "auth.logout")}
           </button>
           {logout.error && (

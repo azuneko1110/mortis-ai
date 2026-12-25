@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookOpen,
   Brain,
+  ChevronRight,
   Heart,
   MoreHorizontal,
   Pencil,
@@ -11,7 +12,9 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { Character } from "../types/character";
 import type { PortraitAvatar } from "../../portraits/model";
-import { CharacterAvatar } from "./CharacterAvatar";
+import { MoodChip } from "../../character-state/MoodChip";
+import { displaySize } from "./characterDisplay";
+import { CharacterPicture } from "./CharacterPicture";
 import { StartCharacterChat } from "./StartCharacterChat";
 import { CharacterInformation } from "./CharacterInformation";
 import { PublishCharacter } from "../../public-characters/PublishCharacter";
@@ -45,10 +48,10 @@ export function CharacterDetailView({
   }, []);
   const base = `/characters/${encodeURIComponent(character.id)}`;
   const actions = [
-    { path: "edit", label: t("characters.edit"), icon: Pencil },
-    { path: "memories", label: t("memories.title"), icon: Brain },
     { path: "state", label: t("characterState.title"), icon: Heart },
+    { path: "memories", label: t("memories.title"), icon: Brain },
     { path: "lore", label: t("lore.title"), icon: BookOpen },
+    { path: "edit", label: t("characters.edit"), icon: Pencil },
   ];
   return (
     <section
@@ -56,86 +59,93 @@ export function CharacterDetailView({
       aria-labelledby={`${id}-name`}
       className="character-detail relative flex min-h-0 flex-1 flex-col"
     >
-      <div className="character-detail-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
+      <div className="character-detail-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-4 sm:px-9 md:pt-2">
         <div className="mx-auto w-full max-w-[1280px]">
-          <Link
-            to="/characters"
-            className="mb-5 inline-flex max-md:hidden min-h-11 items-center gap-2 rounded-control text-sm text-muted hover:text-ink"
-          >
-            <ArrowLeft size={18} aria-hidden="true" />
-            {t("characters.backToLibrary")}
-          </Link>
-          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
-            <aside
-              aria-label={t("characters.detail.management")}
-              className="character-profile rounded-card border border-line bg-surface-raised p-4 sm:p-5"
-            >
-              <div className="character-profile-identity flex min-w-0 items-center gap-4 lg:flex-col lg:items-start">
-                <CharacterAvatar
+          <div className="character-detail-grid">
+            <div className="character-detail-side">
+              <div className="character-cover">
+                <CharacterPicture
                   avatar={character.avatar}
-                  size="card"
                   portrait={portrait}
-                />
-                <h1
-                  id={`${id}-name`}
-                  ref={heading}
-                  tabIndex={-1}
-                  className="min-w-0 text-2xl font-semibold tracking-tight outline-none [overflow-wrap:anywhere]"
-                >
-                  {character.name}
-                </h1>
-              </div>
-              <div ref={start} className="character-detail-start">
-                <StartCharacterChat
-                  character={character}
-                  className="brand-button-page w-full"
+                  priority="high"
                 />
               </div>
               <nav
                 aria-label={t("characters.detail.management")}
-                className="character-profile-management mt-4 grid grid-cols-1 gap-1 min-[360px]:grid-cols-2 lg:grid-cols-1"
+                className="character-profile-management grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-1"
               >
                 {actions.map(({ path, label, icon: Icon }) => (
                   <Link
                     key={path}
                     to={`${base}/${path}`}
-                    className="sidebar-action character-management-action gap-2 font-medium"
+                    className="tile flex min-h-12 min-w-0 items-center gap-3 px-3.5 py-2.5 text-[0.9375rem] font-bold text-ink hover:bg-hover motion-safe:transition-colors"
                   >
-                    <Icon size={18} className="shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <Icon size={19} className="shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                       {label}
                     </span>
+                    <ChevronRight
+                      size={18}
+                      className="shrink-0 text-muted max-lg:hidden"
+                      aria-hidden="true"
+                    />
                   </Link>
                 ))}
               </nav>
-              <div className="character-profile-publication mt-1">
-                <PublishCharacter character={character} />
-              </div>
-              <details
-                className="character-profile-more mt-3 border-t border-line pt-3"
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.currentTarget.open = false;
-                    event.currentTarget.querySelector("summary")?.focus();
-                  }
-                }}
-              >
-                <summary
-                  className="sidebar-action character-management-action list-none [&::-webkit-details-marker]:hidden"
-                  aria-label={t("characters.detail.more")}
+            </div>
+            <div className="character-detail-main">
+              <div className="character-profile min-w-0">
+                <Link
+                  to="/characters"
+                  className="mb-2 inline-flex max-md:hidden min-h-11 items-center gap-2 rounded-control text-sm text-muted hover:text-ink"
                 >
-                  <MoreHorizontal size={18} aria-hidden="true" />
-                  <span className="character-profile-more-label">
-                    {t("characters.detail.more")}
-                  </span>
-                </summary>
-                <div className="character-profile-more-content">
-                  <CharacterDestructiveDialog character={character} reset />
-                  <CharacterDestructiveDialog character={character} />
+                  <ArrowLeft size={18} aria-hidden="true" />
+                  {t("characters.backToLibrary")}
+                </Link>
+                <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
+                  <h1
+                    id={`${id}-name`}
+                    ref={heading}
+                    tabIndex={-1}
+                    style={displaySize(character.name)}
+                    className="min-w-0 text-[min(var(--display-size),3.25rem)] font-bold leading-[1.05] tracking-tight outline-none [overflow-wrap:anywhere] lg:text-[length:var(--display-size)]"
+                  >
+                    {character.name}
+                  </h1>
+                  <MoodChip characterId={character.id} className="mb-1" />
                 </div>
-              </details>
-            </aside>
-            <CharacterInformation character={character} />
+              </div>
+              <div className="character-detail-actions">
+                <div ref={start} className="character-detail-start">
+                  <StartCharacterChat
+                    character={character}
+                    className="brand-button-page"
+                  />
+                </div>
+                <PublishCharacter character={character} />
+                <details
+                  className="character-profile-more ml-auto lg:ml-0"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.currentTarget.open = false;
+                      event.currentTarget.querySelector("summary")?.focus();
+                    }
+                  }}
+                >
+                  <summary
+                    className="sidebar-action character-management-action list-none [&::-webkit-details-marker]:hidden"
+                    aria-label={t("characters.detail.more")}
+                  >
+                    <MoreHorizontal size={20} aria-hidden="true" />
+                  </summary>
+                  <div className="character-profile-more-content">
+                    <CharacterDestructiveDialog character={character} reset />
+                    <CharacterDestructiveDialog character={character} />
+                  </div>
+                </details>
+              </div>
+              <CharacterInformation character={character} />
+            </div>
           </div>
         </div>
       </div>

@@ -59,7 +59,7 @@ export function LoreEditor({
       aria-labelledby="lore-editor-title"
       id="lore-editor"
     >
-      <h2 id="lore-editor-title" className="text-xl font-semibold">
+      <h2 id="lore-editor-title" className="text-xl font-bold">
         {title}
       </h2>
       <CsrfForm
@@ -83,7 +83,7 @@ export function LoreEditor({
           className="min-w-0 space-y-6 pt-5 disabled:opacity-60"
         >
           <div className="space-y-4" role="group" aria-labelledby="lore-basic">
-            <h3 id="lore-basic" className="font-semibold">
+            <h3 id="lore-basic" className="font-bold">
               {t("lore.basic")}
             </h3>
             <label className={label}>
@@ -118,7 +118,7 @@ export function LoreEditor({
             role="group"
             aria-labelledby="lore-rules"
           >
-            <h3 id="lore-rules" className="font-semibold">
+            <h3 id="lore-rules" className="font-bold">
               {t("lore.rules")}
             </h3>
             <label className={label}>

@@ -20,7 +20,6 @@
     "navigation": "Main navigation",
     "recent": "Recent conversations",
     "profile": "Your profile",
-    "footer": "A space to be yourself",
     "settings": "Settings",
     "createCharacter": "Create Character"
   },
@@ -109,7 +108,6 @@
     "library": "Character Library",
     "mine": "My Characters",
     "lists": "Character lists",
-    "libraryDescription": "Create companions for your conversations.",
     "create": "Create Character",
     "edit": "Edit Character",
     "delete": "Delete Character",
@@ -230,7 +228,9 @@
       "expand": "Expand editor",
       "collapse": "Collapse editor",
       "mediaSaved": "Expression variant images and settings are saved separately."
-    }
+    },
+    "all": "All characters",
+    "others": "More characters"
   },
   "api": {
     "unavailable": "The backend is unavailable. Check that it is running, then try again.",
@@ -451,7 +451,9 @@
       "stale": "Evaluation discarded because state, personality, mode or source messages changed.",
       "failed": "Evaluation failed or was interrupted. Reserved turns are not automatically retried."
     },
-    "manualStageHelp": "Manual stage selection is an advanced management override. Changes must meet promotion minimums and move one stage at a time."
+    "manualStageHelp": "Manual stage selection is an advanced management override. Changes must meet promotion minimums and move one stage at a time.",
+    "familiaritySlider": "Adjust familiarity",
+    "trustSlider": "Adjust trust"
   },
   "summaries": {
     "title": "Conversation summary",
@@ -626,6 +628,15 @@
   "settings": {
     "general": "General",
     "languageDescription": "Follow your browser language or choose a language for this app.",
+    "theme": "Theme color",
+    "themeDescription": "Used for buttons, selected items and character bubbles. Saved in this browser.",
+    "themes": {
+      "GRAY": "Gray",
+      "GREEN": "Green",
+      "BLUE": "Blue",
+      "TERRACOTTA": "Terracotta",
+      "VIOLET": "Violet"
+    },
     "chat": "Chat",
     "chatStyle": "Chat style",
     "chatStyleDescription": "Classic shows messages as bubbles. Visual novel puts the character's portrait on stage beside the story.",
