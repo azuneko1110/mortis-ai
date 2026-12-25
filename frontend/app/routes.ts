@@ -48,10 +48,10 @@ export default [
   route("resources/gallery/:imageId", "routes/gallery-image.ts"),
   route("resources/generate", "routes/generate.ts"),
   route("resources/mutations", "routes/mutations.ts"),
+  route("discover", "routes/discover.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/home.tsx"),
     route("gallery", "routes/gallery.tsx"),
-    route("discover", "routes/public-characters.tsx"),
     route("discover/:characterId", "routes/public-character.tsx"),
     route("settings", "routes/settings.tsx"),
     route(

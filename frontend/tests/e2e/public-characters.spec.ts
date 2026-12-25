@@ -107,7 +107,10 @@ test("another user adds an independent copy that stays after unpublishing", asyn
   try {
     const friend = await context.newPage();
     await friend.goto("/");
-    await friend.getByRole("link", { name: "Discover", exact: true }).click();
+    // An empty library opens on Discover.
+    await expect(
+      friend.getByRole("link", { name: "Discover", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(friend.getByText("By Fixture Member")).toBeVisible();
     await friend.getByRole("link", { name: "Luna" }).click();
     const avatar = friend.getByRole("img", { name: /Luna/ });
@@ -143,7 +146,15 @@ test("another user adds an independent copy that stays after unpublishing", asyn
     await expect(
       friend.getByRole("heading", { name: "Luna", exact: true }),
     ).toBeVisible();
-    await friend.goto("/discover");
+    // With characters of their own, the page opens on those.
+    await friend.goto("/characters");
+    const tabs = friend.getByRole("navigation", { name: "Character lists" });
+    await expect(
+      tabs.getByRole("link", { name: "My Characters" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(friend.getByRole("link", { name: "Luna" })).toBeVisible();
+    await tabs.getByRole("link", { name: "Discover" }).click();
+    await expect(friend).toHaveURL("/characters?tab=discover");
     await expect(friend.getByText("No public characters yet")).toBeVisible();
   } finally {
     await context.close();
@@ -169,7 +180,7 @@ test("an administrator can take a character down but not edit it", async ({
       .getByRole("dialog")
       .getByRole("button", { name: "Take Down" })
       .click();
-    await expect(admin).toHaveURL("/discover");
+    await expect(admin).toHaveURL("/characters?tab=discover");
     await expect(admin.getByText("No public characters yet")).toBeVisible();
   } finally {
     await context.close();

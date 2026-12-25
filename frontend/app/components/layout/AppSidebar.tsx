@@ -2,11 +2,11 @@ import type { AuthUser } from "~/lib/auth/resources.server";
 import { ChatSearchDialog } from "~/features/chat-archive/ChatSearchDialog";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useRef } from "react";
-import { Link, NavLink } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
+import { onCharacterPage } from "~/features/public-characters/model";
 import { useConversations } from "~/features/conversations/ConversationProvider";
 import { ConversationList } from "~/features/conversations/components/ConversationList";
 import {
-  Globe,
   Images,
   LogIn,
   UserRoundPlus,
@@ -26,6 +26,7 @@ export function AppSidebar({
   user: AuthUser;
 }) {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   const manager = useConversations();
   const logout = useLogout();
   // A guest who logs out could never return, so only signing in is offered.
@@ -50,22 +51,15 @@ export function AppSidebar({
         conversationId={manager.activeConversationId}
         onNavigate={onNavigate}
       />
-      <NavLink
+      <Link
         to="/characters"
         onClick={onNavigate}
+        aria-current={onCharacterPage(pathname) ? "page" : undefined}
         className="sidebar-action mt-1"
       >
         <UsersRound size={17} aria-hidden="true" />
         {t("characters.navigation")}
-      </NavLink>
-      <NavLink
-        to="/discover"
-        onClick={onNavigate}
-        className="sidebar-action mt-1"
-      >
-        <Globe size={17} aria-hidden="true" />
-        {t("publicCharacters.navigation")}
-      </NavLink>
+      </Link>
       <NavLink
         to="/gallery"
         onClick={onNavigate}

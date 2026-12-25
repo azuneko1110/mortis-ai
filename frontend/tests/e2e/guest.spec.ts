@@ -127,7 +127,7 @@ test("the site opens on the characters, without a login page", async ({
     await expect(visitor).toHaveURL("/characters");
     await expect(visitor.getByRole("link", { name: "Luna" })).toBeVisible();
     await expect(
-      visitor.getByRole("link", { name: "Discover" }),
+      visitor.getByRole("link", { name: "Characters", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     // A chat link belongs to an account.
     await visitor.goto("/?conversation=12345678-1234-1234-1234-123456789012");
@@ -140,6 +140,9 @@ test("the site opens on the characters, without a login page", async ({
     await expect(
       visitor.getByRole("heading", { name: "Character Library" }),
     ).toBeVisible();
+    await expect(visitor.getByRole("link", { name: "Luna" })).toBeVisible();
+    await visitor.getByRole("link", { name: "My Characters" }).click();
+    await expect(visitor.getByText("No characters yet")).toBeVisible();
   } finally {
     await context.close();
   }
@@ -153,7 +156,9 @@ test("without guest access, visitors are asked to sign in", async ({
   const { context, visitor } = await visit(browser);
   try {
     await visitor.goto("/discover");
-    await expect(visitor).toHaveURL("/login?returnTo=%2Fdiscover");
+    await expect(visitor).toHaveURL(
+      "/login?returnTo=%2Fcharacters%3Ftab%3Ddiscover",
+    );
     await expect(
       visitor.getByRole("link", { name: /Chat with characters/ }),
     ).toHaveCount(0);

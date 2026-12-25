@@ -260,7 +260,7 @@ export default function Login({ loaderData }: Route.ComponentProps) {
         </form>
         {loaderData.guests && (
           <Link
-            to="/discover"
+            to="/characters?tab=discover"
             className="secondary-button mt-6 w-full justify-center"
           >
             {t("guest.browse")}

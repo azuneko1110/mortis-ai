@@ -99,6 +99,8 @@
     "loadMore": "Load more characters",
     "navigation": "Characters",
     "library": "Character Library",
+    "mine": "My Characters",
+    "lists": "Character lists",
     "libraryDescription": "Create companions for your conversations. Characters are saved to your local backend.",
     "create": "Create Character",
     "edit": "Edit Character",

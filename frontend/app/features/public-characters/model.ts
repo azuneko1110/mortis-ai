@@ -131,6 +131,10 @@ export function publicCharacter(v: unknown): PublicCharacter {
 }
 
 /** The portrait id only versions the URL, so a replaced image is fetched again. */
+/** Public character pages belong to the characters entry of the navigation. */
+export const onCharacterPage = (pathname: string) =>
+  /^\/(characters|discover)(\/|$)/.test(pathname);
+
 export const publicPortraitUrl = (
   characterId: string,
   portrait: { id: string; expression: PortraitSlot },
