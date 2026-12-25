@@ -271,7 +271,7 @@ test("each page deep link redirects independently before exposing protected cont
 }) => {
   const id = "12345678-1234-1234-1234-123456789012";
   for (const path of [
-    "/",
+    `/?conversation=${id}`,
     "/settings",
     "/characters",
     "/characters/new",

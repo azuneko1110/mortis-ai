@@ -40,8 +40,9 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
 export async function loader({ request }: Route.LoaderArgs) {
   const load = (client: ApiClient, account: AuthUser) =>
     loadWorkspace(request, client, account);
-  // These pages are open to everyone, Discover only while the backend allows guests.
-  return /^\/(gallery|discover(\/[^/]+)?)\/?$/.test(
+  // Pages open to everyone; all but the gallery only while the backend allows guests.
+  // The home page is listed for its redirect: a chat link still requires an account.
+  return /^\/(gallery|characters|discover(\/[^/]+)?)?\/?$/.test(
     new URL(request.url).pathname,
   )
     ? visitorLoader(request, async (client, account) =>
