@@ -171,7 +171,7 @@ export function CharacterStateDashboard({
       aria-labelledby={`${id}-title`}
       className="character-state-dashboard flex min-h-0 flex-1 flex-col overflow-hidden bg-page"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-9 md:pb-9 md:pt-2">
         <div className="mx-auto w-full max-w-[960px] space-y-5 sm:space-y-6">
           <header>
             <Link
@@ -185,7 +185,7 @@ export function CharacterStateDashboard({
               ref={heading}
               id={`${id}-title`}
               tabIndex={-1}
-              className="text-2xl font-semibold tracking-tight text-text-primary outline-none sm:text-3xl"
+              className="page-title outline-none"
             >
               {t("characterState.title")}
             </h1>

@@ -23,7 +23,7 @@ export function ChatWelcome({
         avatar={character.avatar}
         portrait={portrait}
       />
-      <p className="mt-3 max-w-full text-lg font-semibold [overflow-wrap:anywhere]">
+      <p className="mt-4 max-w-full text-2xl font-bold [overflow-wrap:anywhere]">
         {character.name}
       </p>
       {character.description && (
@@ -41,7 +41,7 @@ export function ChatWelcome({
               type="button"
               disabled={disabled}
               onClick={() => onSend(t(`chat.starters.${starter}`))}
-              className="min-h-11 rounded-composer border border-input-line px-4 py-2 text-sm text-ink enabled:hover:bg-hover disabled:opacity-60"
+              className="secondary-button bg-canvas"
             >
               {t(`chat.starters.${starter}`)}
             </button>

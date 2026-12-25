@@ -278,7 +278,7 @@ function LoreWorkspace({
   return (
     <section
       aria-labelledby="lore-title"
-      className="lore-workspace min-h-0 flex-1 overflow-y-auto bg-page px-4 py-5 text-text-primary sm:px-8 sm:py-8"
+      className="lore-workspace min-h-0 flex-1 overflow-y-auto bg-page px-4 py-6 text-text-primary sm:px-9 md:pb-9 md:pt-2"
     >
       <div className="mx-auto grid w-full max-w-5xl gap-4 sm:gap-6">
         <header>
@@ -298,7 +298,7 @@ function LoreWorkspace({
             ref={title}
             tabIndex={-1}
             id="lore-title"
-            className="text-2xl font-semibold tracking-tight outline-none sm:text-3xl"
+            className="page-title outline-none"
           >
             {t("lore.title")}
           </h1>
@@ -323,7 +323,7 @@ function LoreWorkspace({
                   ref={heading}
                   tabIndex={-1}
                   id="saved-lore-title"
-                  className="text-lg font-semibold"
+                  className="text-lg font-bold"
                 >
                   {t("lore.entries")}
                 </h2>
@@ -348,7 +348,7 @@ function LoreWorkspace({
                   aria-hidden="true"
                   className="text-brand-primary"
                 />
-                <h3 className="font-semibold">{t("lore.empty")}</h3>
+                <h3 className="font-bold">{t("lore.empty")}</h3>
                 <p className="mb-2 text-sm text-text-secondary">
                   {t("lore.emptyHelp")}
                 </p>

@@ -7,7 +7,8 @@ import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { ConfirmDialog } from "~/components/common/ConfirmDialog";
 import { useActionMutation } from "~/lib/api/useActionMutation";
 import type { Character } from "../characters/types/character";
-import { CharacterAvatar } from "../characters/components/CharacterAvatar";
+import { CharacterPicture } from "../characters/components/CharacterPicture";
+import { displaySize } from "../characters/components/characterDisplay";
 import { CharacterInformation } from "../characters/components/CharacterInformation";
 import { StartPublicChat } from "../guest/GuestEntry";
 import { publicPortraitUrl, type PublicCharacter } from "./model";
@@ -38,7 +39,7 @@ export function PublicCharacterView({
   return (
     <section
       aria-labelledby={id}
-      className="character-detail min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6"
+      className="character-detail min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-9"
     >
       <div className="mx-auto w-full max-w-[1280px]">
         <Link
@@ -48,103 +49,111 @@ export function PublicCharacterView({
           <ArrowLeft size={18} aria-hidden="true" />
           {t("publicCharacters.back")}
         </Link>
-        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
-          <div className="rounded-card border border-line bg-surface-raised p-4 sm:p-5">
-            <div className="flex min-w-0 items-center gap-4 lg:flex-col lg:items-start">
-              <CharacterAvatar
+        <div className="character-detail-grid">
+          <div className="character-detail-side">
+            <div className="character-cover">
+              <CharacterPicture
                 avatar={character.avatar}
-                size="card"
+                priority="high"
                 portrait={{
                   sources: portrait
-                    ? [publicPortraitUrl(character.id, portrait, true)]
+                    ? [
+                        publicPortraitUrl(character.id, portrait),
+                        publicPortraitUrl(character.id, portrait, true),
+                      ]
                     : [],
                   alt: t("portraits.avatarAlt", { name: character.name }),
                 }}
               />
-              <div className="min-w-0">
-                <h1
-                  id={id}
-                  ref={heading}
-                  tabIndex={-1}
-                  className="text-2xl font-semibold tracking-tight outline-none [overflow-wrap:anywhere]"
-                >
-                  {character.name}
-                </h1>
-                <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">
-                  {mine
-                    ? t("publicCharacters.mine")
-                    : t("publicCharacters.by", { author })}
-                </p>
-              </div>
             </div>
-            {mine ? (
-              <Link
-                to={`/characters/${encodeURIComponent(character.id)}`}
-                className="secondary-button mt-5 w-full"
+          </div>
+          <div className="character-detail-main">
+            <div className="character-profile min-w-0 lg:mb-8">
+              <h1
+                id={id}
+                ref={heading}
+                tabIndex={-1}
+                style={displaySize(character.name)}
+                className="text-[min(var(--display-size),3.25rem)] font-bold leading-[1.05] tracking-tight outline-none [overflow-wrap:anywhere] lg:text-[length:var(--display-size)]"
               >
-                {t("publicCharacters.manage")}
-              </Link>
-            ) : !member ? (
-              <StartPublicChat id={character.id} name={character.name} />
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="primary-button brand-button brand-button-page mt-5 w-full"
-                  disabled={copy.busy}
-                  onClick={async () => {
-                    const result = await copy.submit<Character>({
-                      operation: "publicCharacter.copy",
-                      id: character.id,
-                    });
-                    if (result.ok)
-                      void navigate(`/characters/${result.value.id}`);
-                  }}
-                >
-                  {t("publicCharacters.add")}
-                </button>
-                <p className="mt-3 text-sm leading-6 text-muted">
-                  {t("publicCharacters.addHelp")}
-                </p>
-                <ApiFeedback error={copy.error} />
-                {canTakeDown && (
-                  <div className="mt-3 border-t border-line pt-3">
-                    <ConfirmDialog
-                      trigger={
-                        <>
-                          <EyeOff size={18} aria-hidden="true" />
-                          {t("publicCharacters.takeDown")}
-                        </>
-                      }
-                      triggerClassName="character-delete-action sidebar-action"
-                      title={t("publicCharacters.takeDownTitle")}
-                      confirm={t("publicCharacters.takeDown")}
-                      danger
-                      busy={takeDown.busy}
-                      onConfirm={async () => {
-                        const result = await takeDown.submit({
-                          operation: "publicCharacter.takeDown",
+                {character.name}
+              </h1>
+              <p className="mt-3 text-sm text-muted [overflow-wrap:anywhere]">
+                {mine
+                  ? t("publicCharacters.mine")
+                  : t("publicCharacters.by", { author })}
+              </p>
+              <div className="max-w-md">
+                {mine ? (
+                  <Link
+                    to={`/characters/${encodeURIComponent(character.id)}`}
+                    className="secondary-button mt-5 w-full"
+                  >
+                    {t("publicCharacters.manage")}
+                  </Link>
+                ) : !member ? (
+                  <StartPublicChat id={character.id} name={character.name} />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="primary-button brand-button brand-button-page mt-5 w-full"
+                      disabled={copy.busy}
+                      onClick={async () => {
+                        const result = await copy.submit<Character>({
+                          operation: "publicCharacter.copy",
                           id: character.id,
                         });
                         if (result.ok)
-                          void navigate("/characters?tab=discover");
-                        return result.ok;
+                          void navigate(`/characters/${result.value.id}`);
                       }}
                     >
-                      <p>
-                        {t("publicCharacters.takeDownHelp", {
-                          name: character.name,
-                          author,
-                        })}
-                      </p>
-                      <ApiFeedback error={takeDown.error} />
-                    </ConfirmDialog>
-                  </div>
+                      {t("publicCharacters.add")}
+                    </button>
+                    <p className="mt-3 text-sm leading-6 text-muted">
+                      {t("publicCharacters.addHelp")}
+                    </p>
+                    <ApiFeedback error={copy.error} />
+                    {canTakeDown && (
+                      <div className="mt-3 border-t border-line pt-3">
+                        <ConfirmDialog
+                          trigger={
+                            <>
+                              <EyeOff size={18} aria-hidden="true" />
+                              {t("publicCharacters.takeDown")}
+                            </>
+                          }
+                          triggerClassName="character-delete-action sidebar-action"
+                          title={t("publicCharacters.takeDownTitle")}
+                          confirm={t("publicCharacters.takeDown")}
+                          danger
+                          busy={takeDown.busy}
+                          onConfirm={async () => {
+                            const result = await takeDown.submit({
+                              operation: "publicCharacter.takeDown",
+                              id: character.id,
+                            });
+                            if (result.ok)
+                              void navigate("/characters?tab=discover");
+                            return result.ok;
+                          }}
+                        >
+                          <p>
+                            {t("publicCharacters.takeDownHelp", {
+                              name: character.name,
+                              author,
+                            })}
+                          </p>
+                          <ApiFeedback error={takeDown.error} />
+                        </ConfirmDialog>
+                      </div>
+                    )}
+                  </>
                 )}
-              </>
-            )}
+              </div>
+            </div>
+            <CharacterInformation character={character} lore={lore} />
           </div>
-          <CharacterInformation character={character} lore={lore} />
         </div>
       </div>
     </section>

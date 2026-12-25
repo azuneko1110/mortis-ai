@@ -22,8 +22,8 @@ export function CharacterInformation({
   const tabs: Tab[] = ["profile", "examples", "rules"];
   if (lore) tabs.push("lore");
   const field = (label: string, text: string) => (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold text-ink">{label}</h2>
+    <section className="space-y-2 border-t border-line pt-5">
+      <h2 className="text-lg font-bold text-ink">{label}</h2>
       <CharacterDocument
         text={text || t("characters.notSet")}
         source={source}
@@ -31,11 +31,11 @@ export function CharacterInformation({
     </section>
   );
   return (
-    <div className="min-w-0 rounded-card border border-line bg-surface-raised p-4 sm:p-6">
+    <div className="character-detail-information min-w-0">
       <div
         role="tablist"
         aria-label={t("characters.detail.information")}
-        className={`character-detail-tabs grid border-b border-line ${lore ? "grid-cols-4" : "grid-cols-3"}`}
+        className="segmented character-detail-tabs max-sm:flex"
       >
         {tabs.map((name, index) => (
           <button
@@ -66,7 +66,7 @@ export function CharacterInformation({
               setTab(tabs[next]);
               buttons.current[next]?.focus();
             }}
-            className="min-h-12 border-b-2 border-transparent px-1 py-2 text-sm font-medium"
+            className="segmented-item max-sm:flex-1 max-sm:px-1 max-sm:text-sm"
           >
             {t(
               name === "lore"
@@ -76,7 +76,7 @@ export function CharacterInformation({
           </button>
         ))}
       </div>
-      <div className="my-4 flex justify-end">
+      <div className="my-2 flex justify-end">
         <button
           type="button"
           aria-pressed={source}
@@ -94,7 +94,7 @@ export function CharacterInformation({
           aria-labelledby={`${id}-tab-${name}`}
           tabIndex={0}
           hidden={tab !== name}
-          className="mx-auto max-w-[760px] space-y-8 rounded-control text-base leading-7 text-muted"
+          className="max-w-[760px] space-y-6 rounded-control text-base leading-7 text-muted"
         >
           {name === "profile" && (
             <>
@@ -112,19 +112,19 @@ export function CharacterInformation({
                     key={index}
                     className="space-y-4 border-b border-line pb-6 last:border-0 last:pb-0"
                   >
-                    <h2 className="text-lg font-semibold text-ink">
+                    <h2 className="text-lg font-bold text-ink">
                       {t("characters.examples.number", {
                         count: index + 1,
                       })}
                     </h2>
                     <div>
-                      <h3 className="mb-2 text-sm font-semibold text-ink">
+                      <h3 className="mb-2 text-sm font-bold text-ink">
                         {t("characters.examples.user")}
                       </h3>
                       <CharacterDocument text={example.user} source={source} />
                     </div>
                     <div>
-                      <h3 className="mb-2 text-sm font-semibold text-ink">
+                      <h3 className="mb-2 text-sm font-bold text-ink">
                         {t("characters.examples.assistant")}
                       </h3>
                       <CharacterDocument
@@ -141,9 +141,7 @@ export function CharacterInformation({
             (lore?.length ? (
               lore.map((entry) => (
                 <section key={entry.id} className="space-y-3">
-                  <h2 className="text-lg font-semibold text-ink">
-                    {entry.name}
-                  </h2>
+                  <h2 className="text-lg font-bold text-ink">{entry.name}</h2>
                   {entry.keywords.length > 0 && (
                     <p className="text-sm">
                       {t("publicCharacters.keywords", {

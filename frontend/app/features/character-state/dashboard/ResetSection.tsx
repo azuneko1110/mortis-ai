@@ -24,7 +24,7 @@ export function ResetSection({
       <div className="min-w-0 flex-1 basis-64">
         <h2
           id={`${id}-reset-title`}
-          className="text-base font-semibold text-text-primary"
+          className="text-base font-bold text-text-primary"
         >
           {t("characterState.resetSection")}
         </h2>

@@ -15,7 +15,7 @@ export function PublishCharacter({ character }: { character: Character }) {
   const { id, name } = character;
   if (character.copiedFromAuthor)
     return (
-      <p className="px-3 text-sm leading-6 text-muted [overflow-wrap:anywhere]">
+      <p className="min-w-0 flex-1 basis-48 text-sm leading-6 text-muted [overflow-wrap:anywhere]">
         {t("publicCharacters.copiedFrom", {
           author: character.copiedFromAuthor,
         })}
@@ -27,7 +27,7 @@ export function PublishCharacter({ character }: { character: Character }) {
       <>
         <Link
           to={`/discover/${encodeURIComponent(id)}`}
-          className="sidebar-action character-management-action gap-2 font-medium"
+          className="soft-button min-h-12"
         >
           <Globe size={18} className="shrink-0" aria-hidden="true" />
           {t("publicCharacters.viewPublic")}
@@ -39,7 +39,7 @@ export function PublishCharacter({ character }: { character: Character }) {
               {t("publicCharacters.unpublish")}
             </>
           }
-          triggerClassName="sidebar-action character-management-action gap-2 font-medium"
+          triggerClassName="soft-button min-h-12"
           title={t("publicCharacters.unpublishTitle")}
           confirm={t("publicCharacters.unpublish")}
           busy={mutation.busy}
@@ -60,7 +60,7 @@ export function PublishCharacter({ character }: { character: Character }) {
           {t("publicCharacters.publish")}
         </>
       }
-      triggerClassName="sidebar-action character-management-action gap-2 font-medium"
+      triggerClassName="soft-button min-h-12"
       title={t("publicCharacters.publishTitle", { name })}
       confirm={t("publicCharacters.publish")}
       busy={mutation.busy}

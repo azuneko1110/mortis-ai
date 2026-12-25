@@ -10,6 +10,7 @@ import { CharacterAvatar } from "~/features/characters/components/CharacterAvata
 import { ChatWindowContext } from "~/features/chat/ChatWindowProvider";
 import { portraitSources } from "~/features/portraits/model";
 import type { StateView } from "~/features/character-state/model";
+import { useChatStyle } from "~/features/chat/style/ChatStyleProvider";
 import { hasMoodToShow } from "~/features/character-state/mood";
 import { backTarget, isTopLevel } from "./mobile";
 import { CompletedTurnRefresh } from "~/features/character-state/CompletedTurnRefresh";
@@ -41,9 +42,11 @@ export function AppHeader({
   const { pathname } = useLocation();
   const inChat = Boolean(history);
   const back = backTarget(pathname);
+  // The stage beside the story already shows who is speaking.
+  const stage = useChatStyle().style === "VISUAL_NOVEL" && Boolean(character);
   return (
     <header
-      className={`flex h-16 shrink-0 items-center justify-between gap-3 bg-canvas px-3 sm:px-6 ${isTopLevel(pathname) ? "max-md:hidden" : ""}`}
+      className={`flex shrink-0 items-center justify-between gap-3 px-3 sm:px-5 ${inChat ? "h-16" : "h-16 md:h-12"} ${isTopLevel(pathname) ? "max-md:hidden" : ""}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
@@ -72,10 +75,18 @@ export function AppHeader({
           <ArrowLeft size={20} aria-hidden="true" />
           {!inChat && t(back.label)}
         </Link>
+        {stage && (
+          <p
+            className="hidden min-w-0 truncate text-base font-bold md:block"
+            title={conversation?.title}
+          >
+            {conversation?.title}
+          </p>
+        )}
         {character ? (
           <section
             aria-label={t("characters.chatHeader")}
-            className="flex min-w-0 items-center gap-3"
+            className={`flex min-w-0 items-center gap-3 ${stage ? "md:hidden" : ""}`}
           >
             <CharacterAvatar
               priority="high"
@@ -87,7 +98,7 @@ export function AppHeader({
             />
             <div className="min-w-0">
               <p
-                className="truncate text-sm font-medium"
+                className="truncate text-base font-bold"
                 title={character.name}
               >
                 {character.name}
@@ -115,7 +126,7 @@ export function AppHeader({
           </section>
         ) : conversation ? (
           <p
-            className="min-w-0 truncate text-sm font-medium"
+            className="min-w-0 truncate text-base font-bold"
             title={conversation.title}
           >
             {conversation.title}
@@ -131,9 +142,7 @@ export function AppHeader({
               height={32}
               className="hidden size-8 shrink-0 object-contain min-[380px]:block"
             />
-            <span className="whitespace-nowrap text-sm font-semibold tracking-tight sm:text-base">
-              {t("app.name")}
-            </span>
+            <span className="wordmark">{t("app.name")}</span>
           </div>
         )}
       </div>

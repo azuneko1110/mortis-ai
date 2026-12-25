@@ -836,3 +836,35 @@ test.describe("mobile character library", () => {
     await send(page, "Mobile character chat");
   });
 });
+
+test("the library leads with the character of the most recent conversation", async ({
+  page,
+}) => {
+  const seed = "http://127.0.0.1:4199/__seed/api/v1";
+  const create = async (name: string) =>
+    (await page.request.post(`${seed}/characters`, { data: { name } })).json();
+  const recent = await create("Recent companion");
+  await create("Waiting companion");
+  await page.goto("/characters");
+  const lead = page.locator(".character-spotlight");
+  await expect(
+    page.getByRole("heading", { name: "Waiting companion", exact: true }),
+  ).toBeVisible();
+  await expect(lead).toHaveCount(0);
+  await page.request.post(`${seed}/conversations`, {
+    data: { title: "Latest", characterId: recent.id },
+  });
+  await page.reload();
+  await expect(
+    lead.getByRole("heading", { name: "Recent companion", exact: true }),
+  ).toBeVisible();
+  await expect(lead).toContainText("Neutral · Stranger");
+  // The lead character is not repeated below.
+  await expect(
+    page.getByRole("link", { name: "Recent companion", exact: true }),
+  ).toHaveCount(1);
+  await lead
+    .getByRole("button", { name: "Continue Conversation", exact: true })
+    .click();
+  await expect(chatCharacter(page)).toHaveText("Recent companion");
+});

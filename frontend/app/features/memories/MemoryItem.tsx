@@ -105,7 +105,7 @@ export function MemoryItem({
         }}
         onClose={() => opener.current?.focus()}
       >
-        <h2 id={`delete-${item.id}`} className="text-lg font-semibold">
+        <h2 id={`delete-${item.id}`} className="text-lg font-bold">
           {t("memories.deleteTitle")}
         </h2>
         <ApiFeedback error={deleteError} />

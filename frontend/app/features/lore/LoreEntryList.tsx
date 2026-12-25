@@ -28,7 +28,7 @@ export function LoreEntryList({
           className="min-w-0 rounded-field border border-border-subtle p-4 [overflow-wrap:anywhere]"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h3 className="min-w-0 font-semibold">{entry.name}</h3>
+            <h3 className="min-w-0 font-bold">{entry.name}</h3>
             <span className="text-sm text-text-secondary">
               {t(entry.enabled ? "lore.enabled" : "lore.disabled")}
             </span>

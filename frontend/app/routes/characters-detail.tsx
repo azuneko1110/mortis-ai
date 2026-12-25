@@ -1,7 +1,7 @@
 import { protectedLoader } from "~/lib/auth/guard.server";
 export { authHeaders as headers } from "~/lib/auth/headers";
 import { optionalPortraits } from "~/lib/api/portraits.server";
-import { portraitSources } from "~/features/portraits/model";
+import { defaultPortraitSources } from "~/features/portraits/model";
 import { charactersApi } from "~/lib/api/characters.server";
 import { ApiError, safeError } from "~/lib/api/client.server";
 import { isId } from "~/lib/api/models";
@@ -52,7 +52,7 @@ export default function CharacterDetails({ loaderData }: Route.ComponentProps) {
       key={character.id}
       character={character}
       portrait={{
-        sources: portraitSources(portraits, true),
+        sources: defaultPortraitSources(portraits),
         alt: t("portraits.avatarAlt", { name: character.name }),
       }}
     />

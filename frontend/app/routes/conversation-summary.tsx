@@ -146,7 +146,7 @@ export default function ConversationSummary({
     <CharacterPage title={t("summaries.title")}>
       <Link
         to={conversation ? `/?conversation=${conversation.id}` : "/"}
-        className="text-focus underline max-md:hidden"
+        className="text-link underline max-md:hidden"
       >
         {t("summaries.back")}
       </Link>
@@ -160,7 +160,7 @@ export default function ConversationSummary({
       {summary && (
         <div className="mt-6 max-w-3xl space-y-5">
           <p className="text-sm text-muted">{t("summaries.description")}</p>
-          <dl className="rounded-panel border border-line bg-surface-raised p-4 text-sm">
+          <dl className="tile p-4 text-sm">
             <dt>{t("summaries.covered")}</dt>
             <dd>{summary.coveredMessageCount}</dd>
             <dt className="mt-3">{t("summaries.source")}</dt>
@@ -187,7 +187,7 @@ export default function ConversationSummary({
           >
             <input type="hidden" name="intent" value="mode" />
             <input type="hidden" name="version" value={summary.version} />
-            <label className="block" htmlFor="summary-mode">
+            <label className="mb-2 block font-medium" htmlFor="summary-mode">
               {t("summaries.mode")}
             </label>
             <Select
@@ -213,7 +213,7 @@ export default function ConversationSummary({
           >
             <input type="hidden" name="intent" value="edit" />
             <input type="hidden" name="version" value={summary.version} />
-            <label className="block" htmlFor="summary-text">
+            <label className="mb-2 block font-medium" htmlFor="summary-text">
               {t("summaries.text")}
             </label>
             <textarea
@@ -222,10 +222,13 @@ export default function ConversationSummary({
               required
               maxLength={summary.maxCharacters}
               defaultValue={summary.text}
-              className="block min-h-48 w-full rounded-control border border-input-line bg-surface p-3"
+              className="block min-h-48 w-full rounded-control border border-input-line bg-card p-3"
             />
             <p className="text-sm text-muted">{t("summaries.editHelp")}</p>
-            <button disabled={busy} className="primary-button px-4 py-2">
+            <button
+              disabled={busy}
+              className="primary-button min-h-11 px-4 py-2"
+            >
               {t("summaries.save")}
             </button>
           </Form>
@@ -304,7 +307,7 @@ export default function ConversationSummary({
               }
             }}
           >
-            <h2 id="clear-summary-title" className="text-lg font-semibold">
+            <h2 id="clear-summary-title" className="text-lg font-bold">
               {t("summaries.clearTitle")}
             </h2>
             <p id="clear-summary-help" className="my-3 text-sm text-muted">

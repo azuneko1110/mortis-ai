@@ -102,7 +102,7 @@ export function CharacterDestructiveDialog({
           }
         }}
       >
-        <h2 id={heading} className="text-lg font-semibold">
+        <h2 id={heading} className="text-lg font-bold">
           {t(reset ? "characters.completeReset" : "characters.deleteTitle")}
         </h2>
         <p
@@ -135,7 +135,7 @@ export function CharacterDestructiveDialog({
           <button
             type="button"
             disabled={busy || (reset && !snapshot)}
-            className="character-delete-action secondary-button min-h-11 font-semibold"
+            className="character-delete-action secondary-button min-h-11 font-bold"
             onClick={async () => {
               if (deleting.current) return;
               deleting.current = true;

@@ -93,7 +93,7 @@ test("data tabs preserve Markdown and exact source, keyboard navigation and rout
   const links = page
     .getByRole("navigation", { name: "Character management", exact: true })
     .getByRole("link");
-  for (const [index, path] of ["edit", "memories", "state", "lore"].entries()) {
+  for (const [index, path] of ["state", "memories", "lore", "edit"].entries()) {
     await links.nth(index).click();
     await expect(page).toHaveURL(
       new RegExp(`/characters/${character.id}/${path}$`),

@@ -125,7 +125,7 @@ for (const appearance of ["light", "dark"] as const) {
         [
           "canvas",
           "surface",
-          "sidebar",
+          "ground",
           "surface-raised",
           "hover",
           "active",
@@ -136,7 +136,15 @@ for (const appearance of ["light", "dark"] as const) {
           "line",
           "input-line",
           "focus",
+          "link",
+          "tint",
+          "on-tint",
+          "hero-from",
+          "hero-to",
+          "character-bubble",
+          "character-dialogue",
           "user-bubble",
+          "user-dialogue",
         ].map((name) => {
           probe.style.color = `var(--color-${name})`;
           const rgb = getComputedStyle(probe).color.match(/\d+/g)!.slice(0, 3);
@@ -157,11 +165,10 @@ for (const appearance of ["light", "dark"] as const) {
     for (const surface of [
       "canvas",
       "surface",
-      "sidebar",
+      "ground",
       "surface-raised",
       "hover",
       "active",
-      "user-bubble",
     ]) {
       expect(
         contrast(values.colors.muted, values.colors[surface]),
@@ -170,9 +177,18 @@ for (const appearance of ["light", "dark"] as const) {
         contrast(values.colors.ink, values.colors[surface]),
       ).toBeGreaterThanOrEqual(4.5);
     }
-    expect(
-      contrast(values.colors.primary, values.colors["on-primary"]),
-    ).toBeGreaterThanOrEqual(4.5);
+    for (const [text, background] of [
+      ["on-primary", "primary"],
+      ["link", "canvas"],
+      ["on-tint", "tint"],
+      ["ink", "hero-from"],
+      ["ink", "hero-to"],
+      ["character-dialogue", "character-bubble"],
+      ["user-dialogue", "user-bubble"],
+    ])
+      expect(
+        contrast(values.colors[text], values.colors[background]),
+      ).toBeGreaterThanOrEqual(4.5);
     expect(
       contrast(values.colors["input-line"], values.colors["surface-raised"]),
     ).toBeGreaterThanOrEqual(3);

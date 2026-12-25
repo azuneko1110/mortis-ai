@@ -47,7 +47,7 @@ export function ConfirmDialog({
         }}
         onKeyDown={(event) => event.stopPropagation()}
       >
-        <h2 id={`${id}-title`} className="text-lg font-semibold">
+        <h2 id={`${id}-title`} className="text-lg font-bold">
           {title}
         </h2>
         <div
@@ -68,7 +68,7 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
-            className={`${danger ? "character-delete-action " : ""}secondary-button min-h-11 font-semibold`}
+            className={`${danger ? "character-delete-action " : ""}secondary-button min-h-11 font-bold`}
             disabled={busy}
             onClick={async () => {
               if (await onConfirm()) dialog.current?.close();

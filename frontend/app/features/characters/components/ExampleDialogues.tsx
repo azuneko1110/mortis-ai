@@ -95,7 +95,7 @@ export function ExampleDialogues({
               onClick={() => setOpen(open === key ? null : key)}
             >
               <span className="min-w-0">
-                <span className="block text-sm font-semibold">
+                <span className="block text-sm font-bold">
                   {t("characters.examples.number", { count: index + 1 })}
                 </span>
                 <span className="block truncate text-sm text-muted">

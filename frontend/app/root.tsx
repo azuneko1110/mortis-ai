@@ -13,10 +13,12 @@ import {
 } from "react-router";
 import type { Route } from "./+types/root";
 import { I18nProvider } from "./i18n/I18nProvider";
-import "@fontsource/noto-sans-sc/400.css";
+import "@fontsource/bricolage-grotesque/700.css";
 import "./app.css";
 import { initialLanguage } from "./i18n/preferences";
 import { cookieChatStyle } from "./features/chat/style/chatStyle";
+import { cookieTheme, defaultTheme } from "./features/theme/theme";
+import { ThemeProvider, useTheme } from "./features/theme/ThemeProvider";
 import { ChatStyleProvider } from "./features/chat/style/ChatStyleProvider";
 export function loader({ request }: Route.LoaderArgs) {
   const cookie = request.headers.get("Cookie");
@@ -24,6 +26,7 @@ export function loader({ request }: Route.LoaderArgs) {
     {
       ...initialLanguage(cookie, request.headers.get("Accept-Language")),
       chatStyle: cookieChatStyle(cookie),
+      theme: cookieTheme(cookie),
     },
     {
       headers: {
@@ -43,7 +46,9 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <I18nProvider initial={initial}>
       <ChatStyleProvider initial={loaded?.chatStyle ?? "CLASSIC"}>
-        <Document>{children}</Document>
+        <ThemeProvider initial={loaded?.theme ?? defaultTheme}>
+          <Document>{children}</Document>
+        </ThemeProvider>
       </ChatStyleProvider>
     </I18nProvider>
   );
@@ -51,8 +56,9 @@ export function Layout({ children }: { children: ReactNode }) {
 
 function Document({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
+  const { theme } = useTheme();
   return (
-    <html lang={i18n.resolvedLanguage ?? "en"}>
+    <html lang={i18n.resolvedLanguage ?? "en"} data-theme={theme}>
       <head>
         <meta charSet="utf-8" />
         <meta
@@ -83,7 +89,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const notFound = isRouteErrorResponse(error) && error.status === 404;
   return (
     <main className="mx-auto max-w-xl px-6 py-20">
-      <h1 className="text-2xl font-semibold">
+      <h1 className="page-title">
         {t(notFound ? "errors.notFound" : "errors.title")}
       </h1>
       <p className="mt-3 text-muted">
@@ -97,7 +103,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       </p>
       <Link
         to="/characters"
-        className="mt-6 inline-block text-focus underline underline-offset-4"
+        className="mt-6 inline-block text-link underline underline-offset-4"
       >
         {t("errors.home")}
       </Link>

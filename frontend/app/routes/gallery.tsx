@@ -111,15 +111,12 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
     <section
       ref={scroller}
       aria-labelledby="gallery-title"
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8"
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-9 md:pb-9 md:pt-2"
     >
       <div className="mx-auto w-full max-w-[1600px]">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1
-              id="gallery-title"
-              className="text-2xl font-semibold tracking-tight"
-            >
+            <h1 id="gallery-title" className="page-title">
               {t("gallery.title")}
             </h1>
             <p className="mt-1 text-sm text-muted">
@@ -148,7 +145,7 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
               />
               <button
                 type="button"
-                className="secondary-button gap-2"
+                className="primary-button flex min-h-12 items-center gap-2 px-5"
                 disabled={gallery.progress !== null}
                 onClick={() => picker.current?.click()}
               >
@@ -178,7 +175,7 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
           </ul>
         )}
         {items.length === 0 ? (
-          <div className="rounded-panel border border-line bg-surface-raised p-8 text-center">
+          <div className="tile p-8 text-center">
             <h2 className="font-medium">{t("gallery.empty")}</h2>
             <p className="mt-2 text-sm text-muted">
               {t(

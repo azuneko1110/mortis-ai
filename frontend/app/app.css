@@ -1,132 +1,285 @@
 @import "tailwindcss";
 
 @theme {
+  /* The device's own interface font: PingFang SC on Apple, YaHei on Windows. */
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    "Noto Sans", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans",
-    "Microsoft YaHei", sans-serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", var(--font-sans);
+  --font-weight-medium: 500;
+  --font-weight-bold: 600;
+
+  /* Surfaces, from the page behind everything to the cards on top. */
+  --color-ground: #f0f1f4;
   --color-canvas: #ffffff;
-  --color-surface: #fafafa;
-  --color-sidebar: #f5f5f5;
-  --color-surface-raised: #ffffff;
-  --color-hover: #f0f0f0;
-  --color-active: #e7e7e7;
-  --color-primary: #171717;
-  --color-primary-hover: #333333;
-  --color-on-primary: #ffffff;
-  --color-ink: #171717;
-  --color-muted: #626262;
-  --color-line: #e5e5e5;
-  --color-input-line: #858585;
-  --color-focus: #171717;
-  --color-overlay: #000000;
-  --color-assistant-bubble: #ffffff;
-  /* Mini design system: opt-in accents; neutral application tokens stay intact. */
-  --color-brand-primary: #7f68bb;
-  --color-brand-hover: #725bae;
-  --color-brand-active: #684fa5;
-  --color-brand-soft: #9985cf;
-  --color-brand-disabled: #d8d0ea;
-  --color-brand-outline-text: #55515f;
-  --color-brand-outline-text-hover: #40394d;
-  --color-brand-outline-icon: #777381;
-  --color-brand-outline-surface: #ffffff;
-  --color-brand-outline-hover: #f8f6fc;
-  --color-danger: #b42318;
-  --color-danger-line: #f1d8d4;
-  --color-on-brand: #ffffff;
-  --color-on-brand-disabled: #534567;
-  --color-page: #f8f7fb;
+  --color-surface: #f3f4f6;
+  --color-page: #f7f8f9;
   --color-card: #ffffff;
-  --color-text-primary: #202024;
-  --color-text-secondary: #6f6a7d;
-  --color-field-text: #35323c;
-  --color-border-subtle: #eae7f0;
-  --color-border-input: #dcd9e5;
-  --color-border-input-hover: #c9c4d8;
-  --color-field-placeholder: #777381;
-  --radius-dialogue: 10px;
-  --radius-field: 12px;
-  --radius-cta: var(--radius-button-lg);
-  --radius-button-sm: 4px;
-  --radius-button-md: 6px;
+  --color-surface-raised: #ffffff;
+  --color-hover: #e8eaed;
+  --color-active: #dcdfe3;
+  --color-overlay: #000000;
+
+  --color-ink: #3f4247;
+  --color-muted: #5d6167;
+  --color-text-primary: var(--color-ink);
+  --color-text-secondary: var(--color-muted);
+  --color-field-text: var(--color-ink);
+  --color-field-placeholder: var(--color-muted);
+  --color-link: var(--color-on-tint);
+
+  --color-line: #dcdee2;
+  --color-border-subtle: var(--color-line);
+  --color-input-line: #83878d;
+  --color-border-input: var(--color-input-line);
+  --color-border-input-hover: #5d6167;
+  --color-composer-line: var(--color-input-line);
+  --color-focus: var(--color-brand-soft);
+
+  /* The theme color, gray unless Settings picks another (see the themes below):
+     brand-primary carries actions, tint marks selection, soft outlines focus. */
+  --color-brand-primary: #3d4144;
+  --color-brand-hover: #323639;
+  --color-brand-active: #272a2d;
+  --color-brand-soft: #74797d;
+  --color-brand-disabled: #d3d6d7;
+  --color-on-brand: #ffffff;
+  --color-on-brand-disabled: #54585a;
+  --color-primary: var(--color-brand-primary);
+  --color-primary-hover: var(--color-brand-hover);
+  --color-on-primary: var(--color-on-brand);
+  --color-tint: #d8dbe0;
+  --color-tint-hover: #cbcfd5;
+  --color-on-tint: #363a3d;
+  --color-brand-outline-text: var(--color-ink);
+  --color-brand-outline-text-hover: var(--color-ink);
+  --color-brand-outline-icon: var(--color-ink);
+  --color-brand-outline-surface: transparent;
+  --color-brand-outline-hover: var(--color-hover);
+
+  /* The character spotlight on top of the library. */
+  --color-hero-from: #f4f5f8;
+  --color-hero-to: #cdd4de;
+
+  --color-danger: #b42318;
+  --color-danger-line: #e8c4be;
+
+  --color-assistant-bubble: var(--color-surface);
+  --color-character-bubble: var(--color-brand-primary);
+  --color-character-dialogue: #ffffff;
+  --color-character-narration: var(--color-muted);
+  --color-user-bubble: #676c70;
+  --color-user-dialogue: #fdfdfe;
+  --color-chat-accent: var(--color-brand-primary);
+  --color-on-chat-accent: var(--color-on-brand);
+
+  /* Controls 8px, cards 12px, the content panel 16px. */
+  --radius-chip: 6px;
+  --radius-button-sm: 6px;
+  --radius-button-md: 8px;
   --radius-button-lg: 8px;
-  --radius-card: 20px;
-  --radius-composer: 20px;
+  --radius-control: 8px;
+  --radius-field: 8px;
+  --radius-segmented: 10px;
+  --radius-dialogue: 12px;
+  --radius-card: 12px;
+  --radius-panel: 12px;
+  --radius-composer: 12px;
+  --radius-shell: 16px;
   --radius-round: 9999px;
+
   --text-message: 1rem;
-  --text-message--line-height: 1.65;
-  --text-auth-title: 1.875rem;
-  --text-auth-title--line-height: 1.3;
-  --text-auth-title-mobile: 1.75rem;
-  --text-auth-title-mobile--line-height: 1.3;
-  --text-card-action: 0.9375rem;
+  --text-message--line-height: 1.75;
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.25;
+  --text-title-lg: 2.125rem;
+  --text-title-lg--line-height: 1.25;
   --spacing-action: 3rem;
   --spacing-action-compact: 2.75rem;
-  --spacing-action-inset: 1.125rem;
-  --spacing-auth-padding: 2.25rem;
   --spacing-dialogue-y: 0.75rem;
   --spacing-dialogue-x: 1rem;
-  --spacing-composer-action: 2.375rem;
-  --shadow-field-focus: 0 0 0 3px rgb(153 133 207 / 0.16);
-  --shadow-brand-focus: 0 0 0 3px rgb(127 104 187 / 0.18);
-  --shadow-composer-focus: 0 0 0 2px rgb(153 133 207 / 0.22);
-  --color-chat-accent: var(--color-brand-soft);
-  --color-composer-line: #e7e7eb;
-  --color-character-bubble: var(--color-brand-primary);
-  --color-character-dialogue: var(--color-on-brand);
-  --color-character-narration: var(--color-text-secondary);
-  --color-user-bubble: #efeff1;
-  --color-user-dialogue: #242424;
-  --radius-control: 0.5rem;
-  --radius-panel: 0.75rem;
-  --shadow-soft: 0 2px 8px rgb(0 0 0 / 0.06);
+  --spacing-composer-action: 2.75rem;
+  --shadow-field-focus: 0 0 0 3px
+    color-mix(in srgb, var(--color-focus) 28%, transparent);
+  --shadow-brand-focus:
+    0 0 0 2px var(--color-canvas), 0 0 0 4px var(--color-focus);
+  --shadow-composer-focus: 0 0 0 3px
+    color-mix(in srgb, var(--color-focus) 28%, transparent);
+  --shadow-soft: 0 6px 20px rgb(32 36 42 / 0.1);
 }
 
 html {
   color-scheme: light;
-  background: var(--color-canvas);
+  background: var(--color-ground);
 }
 
 @media (prefers-color-scheme: dark) {
   html {
     color-scheme: dark;
-    --color-page: #121212;
+    --color-ground: #101113;
+    --color-canvas: #1a1b1e;
+    --color-surface: #25272a;
+    --color-page: #1a1b1e;
+    --color-card: #25272a;
+    --color-surface-raised: #25272a;
+    --color-hover: #2d2f33;
+    --color-active: #383a3f;
+    --color-ink: #f0f1f3;
+    --color-muted: #adb0b5;
+    --color-line: #343639;
+    --color-input-line: #7a7d83;
+    --color-border-input-hover: #adb0b5;
     --color-danger: #fda29b;
     --color-danger-line: #633b38;
-    --color-card: #202020;
-    --color-text-primary: #f5f5f5;
-    --color-text-secondary: #b8b1c8;
-    --color-field-text: #e5e0eb;
-    --color-border-subtle: #39343f;
-    --color-border-input: #625c70;
-    --color-border-input-hover: #82788f;
-    --color-field-placeholder: #b7b2c0;
-    --color-canvas: #121212;
-    --color-surface: #171717;
-    --color-sidebar: #171717;
-    --color-surface-raised: #202020;
-    --color-hover: #262626;
-    --color-active: #333333;
-    --color-primary: #f5f5f5;
-    --color-primary-hover: #dddddd;
-    --color-on-primary: #171717;
-    --color-ink: #f5f5f5;
-    --color-muted: #aaaaaa;
-    --color-line: #303030;
-    --color-input-line: #808080;
-    --color-focus: #f5f5f5;
-    --color-assistant-bubble: #121212;
-    --color-user-bubble: #262626;
-    --color-user-dialogue: #f5f5f5;
-    --color-composer-line: #404047;
-    --color-character-narration: #b8b1c8;
-    --shadow-soft: 0 2px 8px rgb(0 0 0 / 0.2);
+    --color-brand-primary: #c3c7c9;
+    --color-brand-hover: #d2d5d7;
+    --color-brand-active: #b3b8ba;
+    --color-brand-soft: #90969a;
+    --color-brand-disabled: #393c3e;
+    --color-on-brand-disabled: #b5b9bb;
+    --color-tint: #3d4143;
+    --color-tint-hover: #4a4f51;
+    --color-on-tint: #dde0e1;
+    --color-hero-from: #232528;
+    --color-hero-to: #43484e;
+    --color-user-bubble: #e3e5e6;
+    --color-on-brand: #1d2022;
+    --color-character-bubble: #565b5e;
+    --color-user-dialogue: #1a1b1e;
+    --shadow-soft: 0 6px 20px rgb(0 0 0 / 0.4);
+  }
+}
+
+/* Theme colors (Settings > Theme color), set as data-theme on <html>. Each gives
+   every token that gray sets, in both color schemes. Backgrounds and text stay. */
+@media (prefers-color-scheme: light) {
+  html[data-theme="GREEN"] {
+    --color-brand-primary: #35614f;
+    --color-brand-hover: #2b5142;
+    --color-brand-active: #224236;
+    --color-brand-soft: #4f826b;
+    --color-brand-disabled: #cfd9d3;
+    --color-on-brand-disabled: #485a51;
+    --color-tint: #d8e6dc;
+    --color-tint-hover: #c9dbcf;
+    --color-on-tint: #2a5444;
+    --color-hero-from: #eff6f1;
+    --color-hero-to: #c2d9ca;
+    --color-user-bubble: #38423d;
+  }
+  html[data-theme="BLUE"] {
+    --color-brand-primary: #436487;
+    --color-brand-hover: #385573;
+    --color-brand-active: #2d465f;
+    --color-brand-soft: #587ca2;
+    --color-brand-disabled: #d0d8e0;
+    --color-on-brand-disabled: #4a5663;
+    --color-tint: #d9e4ef;
+    --color-tint-hover: #c9d7e6;
+    --color-on-tint: #34536f;
+    --color-hero-from: #eff4fa;
+    --color-hero-to: #c0d3e6;
+    --color-user-bubble: #363f4a;
+  }
+  html[data-theme="TERRACOTTA"] {
+    --color-brand-primary: #a04e33;
+    --color-brand-hover: #8a412a;
+    --color-brand-active: #733522;
+    --color-brand-soft: #b9674a;
+    --color-brand-disabled: #e4d3cb;
+    --color-on-brand-disabled: #6b4c40;
+    --color-tint: #f1ddd2;
+    --color-tint-hover: #e8cebf;
+    --color-on-tint: #863f28;
+    --color-hero-from: #fbf2ec;
+    --color-hero-to: #ecc9b6;
+    --color-user-bubble: #4a3f3a;
+  }
+  html[data-theme="VIOLET"] {
+    --color-brand-primary: #7f68bb;
+    --color-brand-hover: #725bae;
+    --color-brand-active: #684fa5;
+    --color-brand-soft: #8973c3;
+    --color-brand-disabled: #d8d0ea;
+    --color-on-brand-disabled: #534567;
+    --color-tint: #e7e1f4;
+    --color-tint-hover: #dbd2ee;
+    --color-on-tint: #5c4597;
+    --color-hero-from: #f5f1fc;
+    --color-hero-to: #d0c4ec;
+    --color-user-bubble: #453c5c;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="GREEN"] {
+    --color-brand-primary: #93c2ab;
+    --color-brand-hover: #a6cfba;
+    --color-brand-active: #81b29b;
+    --color-brand-soft: #6b9c86;
+    --color-brand-disabled: #2c3b34;
+    --color-on-brand-disabled: #aabfb4;
+    --color-tint: #264337;
+    --color-tint-hover: #31533f;
+    --color-on-tint: #c2e0d0;
+    --color-hero-from: #1f2b26;
+    --color-hero-to: #31533f;
+    --color-user-bubble: #dcebe2;
+    --color-on-brand: #10271d;
+    --color-character-bubble: #376652;
+  }
+  html[data-theme="BLUE"] {
+    --color-brand-primary: #a3bfdd;
+    --color-brand-hover: #b5cde6;
+    --color-brand-active: #90afd0;
+    --color-brand-soft: #7596b9;
+    --color-brand-disabled: #2f3944;
+    --color-on-brand-disabled: #b0bdcb;
+    --color-tint: #2b4059;
+    --color-tint-hover: #365070;
+    --color-on-tint: #cbdcee;
+    --color-hero-from: #20272f;
+    --color-hero-to: #365070;
+    --color-user-bubble: #dfe8f2;
+    --color-on-brand: #13212f;
+    --color-character-bubble: #46698e;
+  }
+  html[data-theme="TERRACOTTA"] {
+    --color-brand-primary: #e5a78d;
+    --color-brand-hover: #edb8a1;
+    --color-brand-active: #d99679;
+    --color-brand-soft: #c07d62;
+    --color-brand-disabled: #45342d;
+    --color-on-brand-disabled: #ceb3a8;
+    --color-tint: #5a3224;
+    --color-tint-hover: #6c3e2e;
+    --color-on-tint: #f4cebd;
+    --color-hero-from: #2e231f;
+    --color-hero-to: #6c3e2e;
+    --color-user-bubble: #f5e4dc;
+    --color-on-brand: #35150a;
+    --color-character-bubble: #9a4c33;
+  }
+  html[data-theme="VIOLET"] {
+    --color-brand-primary: #b7a2f2;
+    --color-brand-hover: #c6b5f6;
+    --color-brand-active: #a78fea;
+    --color-brand-soft: #8f73d9;
+    --color-brand-disabled: #3a3450;
+    --color-on-brand-disabled: #b9b1cf;
+    --color-tint: #3a2f5e;
+    --color-tint-hover: #46396f;
+    --color-on-tint: #d2c5fa;
+    --color-hero-from: #262233;
+    --color-hero-to: #46396f;
+    --color-user-bubble: #e5def8;
+    --color-on-brand: #211540;
+    --color-character-bubble: #6a54a8;
   }
 }
 
 body {
-  @apply m-0 min-w-0 bg-canvas font-sans text-ink antialiased;
+  @apply m-0 min-w-0 bg-ground font-sans text-ink antialiased;
   /* Beside a camera cutout in landscape; bars at the bottom add their own inset. */
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
@@ -197,8 +350,9 @@ html {
   );
   --color-character-bubble: var(--mood-accent);
   --color-chat-accent: var(--mood-accent);
-  --shadow-composer-focus: 0 0 0 2px
-    color-mix(in srgb, var(--mood-accent) 22%, transparent);
+  --color-on-chat-accent: #ffffff;
+  --shadow-composer-focus: 0 0 0 3px
+    color-mix(in srgb, var(--mood-accent) 28%, transparent);
 }
 
 .mood-scope,
@@ -223,87 +377,70 @@ html {
   }
 }
 
-/* Visual novel chat style (Settings > Chat style): warm paper, a portrait
-   stage beside the story, Noto Sans SC prose and nameplates instead of bubbles.
-   Mood light still applies: its tint mixes over the paper base. Narration is
-   set apart by size and colour, never by a synthetic CJK italic; all text
-   colours keep 4.5:1 or more against the paper at full mood tint. */
+/* The shell header lies on the page's own colour. */
+.mood-scope:has(> main > .bg-page) {
+  background: var(--color-page);
+}
+
+/* Visual novel chat style (Settings > Chat style): a portrait stage beside the
+   story, large dialogue and nameplates instead of bubbles. Mood light still
+   applies: its tint mixes over the stage. Narration is set apart by size and
+   colour, never by a synthetic CJK italic. */
 .mood-scope[data-chat-style="VISUAL_NOVEL"] {
-  --font-stage: "Noto Sans SC", var(--font-sans);
-  --canvas-base: #f6f1e7;
+  --canvas-base: var(--color-surface);
   --color-canvas: var(--canvas-base);
-  --color-surface-raised: #fffcf6;
-  --color-muted: #6b5f50;
-  --stage-ink: #2a231d;
-  --stage-narration: #5c5246;
-  --stage-line: #e2d6c1;
-  --user-wash: 13%;
+  --stage-width: clamp(240px, 32%, 396px);
   font-synthesis: none;
   text-autospace: normal;
 }
-
 @media (prefers-color-scheme: dark) {
   .mood-scope[data-chat-style="VISUAL_NOVEL"] {
-    --canvas-base: #17151c;
-    --color-surface-raised: #1d1a22;
-    --color-muted: #9d927f;
-    --stage-ink: #efe7d8;
-    --stage-narration: #bdb3a4;
-    --stage-line: #34303d;
-    --user-wash: 17%;
+    --canvas-base: #1a1b1e;
   }
 }
 
 /* About 34 CJK characters per line. */
 [data-chat-style="VISUAL_NOVEL"] .character-reply {
-  max-width: 34rem;
-  gap: 0.875rem;
+  max-width: 42rem;
+  gap: 0.75rem;
 }
 
 [data-chat-style="VISUAL_NOVEL"] .character-bubble {
   gap: 0.375rem;
-  border-left: 3px solid var(--color-character-bubble);
   border-radius: 0;
   background: transparent;
-  padding: 0.125rem 0 0.125rem 0.875rem;
-  color: var(--stage-ink);
-  font-family: var(--font-stage);
-  font-size: 1rem;
-  line-height: 1.85;
+  padding: 0;
+  color: var(--color-ink);
+  font-size: 1.25rem;
+  line-height: 1.75;
 }
 
-/* Narration shares the dialogue's text edge (3px bar + 0.875rem padding). */
 [data-chat-style="VISUAL_NOVEL"] .character-narration {
-  padding-left: calc(0.875rem + 3px);
-  color: var(--stage-narration);
-  font-family: var(--font-stage);
+  padding: 0;
+  color: var(--color-muted);
   font-size: 0.9375rem;
   font-style: normal;
-  letter-spacing: 0.02em;
-  line-height: 1.85;
-}
-
-/* The reader's lines take a soft wash of the character's accent, so they
-   follow mood light too. Text stays at 11:1 or more on the wash. */
-[data-chat-style="VISUAL_NOVEL"] .bg-user-bubble {
-  background-color: color-mix(
-    in srgb,
-    var(--color-character-bubble) var(--user-wash),
-    var(--color-canvas)
-  );
-  color: var(--stage-ink);
+  line-height: 1.75;
 }
 
 .stage-nameplate {
   margin: 0 0 0.5rem;
   color: color-mix(
     in srgb,
-    var(--color-character-bubble) 70%,
-    var(--stage-ink)
+    var(--color-character-bubble) 82%,
+    var(--color-ink)
   );
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
+}
+@media (prefers-color-scheme: dark) {
+  .stage-nameplate {
+    color: color-mix(
+      in srgb,
+      var(--color-character-bubble) 40%,
+      var(--color-ink)
+    );
+  }
 }
 
 .stage-portrait {
@@ -313,29 +450,35 @@ html {
 @media (min-width: 768px) {
   .stage-portrait {
     display: flex;
-    width: clamp(220px, 30%, 340px);
+    width: var(--stage-width);
     flex-shrink: 0;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.25rem;
     overflow-y: auto;
-    border-right: 1px solid var(--stage-line);
-    padding: 1.5rem 1.25rem;
+    padding: 1rem 0 1rem 1rem;
+  }
+  /* The stage takes the full height; the chat header sits above the story only. */
+  .mood-scope:has(.stage-portrait) {
+    position: relative;
+  }
+  .mood-scope:has(.stage-portrait) > header {
+    position: absolute;
+    z-index: 10;
+    inset-block-start: 0;
+    inset-inline: var(--stage-width) 0;
+  }
+  .stage-story {
+    padding-top: 4rem;
   }
 }
 
 .stage-portrait-frame {
-  display: flex;
+  position: relative;
   width: 100%;
-  aspect-ratio: 3 / 4;
-  align-items: center;
-  justify-content: center;
+  min-height: 12rem;
+  flex: 0 1 31.25rem;
   overflow: hidden;
-  border-radius: 1rem;
-  background: color-mix(
-    in srgb,
-    var(--color-character-bubble) 12%,
-    var(--color-canvas)
-  );
+  border-radius: var(--radius-card);
 }
 
 .stage-portrait-image {
@@ -346,23 +489,26 @@ html {
   animation: stage-portrait-in 400ms ease both;
 }
 
-.stage-portrait-icon {
-  color: var(--color-character-bubble);
+.stage-portrait-caption {
+  flex-shrink: 0;
+  padding-inline: 0.5rem;
 }
 
 .stage-portrait-name {
   margin: 0;
-  color: var(--stage-ink);
-  font-family: var(--font-stage);
-  font-size: 1.5rem;
-  line-height: 1.3;
+  font-size: var(--display-size, 4rem);
+  font-weight: 600;
+  line-height: 1.1;
   overflow-wrap: anywhere;
 }
 
 .stage-portrait-mood {
-  margin: 0.25rem 0 0;
-  color: var(--stage-narration);
-  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 @keyframes stage-portrait-in {
@@ -476,41 +622,37 @@ html {
 
 @layer components {
   .message-bubble {
-    @apply rounded-panel px-4 py-3.5 text-left text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere];
+    @apply rounded-dialogue px-4 py-3 text-left text-message whitespace-pre-wrap [overflow-wrap:anywhere];
   }
+  /* The mirror of the reader's bubble: the small corner is on the speaker's side. */
   .character-bubble {
-    @apply rounded-dialogue bg-character-bubble px-dialogue-x py-dialogue-y text-message text-character-dialogue;
+    @apply rounded-dialogue rounded-bl-[3px] bg-character-bubble px-dialogue-x py-dialogue-y text-message text-character-dialogue;
   }
   .character-narration {
     @apply px-dialogue-x text-message italic text-character-narration;
   }
   .chat-send {
-    @apply flex size-composer-action shrink-0 items-center justify-center rounded-round bg-chat-accent text-character-dialogue enabled:hover:brightness-95 enabled:active:brightness-90 disabled:bg-active disabled:text-muted;
-  }
-  .chat-send {
-    position: relative;
-  }
-  .chat-send::before {
-    content: "";
-    position: absolute;
-    inset: -3px;
-    border-radius: inherit;
+    @apply flex size-composer-action shrink-0 items-center justify-center rounded-control bg-chat-accent text-on-chat-accent enabled:hover:brightness-95 enabled:active:brightness-90 disabled:bg-active disabled:text-muted;
   }
   .chat-send[aria-busy="true"] {
-    @apply bg-chat-accent text-character-dialogue;
+    @apply bg-chat-accent text-on-chat-accent;
   }
   .sidebar-action {
-    @apply flex min-h-11 w-full shrink-0 items-center gap-3 rounded-button-md border-0 bg-transparent px-3 py-2.5 text-left text-sm text-ink shadow-none motion-safe:transition-colors disabled:cursor-not-allowed disabled:text-muted disabled:opacity-60;
+    @apply flex min-h-11 w-full shrink-0 items-center gap-3 rounded-button-md border-0 bg-transparent px-3.5 py-2.5 text-left text-[0.9375rem] font-medium text-muted shadow-none motion-safe:transition-colors disabled:cursor-not-allowed disabled:text-muted disabled:opacity-60;
   }
   .sidebar-action:not(:disabled):hover {
     background-color: var(--color-hover);
   }
-  .sidebar-action:not(:disabled):active,
-  .sidebar-action[aria-current="page"] {
+  .sidebar-action:not(:disabled):active {
     background-color: var(--color-active);
   }
+  .sidebar-action[aria-current="page"] {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-weight: 600;
+  }
   .secondary-button {
-    @apply inline-flex items-center justify-center rounded-button-md border border-input-line px-4 py-2 text-sm text-ink disabled:cursor-not-allowed disabled:border-line disabled:text-muted motion-safe:transition-colors;
+    @apply inline-flex min-h-11 items-center justify-center rounded-button-md border border-input-line px-4 py-2 text-sm font-medium text-ink disabled:cursor-not-allowed disabled:border-line disabled:text-muted motion-safe:transition-colors;
   }
   .secondary-button:not(:disabled):hover {
     background: var(--color-hover);
@@ -518,16 +660,58 @@ html {
   .secondary-button:not(:disabled):active {
     background: var(--color-active);
   }
+  .soft-button {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-button-md border-0 bg-tint px-4 py-2 text-sm font-medium text-on-tint disabled:cursor-not-allowed disabled:opacity-60 motion-safe:transition-colors;
+  }
+  .soft-button:not(:disabled):hover {
+    background: var(--color-tint-hover);
+  }
+
+  /* One choice of a few: links, tabs and radio buttons look the same. */
+  .segmented {
+    @apply inline-flex max-w-full gap-1 rounded-segmented bg-surface p-1;
+  }
+  .segmented-item {
+    @apply relative inline-flex min-h-11 min-w-0 cursor-pointer items-center justify-center rounded-control px-4 py-2 text-center text-[0.9375rem] font-medium text-ink motion-safe:transition-colors sm:px-5;
+  }
+  .segmented-item:hover {
+    background: var(--color-hover);
+  }
+  .segmented-item:is([aria-current="page"], [aria-selected="true"]),
+  .segmented-item:has(input:checked) {
+    @apply bg-tint font-bold text-on-tint;
+  }
+
+  /* A native radio button stretched over its label. */
+  .choice-input {
+    @apply absolute inset-0 m-0 cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Filled blocks on the canvas: character cards, empty states, menu rows. */
+  .tile {
+    @apply rounded-card bg-surface;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-chip bg-tint px-3 py-1.5 text-[0.8125rem] font-bold leading-tight text-on-tint;
+  }
+  .page-title {
+    @apply text-title font-bold tracking-tight text-ink sm:text-title-lg;
+  }
+  .wordmark {
+    @apply whitespace-nowrap font-display text-[1.3125rem] font-bold tracking-tight;
+  }
   .icon-button {
     @apply flex size-9 shrink-0 items-center justify-center rounded-button-sm text-muted motion-safe:transition-colors enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-active disabled:cursor-not-allowed;
   }
 
   .primary-button {
-    @apply rounded-button-md border border-primary bg-primary font-medium text-on-primary motion-safe:transition-colors enabled:hover:border-primary-hover enabled:hover:bg-primary-hover enabled:active:brightness-90 disabled:cursor-not-allowed;
+    @apply rounded-button-md border border-primary bg-primary font-bold text-on-primary motion-safe:transition-colors enabled:hover:border-primary-hover enabled:hover:bg-primary-hover enabled:active:brightness-90 disabled:cursor-not-allowed;
   }
 
   .conversation-item {
-    @apply flex w-full items-center gap-3 rounded-button-md border border-transparent px-3 py-3 text-left text-sm text-muted motion-safe:transition-colors hover:bg-hover disabled:cursor-not-allowed aria-[current=true]:font-medium aria-[current=true]:text-ink;
+    @apply flex w-full items-center gap-3 rounded-button-md px-2.5 py-1.5 text-left text-sm text-ink disabled:cursor-not-allowed aria-[current=true]:font-bold;
   }
 }
 
@@ -605,24 +789,9 @@ html {
   border-color: var(--color-focus);
 }
 
-/* Login layout uses the central theme; fields and CTAs are reusable variants. */
-.login-page {
-  background: var(--color-page);
-  color: var(--color-field-text);
-}
-
-.login-card {
-  background: var(--color-card);
-  border-color: var(--color-border-subtle);
-}
-
-.login-heading {
-  color: var(--color-text-primary);
-}
-
-.login-muted,
+/* Fields and calls to action are reusable variants. */
 .login-password-toggle {
-  color: var(--color-text-secondary);
+  color: var(--color-muted);
 }
 
 .text-field {
@@ -650,11 +819,6 @@ html {
   box-shadow: var(--shadow-field-focus);
 }
 
-.login-page button:focus-visible {
-  outline: 2px solid var(--color-chat-accent);
-  outline-offset: 3px;
-}
-
 .login-page .login-password-toggle:focus-visible {
   outline-offset: -5px;
 }
@@ -663,11 +827,7 @@ html {
   color: var(--color-text-primary);
 }
 
-.login-page .login-error {
-  border-color: var(--color-chat-accent);
-}
-
-/* Opt-in primary variant for Login and Character Library only. */
+/* The main action of a page or card. */
 .brand-button {
   background: var(--color-brand-primary);
   color: var(--color-on-brand);
@@ -712,17 +872,11 @@ html {
 
 @layer components {
   .brand-button-page {
-    @apply inline-flex h-action items-center justify-center rounded-button-lg px-5 text-base font-semibold;
-  }
-  .brand-button-compact {
-    @apply h-action-compact rounded-button-md px-action-inset text-card-action font-semibold;
+    @apply inline-flex h-action items-center justify-center rounded-button-lg px-5 text-base font-bold;
   }
 }
 
 /* Character details scroll inside the application shell, below its header. */
-.character-detail {
-  background: var(--color-page);
-}
 .character-detail-scroll {
   padding-bottom: calc(var(--detail-action-height, 6.5rem) + 1.5rem);
 }
@@ -734,7 +888,7 @@ html {
   border-top: 1px solid var(--color-border-subtle);
   padding: 1rem;
   padding-bottom: calc(1rem + env(safe-area-inset-bottom));
-  background: var(--color-card);
+  background: var(--color-canvas);
 }
 .character-chat-actions {
   display: flex;
@@ -763,10 +917,6 @@ html {
   .character-detail-start .character-chat-actions > button svg {
     display: none;
   }
-}
-.character-detail-tabs [aria-selected="true"] {
-  border-color: var(--color-brand-soft);
-  color: var(--color-ink);
 }
 .character-detail :is(a, button, summary, [role="tabpanel"]):focus-visible {
   outline: 2px solid var(--color-brand-soft);
@@ -856,118 +1006,280 @@ html {
 .character-document-source {
   font: inherit;
 }
-@media (max-width: 1023px) {
-  .character-profile {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 44px;
-    align-items: center;
-    column-gap: 8px;
-    padding: 16px;
-    border-color: var(--color-border-subtle);
-  }
-  .character-profile-identity {
-    grid-area: 1 / 1;
-    gap: 12px;
-  }
-  .character-profile-identity > span {
-    width: 56px;
-    height: 56px;
-    border-radius: var(--radius-field);
-  }
-  .character-profile-identity img {
-    border-radius: inherit;
-  }
-  .character-profile-identity h1 {
-    font-size: 20px;
-  }
-  .character-profile-management {
-    grid-area: 2 / 1 / auto / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    margin-top: 12px;
-  }
-  .character-profile-publication {
-    grid-column: 1 / -1;
-  }
-  .character-profile-management a {
-    min-height: 44px;
-    border: 1px solid var(--color-border-subtle);
-    padding: 8px;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .character-profile-management svg {
-    width: 16px;
-    height: 16px;
-  }
-  .character-profile-more {
-    position: relative;
-    grid-area: 1 / 2;
-    margin: 0;
-    border: none;
-    padding: 0;
-  }
-  .character-profile-more > summary {
-    width: 44px;
-    height: 44px;
-    justify-content: center;
-    padding: 0;
-  }
-  .character-profile-more > summary:focus {
-    outline: 2px solid var(--color-brand-soft);
-    outline-offset: 2px;
-  }
-  .character-profile-more-label {
-    display: none;
-  }
-  .character-profile-more-content {
-    position: absolute;
-    z-index: 20;
-    top: calc(100% + 8px);
-    right: 0;
-    width: min(240px, calc(100vw - 64px));
-    padding: 8px;
-    border: 1px solid var(--color-border-subtle);
-    border-radius: var(--radius-field);
-    background: var(--color-card);
-    box-shadow: var(--shadow-soft);
-  }
-  .character-profile-more-content > button {
-    margin-top: 0;
-  }
+
+/* Phones: cover, name, management, settings, with the chat actions fixed below.
+   Wide screens: cover and management beside everything else. */
+.character-detail-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.character-detail-side,
+.character-detail-main {
+  display: contents;
+}
+.character-cover {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  max-height: 45dvh;
+  width: 100%;
+  flex-shrink: 0;
+  border-radius: var(--radius-shell);
+}
+.character-detail-grid > .character-detail-side > .character-cover {
+  order: 0;
+}
+.character-detail-grid .character-profile {
+  order: 1;
+}
+.character-detail-grid .character-profile-management {
+  order: 2;
+}
+.character-detail-grid .character-detail-information {
+  order: 3;
+}
+.character-profile-more {
+  position: relative;
+  flex-shrink: 0;
+}
+.character-profile-more > summary {
+  width: 48px;
+  height: 48px;
+  justify-content: center;
+  border: 1px solid var(--color-input-line);
+  padding: 0;
+}
+.character-profile-more-content {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(240px, calc(100vw - 64px));
+  padding: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  box-shadow: var(--shadow-soft);
 }
 
 @media (min-width: 1024px) {
-  .character-detail-start > .character-chat-actions {
+  .character-detail-grid {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    align-items: start;
+    gap: 2.25rem;
+  }
+  .character-detail-side {
+    display: flex;
     flex-direction: column;
+    gap: 1.25rem;
+  }
+  .character-detail-main {
+    display: block;
+    min-width: 0;
+  }
+  .character-cover {
+    aspect-ratio: 5 / 7;
+    max-height: none;
   }
   .character-detail-scroll {
     padding-bottom: 2rem;
   }
-  .character-profile {
+  .character-detail-actions {
     position: sticky;
+    z-index: 10;
     top: 0;
-    /* The shell header is 64px; leave room around the independently scrollable panel. */
-    max-height: calc(100dvh - 6rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    margin-block: 0.5rem 1.25rem;
+    padding-block: 0.75rem;
+    background: var(--color-canvas);
   }
   .character-detail-start {
     position: static;
     border: none;
     padding: 0;
-    margin-top: 1.5rem;
     background: transparent;
   }
+  .character-detail-start > .character-chat-actions {
+    margin-inline: 0;
+  }
+}
+
+.character-detail-actions {
+  display: flex;
+  order: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Character covers and the library's spotlight. */
+.character-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: 1rem;
+}
+.character-card-cover {
+  position: relative;
+  overflow: hidden;
+  height: 12.25rem;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+.character-spotlight {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  min-height: 22rem;
+  border-radius: var(--radius-shell);
+  background: linear-gradient(
+    115deg,
+    var(--color-hero-from) 10%,
+    var(--color-hero-to) 75%
+  );
+  color: var(--color-ink);
+}
+.character-spotlight-cover {
+  position: relative;
+  width: 42%;
+  max-width: 28.75rem;
+  flex-shrink: 0;
+  margin-left: auto;
+  clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+}
+.character-spotlight .secondary-button.brand-outline-button {
+  border-color: var(--color-muted);
+}
+.character-spotlight
+  .secondary-button.brand-outline-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--color-canvas) 55%, transparent);
+}
+@media (max-width: 47.99rem) {
+  .character-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+    gap: 0.75rem;
+  }
+  .character-card-cover {
+    height: 8rem;
+  }
+  .character-spotlight {
+    flex-direction: column-reverse;
+  }
+  .character-spotlight-cover {
+    width: 100%;
+    max-width: none;
+    /* Grows with the width, so wide phones do not crop the face away. */
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    max-height: 50dvh;
+    clip-path: none;
+  }
+  /* The main pages lie directly on the ground, so blocks on them turn light. */
+  .main-page :is(.tile, .segmented, .theme-swatch) {
+    background: var(--color-canvas);
+  }
+}
+
+/* Character state: stages, scores and moods. */
+.stage-step {
+  @apply relative flex min-h-12 min-w-0 cursor-pointer flex-col gap-2 rounded-chip text-sm text-muted [overflow-wrap:anywhere] hover:text-ink sm:text-[0.9375rem];
+}
+.stage-step::before {
+  content: "";
+  height: 0.625rem;
+  border-radius: 0.25rem;
+  background: var(--color-active);
+}
+.stage-step[data-reached="true"]::before {
+  background: var(--color-brand-primary);
+}
+.stage-step:has(input:checked) {
+  @apply font-bold text-ink sm:text-lg;
+}
+fieldset:disabled :is(.stage-step, .mood-swatch) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.score-range {
+  @apply block h-11 w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-50;
+  accent-color: var(--color-brand-primary);
+}
+.mood-swatch,
+.theme-swatch,
+.mood-dot {
+  --swatch-color: #777772;
+}
+.mood-dot {
+  background: var(--swatch-color);
+}
+:is(.mood-swatch, .theme-swatch) {
+  @apply relative flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-transparent text-[0.9375rem] font-medium;
+  background: color-mix(in srgb, var(--swatch-color) 13%, var(--color-card));
+}
+:is(.mood-swatch, .theme-swatch):has(input:checked) {
+  border-color: var(--color-brand-primary);
+  font-weight: 600;
+}
+:is(.mood-swatch, .theme-swatch)::before {
+  content: "";
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--swatch-color);
+}
+:is(.mood-swatch, .mood-dot)[data-mood="HAPPY"] {
+  --swatch-color: #a35f12;
+}
+:is(.mood-swatch, .mood-dot)[data-mood="CALM"] {
+  --swatch-color: #1d7558;
+}
+:is(.mood-swatch, .mood-dot)[data-mood="SAD"] {
+  --swatch-color: #3d62a0;
+}
+:is(.mood-swatch, .mood-dot)[data-mood="WORRIED"] {
+  --swatch-color: #6a4ca8;
+}
+:is(.mood-swatch, .mood-dot)[data-mood="FRUSTRATED"] {
+  --swatch-color: #a8442c;
+}
+.theme-swatch {
+  background: var(--color-surface);
+}
+.theme-swatch[data-swatch="GRAY"] {
+  --swatch-color: #3d4144;
+}
+/* Charcoal would vanish on the dark tile, so the swatch shows the dark scheme's gray. */
+@media (prefers-color-scheme: dark) {
+  .theme-swatch[data-swatch="GRAY"] {
+    --swatch-color: #90969a;
+  }
+}
+.theme-swatch[data-swatch="GREEN"] {
+  --swatch-color: #35614f;
+}
+.theme-swatch[data-swatch="BLUE"] {
+  --swatch-color: #436487;
+}
+.theme-swatch[data-swatch="TERRACOTTA"] {
+  --swatch-color: #a04e33;
+}
+.theme-swatch[data-swatch="VIOLET"] {
+  --swatch-color: #7f68bb;
+}
+/* The native radio covers its label, so its focus ring has to show on the label. */
+:is(.segmented-item, .mood-swatch, .theme-swatch, .stage-step, .style-card):has(
+  input:focus-visible
+) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 @layer components {
   .lore-card,
   .memory-card {
-    @apply min-w-0 rounded-card border border-border-subtle bg-card p-4 sm:p-6;
+    @apply min-w-0 rounded-card bg-card p-4 sm:p-6;
   }
   .memory-heading {
-    @apply text-lg font-semibold tracking-tight text-text-primary;
+    @apply text-lg font-bold tracking-tight text-text-primary;
   }
   .memory-label {
     @apply mb-2 block text-sm font-medium;
@@ -1046,12 +1358,12 @@ html {
   accent-color: var(--color-brand-primary);
 }
 .editor-navigation [aria-selected="true"] {
-  background: color-mix(in srgb, var(--color-brand-soft) 16%, transparent);
-  color: var(--color-ink);
+  background: var(--color-tint);
+  color: var(--color-on-tint);
   font-weight: 600;
 }
 .editor-navigation [aria-selected="true"] svg {
-  color: var(--color-brand-primary);
+  color: inherit;
 }
 .editor-save-bar {
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
