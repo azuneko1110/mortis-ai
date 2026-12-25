@@ -80,7 +80,32 @@ test("the viewer steps through images and browser history", async ({
   await expect(page).toHaveURL("/gallery");
 
   await thumbnails(page).first().click();
+  // Keys pressed before the viewer opens belong to the page behind it.
+  await expect(viewer(page)).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(page).toHaveURL("/gallery");
+});
+
+test("closing twice in a row stays in the gallery", async ({ page }) => {
+  await page.goto("/characters");
+  await page.getByRole("link", { name: "Gallery", exact: true }).click();
+  await page.getByTestId("gallery-input").setInputFiles([file("a.png")]);
+  await expect(thumbnails(page)).toHaveCount(1);
+  await thumbnails(page).first().click();
+  await expect(viewer(page)).toBeVisible();
+  // Both clicks land before the history step completes.
+  await button(page, "Close viewer").evaluate((element: HTMLElement) => {
+    element.click();
+    element.click();
+  });
+  await expect(viewer(page)).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  await expect(page).toHaveURL("/gallery");
+
+  await page.goForward();
+  await expect(viewer(page)).toBeVisible();
+  await button(page, "Close viewer").click();
   await expect(viewer(page)).toHaveCount(0);
   await expect(page).toHaveURL("/gallery");
 });

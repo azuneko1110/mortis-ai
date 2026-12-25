@@ -45,6 +45,7 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
   const picker = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
   const { items, more, error } = gallery;
 
   const selectedId = params.get("image");
@@ -75,6 +76,10 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
     return () => observer.disconnect();
   }, [more, error, nearEnd]);
 
+  useEffect(() => {
+    closing.current = false;
+  }, [location]);
+
   function show(id: string) {
     void navigate(`/gallery?image=${id}`, {
       replace: true,
@@ -84,6 +89,9 @@ export default function Gallery({ loaderData }: Route.ComponentProps) {
   }
 
   function close() {
+    // History steps finish later; a second close must not leave the gallery.
+    if (closing.current) return;
+    closing.current = true;
     // Undo the step that opened the viewer; a direct link has none.
     if ((location.state as { fromGallery?: boolean } | null)?.fromGallery)
       void navigate(-1);
