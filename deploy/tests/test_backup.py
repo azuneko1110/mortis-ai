@@ -250,7 +250,7 @@ class BackupTests(unittest.TestCase):
                 backup.main()
             capture.assert_not_called()
 
-    def retention(self, mode, approve=False):
+    def retention(self, mode, approve=False, forget_output="[]"):
         calls = []
         def restic(env, *args):
             repo = env["FIXTURE_REPO"]
@@ -261,7 +261,7 @@ class BackupTests(unittest.TestCase):
                 return json.dumps([{"id": args[2], "hostname": backup.HOST,
                                     "tags": [backup.TAG, "run-fixture"],
                                     "paths": [str(self.base / "work/bundle.tar")]}])
-            return "[]"
+            return forget_output
         with patch.object(backup, "environment", return_value=ENVS), patch.object(backup, "restic", side_effect=restic), patch("sys.argv", ["backup", mode]):
             if approve:
                 (self.base / "last-success.json").write_text(json.dumps({"snapshot_id": SNAPSHOT,
@@ -300,6 +300,19 @@ class BackupTests(unittest.TestCase):
         # Each repository's latest success is confirmed before anything is deleted.
         self.assertIn(("local", "snapshots", "--json", SNAPSHOT), calls)
         self.assertIn(("offsite", "snapshots", "--json", OFFSITE), calls)
+
+    def test_retention_accepts_the_prune_report_after_the_removed_snapshots(self):
+        groups = json.dumps([{"keep": [{}], "remove": [{}, {}]}, {"keep": [{}], "remove": None}])
+        for report in ("", "\nloading indexes...\ndone\n", '\n{"message_type":"summary"}\n'):
+            with self.subTest(report=report), contextlib.redirect_stdout(io.StringIO()) as out:
+                calls = self.retention("retention-apply", approve=True, forget_output=groups + report)
+                self.assertEqual([c[0] for c in calls if c[1] == "forget"], ["local", "offsite"])
+                self.assertIn("removed: 4.", out.getvalue())
+
+    def test_retention_rejects_output_without_snapshot_groups(self):
+        for output in ("", "Fatal: unavailable", '{"message_type":"summary"}'):
+            with self.subTest(output=output), self.assertRaises((ValueError, RuntimeError)):
+                self.retention("retention-apply", approve=True, forget_output=output)
 
     def test_daily_backup_prunes_only_after_restore_approval(self):
         for approved in (False, True):

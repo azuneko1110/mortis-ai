@@ -76,9 +76,20 @@ def main():
         copied_id = json.loads(copied)[0]["id"]
         backup.verify_snapshot(copied, copied_id, run_tag, payload)
         offsite_restic("check", "--read-data")
-        print(json.dumps({"restic_fixture": "passed", "payload_bytes": payload.stat().st_size,
+        payload_bytes = payload.stat().st_size
+        # Retention keeps the oldest and the day's latest snapshot, so a third one deletes the second.
+        for _ in range(2):
+            payload.write_bytes(os.urandom(1024**2))
+            latest = backup.snapshot_id(restic("backup", "--json", "--host", backup.HOST, "--tag", backup.TAG,
+                                               "--tag", "verified", "--group-by", "host,paths", str(payload)))
+        require(backup.removed_count(restic(*backup.retention_args(dry_run=True))) == 1)
+        require(backup.removed_count(restic(*backup.retention_args(dry_run=False))) == 1)
+        require({row["id"] for row in json.loads(restic("snapshots", "--json"))} == {final, latest})
+        require(backup.removed_count(restic(*backup.retention_args(dry_run=False))) == 0)
+        restic("check", "--read-data")
+        print(json.dumps({"restic_fixture": "passed", "payload_bytes": payload_bytes,
                           "peak_child_rss_bytes": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024,
-                          "copy_tested": True, "r2_tested": False, "production_access": False}))
+                          "copy_tested": True, "prune_tested": True, "r2_tested": False, "production_access": False}))
 
 
 if __name__ == "__main__":

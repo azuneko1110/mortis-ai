@@ -390,7 +390,8 @@ It creates only temporary local repositories, backs up 16 MiB of random fixture
 bytes, checks tag-promotion ID changes and exact snapshot identity, restores and
 compares bytes, previews retention, copies the snapshot into a second repository
 (the off-host stand-in) and checks that the copy keeps host, tags and path, then runs
-full integrity checks on both. It reports peak child RSS. It does not test R2,
+full integrity checks on both. Two more snapshots on the same day then exercise the real
+`forget --prune`. It reports peak child RSS. It does not test R2,
 PostgreSQL, sudo or production sizing.
 
 The implementation check on Ubuntu 24.04/Restic 0.16.4 passed under a 512 MiB
