@@ -284,7 +284,7 @@ function LoreWorkspace({
         <header>
           <Link
             to={`/characters/${params.characterId}`}
-            className="mb-2 inline-flex min-h-11 items-center gap-2 rounded-button-md text-sm text-text-secondary hover:text-ink"
+            className="mb-2 inline-flex max-md:hidden min-h-11 items-center gap-2 rounded-button-md text-sm text-text-secondary hover:text-ink"
           >
             <ArrowLeft size={16} aria-hidden="true" />
             {t("lore.back")}

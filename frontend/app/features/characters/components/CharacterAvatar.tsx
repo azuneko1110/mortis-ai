@@ -14,14 +14,19 @@ export function CharacterAvatar({
 }: {
   avatar: AvatarPreset | null;
   large?: boolean;
-  size?: "small" | "large" | "card";
+  size?: "small" | "medium" | "large" | "card";
   portrait?: PortraitAvatar;
   priority?: "high";
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const source = portrait?.sources.find((src) => !failed.includes(src));
   const displaySize = size ?? (large ? "large" : "small");
-  const sizes = { small: "size-8", large: "size-14", card: "size-20" };
+  const sizes = {
+    small: "size-8",
+    medium: "size-11",
+    large: "size-14",
+    card: "size-20",
+  };
   const Icon = icons[avatar ?? "sparkles"];
   return (
     <span

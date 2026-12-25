@@ -51,6 +51,7 @@ export default [
   route("discover", "routes/discover.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/home.tsx"),
+    route("chats", "routes/chats.tsx"),
     route("gallery", "routes/gallery.tsx"),
     route("discover/:characterId", "routes/public-character.tsx"),
     route("settings", "routes/settings.tsx"),

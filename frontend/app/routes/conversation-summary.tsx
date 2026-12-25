@@ -146,7 +146,7 @@ export default function ConversationSummary({
     <CharacterPage title={t("summaries.title")}>
       <Link
         to={conversation ? `/?conversation=${conversation.id}` : "/"}
-        className="text-focus underline"
+        className="text-focus underline max-md:hidden"
       >
         {t("summaries.back")}
       </Link>

@@ -318,7 +318,7 @@ test("language switches preserve saved messages character identity and snapshot 
   const response = await page.reload();
   expect(await response!.text()).toContain('lang="zh-CN"');
   await expect(
-    page.getByRole("link", { name: "新建角色", exact: true }).first(),
+    page.getByRole("link", { name: "创建角色", exact: true }).first(),
   ).toBeEnabled();
   await expect(
     page.getByRole("banner").getByText(name, { exact: true }),

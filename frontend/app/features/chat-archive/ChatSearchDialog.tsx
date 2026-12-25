@@ -30,10 +30,10 @@ function highlightedPreview(text: string, query: string) {
 
 export function ChatSearchDialog({
   conversationId,
-  onNavigate,
+  className = "sidebar-action mt-1",
 }: {
   conversationId: string | null;
-  onNavigate?: () => void;
+  className?: string;
 }) {
   const { t, i18n } = useTranslation();
   const descriptionId = useId(),
@@ -116,7 +116,7 @@ export function ChatSearchDialog({
       <button
         ref={opener}
         type="button"
-        className="sidebar-action mt-1"
+        className={className}
         onClick={() => dialog.current?.showModal()}
       >
         <Search size={17} aria-hidden="true" />
@@ -239,10 +239,7 @@ export function ChatSearchDialog({
             <li key={hit.messageId}>
               <Link
                 to={jumpUrl(hit)}
-                onClick={() => {
-                  dialog.current?.close();
-                  onNavigate?.();
-                }}
+                onClick={() => dialog.current?.close()}
                 className="block rounded-control border border-border-subtle p-3 text-sm hover:border-brand-soft hover:bg-brand-soft/5 [overflow-wrap:anywhere]"
               >
                 <span className="block font-medium">

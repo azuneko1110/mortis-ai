@@ -11,10 +11,10 @@
     "auto": "自动（系统）"
   },
   "header": {
-    "openSidebar": "打开导航",
-    "closeSidebar": "关闭导航",
     "collapseSidebar": "收起侧边栏",
-    "expandSidebar": "展开侧边栏"
+    "expandSidebar": "展开侧边栏",
+    "back": "返回",
+    "backToChats": "返回对话列表"
   },
   "sidebar": {
     "navigation": "主导航",
@@ -22,7 +22,7 @@
     "profile": "个人资料",
     "footer": "在这里，做真实的自己",
     "settings": "设置",
-    "createCharacter": "新建角色"
+    "createCharacter": "创建角色"
   },
   "chat": {
     "label": "你的消息",
@@ -72,6 +72,12 @@
       "size": "图片缩小后仍需在 5 MB 以内。",
       "failed": "图片上传失败，请换一张图片试试。",
       "confession": "告白时不能附带图片。"
+    },
+    "starters": {
+      "label": "开场白",
+      "greeting": "你好，今天过得怎么样？",
+      "introduction": "可以介绍一下你自己吗？",
+      "story": "给我讲讲你最近发生的事吧。"
     }
   },
   "errors": {
@@ -82,6 +88,8 @@
     "home": "返回首页"
   },
   "conversations": {
+    "navigation": "对话",
+    "findCharacter": "选择一个角色开始对话",
     "loadMore": "加载更多会话",
     "empty": "暂无对话。",
     "loading": "正在加载对话…",
@@ -101,7 +109,7 @@
     "library": "角色库",
     "mine": "我的",
     "lists": "角色列表",
-    "libraryDescription": "创建伙伴并开始对话。角色保存在本地后端。",
+    "libraryDescription": "创建伙伴并开始对话。",
     "create": "创建角色",
     "edit": "编辑角色",
     "delete": "删除角色",
@@ -832,6 +840,7 @@
     "discoverIntro": "选择一个角色，无需注册即可开始对话。",
     "noPortraits": "游客不能上传图片。登录后可以为角色上传立绘。",
     "signInWarning": "你正在以游客身份使用。登录后，游客的角色和对话不会转入你的账户，也无法找回。",
-    "browse": "无需登录，和角色聊天"
+    "browse": "无需登录，和角色聊天",
+    "signInForMore": "登录后可以继续聊"
   }
 }

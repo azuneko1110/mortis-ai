@@ -1,3 +1,4 @@
+import { useAccount } from "~/lib/auth/account";
 import { useEffect, useId, useRef } from "react";
 import { ArrowLeft, EyeOff } from "lucide-react";
 import { Link, useNavigate } from "react-router";
@@ -22,6 +23,8 @@ export function PublicCharacterView({
   canTakeDown: boolean;
 }) {
   const { t } = useTranslation();
+  // Visitors have no header with a back link.
+  const account = useAccount();
   const navigate = useNavigate();
   const copy = useActionMutation();
   const takeDown = useActionMutation();
@@ -40,7 +43,7 @@ export function PublicCharacterView({
       <div className="mx-auto w-full max-w-[1280px]">
         <Link
           to="/characters?tab=discover"
-          className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-control text-sm text-muted hover:text-ink"
+          className={`mb-5 inline-flex min-h-11 items-center gap-2 rounded-control text-sm text-muted hover:text-ink ${account ? "max-md:hidden" : ""}`}
         >
           <ArrowLeft size={18} aria-hidden="true" />
           {t("publicCharacters.back")}

@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useTranslation } from "react-i18next";
 import { InterruptedReplyNotice } from "./components/InterruptedReplyNotice";
+import { ChatWelcome } from "./components/ChatWelcome";
 import { ChatInput } from "./components/ChatInput";
 import { ChatMessageList } from "./components/ChatMessageList";
 import { GuestQuota } from "~/features/guest/GuestQuota";
@@ -81,7 +82,16 @@ export function ChatPanel() {
           role="region"
           aria-label={t("chat.empty")}
           className="flex min-h-0 flex-1 flex-col overflow-y-auto"
-        />
+        >
+          {character && !browsing && !error && (
+            <ChatWelcome
+              character={character}
+              portrait={portrait}
+              disabled={isResponding || loading}
+              onSend={(content) => void sendMessage(content)}
+            />
+          )}
+        </div>
       ) : (
         <ChatMessageList
           key={conversationId}

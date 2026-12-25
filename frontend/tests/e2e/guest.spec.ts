@@ -71,6 +71,10 @@ test("a visitor finds a character and chats without an account", async ({
     await expect(assistantMessages(visitor)).toContainText("demo response");
     await expect(quota).toHaveText("9 of 10 replies left today.");
 
+    await expect(
+      visitor.getByRole("link", { name: "Sign in to keep chatting" }),
+    ).toHaveCount(0);
+
     // Opening the character again returns to the same conversation.
     await visitor.goto(`/discover/${id}`);
     await visitor.getByRole("button", { name: "Start Chat" }).click();
@@ -84,6 +88,30 @@ test("a visitor finds a character and chats without an account", async ({
     await expect(visitor.getByRole("button", { name: "Upload" })).toHaveCount(
       0,
     );
+  } finally {
+    await context.close();
+  }
+});
+
+test("the last replies of the day point to signing in", async ({
+  page,
+  browser,
+}) => {
+  const id = await publishLuna(page);
+  await page.request.post(`${backend}/__guest-access`, {
+    data: { enabled: true, limit: 3 },
+  });
+  const { context, visitor } = await visit(browser, 320);
+  try {
+    await visitor.goto(`/discover/${id}`);
+    await visitor.getByRole("button", { name: "Start Chat" }).click();
+    await expect(visitor.getByTestId("guest-quota")).toHaveText(
+      "3 of 3 replies left today.",
+    );
+    await visitor
+      .getByRole("link", { name: "Sign in to keep chatting" })
+      .click();
+    await expect(visitor).toHaveURL("/login");
   } finally {
     await context.close();
   }

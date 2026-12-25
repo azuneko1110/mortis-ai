@@ -1,6 +1,6 @@
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useContext, useRef } from "react";
-import { useRouteLoaderData } from "react-router";
+import { Link, useLocation, useRouteLoaderData } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { loader } from "~/routes/home";
 import { useCharacters } from "~/features/characters/CharacterProvider";
@@ -11,22 +11,19 @@ import { ChatWindowContext } from "~/features/chat/ChatWindowProvider";
 import { portraitSources } from "~/features/portraits/model";
 import type { StateView } from "~/features/character-state/model";
 import { hasMoodToShow } from "~/features/character-state/mood";
+import { backTarget, isTopLevel } from "./mobile";
 import { CompletedTurnRefresh } from "~/features/character-state/CompletedTurnRefresh";
 
 interface AppHeaderProps {
   characterState?: StateView | null;
   sidebarOpen: boolean;
-  mobileOpen: boolean;
   onToggleSidebar: () => void;
-  onOpenMobile: () => void;
 }
 
 export function AppHeader({
   characterState = null,
   sidebarOpen,
-  mobileOpen,
   onToggleSidebar,
-  onOpenMobile,
 }: AppHeaderProps) {
   const { t } = useTranslation();
   const { portraits } = useContext(ChatWindowContext);
@@ -40,9 +37,14 @@ export function AppHeader({
     ? characters.getCharacter(conversation.characterId)
     : undefined;
   const desktopToggle = useRef<HTMLButtonElement>(null),
-    mobileToggle = useRef<HTMLButtonElement>(null);
+    mobileBack = useRef<HTMLAnchorElement>(null);
+  const { pathname } = useLocation();
+  const inChat = Boolean(history);
+  const back = backTarget(pathname);
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-3 bg-canvas px-3 sm:px-6">
+    <header
+      className={`flex h-16 shrink-0 items-center justify-between gap-3 bg-canvas px-3 sm:px-6 ${isTopLevel(pathname) ? "max-md:hidden" : ""}`}
+    >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
           ref={desktopToggle}
@@ -61,17 +63,15 @@ export function AppHeader({
             <PanelLeftOpen size={19} aria-hidden="true" />
           )}
         </button>
-        <button
-          ref={mobileToggle}
-          type="button"
-          className="icon-button md:hidden"
-          onClick={onOpenMobile}
-          aria-label={t("header.openSidebar")}
-          aria-expanded={mobileOpen}
-          aria-controls="mobile-sidebar"
+        <Link
+          ref={mobileBack}
+          to={back.to}
+          aria-label={t(back.label)}
+          className={`-ml-1 flex min-h-11 min-w-11 items-center gap-2 rounded-control text-sm text-muted hover:text-ink md:hidden ${inChat ? "justify-center" : "px-2"}`}
         >
-          <PanelLeftOpen size={19} aria-hidden="true" />
-        </button>
+          <ArrowLeft size={20} aria-hidden="true" />
+          {!inChat && t(back.label)}
+        </Link>
         {character ? (
           <section
             aria-label={t("characters.chatHeader")}
@@ -122,7 +122,7 @@ export function AppHeader({
           </p>
         ) : (
           <div
-            className={`flex items-center gap-2.5 ${sidebarOpen ? "md:hidden" : ""}`}
+            className={`items-center gap-2.5 ${sidebarOpen ? "hidden" : "hidden md:flex"}`}
           >
             <img
               src="/mortis.png"
@@ -143,7 +143,7 @@ export function AppHeader({
       <ConversationList
         actionsFor={history?.conversationId ?? null}
         onFallbackFocus={() =>
-          [desktopToggle.current, mobileToggle.current]
+          [desktopToggle.current, mobileBack.current]
             .find((button) => button?.getClientRects().length)
             ?.focus()
         }

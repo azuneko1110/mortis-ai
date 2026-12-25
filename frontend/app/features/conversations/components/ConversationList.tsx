@@ -4,10 +4,12 @@ import { ApiFeedback } from "~/components/common/ApiFeedback";
 import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { ConversationRow } from "./ConversationRow";
 import { useConversations } from "../ConversationProvider";
 
 interface ConversationListProps {
-  onNavigate?: () => void;
+  /** Larger rows with portrait and time, for the chats page. */
+  page?: boolean;
   actionsFor?: string | null;
   onFallbackFocus: () => void;
 }
@@ -18,7 +20,7 @@ interface Operation {
 }
 
 export function ConversationList({
-  onNavigate,
+  page = false,
   onFallbackFocus,
   actionsFor,
 }: ConversationListProps) {
@@ -116,16 +118,25 @@ export function ConversationList({
                   title={conversation.title}
                   onClick={() => {
                     manager.selectConversation(conversation.id);
-                    onNavigate?.();
                   }}
-                  className="conversation-item min-w-0 flex-1"
+                  className={
+                    page
+                      ? "flex min-w-0 flex-1 items-center gap-3 rounded-control py-2.5 text-left hover:bg-hover"
+                      : "conversation-item min-w-0 flex-1"
+                  }
                 >
-                  <MessageSquare
-                    size={16}
-                    className="shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{conversation.title}</span>
+                  {page ? (
+                    <ConversationRow conversation={conversation} />
+                  ) : (
+                    <>
+                      <MessageSquare
+                        size={16}
+                        className="shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{conversation.title}</span>
+                    </>
+                  )}
                 </button>
               )}
               <details
@@ -155,7 +166,7 @@ export function ConversationList({
                 >
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 rounded-button-md px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
+                    className="flex w-full items-center gap-2 rounded-button-md px-3 py-2 text-left text-sm max-md:min-h-11 hover:bg-hover motion-safe:transition-colors"
                     onClick={(event) => {
                       const details = event.currentTarget.closest("details");
                       if (details)
@@ -170,35 +181,36 @@ export function ConversationList({
                     <Pencil size={14} aria-hidden="true" />
                     {t("conversations.rename")}
                   </button>
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 rounded-button-md px-3 py-2 text-left text-sm hover:bg-hover motion-safe:transition-colors"
-                    onClick={(event) => {
-                      const details = event.currentTarget.closest("details");
-                      if (details)
-                        openOperation(
-                          "delete",
-                          conversation.id,
-                          conversation.title,
-                          details,
-                        );
-                    }}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                    {t("conversations.delete")}
-                  </button>
                   <Link
                     to={`/conversations/${conversation.id}/summary`}
-                    className="block rounded-control px-3 py-2 text-sm hover:bg-hover"
+                    className="flex items-center rounded-control px-3 py-2 text-sm hover:bg-hover max-md:min-h-11"
                     onClick={(event) => {
                       const details = event.currentTarget.closest("details");
                       if (details) details.open = false;
-                      onNavigate?.();
                     }}
                   >
                     {t("summaries.title")}
                   </Link>
                   <ConversationExportButtons id={conversation.id} />
+                  <div className="mt-1 border-t border-line pt-1">
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-button-md px-3 py-2 text-left text-sm max-md:min-h-11 text-danger hover:bg-hover motion-safe:transition-colors"
+                      onClick={(event) => {
+                        const details = event.currentTarget.closest("details");
+                        if (details)
+                          openOperation(
+                            "delete",
+                            conversation.id,
+                            conversation.title,
+                            details,
+                          );
+                      }}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      {t("conversations.delete")}
+                    </button>
+                  </div>
                 </div>
               </details>
             </Item>

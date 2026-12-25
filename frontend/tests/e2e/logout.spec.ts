@@ -255,8 +255,7 @@ test("mobile Chinese logout preserves the sidebar design and accessible label", 
   // runner can land after an externally added cookie and silently revert it.
   await setLanguage(page, "zh-CN");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.reload();
-  await page.getByRole("button", { name: "打开导航", exact: true }).click();
+  await page.goto("/settings");
   const action = page.getByRole("button", { name: "退出登录", exact: true });
   await expect(action).toBeInViewport();
   await expect(action).toBeEnabled();

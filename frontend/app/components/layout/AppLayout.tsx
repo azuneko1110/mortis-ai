@@ -1,19 +1,13 @@
 import type { AuthUser } from "~/lib/auth/resources.server";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { useRouteLoaderData } from "react-router";
 import type { loader as chatLoader } from "~/routes/home";
 import { useCharacterMood } from "~/features/character-state/useCharacterMood";
 import { useChatStyle } from "~/features/chat/style/ChatStyleProvider";
-import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AppHeader } from "./AppHeader";
 import { AppSidebar } from "./AppSidebar";
+import { MobileNav } from "./MobileNav";
 
 export function AppLayout({
   children,
@@ -24,29 +18,9 @@ export function AppLayout({
 }) {
   const { t } = useTranslation();
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const drawer = useRef<HTMLDialogElement>(null);
   const chat = useRouteLoaderData<typeof chatLoader>("routes/home");
   const characterState = useCharacterMood(chat?.characterId, chat?.state);
   const chatStyle = useChatStyle().style;
-
-  useEffect(() => {
-    const breakpoint = window.matchMedia("(min-width: 768px)");
-    const closeOnDesktop = () => {
-      if (breakpoint.matches) drawer.current?.close();
-    };
-    breakpoint.addEventListener("change", closeOnDesktop);
-    return () => breakpoint.removeEventListener("change", closeOnDesktop);
-  }, []);
-
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [mobileOpen]);
 
   return (
     <div className="flex h-dvh min-h-0 overflow-hidden bg-canvas">
@@ -91,12 +65,7 @@ export function AppLayout({
         <AppHeader
           characterState={characterState}
           sidebarOpen={sidebarOpen}
-          mobileOpen={mobileOpen}
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-          onOpenMobile={() => {
-            drawer.current?.showModal();
-            setMobileOpen(true);
-          }}
         />
         <main
           id="main-content"
@@ -105,55 +74,8 @@ export function AppLayout({
         >
           {children}
         </main>
+        <MobileNav />
       </div>
-      <dialog
-        ref={drawer}
-        id="mobile-sidebar"
-        aria-label={t("sidebar.navigation")}
-        onClose={() => setMobileOpen(false)}
-        onKeyDown={(event) => {
-          if (event.key !== "Tab") return;
-          const focusable = Array.from(
-            event.currentTarget.querySelectorAll<HTMLElement>(
-              'button:not(:disabled), summary, a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
-            ),
-          ).filter((element) => element.getClientRects().length > 0);
-          const first = focusable[0];
-          const last = focusable.at(-1);
-          if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last?.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first?.focus();
-          }
-        }}
-        onClick={(event) => {
-          if (event.target !== event.currentTarget) return;
-          const bounds = event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX > bounds.right ||
-            event.clientX < bounds.left ||
-            event.clientY > bounds.bottom ||
-            event.clientY < bounds.top
-          )
-            event.currentTarget.close();
-        }}
-        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-sidebar p-0 text-ink backdrop:bg-overlay/50 open:flex open:flex-col"
-      >
-        <div className="flex h-16 shrink-0 items-center justify-between px-6">
-          <span className="font-semibold">{t("app.name")}</span>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => drawer.current?.close()}
-            aria-label={t("header.closeSidebar")}
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
-        </div>
-        <AppSidebar user={user} onNavigate={() => drawer.current?.close()} />
-      </dialog>
     </div>
   );
 }
