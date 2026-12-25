@@ -169,7 +169,9 @@ def capture(directory, budget, checkpoint=False):
     require(dump.stat().st_size > 5)
     with dump.open("rb") as source:
         require(source.read(5) == b"PGDMP")
-        source.seek(0)
+    # Reopen: a buffered seek(0) moves only Python's pointer, so the child would read
+    # from the OS offset left by read-ahead and see a truncated archive.
+    with dump.open("rb") as source:
         command(["exec", "-i", postgres, "pg_restore", "--list"], stdin=source, stdout=subprocess.DEVNULL)
 
     SAFETY.stage("portraits")
