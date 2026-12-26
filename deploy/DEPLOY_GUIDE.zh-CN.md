@@ -110,10 +110,22 @@ d(){ sudo -n -H /usr/bin/docker --host unix:///var/run/docker.sock "$@"; }; c(){
 ```
 
 ```bash
-MANIFEST=/home/deploy/releases/<7 位 commit>.json; chmod 600 "$MANIFEST"; RELEASE_TOOL=$(ls -d /home/deploy/release-tool-*/deploy-release.py | tail -1); echo "$RELEASE_TOOL"
+MANIFEST=/home/deploy/releases/<7 位 commit>.json; chmod 600 "$MANIFEST"; RELEASE_TOOL=$(ls -dt /home/deploy/release-tool-*/deploy-release.py | head -1); echo "$RELEASE_TOOL"
 ```
 
-`RELEASE_TOOL` 应该指向你最近一次安装的那份工具。如果装过多份，就手动写完整路径。
+这条命令选的是**最近安装**的那份工具（按文件时间排序；目录名是 commit 哈希，字母顺序和新旧无关）。再核对它和要发布的版本是否一致：
+
+```bash
+sha256sum "$RELEASE_TOOL"
+```
+
+在 Mac 上算出应有的哈希：
+
+```bash
+git show "$SHA:deploy/scripts/deploy-release.py" | shasum -a 256
+```
+
+两个哈希不同，就先做 [安装或更新发布工具](#附安装或更新发布工具)。
 
 预检要求镜像已经在本机，所以先拉取：
 
@@ -151,7 +163,7 @@ python3 -I "$RELEASE_TOOL" --manifest "$MANIFEST" --apply
 |---|---|
 | `inspect cached backend image: exit 1` | 镜像还没拉取，回去运行上面的 `d pull` |
 | `schema` 相关的报错 | 新版本带了 migration，改走 **B** |
-| `Unreviewed production compose.yaml` / `Caddyfile` | 先做 [同步 compose.yaml / Caddyfile](#附同步-composeyaml--caddyfile) |
+| `Unreviewed production compose.yaml` / `Caddyfile` | 先按第 3 步核对 `$RELEASE_TOOL` 的哈希，选中旧工具也会报这个错。工具没问题，再做 [同步 compose.yaml / Caddyfile](#附同步-composeyaml--caddyfile) |
 | 其它错误 | 停下来。不要为了让预检通过而修改权限或配置 |
 
 ### 回滚（只适用于普通发布）
