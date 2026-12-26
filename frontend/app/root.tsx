@@ -17,7 +17,12 @@ import "@fontsource/bricolage-grotesque/700.css";
 import "./app.css";
 import { initialLanguage } from "./i18n/preferences";
 import { cookieChatStyle } from "./features/chat/style/chatStyle";
-import { cookieTheme, defaultTheme } from "./features/theme/theme";
+import {
+  cookieTheme,
+  cookieUserBubble,
+  defaultTheme,
+  defaultUserBubble,
+} from "./features/theme/theme";
 import { ThemeProvider, useTheme } from "./features/theme/ThemeProvider";
 import { ChatStyleProvider } from "./features/chat/style/ChatStyleProvider";
 export function loader({ request }: Route.LoaderArgs) {
@@ -27,6 +32,7 @@ export function loader({ request }: Route.LoaderArgs) {
       ...initialLanguage(cookie, request.headers.get("Accept-Language")),
       chatStyle: cookieChatStyle(cookie),
       theme: cookieTheme(cookie),
+      userBubble: cookieUserBubble(cookie),
     },
     {
       headers: {
@@ -46,7 +52,10 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <I18nProvider initial={initial}>
       <ChatStyleProvider initial={loaded?.chatStyle ?? "CLASSIC"}>
-        <ThemeProvider initial={loaded?.theme ?? defaultTheme}>
+        <ThemeProvider
+          initialTheme={loaded?.theme ?? defaultTheme}
+          initialUserBubble={loaded?.userBubble ?? defaultUserBubble}
+        >
           <Document>{children}</Document>
         </ThemeProvider>
       </ChatStyleProvider>
@@ -56,9 +65,13 @@ export function Layout({ children }: { children: ReactNode }) {
 
 function Document({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
-  const { theme } = useTheme();
+  const { theme, userBubble } = useTheme();
   return (
-    <html lang={i18n.resolvedLanguage ?? "en"} data-theme={theme}>
+    <html
+      lang={i18n.resolvedLanguage ?? "en"}
+      data-theme={theme}
+      data-user-bubble={userBubble}
+    >
       <head>
         <meta charSet="utf-8" />
         <meta

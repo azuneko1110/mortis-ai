@@ -37,7 +37,7 @@
   --color-composer-line: var(--color-input-line);
   --color-focus: var(--color-brand-soft);
 
-  /* The theme color, gray unless Settings picks another (see the themes below):
+  /* The theme color, gray here; Settings picks one of the themes below, violet at first:
      brand-primary carries actions, tint marks selection, soft outlines focus. */
   --color-brand-primary: #3d4144;
   --color-brand-hover: #323639;
@@ -69,7 +69,7 @@
   --color-character-bubble: var(--color-brand-primary);
   --color-character-dialogue: #ffffff;
   --color-character-narration: var(--color-muted);
-  --color-user-bubble: #676c70;
+  --color-user-bubble: var(--theme-user-bubble);
   --color-user-dialogue: #fdfdfe;
   --color-chat-accent: var(--color-brand-primary);
   --color-on-chat-accent: var(--color-on-brand);
@@ -111,6 +111,7 @@
 
 html {
   color-scheme: light;
+  --theme-user-bubble: #676c70;
   background: var(--color-ground);
 }
 
@@ -143,7 +144,7 @@ html {
     --color-on-tint: #dde0e1;
     --color-hero-from: #232528;
     --color-hero-to: #43484e;
-    --color-user-bubble: #e3e5e6;
+    --theme-user-bubble: #e3e5e6;
     --color-on-brand: #1d2022;
     --color-character-bubble: #565b5e;
     --color-user-dialogue: #1a1b1e;
@@ -166,7 +167,7 @@ html {
     --color-on-tint: #2a5444;
     --color-hero-from: #eff6f1;
     --color-hero-to: #c2d9ca;
-    --color-user-bubble: #38423d;
+    --theme-user-bubble: #38423d;
   }
   html[data-theme="BLUE"] {
     --color-brand-primary: #436487;
@@ -180,7 +181,7 @@ html {
     --color-on-tint: #34536f;
     --color-hero-from: #eff4fa;
     --color-hero-to: #c0d3e6;
-    --color-user-bubble: #363f4a;
+    --theme-user-bubble: #363f4a;
   }
   html[data-theme="TERRACOTTA"] {
     --color-brand-primary: #a04e33;
@@ -194,7 +195,7 @@ html {
     --color-on-tint: #863f28;
     --color-hero-from: #fbf2ec;
     --color-hero-to: #ecc9b6;
-    --color-user-bubble: #4a3f3a;
+    --theme-user-bubble: #4a3f3a;
   }
   html[data-theme="VIOLET"] {
     --color-brand-primary: #7f68bb;
@@ -208,7 +209,7 @@ html {
     --color-on-tint: #5c4597;
     --color-hero-from: #f5f1fc;
     --color-hero-to: #d0c4ec;
-    --color-user-bubble: #453c5c;
+    --theme-user-bubble: #453c5c;
   }
 }
 @media (prefers-color-scheme: dark) {
@@ -224,7 +225,7 @@ html {
     --color-on-tint: #c2e0d0;
     --color-hero-from: #1f2b26;
     --color-hero-to: #31533f;
-    --color-user-bubble: #dcebe2;
+    --theme-user-bubble: #dcebe2;
     --color-on-brand: #10271d;
     --color-character-bubble: #376652;
   }
@@ -240,7 +241,7 @@ html {
     --color-on-tint: #cbdcee;
     --color-hero-from: #20272f;
     --color-hero-to: #365070;
-    --color-user-bubble: #dfe8f2;
+    --theme-user-bubble: #dfe8f2;
     --color-on-brand: #13212f;
     --color-character-bubble: #46698e;
   }
@@ -256,7 +257,7 @@ html {
     --color-on-tint: #f4cebd;
     --color-hero-from: #2e231f;
     --color-hero-to: #6c3e2e;
-    --color-user-bubble: #f5e4dc;
+    --theme-user-bubble: #f5e4dc;
     --color-on-brand: #35150a;
     --color-character-bubble: #9a4c33;
   }
@@ -272,10 +273,59 @@ html {
     --color-on-tint: #d2c5fa;
     --color-hero-from: #262233;
     --color-hero-to: #46396f;
-    --color-user-bubble: #e5def8;
+    --theme-user-bubble: #e5def8;
     --color-on-brand: #211540;
     --color-character-bubble: #6a54a8;
   }
+}
+
+/* The reader's bubbles (Settings > Your bubble color), set as data-user-bubble on
+   <html>. AUTO keeps the theme's color. data-bubble marks the swatches in Settings. */
+[data-user-bubble="GRAY"],
+[data-bubble="GRAY"] {
+  --bubble-choice: #3d4144;
+}
+[data-user-bubble="GREEN"],
+[data-bubble="GREEN"] {
+  --bubble-choice: #35614f;
+}
+[data-user-bubble="BLUE"],
+[data-bubble="BLUE"] {
+  --bubble-choice: #436487;
+}
+[data-user-bubble="TERRACOTTA"],
+[data-bubble="TERRACOTTA"] {
+  --bubble-choice: #a04e33;
+}
+[data-user-bubble="VIOLET"],
+[data-bubble="VIOLET"] {
+  --bubble-choice: #7f68bb;
+}
+@media (prefers-color-scheme: dark) {
+  [data-user-bubble="GRAY"],
+  [data-bubble="GRAY"] {
+    --bubble-choice: #565b5e;
+  }
+  [data-user-bubble="GREEN"],
+  [data-bubble="GREEN"] {
+    --bubble-choice: #376652;
+  }
+  [data-user-bubble="BLUE"],
+  [data-bubble="BLUE"] {
+    --bubble-choice: #46698e;
+  }
+  [data-user-bubble="TERRACOTTA"],
+  [data-bubble="TERRACOTTA"] {
+    --bubble-choice: #9a4c33;
+  }
+  [data-user-bubble="VIOLET"],
+  [data-bubble="VIOLET"] {
+    --bubble-choice: #6a54a8;
+  }
+}
+html[data-user-bubble]:not([data-user-bubble="AUTO"]) {
+  --color-user-bubble: var(--bubble-choice);
+  --color-user-dialogue: #ffffff;
 }
 
 body {
@@ -624,9 +674,9 @@ html {
   .message-bubble {
     @apply rounded-dialogue px-4 py-3 text-left text-message whitespace-pre-wrap [overflow-wrap:anywhere];
   }
-  /* The mirror of the reader's bubble: the small corner is on the speaker's side. */
+  /* The small corner points at the speaker's avatar, beside the bubble's top. */
   .character-bubble {
-    @apply rounded-dialogue rounded-bl-[3px] bg-character-bubble px-dialogue-x py-dialogue-y text-message text-character-dialogue;
+    @apply rounded-dialogue rounded-tl-[3px] bg-character-bubble px-dialogue-x py-dialogue-y text-message text-character-dialogue;
   }
   .character-narration {
     @apply px-dialogue-x text-message italic text-character-narration;
@@ -1264,6 +1314,12 @@ fieldset:disabled :is(.stage-step, .mood-swatch) {
 }
 .theme-swatch[data-swatch="VIOLET"] {
   --swatch-color: #7f68bb;
+}
+.theme-swatch[data-bubble] {
+  --swatch-color: var(--bubble-choice);
+}
+.theme-swatch[data-bubble="AUTO"] {
+  --swatch-color: var(--theme-user-bubble);
 }
 /* The native radio covers its label, so its focus ring has to show on the label. */
 :is(.segmented-item, .mood-swatch, .theme-swatch, .stage-step, .style-card):has(

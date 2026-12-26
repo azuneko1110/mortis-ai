@@ -644,6 +644,9 @@
       "CLASSIC": "经典",
       "VISUAL_NOVEL": "视觉小说"
     },
+    "userBubble": "我的气泡颜色",
+    "userBubbleDescription": "用于你发送的消息，保存在此浏览器中。",
+    "userBubbleAuto": "跟随主题",
     "account": "账号",
     "password": {
       "title": "修改密码",
