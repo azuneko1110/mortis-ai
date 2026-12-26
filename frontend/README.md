@@ -232,13 +232,13 @@ Assistant replies in character conversations recognize standalone `*narration*`
 paragraphs as transparent italic blocks, separate from dialogue bubbles. Inline emphasis, code blocks, incomplete
 asterisks and other Markdown remain literal; chat does not use a general Markdown
 renderer. Structured action/thought/narration segments use the same visual distinction.
-User text stays literal in bubbles colored by the theme or in Settings; generic chats do not parse narration. Streaming and loaded
+User text stays literal in bubbles colored in Settings; generic chats do not parse narration. Streaming and loaded
 history share presentation logic without rewriting stored content. Consecutive dialogue
 paragraphs share a bubble, with one avatar and timestamp for the entire message.
 Streaming waits for a paragraph boundary or completion before classifying italic text.
-Chat colors are centralized in `app/app.css`: dialogue uses `#7F68BB` with white text;
+Chat colors are centralized in `app/app.css`: dialogue is light violet with charcoal text by default;
 narration uses `#6F6A7D` in light mode and `#B8B1C8` in dark mode. The Send button
-keeps its independent `#9985CF` accent. User bubbles adapt to dark mode and follow the theme unless Settings picks a color.
+keeps its independent `#9985CF` accent. User and character bubbles adapt to dark mode and have their own colors in Settings, which can also match the theme.
 The compact composer preserves multiline/IME handling and uses a
 localized character-name placeholder when available.
 

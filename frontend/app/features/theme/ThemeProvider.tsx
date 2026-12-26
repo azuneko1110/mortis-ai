@@ -1,23 +1,25 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import {
+  bubbleCookie,
+  defaultBubbles,
   defaultTheme,
-  defaultUserBubble,
   themeCookie,
-  userBubbleCookie,
+  type BubbleColor,
+  type Bubbles,
+  type Speaker,
   type Theme,
-  type UserBubble,
 } from "./theme";
 
 const ThemeContext = createContext<{
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  userBubble: UserBubble;
-  setUserBubble: (userBubble: UserBubble) => void;
+  bubbles: Bubbles;
+  setBubble: (speaker: Speaker, color: BubbleColor) => void;
 }>({
   theme: defaultTheme,
   setTheme: () => {},
-  userBubble: defaultUserBubble,
-  setUserBubble: () => {},
+  bubbles: defaultBubbles,
+  setBubble: () => {},
 });
 
 export function useTheme() {
@@ -27,27 +29,25 @@ export function useTheme() {
 /** The saved colors are read from cookies on the server, so the first paint has them. */
 export function ThemeProvider({
   initialTheme,
-  initialUserBubble,
+  initialBubbles,
   children,
 }: {
   initialTheme: Theme;
-  initialUserBubble: UserBubble;
+  initialBubbles: Bubbles;
   children: ReactNode;
 }) {
   const [theme, setThemeState] = useState(initialTheme);
-  const [userBubble, setUserBubbleState] = useState(initialUserBubble);
+  const [bubbles, setBubbles] = useState(initialBubbles);
   function setTheme(next: Theme) {
     setThemeState(next);
     save((secure) => themeCookie(next, secure));
   }
-  function setUserBubble(next: UserBubble) {
-    setUserBubbleState(next);
-    save((secure) => userBubbleCookie(next, secure));
+  function setBubble(speaker: Speaker, color: BubbleColor) {
+    setBubbles((current) => ({ ...current, [speaker]: color }));
+    save((secure) => bubbleCookie(speaker, color, secure));
   }
   return (
-    <ThemeContext.Provider
-      value={{ theme, setTheme, userBubble, setUserBubble }}
-    >
+    <ThemeContext.Provider value={{ theme, setTheme, bubbles, setBubble }}>
       {children}
     </ThemeContext.Provider>
   );

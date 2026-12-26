@@ -1,5 +1,9 @@
 import { test, expect, choose, chosen, setLanguage } from "./fixtures";
-import { themes, userBubbles } from "../../app/features/theme/theme";
+import {
+  bubbleColors,
+  bubblePaint,
+  themes,
+} from "../../app/features/theme/theme";
 
 const group = { name: /^(Theme color|主题颜色)$/ };
 
@@ -37,36 +41,55 @@ test("the theme color is violet until Settings picks another, and is server-rend
   await expect(html).toHaveAttribute("data-theme", "GREEN");
 });
 
-test("the reader's bubble color follows the theme until Settings picks its own", async ({
-  page,
-}) => {
-  await page.goto("/settings");
-  const html = page.locator("html");
-  const options = page.getByRole("radiogroup", {
-    name: "Your bubble color",
-    exact: true,
-  });
-  const color = () =>
-    html.evaluate((el) =>
-      getComputedStyle(el).getPropertyValue("--color-user-bubble").trim(),
+for (const [speaker, name, initial] of [
+  ["character", "Character bubble color", "LIGHT_VIOLET"],
+  ["user", "Your bubble color", "LIGHT_GREEN"],
+] as const)
+  test(`the ${speaker} bubble color is its own unless Settings matches it to the theme`, async ({
+    page,
+  }) => {
+    await page.goto("/settings");
+    const options = page.getByRole("radiogroup", { name, exact: true });
+    const theme = page.getByRole("radiogroup", group);
+    const color = (token: string) =>
+      page.locator("html").evaluate((el, name) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(--color-${name})`;
+        el.append(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
+      }, `${speaker}-${token}`);
+    await expect(options.getByRole("radio")).toHaveCount(bubbleColors.length);
+    await expect(chosen(options)).toHaveValue(initial);
+    await choose(options, "AUTO");
+    await expect.poll(() => color("dialogue")).toMatch(/25[35]/);
+    const violet = await color("bubble");
+    await choose(theme, "GREEN");
+    await expect.poll(() => color("bubble")).not.toBe(violet);
+    await choose(options, "TERRACOTTA");
+    await expect.poll(() => color("dialogue")).toBe("rgb(255, 255, 255)");
+    await choose(options, "LIGHT_TERRACOTTA");
+    await expect.poll(() => color("bubble")).toBe("rgb(243, 217, 203)");
+    expect(await color("dialogue")).toBe("rgb(31, 34, 37)");
+    await choose(theme, "BLUE");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "BLUE");
+    expect(await color("bubble")).toBe("rgb(243, 217, 203)");
+    // Server-rendered, and the other speaker's color is untouched.
+    const other =
+      speaker === "user"
+        ? "--character-bubble-choice:var(--bubble-LIGHT_VIOLET)"
+        : "--user-bubble-choice:var(--bubble-LIGHT_GREEN)";
+    const html = await (await page.request.get("/settings")).text();
+    expect(html).toContain(
+      `--${speaker}-bubble-choice:var(--bubble-LIGHT_TERRACOTTA)`,
     );
-  await expect(options.getByRole("radio")).toHaveCount(userBubbles.length);
-  await expect(chosen(options)).toHaveValue("AUTO");
-  const violet = await color();
-  await choose(page.getByRole("radiogroup", group), "GREEN");
-  await expect.poll(color).not.toBe(violet);
-  await choose(options, "TERRACOTTA");
-  await expect(html).toHaveAttribute("data-user-bubble", "TERRACOTTA");
-  const picked = await color();
-  await choose(page.getByRole("radiogroup", group), "BLUE");
-  await expect(html).toHaveAttribute("data-theme", "BLUE");
-  expect(await color()).toBe(picked);
-  expect(await (await page.request.get("/settings")).text()).toContain(
-    'data-user-bubble="TERRACOTTA"',
-  );
-  await page.reload();
-  await expect(chosen(options)).toHaveValue("TERRACOTTA");
-});
+    expect(html).toContain(other);
+    await page.reload();
+    await expect(chosen(options)).toHaveValue("LIGHT_TERRACOTTA");
+    await choose(options, "AUTO");
+    await expect.poll(() => color("bubble")).not.toBe("rgb(243, 217, 203)");
+  });
 
 for (const colorScheme of ["light", "dark"] as const)
   test(`every theme color is readable in ${colorScheme} mode`, async ({
@@ -93,11 +116,13 @@ for (const colorScheme of ["light", "dark"] as const)
       ["brand-primary", "ground", 3],
     ];
     const failures = await page.evaluate(
-      ({ themes, userBubbles, pairs }) => {
+      ({ themes, bubbles, pairs }) => {
         const probe = document.createElement("span");
         document.body.append(probe);
-        const luminance = (name: string) => {
-          probe.style.color = `var(--color-${name})`;
+        const luminance = (value: string) => {
+          probe.style.color = value.startsWith("var(")
+            ? value
+            : `var(--color-${value})`;
           const [r, g, b] = getComputedStyle(probe)
             .color.match(/\d+/g)!
             .map((v) => Number(v) / 255)
@@ -117,17 +142,20 @@ for (const colorScheme of ["light", "dark"] as const)
               found.push(`${theme} ${text}/${background} ${ratio.toFixed(2)}`);
           }
         }
-        for (const bubble of userBubbles) {
-          document.documentElement.dataset.userBubble = bubble;
-          const a = luminance("user-dialogue"),
-            b = luminance("user-bubble");
+        for (const { background, text } of bubbles) {
+          const a = luminance(text),
+            b = luminance(background);
           const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-          if (ratio < 4.5) found.push(`bubble ${bubble} ${ratio.toFixed(2)}`);
+          if (ratio < 4.5) found.push(`${background} ${ratio.toFixed(2)}`);
         }
         probe.remove();
         return found;
       },
-      { themes: [...themes], userBubbles: [...userBubbles], pairs },
+      {
+        themes: [...themes],
+        bubbles: bubbleColors.map((color) => bubblePaint("user", color)),
+        pairs,
+      },
     );
     expect(failures).toEqual([]);
   });

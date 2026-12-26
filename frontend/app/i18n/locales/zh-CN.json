@@ -629,7 +629,7 @@
     "general": "常规",
     "languageDescription": "跟随浏览器语言，或为此应用指定语言。",
     "theme": "主题颜色",
-    "themeDescription": "用于按钮、选中项和角色气泡，保存在此浏览器中。",
+    "themeDescription": "用于按钮和选中项，保存在此浏览器中。",
     "themes": {
       "GRAY": "灰色",
       "GREEN": "墨绿",
@@ -644,9 +644,28 @@
       "CLASSIC": "经典",
       "VISUAL_NOVEL": "视觉小说"
     },
-    "userBubble": "我的气泡颜色",
-    "userBubbleDescription": "用于你发送的消息，保存在此浏览器中。",
-    "userBubbleAuto": "跟随主题",
+    "bubble": {
+      "character": "角色的气泡颜色",
+      "characterDescription": "用于经典样式中角色说的话，保存在此浏览器中。选“跟随主题”时会随主题和心情变化。",
+      "user": "我的气泡颜色",
+      "userDescription": "用于你发送的消息，保存在此浏览器中。",
+      "sample": "你好",
+      "colors": {
+        "AUTO": "跟随主题",
+        "GRAY": "灰色",
+        "LIGHT_GRAY": "浅灰",
+        "GREEN": "墨绿",
+        "LIGHT_GREEN": "浅绿",
+        "BLUE": "雾蓝",
+        "LIGHT_BLUE": "浅蓝",
+        "TERRACOTTA": "陶土",
+        "LIGHT_TERRACOTTA": "浅陶",
+        "VIOLET": "紫色",
+        "LIGHT_VIOLET": "浅紫",
+        "PINK": "粉色",
+        "LIGHT_PINK": "浅粉"
+      }
+    },
     "account": "账号",
     "password": {
       "title": "修改密码",

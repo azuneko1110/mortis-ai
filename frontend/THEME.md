@@ -7,7 +7,7 @@ single source of runtime token values.
 
 - **Characters lead.** Portraits and names are the largest things on a page.
 - **Silver grey and one theme color.** Content lies in a light panel on a silver grey
-  ground. The theme color carries actions, selection and character dialogue; people
+  ground. The theme color carries actions and selection; people
   choose it in Settings, and it is violet by default.
 - **Small corners.** Controls 8px, cards 12px, the content panel 16px. Only dots
   and switches are round.
@@ -37,19 +37,20 @@ Names omit the `--color-` prefix.
 
 These tokens change with the theme color. The values are those of gray:
 
-| Token                                     | Light                 | Dark                  | Use                                 |
-| ----------------------------------------- | --------------------- | --------------------- | ----------------------------------- |
-| `brand-primary` / `on-brand`              | `#3D4144` / `#FFFFFF` | `#C3C7C9` / `#1D2022` | Main actions                        |
-| `tint` / `on-tint`                        | `#D8DBE0` / `#363A3D` | `#3D4143` / `#DDE0E1` | Selection, chips, secondary actions |
-| `link`                                    | Same as `on-tint`     | Same                  | Text links                          |
-| `brand-soft`, `focus`                     | `#74797D`             | `#90969A`             | Focus outlines, icons; never text   |
-| `hero-from` / `hero-to`                   | `#F4F5F8` / `#CDD4DE` | `#232528` / `#43484E` | Spotlight gradient, under `ink`     |
-| `character-bubble` / `character-dialogue` | `#3D4144` / `#FFFFFF` | `#565B5E` / `#FFFFFF` | Character speech                    |
-| `user-bubble` / `user-dialogue`           | `#676C70` / `#FDFDFE` | `#E3E5E6` / `#1A1B1E` | The reader's messages               |
+| Token                                     | Light                 | Dark                  | Use                                  |
+| ----------------------------------------- | --------------------- | --------------------- | ------------------------------------ |
+| `brand-primary` / `on-brand`              | `#3D4144` / `#FFFFFF` | `#C3C7C9` / `#1D2022` | Main actions                         |
+| `tint` / `on-tint`                        | `#D8DBE0` / `#363A3D` | `#3D4143` / `#DDE0E1` | Selection, chips, secondary actions  |
+| `link`                                    | Same as `on-tint`     | Same                  | Text links                           |
+| `brand-soft`, `focus`                     | `#74797D`             | `#90969A`             | Focus outlines, icons; never text    |
+| `hero-from` / `hero-to`                   | `#F4F5F8` / `#CDD4DE` | `#232528` / `#43484E` | Spotlight gradient, under `ink`      |
+| `character-bubble` / `character-dialogue` | `#3D4144` / `#FFFFFF` | `#565B5E` / `#FFFFFF` | Character speech, with "Match theme" |
+| `user-bubble` / `user-dialogue`           | `#676C70` / `#FDFDFE` | `#E3E5E6` / `#1A1B1E` | Your messages, with "Match theme"    |
 
 `primary` equals `brand-primary`. Text pairs keep 4.5:1, control borders and focus
 outlines 3:1; `theme.spec.ts` checks the main pairs in both schemes. In a chat, the
-mood replaces the character bubble and accent and tints the canvas.
+mood replaces the accent and, with "Match theme", the character bubble, and tints
+the canvas.
 
 ### Theme colors
 
@@ -59,15 +60,20 @@ writes it to `<html data-theme>`, so the first paint has the right color.
 
 To add one: add the name to `app/features/theme/theme.ts`, its token set to both
 `[data-theme]` blocks and a `.theme-swatch` color in `app.css`, and its label to both
-locales. Also give it a `--bubble-choice` in both color schemes, since every theme color is
-offered for the reader's bubbles. `theme-color.spec.ts` checks the contrast of every theme. Backgrounds and text
+locales. `theme-color.spec.ts` checks the contrast of every theme. Backgrounds and text
 colors never depend on the theme.
 
-### The reader's bubbles
+### Bubble colors
 
-Settings > Your bubble color offers `AUTO`, the default, which keeps the theme's
-`--theme-user-bubble`, and the five theme colors with white text. The choice is saved in
-the `mortis-ai.user-bubble` cookie and set as `<html data-user-bubble>`.
+Settings > Chat has one choice for characters' bubbles, light violet by default, and one
+for the reader's, light green by default. Both offer six dark colors with white text, their
+light partners with charcoal text (`#1F2225`), and `AUTO` ("Match theme"), which uses the
+theme's `--theme-*-bubble`. The choices are saved in the `mortis-ai.character-bubble` and
+`mortis-ai.user-bubble` cookies and set as custom properties on `<html>`. The mood colors
+the character's bubble only with `AUTO`.
+
+To add one: add the name to `bubbleColors` in `theme.ts` (`LIGHT_` gives it charcoal text),
+its `--bubble-*` value to `app.css`, and its label to both locales.
 
 ## Type
 

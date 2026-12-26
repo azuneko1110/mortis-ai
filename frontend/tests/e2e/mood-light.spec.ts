@@ -41,6 +41,14 @@ async function setMood(
   expect(response.ok()).toBe(true);
 }
 
+const saveBubble = (page: Page, value: string) =>
+  page.context().addCookies([
+    {
+      name: "mortis-ai.character-bubble",
+      value,
+      url: "http://127.0.0.1:4173",
+    },
+  ]);
 const scope = (page: Page) => page.locator(".mood-scope");
 const moodLine = (page: Page) => page.getByTestId("character-mood");
 const bubbleColor = (page: Page) =>
@@ -57,6 +65,8 @@ test("chat column takes its tint and accents from the character's mood", async (
   page,
 }) => {
   const { id, chat } = await seed(page);
+  // Only a bubble that matches the theme follows the mood.
+  await saveBubble(page, "AUTO");
   await page.goto(`/?conversation=${chat}`);
   await expect(scope(page)).toHaveAttribute("data-mood", "NEUTRAL");
   await expect(moodLine(page)).toHaveCount(0);
@@ -76,6 +86,15 @@ test("chat column takes its tint and accents from the character's mood", async (
       ),
     )
     .not.toBe(neutral);
+});
+
+test("a picked bubble color stays when the mood changes", async ({ page }) => {
+  const { id, chat } = await seed(page);
+  await setMood(page, id, "WORRIED", 70);
+  await saveBubble(page, "LIGHT_BLUE");
+  await page.goto(`/?conversation=${chat}`);
+  await expect(scope(page)).toHaveAttribute("data-mood", "WORRIED");
+  expect(await bubbleColor(page)).toBe("rgb(207, 223, 240)");
 });
 
 test("pages outside a chat keep the neutral theme", async ({ page }) => {
