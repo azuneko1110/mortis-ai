@@ -644,6 +644,9 @@
       "CLASSIC": "Classic",
       "VISUAL_NOVEL": "Visual novel"
     },
+    "userBubble": "Your bubble color",
+    "userBubbleDescription": "Used for the messages you send. Saved in this browser.",
+    "userBubbleAuto": "Match theme",
     "account": "Account",
     "password": {
       "title": "Change password",

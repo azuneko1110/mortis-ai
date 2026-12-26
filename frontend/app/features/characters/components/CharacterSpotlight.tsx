@@ -21,7 +21,7 @@ export function CharacterSpotlight({
         <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
           <h3
             style={displaySize(name)}
-            className="min-w-0 text-[min(var(--display-size),2.75rem)] font-bold leading-[1.05] [overflow-wrap:anywhere] md:text-[length:var(--display-size)]"
+            className="min-w-0 text-[min(var(--display-size),2.75rem)] font-bold leading-[1.05] [overflow-wrap:anywhere] md:text-[min(var(--display-size),3.5rem)]"
           >
             <Link
               to={`/characters/${encodeURIComponent(id)}`}

@@ -8,7 +8,7 @@ single source of runtime token values.
 - **Characters lead.** Portraits and names are the largest things on a page.
 - **Silver grey and one theme color.** Content lies in a light panel on a silver grey
   ground. The theme color carries actions, selection and character dialogue; people
-  choose it in Settings, and it is gray by default.
+  choose it in Settings, and it is violet by default.
 - **Small corners.** Controls 8px, cards 12px, the content panel 16px. Only dots
   and switches are round.
 - **Blocks before borders.** Set areas apart by surface color. Lines separate rows
@@ -59,8 +59,15 @@ writes it to `<html data-theme>`, so the first paint has the right color.
 
 To add one: add the name to `app/features/theme/theme.ts`, its token set to both
 `[data-theme]` blocks and a `.theme-swatch` color in `app.css`, and its label to both
-locales. `theme-color.spec.ts` checks the contrast of every theme. Backgrounds and text
+locales. Also give it a `--bubble-choice` in both color schemes, since every theme color is
+offered for the reader's bubbles. `theme-color.spec.ts` checks the contrast of every theme. Backgrounds and text
 colors never depend on the theme.
+
+### The reader's bubbles
+
+Settings > Your bubble color offers `AUTO`, the default, which keeps the theme's
+`--theme-user-bubble`, and the five theme colors with white text. The choice is saved in
+the `mortis-ai.user-bubble` cookie and set as `<html data-user-bubble>`.
 
 ## Type
 
@@ -71,7 +78,8 @@ colors never depend on the theme.
 - `font-display` (Bricolage Grotesque) is for the wordmark.
 - `page-title` is 34px/600 (28px on phones); section titles are 18–20px bold; message
   text is 16px/1.75; visual novel dialogue is 20px.
-- Character display names use `displaySize(name)`, which shrinks long names.
+- Character display names use `displaySize(name)`, which shrinks long names. The library's
+  spotlight caps them at 56px (44px on phones).
 
 ## Shared classes and components
 
