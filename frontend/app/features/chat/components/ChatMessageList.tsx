@@ -7,7 +7,6 @@ import type { ChatMessage as Message } from "../types/chat";
 import { ChatMessage } from "./ChatMessage";
 import { ChatAvatar } from "./ChatAvatar";
 import { TypingIndicator } from "./TypingIndicator";
-import { StageNameplate } from "./StagePortrait";
 import { useChatStyle } from "../style/ChatStyleProvider";
 import type { AvatarPreset } from "../../characters/types/character";
 
@@ -101,9 +100,12 @@ export function ChatMessageList({
         nearBottom.current =
           element.scrollHeight - element.clientHeight - element.scrollTop <= 80;
       }}
-      className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:px-8"
+      className="chat-history relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:px-8"
     >
-      <div ref={content} className="mx-auto max-w-[48rem] space-y-6">
+      <div
+        ref={content}
+        className="chat-column mx-auto max-w-[48rem] space-y-6"
+      >
         <ol
           role="log"
           aria-label={t("chat.messages")}
@@ -118,7 +120,6 @@ export function ChatMessageList({
               avatar={avatar}
               portrait={portrait}
               characterResponse={characterResponse}
-              characterName={characterName}
             />
           ))}
           {streamingText && (
@@ -130,9 +131,6 @@ export function ChatMessageList({
                 className={`min-w-0 ${stage && streamingCharacter ? "max-w-full" : "max-w-[85%] sm:max-w-[80%]"} ${streamingCharacter ? "" : "message-bubble bg-assistant-bubble"}`}
                 aria-live="off"
               >
-                {stage && streamingCharacter && (
-                  <StageNameplate name={characterName} />
-                )}
                 <ExpressionRenderer
                   segments={streamingSegments}
                   characterResponse={streamingCharacter}

@@ -52,6 +52,7 @@
       "failed": "已停止本地接收，但远程取消未获确认。"
     },
     "stage": "角色舞台",
+    "stageMood": "心情",
     "confession": {
       "toggle": "告白模式：下一条消息作为告白发送",
       "cooldown": "告白冷却中，{{time}} 后可再次告白",

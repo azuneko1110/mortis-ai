@@ -9,7 +9,6 @@ import type { ChatMessage as Message } from "../types/chat";
 import { ChatAvatar } from "./ChatAvatar";
 import type { AvatarPreset } from "../../characters/types/character";
 import { useChatStyle } from "../style/ChatStyleProvider";
-import { StageNameplate } from "./StagePortrait";
 import { imageUrl } from "../images";
 
 // Memoized: while a reply streams, only the streaming bubble should re-render.
@@ -19,14 +18,12 @@ export const ChatMessage = memo(function ChatMessage({
   avatar,
   portrait,
   characterResponse,
-  characterName,
 }: {
   message: Message;
   targeted?: boolean;
   avatar?: AvatarPreset | null;
   portrait?: PortraitAvatar;
   characterResponse?: boolean;
-  characterName?: string;
 }) {
   const { t, i18n } = useTranslation();
   const stage = useChatStyle().style === "VISUAL_NOVEL";
@@ -66,9 +63,6 @@ export const ChatMessage = memo(function ChatMessage({
         aria-label={t(isUser ? "chat.userMessage" : "chat.assistantMessage")}
         className={`min-w-0 ${stage && !isUser && characterLayout ? "max-w-full" : "max-w-[85%] sm:max-w-[80%]"} ${isUser ? "text-right" : "text-left"}`}
       >
-        {stage && !isUser && characterLayout && (
-          <StageNameplate name={characterName} />
-        )}
         {isUser && message.images && message.images.length > 0 && (
           <ul
             className={`mb-1.5 flex flex-wrap justify-end gap-1.5 ${message.images.length === 1 ? "" : "max-w-80"} ml-auto`}
@@ -123,7 +117,9 @@ export const ChatMessage = memo(function ChatMessage({
             )}
           </div>
         )}
-        <div className="mt-1.5 px-1 text-xs text-muted">
+        <div
+          className={`message-time mt-1.5 text-xs text-muted ${stage && !isUser ? "" : "px-1"}`}
+        >
           <span className="sr-only">{t("chat.sentAt")} </span>
           <time dateTime={message.createdAt}>{time}</time>
         </div>

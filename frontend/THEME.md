@@ -83,7 +83,8 @@ its `--bubble-*` value to `app.css`, and its label to both locales.
   `font-bold` (600) for headings and the current item.
 - `font-display` (Bricolage Grotesque) is for the wordmark.
 - `page-title` is 34px/600 (28px on phones); section titles are 18–20px bold; message
-  text is 16px/1.75; visual novel dialogue is 20px.
+  text is 16px/1.75; visual novel dialogue is 18px/1.8 and its
+  narration 15px.
 - Character display names use `displaySize(name)`, which shrinks long names. The library's
   spotlight caps them at 56px (44px on phones).
 
@@ -108,8 +109,10 @@ its `--bubble-*` value to `app.css`, and its label to both locales.
   takes the page's color.
 - Phones: the main pages lie directly on the ground with a floating bottom navigation;
   other pages fill the screen and have a back link.
-- Visual novel chat: the stage takes the panel's full height and the header sits above
-  the story only.
+- Visual novel chat: a narrow column holds the portrait, name, mood, relationship stage and
+  affection (familiarity while romance is off); the header sits above the story only. The story is plain text in
+  a 42rem column and fades out under the header. Times appear on hover or focus, and always
+  on touch screens. Phones show the story without the stage.
 
 ## Accessibility
 

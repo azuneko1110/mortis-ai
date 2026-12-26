@@ -18,14 +18,16 @@ export function ChatWelcome({
   const { t } = useTranslation();
   return (
     <div className="m-auto flex w-full max-w-md flex-col items-center px-6 py-6 text-center">
-      <CharacterAvatar
-        size="card"
-        avatar={character.avatar}
-        portrait={portrait}
-      />
-      <p className="mt-4 max-w-full text-2xl font-bold [overflow-wrap:anywhere]">
-        {character.name}
-      </p>
+      <div className="chat-welcome-identity flex max-w-full flex-col items-center">
+        <CharacterAvatar
+          size="card"
+          avatar={character.avatar}
+          portrait={portrait}
+        />
+        <p className="mt-4 max-w-full text-2xl font-bold [overflow-wrap:anywhere]">
+          {character.name}
+        </p>
+      </div>
       {character.description && (
         <p className="mt-1 line-clamp-3 text-sm leading-6 text-muted [overflow-wrap:anywhere]">
           {character.description}

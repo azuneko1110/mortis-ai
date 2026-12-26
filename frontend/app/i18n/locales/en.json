@@ -52,6 +52,7 @@
       "failed": "Stream stopped locally. Remote cancellation was not acknowledged."
     },
     "stage": "Character stage",
+    "stageMood": "Mood",
     "confession": {
       "toggle": "Confession mode: send the next message as a confession",
       "cooldown": "Confession cooldown: you can confess again after {{time}}",
