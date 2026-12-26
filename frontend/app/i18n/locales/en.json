@@ -52,6 +52,7 @@
       "failed": "Stream stopped locally. Remote cancellation was not acknowledged."
     },
     "stage": "Character stage",
+    "stageMood": "Mood",
     "confession": {
       "toggle": "Confession mode: send the next message as a confession",
       "cooldown": "Confession cooldown: you can confess again after {{time}}",
@@ -629,7 +630,7 @@
     "general": "General",
     "languageDescription": "Follow your browser language or choose a language for this app.",
     "theme": "Theme color",
-    "themeDescription": "Used for buttons, selected items and character bubbles. Saved in this browser.",
+    "themeDescription": "Used for buttons and selected items. Saved in this browser.",
     "themes": {
       "GRAY": "Gray",
       "GREEN": "Green",
@@ -644,9 +645,28 @@
       "CLASSIC": "Classic",
       "VISUAL_NOVEL": "Visual novel"
     },
-    "userBubble": "Your bubble color",
-    "userBubbleDescription": "Used for the messages you send. Saved in this browser.",
-    "userBubbleAuto": "Match theme",
+    "bubble": {
+      "character": "Character bubble color",
+      "characterDescription": "Used for what characters say in the classic style. Saved in this browser. Match theme also follows the mood.",
+      "user": "Your bubble color",
+      "userDescription": "Used for the messages you send. Saved in this browser.",
+      "sample": "Hello",
+      "colors": {
+        "AUTO": "Match theme",
+        "GRAY": "Gray",
+        "LIGHT_GRAY": "Light gray",
+        "GREEN": "Green",
+        "LIGHT_GREEN": "Light green",
+        "BLUE": "Blue",
+        "LIGHT_BLUE": "Light blue",
+        "TERRACOTTA": "Terracotta",
+        "LIGHT_TERRACOTTA": "Light terracotta",
+        "VIOLET": "Violet",
+        "LIGHT_VIOLET": "Light violet",
+        "PINK": "Pink",
+        "LIGHT_PINK": "Light pink"
+      }
+    },
     "account": "Account",
     "password": {
       "title": "Change password",

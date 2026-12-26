@@ -18,10 +18,11 @@ import "./app.css";
 import { initialLanguage } from "./i18n/preferences";
 import { cookieChatStyle } from "./features/chat/style/chatStyle";
 import {
+  bubbleStyle,
+  cookieBubbles,
   cookieTheme,
-  cookieUserBubble,
+  defaultBubbles,
   defaultTheme,
-  defaultUserBubble,
 } from "./features/theme/theme";
 import { ThemeProvider, useTheme } from "./features/theme/ThemeProvider";
 import { ChatStyleProvider } from "./features/chat/style/ChatStyleProvider";
@@ -32,7 +33,7 @@ export function loader({ request }: Route.LoaderArgs) {
       ...initialLanguage(cookie, request.headers.get("Accept-Language")),
       chatStyle: cookieChatStyle(cookie),
       theme: cookieTheme(cookie),
-      userBubble: cookieUserBubble(cookie),
+      bubbles: cookieBubbles(cookie),
     },
     {
       headers: {
@@ -54,7 +55,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <ChatStyleProvider initial={loaded?.chatStyle ?? "CLASSIC"}>
         <ThemeProvider
           initialTheme={loaded?.theme ?? defaultTheme}
-          initialUserBubble={loaded?.userBubble ?? defaultUserBubble}
+          initialBubbles={loaded?.bubbles ?? defaultBubbles}
         >
           <Document>{children}</Document>
         </ThemeProvider>
@@ -65,12 +66,12 @@ export function Layout({ children }: { children: ReactNode }) {
 
 function Document({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
-  const { theme, userBubble } = useTheme();
+  const { theme, bubbles } = useTheme();
   return (
     <html
       lang={i18n.resolvedLanguage ?? "en"}
       data-theme={theme}
-      data-user-bubble={userBubble}
+      style={bubbleStyle(bubbles)}
     >
       <head>
         <meta charSet="utf-8" />

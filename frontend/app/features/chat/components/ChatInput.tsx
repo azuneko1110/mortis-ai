@@ -160,7 +160,7 @@ export function ChatInput({
             }
           : undefined
       }
-      className="relative mx-auto w-full max-w-[52rem] shrink-0 px-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))] pt-2 sm:px-8 sm:pb-6"
+      className="chat-composer-area relative mx-auto w-full max-w-[52rem] shrink-0 px-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))] pt-2 sm:px-8 sm:pb-6"
     >
       {confessMode && (
         <p

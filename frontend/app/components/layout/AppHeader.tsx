@@ -42,7 +42,7 @@ export function AppHeader({
   const { pathname } = useLocation();
   const inChat = Boolean(history);
   const back = backTarget(pathname);
-  // The stage beside the story already shows who is speaking.
+  // The stage beside the story already names the character.
   const stage = useChatStyle().style === "VISUAL_NOVEL" && Boolean(character);
   return (
     <header
@@ -75,14 +75,6 @@ export function AppHeader({
           <ArrowLeft size={20} aria-hidden="true" />
           {!inChat && t(back.label)}
         </Link>
-        {stage && (
-          <p
-            className="hidden min-w-0 truncate text-base font-bold md:block"
-            title={conversation?.title}
-          >
-            {conversation?.title}
-          </p>
-        )}
         {character ? (
           <section
             aria-label={t("characters.chatHeader")}

@@ -50,7 +50,9 @@ export function ChatPanel() {
   const state = useCharacterMood(history.characterId, history.state);
   const stage = useChatStyle().style === "VISUAL_NOVEL" && character;
   const column = (
-    <div className="stage-story flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div
+      className={`${stage ? "stage-story" : ""} flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden`}
+    >
       {conversationId && (hasOlder || hasNewer || browsing) && (
         <nav
           aria-label={t("chat.history")}

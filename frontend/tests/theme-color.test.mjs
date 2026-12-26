@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  bubbleColors,
+  bubbleCookie,
+  bubbleStyle,
+  cookieBubbles,
   cookieTheme,
-  cookieUserBubble,
   themeCookie,
   themes,
-  userBubbleCookie,
-  userBubbles,
 } from "../app/features/theme/theme.ts";
 
 test("theme color defaults to violet and reads only known saved values", () => {
@@ -25,18 +26,30 @@ test("theme color cookie round-trips and is secure on https", () => {
   assert.doesNotMatch(themeCookie("GREEN"), /Secure/);
 });
 
-test("the reader's bubble color follows the theme until one is saved", () => {
+test("bubbles are light violet and light green until saved, each speaker on its own", () => {
+  const initial = { character: "LIGHT_VIOLET", user: "LIGHT_GREEN" };
   for (const cookie of [
     null,
     "mortis-ai.theme=GREEN",
-    "mortis-ai.user-bubble=NEON",
+    "mortis-ai.user-bubble=NEON; mortis-ai.character-bubble=NEON",
   ])
-    assert.equal(cookieUserBubble(cookie), "AUTO");
-  for (const bubble of userBubbles)
-    assert.equal(
-      cookieUserBubble(
-        `mortis-ai.theme=GRAY; ${userBubbleCookie(bubble).split(";")[0]}`,
-      ),
-      bubble,
-    );
+    assert.deepEqual(cookieBubbles(cookie), initial);
+  for (const speaker of ["character", "user"])
+    for (const color of bubbleColors)
+      assert.deepEqual(
+        cookieBubbles(
+          `mortis-ai.theme=GRAY; ${bubbleCookie(speaker, color).split(";")[0]}`,
+        ),
+        { ...initial, [speaker]: color },
+      );
+});
+
+test("light bubbles carry charcoal text and dark ones white", () => {
+  assert.deepEqual(bubbleStyle({ character: "AUTO", user: "AUTO" }), {});
+  assert.deepEqual(bubbleStyle({ character: "LIGHT_BLUE", user: "GREEN" }), {
+    "--character-bubble-choice": "var(--bubble-LIGHT_BLUE)",
+    "--character-dialogue-choice": "var(--bubble-text-on-light)",
+    "--user-bubble-choice": "var(--bubble-GREEN)",
+    "--user-dialogue-choice": "var(--bubble-text-on-dark)",
+  });
 });

@@ -66,11 +66,20 @@
   --color-danger-line: #e8c4be;
 
   --color-assistant-bubble: var(--color-surface);
-  --color-character-bubble: var(--color-brand-primary);
-  --color-character-dialogue: #ffffff;
+  --color-character-bubble: var(
+    --character-bubble-choice,
+    var(--theme-character-bubble)
+  );
+  --color-character-dialogue: var(
+    --character-dialogue-choice,
+    var(--theme-character-dialogue)
+  );
   --color-character-narration: var(--color-muted);
-  --color-user-bubble: var(--theme-user-bubble);
-  --color-user-dialogue: #fdfdfe;
+  --color-user-bubble: var(--user-bubble-choice, var(--theme-user-bubble));
+  --color-user-dialogue: var(
+    --user-dialogue-choice,
+    var(--theme-user-dialogue)
+  );
   --color-chat-accent: var(--color-brand-primary);
   --color-on-chat-accent: var(--color-on-brand);
 
@@ -111,7 +120,10 @@
 
 html {
   color-scheme: light;
+  --theme-character-bubble: var(--color-brand-primary);
+  --theme-character-dialogue: #ffffff;
   --theme-user-bubble: #676c70;
+  --theme-user-dialogue: #fdfdfe;
   background: var(--color-ground);
 }
 
@@ -146,8 +158,8 @@ html {
     --color-hero-to: #43484e;
     --theme-user-bubble: #e3e5e6;
     --color-on-brand: #1d2022;
-    --color-character-bubble: #565b5e;
-    --color-user-dialogue: #1a1b1e;
+    --theme-character-bubble: #565b5e;
+    --theme-user-dialogue: #1a1b1e;
     --shadow-soft: 0 6px 20px rgb(0 0 0 / 0.4);
   }
 }
@@ -227,7 +239,7 @@ html {
     --color-hero-to: #31533f;
     --theme-user-bubble: #dcebe2;
     --color-on-brand: #10271d;
-    --color-character-bubble: #376652;
+    --theme-character-bubble: #376652;
   }
   html[data-theme="BLUE"] {
     --color-brand-primary: #a3bfdd;
@@ -243,7 +255,7 @@ html {
     --color-hero-to: #365070;
     --theme-user-bubble: #dfe8f2;
     --color-on-brand: #13212f;
-    --color-character-bubble: #46698e;
+    --theme-character-bubble: #46698e;
   }
   html[data-theme="TERRACOTTA"] {
     --color-brand-primary: #e5a78d;
@@ -259,7 +271,7 @@ html {
     --color-hero-to: #6c3e2e;
     --theme-user-bubble: #f5e4dc;
     --color-on-brand: #35150a;
-    --color-character-bubble: #9a4c33;
+    --theme-character-bubble: #9a4c33;
   }
   html[data-theme="VIOLET"] {
     --color-brand-primary: #b7a2f2;
@@ -275,57 +287,38 @@ html {
     --color-hero-to: #46396f;
     --theme-user-bubble: #e5def8;
     --color-on-brand: #211540;
-    --color-character-bubble: #6a54a8;
+    --theme-character-bubble: #6a54a8;
   }
 }
 
-/* The reader's bubbles (Settings > Your bubble color), set as data-user-bubble on
-   <html>. AUTO keeps the theme's color. data-bubble marks the swatches in Settings. */
-[data-user-bubble="GRAY"],
-[data-bubble="GRAY"] {
-  --bubble-choice: #3d4144;
-}
-[data-user-bubble="GREEN"],
-[data-bubble="GREEN"] {
-  --bubble-choice: #35614f;
-}
-[data-user-bubble="BLUE"],
-[data-bubble="BLUE"] {
-  --bubble-choice: #436487;
-}
-[data-user-bubble="TERRACOTTA"],
-[data-bubble="TERRACOTTA"] {
-  --bubble-choice: #a04e33;
-}
-[data-user-bubble="VIOLET"],
-[data-bubble="VIOLET"] {
-  --bubble-choice: #7f68bb;
+/* Bubble colors (Settings > Character bubble color, Your bubble color). A pick sets
+   --character-bubble-choice or --user-bubble-choice on <html>, with its text color;
+   with "Match theme" the theme's --theme-* values apply. */
+html {
+  --bubble-text-on-dark: #ffffff;
+  --bubble-text-on-light: #1f2225;
+  --bubble-GRAY: #3d4144;
+  --bubble-GREEN: #35614f;
+  --bubble-BLUE: #436487;
+  --bubble-TERRACOTTA: #a04e33;
+  --bubble-VIOLET: #7f68bb;
+  --bubble-PINK: #b0476f;
+  --bubble-LIGHT_GRAY: #e2e4e8;
+  --bubble-LIGHT_GREEN: #d0e4d7;
+  --bubble-LIGHT_BLUE: #cfdff0;
+  --bubble-LIGHT_TERRACOTTA: #f3d9cb;
+  --bubble-LIGHT_VIOLET: #e1d8f5;
+  --bubble-LIGHT_PINK: #f8d7e2;
 }
 @media (prefers-color-scheme: dark) {
-  [data-user-bubble="GRAY"],
-  [data-bubble="GRAY"] {
-    --bubble-choice: #565b5e;
+  html {
+    --bubble-GRAY: #565b5e;
+    --bubble-GREEN: #376652;
+    --bubble-BLUE: #46698e;
+    --bubble-TERRACOTTA: #9a4c33;
+    --bubble-VIOLET: #6a54a8;
+    --bubble-PINK: #a34468;
   }
-  [data-user-bubble="GREEN"],
-  [data-bubble="GREEN"] {
-    --bubble-choice: #376652;
-  }
-  [data-user-bubble="BLUE"],
-  [data-bubble="BLUE"] {
-    --bubble-choice: #46698e;
-  }
-  [data-user-bubble="TERRACOTTA"],
-  [data-bubble="TERRACOTTA"] {
-    --bubble-choice: #9a4c33;
-  }
-  [data-user-bubble="VIOLET"],
-  [data-bubble="VIOLET"] {
-    --bubble-choice: #6a54a8;
-  }
-}
-html[data-user-bubble]:not([data-user-bubble="AUTO"]) {
-  --color-user-bubble: var(--bubble-choice);
-  --color-user-dialogue: #ffffff;
 }
 
 body {
@@ -398,7 +391,7 @@ html {
     var(--mood-accent) var(--mood-strength),
     var(--canvas-base)
   );
-  --color-character-bubble: var(--mood-accent);
+  --color-character-bubble: var(--character-bubble-choice, var(--mood-accent));
   --color-chat-accent: var(--mood-accent);
   --color-on-chat-accent: #ffffff;
   --shadow-composer-focus: 0 0 0 3px
@@ -432,37 +425,29 @@ html {
   background: var(--color-page);
 }
 
-/* Visual novel chat style (Settings > Chat style): a portrait stage beside the
-   story, large dialogue and nameplates instead of bubbles. Mood light still
-   applies: its tint mixes over the stage. Narration is set apart by size and
-   colour, never by a synthetic CJK italic. */
+/* Visual novel chat style (Settings > Chat style): a narrow column with
+   the portrait, name, mood and closeness; the story beside it is plain text on the
+   canvas. Dialogue and narration differ by size and colour, never by a
+   synthetic CJK italic. Phones show the story only. */
 .mood-scope[data-chat-style="VISUAL_NOVEL"] {
-  --canvas-base: var(--color-surface);
-  --color-canvas: var(--canvas-base);
-  --stage-width: clamp(240px, 32%, 396px);
+  --stage-width: clamp(184px, 22%, 256px);
+  --story-width: 42rem;
   font-synthesis: none;
   text-autospace: normal;
 }
-@media (prefers-color-scheme: dark) {
-  .mood-scope[data-chat-style="VISUAL_NOVEL"] {
-    --canvas-base: #1a1b1e;
-  }
-}
 
-/* About 34 CJK characters per line. */
 [data-chat-style="VISUAL_NOVEL"] .character-reply {
-  max-width: 42rem;
-  gap: 0.75rem;
+  gap: 0.875rem;
 }
 
 [data-chat-style="VISUAL_NOVEL"] .character-bubble {
-  gap: 0.375rem;
+  gap: 0.5rem;
   border-radius: 0;
   background: transparent;
   padding: 0;
   color: var(--color-ink);
-  font-size: 1.25rem;
-  line-height: 1.75;
+  font-size: 1.125rem;
+  line-height: 1.8;
 }
 
 [data-chat-style="VISUAL_NOVEL"] .character-narration {
@@ -470,26 +455,32 @@ html {
   color: var(--color-muted);
   font-size: 0.9375rem;
   font-style: normal;
-  line-height: 1.75;
+  line-height: 1.8;
 }
 
-.stage-nameplate {
-  margin: 0 0 0.5rem;
-  color: color-mix(
-    in srgb,
-    var(--color-character-bubble) 82%,
-    var(--color-ink)
-  );
-  font-size: 0.875rem;
-  font-weight: 600;
+.stage-story .chat-column {
+  max-width: var(--story-width);
 }
-@media (prefers-color-scheme: dark) {
-  .stage-nameplate {
-    color: color-mix(
-      in srgb,
-      var(--color-character-bubble) 40%,
-      var(--color-ink)
-    );
+.stage-story .chat-composer-area {
+  /* The column's width plus this area's own side padding. */
+  max-width: calc(var(--story-width) + 4rem);
+}
+.stage-story .typing-text {
+  padding-inline: 0;
+}
+
+/* Lines fade out under the header instead of being cut off. */
+.stage-story .chat-history {
+  mask-image: linear-gradient(transparent, #000 1.5rem);
+}
+
+/* Times wait for the pointer or keyboard; touch screens always show them. */
+@media (hover: hover) {
+  .stage-story .message-row .message-time {
+    opacity: 0;
+  }
+  .stage-story .message-row:is(:hover, :focus, :focus-within) .message-time {
+    opacity: 1;
   }
 }
 
@@ -499,13 +490,12 @@ html {
 
 @media (min-width: 768px) {
   .stage-portrait {
-    display: flex;
+    display: block;
     width: var(--stage-width);
     flex-shrink: 0;
-    flex-direction: column;
-    gap: 1.25rem;
     overflow-y: auto;
-    padding: 1rem 0 1rem 1rem;
+    border-inline-end: 1px solid var(--color-line);
+    padding: 1.25rem;
   }
   /* The stage takes the full height; the chat header sits above the story only. */
   .mood-scope:has(.stage-portrait) {
@@ -520,14 +510,15 @@ html {
   .stage-story {
     padding-top: 4rem;
   }
+  /* The stage already introduces the character. */
+  .stage-story .chat-welcome-identity {
+    display: none;
+  }
 }
 
 .stage-portrait-frame {
-  position: relative;
-  width: 100%;
-  min-height: 12rem;
-  flex: 0 1 31.25rem;
   overflow: hidden;
+  aspect-ratio: 4 / 5;
   border-radius: var(--radius-card);
 }
 
@@ -537,28 +528,6 @@ html {
   object-fit: cover;
   object-position: top center;
   animation: stage-portrait-in 400ms ease both;
-}
-
-.stage-portrait-caption {
-  flex-shrink: 0;
-  padding-inline: 0.5rem;
-}
-
-.stage-portrait-name {
-  margin: 0;
-  font-size: var(--display-size, 4rem);
-  font-weight: 600;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-}
-
-.stage-portrait-mood {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0.5rem 0 0;
-  font-size: 0.875rem;
-  font-weight: 600;
 }
 
 @keyframes stage-portrait-in {
@@ -1224,7 +1193,7 @@ html {
     clip-path: none;
   }
   /* The main pages lie directly on the ground, so blocks on them turn light. */
-  .main-page :is(.tile, .segmented, .theme-swatch) {
+  .main-page :is(.tile, .segmented, .theme-swatch, .bubble-swatch) {
     background: var(--color-canvas);
   }
 }
@@ -1315,16 +1284,41 @@ fieldset:disabled :is(.stage-step, .mood-swatch) {
 .theme-swatch[data-swatch="VIOLET"] {
   --swatch-color: #7f68bb;
 }
-.theme-swatch[data-bubble] {
-  --swatch-color: var(--bubble-choice);
+/* Each dark color sits beside its light partner, or above it where there is room. */
+.bubble-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
 }
-.theme-swatch[data-bubble="AUTO"] {
-  --swatch-color: var(--theme-user-bubble);
+.bubble-swatch {
+  @apply relative flex min-h-22 min-w-0 cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-transparent bg-surface px-1.5 py-2.5 text-sm font-medium;
+}
+.bubble-swatch:has(input:checked) {
+  border-color: var(--color-brand-primary);
+  font-weight: 600;
+}
+.bubble-swatch:first-child {
+  grid-column: 1 / -1;
+}
+@container (min-width: 42rem) {
+  .bubble-options {
+    grid-template: repeat(2, 1fr) / none;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+  .bubble-swatch:first-child {
+    grid-area: 1 / 1 / -1;
+  }
 }
 /* The native radio covers its label, so its focus ring has to show on the label. */
-:is(.segmented-item, .mood-swatch, .theme-swatch, .stage-step, .style-card):has(
-  input:focus-visible
-) {
+:is(
+  .segmented-item,
+  .mood-swatch,
+  .theme-swatch,
+  .bubble-swatch,
+  .stage-step,
+  .style-card
+):has(input:focus-visible) {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }

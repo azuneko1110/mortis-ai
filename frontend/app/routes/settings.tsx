@@ -7,7 +7,7 @@ import { ChangePassword } from "~/features/account/ChangePassword";
 import { AccountSection } from "~/components/layout/AccountSection";
 import { useAccount } from "~/lib/auth/account";
 import { ThemeSwitcher } from "~/components/common/ThemeSwitcher";
-import { UserBubbleSwitcher } from "~/components/common/UserBubbleSwitcher";
+import { BubbleSwitcher } from "~/components/common/BubbleSwitcher";
 import { ChatStyleSwitcher } from "~/components/common/ChatStyleSwitcher";
 export default function Settings() {
   const { t } = useTranslation();
@@ -49,7 +49,8 @@ export default function Settings() {
           {t("settings.chat")}
         </h2>
         <ChatStyleSwitcher />
-        <UserBubbleSwitcher />
+        <BubbleSwitcher speaker="character" />
+        <BubbleSwitcher speaker="user" />
         {!guest && (
           <>
             <h2 className="mt-4 border-b border-line pb-3 text-lg font-bold">

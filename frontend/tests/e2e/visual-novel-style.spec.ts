@@ -50,8 +50,21 @@ test("visual novel style is chosen in Settings and persists across reloads", asy
   );
   await expect(stage(page)).toBeVisible();
   await expect(stage(page).getByText("Stage companion")).toBeVisible();
+  // Without romance the meter shows familiarity.
+  await expect(stage(page).getByText("Neutral", { exact: true })).toBeVisible();
+  await expect(
+    stage(page).getByText("Stranger", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    stage(page).getByRole("meter", { name: "Familiarity" }),
+  ).toHaveAttribute("aria-valuenow", "0");
   const reply = page.getByRole("article", { name: /assistant/i });
-  await expect(reply.locator(".stage-nameplate")).toHaveText("Stage companion");
+  await expect(reply).toBeVisible();
+  // The name is shown once, on the stage.
+  await expect(
+    page.locator("#main-content").getByText("Stage companion"),
+  ).toHaveCount(1);
+  await expect(page.getByRole("banner").getByText("Stage chat")).toBeHidden();
   // The stage shows the portrait once, so replies drop their avatar.
   await expect(
     page.locator("li.message-row img, li.message-row svg"),

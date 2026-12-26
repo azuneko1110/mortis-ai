@@ -17,7 +17,7 @@ export function TypingIndicator({
   return (
     <div role="status" className="flex items-center gap-2.5 text-sm text-muted">
       <ChatAvatar avatar={avatar} portrait={portrait} />
-      <span className="min-w-0 px-4 py-3 [overflow-wrap:anywhere]">
+      <span className="typing-text min-w-0 px-4 py-3 [overflow-wrap:anywhere]">
         {name ? t("chat.characterTyping", { name }) : t("chat.typing")}
       </span>
     </div>
