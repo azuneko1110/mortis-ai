@@ -297,11 +297,12 @@ shared relationship-only helper. Stage is preserved. Emotion values, timestamps,
 decay, settings, evaluation consent, and their versions are untouched.
 
 Manual saves, validated event rewards and explicit evaluation commits advance the
-control revision and invalidate older pending/claimed basic work. Basic scoring
-continues to invalidate incompatible LLM evaluation snapshots through the existing
-strict relationship-version checks. No evaluator guard was relaxed; this can
-increase stale explicit evaluations; users must review current state before explicitly
-requesting another paid evaluation. No automatic retry is introduced.
+control revision and invalidate older pending/claimed basic work. Basic credits do
+not invalidate a queued or running LLM evaluation: its proposal is a delta applied to
+the current scores, so both changes stand. The evaluation store accepts a newer
+relationship version only when every step since preparation has its own credited
+ledger receipt. Any other relationship change still makes the evaluation stale. No
+automatic retry is introduced.
 
 The [evaluation store](src/main/java/com/mortisai/characterstate/StateEvaluationStore.java)
 permits one queued or running evaluation per character. Preparation reserves three
