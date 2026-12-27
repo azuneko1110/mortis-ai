@@ -95,13 +95,32 @@ public class StateEvaluationStore {
     private boolean matches(UUID character, Map<String, Object> job, View current) {
         var updated = jdbc.queryForObject("SELECT updated_at FROM characters WHERE id=?", Timestamp.class, character);
         return current.settings().mode() == Mode.LLM_ASSISTED
-                && ((Number) job.get("relationship_version")).longValue()
-                        == current.relationship().version()
+                && relationshipMatches(
+                        character,
+                        ((Number) job.get("relationship_version")).longValue(),
+                        current.relationship().version())
                 && ((Number) job.get("emotion_version")).longValue()
                         == current.emotion().version()
                 && ((Number) job.get("settings_version")).longValue()
                         == current.settings().version()
                 && updated.equals(job.get("personality_updated_at"));
+    }
+
+    /**
+     * Basic progression usually credits the turn that started an automatic evaluation while the evaluation runs. Those
+     * credits only add to the scores, and a proposal is a delta applied to the current scores, so both can stand. Any
+     * version step without its own credited receipt (an edit, a reset, a romance change) still makes the job stale.
+     */
+    private boolean relationshipMatches(UUID character, long recorded, long current) {
+        if (recorded == current) return true;
+        if (recorded > current) return false;
+        long credits = jdbc.queryForObject(
+                "SELECT count(DISTINCT relationship_version_after) FROM character_turn_progression WHERE character_id=? AND credited AND relationship_version_after=relationship_version_before+1 AND relationship_version_before>=? AND relationship_version_after<=?",
+                Long.class,
+                character,
+                recorded,
+                current);
+        return credits == current - recorded;
     }
 
     /** Reserved source turns still present: deleting a source conversation removes its reservation. */

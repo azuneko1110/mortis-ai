@@ -63,7 +63,7 @@ public class CompleteCharacterReset {
                 """, character, owner);
         jdbc.update("""
                 UPDATE character_turn_progression SET status='STALE', reason='COMPLETE_RESET',
-                    credited=FALSE, familiarity_change=0, trust_change=0, fingerprint=NULL, shingles=NULL,
+                    credited=FALSE, familiarity_change=0, trust_change=0, affection_change=0, fingerprint=NULL, shingles=NULL,
                     relationship_version_before=NULL, relationship_version_after=NULL, attempts=0,
                     claim_id=NULL, lease_until=NULL, processed_at=CURRENT_TIMESTAMP
                 WHERE character_id=? AND owner_id=?

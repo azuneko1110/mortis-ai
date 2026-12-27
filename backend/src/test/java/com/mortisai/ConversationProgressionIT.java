@@ -854,7 +854,40 @@ class ConversationProgressionIT {
     }
 
     @Test
-    void explicitEvaluationRetainsConservativeStalenessAndConsumedReservations() {
+    void automaticEvaluationSurvivesBasicCreditsAppliedWhileItRuns() {
+        UUID c = character();
+        scores(c, 0, 0, Mode.LLM_ASSISTED);
+        enabled(c, true);
+        int evaluated = 0;
+        for (int i = 0; i < 6; i++) {
+            UUID conversation = conversation(c), id = begin(conversation, TEXTS.get(i));
+            generations.complete(conversation, id, ASSISTANT);
+            var candidate = evaluations.autoCandidate(conversation);
+            assertThat(candidate.isPresent()).isEqualTo(i % 3 == 2);
+            if (candidate.isPresent()) {
+                UUID job = UUID.randomUUID();
+                evaluations.prepare(c, job);
+                // One evaluation is credited before it starts, the other during its provider call.
+                if (evaluated == 0) drain();
+                assertThat(evaluations.start(c, job)).isNotNull();
+                drain();
+                assertThat(row(id).get("credited")).isEqualTo(true);
+                var credited = states.get(c).relationship();
+                evaluations.complete(c, job, new StateEvidence.Proposal(0, 0, Mood.NEUTRAL, 0, List.of()));
+                assertThat(evaluations.get(c, job).status()).isEqualTo("completed");
+                assertThat(states.get(c).relationship().familiarity()).isEqualTo(credited.familiarity());
+                assertThat(states.get(c).relationship().trust()).isEqualTo(credited.trust());
+                evaluated++;
+            }
+            drain();
+            later();
+        }
+        assertThat(evaluated).isEqualTo(2);
+        assertThat(states.get(c).relationship().familiarity()).isEqualTo(6);
+    }
+
+    @Test
+    void evaluationStaysStaleWhenAnythingBesidesBasicCreditsChangedTheRelationship() {
         UUID c = character();
         scores(c, 0, 0, Mode.LLM_ASSISTED);
         enabled(c, true);
@@ -864,11 +897,14 @@ class ConversationProgressionIT {
         }
         UUID job = UUID.randomUUID();
         evaluations.prepare(c, job);
-        var batch = evaluations.start(c, job);
-        assertThat(batch).isNotNull();
+        assertThat(evaluations.start(c, job)).isNotNull();
         drain();
+        // Romance changes advance only the relationship version.
+        jdbc.update("UPDATE character_relationships SET version=version+1 WHERE character_id=?", c);
+        var before = states.get(c);
         evaluations.complete(c, job, new StateEvidence.Proposal(0, 0, Mood.NEUTRAL, 0, List.of()));
         assertThat(evaluations.get(c, job).status()).isEqualTo("stale");
+        assertThat(states.get(c)).isEqualTo(before);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM character_state_evaluation_turns", Integer.class))
                 .isEqualTo(3);
     }
@@ -1342,6 +1378,26 @@ class ConversationProgressionIT {
             assertThat(conversations.get(create.get(5, TimeUnit.SECONDS)).characterId())
                     .isEqualTo(c);
         }
+    }
+
+    @Test
+    void completeResetClearsAnAffectionCreditWhoseKeyAnotherCharacterRetired() {
+        UUID other = character(), c = character();
+        enabled(c, true);
+        UUID key = turn(c, 0);
+        drain();
+        jdbc.update("UPDATE character_turn_progression SET affection_change=1 WHERE generation_id=?", key);
+        jdbc.update(
+                "INSERT INTO character_event_invitation_turns(generation_id,character_id,owner_id,epoch,settings_version,enabled,status) VALUES (?,?,?,0,0,FALSE,'DONE')",
+                key,
+                other,
+                CurrentUser.id());
+        completeReset.reset(c, versions(states.get(c)));
+        assertThat(row(key))
+                .containsEntry("status", "STALE")
+                .containsEntry("reason", "COMPLETE_RESET")
+                .containsEntry("credited", false)
+                .containsEntry("affection_change", 0);
     }
 
     @Test
