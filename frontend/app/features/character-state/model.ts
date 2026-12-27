@@ -27,6 +27,13 @@ export const romanceStyles = [
 export type RomanceStyle = (typeof romanceStyles)[number];
 type RomanceStatus = (typeof romanceStatuses)[number];
 export type Stage = (typeof stages)[number];
+/** Minimum scores each stage requires; the backend enforces the same values. */
+export const promotionMinimums = {
+  STRANGER: { familiarity: 0, trust: 0 },
+  ACQUAINTANCE: { familiarity: 10, trust: 5 },
+  FAMILIAR: { familiarity: 35, trust: 25 },
+  CLOSE: { familiarity: 70, trust: 60 },
+} as const satisfies Record<Stage, { familiarity: number; trust: number }>;
 export type Mood = (typeof moods)[number];
 export type StateMode = (typeof stateModes)[number];
 export interface StateView {

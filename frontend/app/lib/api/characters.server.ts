@@ -42,7 +42,10 @@ export const charactersApi = {
   create: (input: CharacterInput, signal?: AbortSignal, client?: ApiClient) =>
     (client?.request ?? apiRequest)("/api/v1/characters", character, {
       method: "POST",
-      body: requestBody(input),
+      body: {
+        ...requestBody(input),
+        initialRelationship: input.initialRelationship,
+      },
       signal,
     }),
   update: (

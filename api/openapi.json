@@ -50,6 +50,9 @@
             "enum" : [ "DIALOGUE", "ROLEPLAY", "LIGHT_NOVEL" ],
             "type" : "string"
           },
+          "initialRelationship" : {
+            "$ref" : "#/components/schemas/CharacterState.InitialRelationship"
+          },
           "initiative" : {
             "enum" : [ "LOW", "MEDIUM", "HIGH" ],
             "type" : "string"
@@ -161,6 +164,34 @@
           }
         },
         "required" : [ "intensity", "mood", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "CharacterState.InitialRelationship" : {
+        "properties" : {
+          "affection" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "familiarity" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "stage" : {
+            "enum" : [ "STRANGER", "ACQUAINTANCE", "FAMILIAR", "CLOSE" ],
+            "type" : "string"
+          },
+          "trust" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "affection", "familiarity", "stage", "trust" ],
         "type" : "object"
       },
       "CharacterState.Input" : {

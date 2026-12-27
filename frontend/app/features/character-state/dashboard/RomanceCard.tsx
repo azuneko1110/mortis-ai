@@ -218,6 +218,12 @@ export function RomanceCard({
           {t("romance.afterSave")}
         </p>
       )}
+      {saved.status === "DATING" &&
+        (!draft.romanceEnabled || draft.romanceDisposition === "NEVER") && (
+          <p role="status" className="mt-2 text-sm font-medium">
+            {t("romance.endsOnSave")}
+          </p>
+        )}
       <details className="mt-2 text-sm text-text-secondary">
         <summary className="min-h-11 cursor-pointer py-3 font-medium text-brand-outline-text">
           {t("romance.details")}

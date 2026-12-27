@@ -230,3 +230,21 @@ test("character and conversation snapshots remain independent and generic chats 
   assert.deepEqual(readCharacterStorage(storage), [character]);
   assert.deepEqual(readConversationStorage(storage), state);
 });
+
+test("an initial relationship needs whole scores that meet the stage's minimums", () => {
+  const check = (initialRelationship) =>
+    validateCharacter({ ...input, initialRelationship }).initialRelationship;
+  const close = { stage: "CLOSE", familiarity: 70, trust: 60, affection: 0 };
+  assert.equal(check(undefined), undefined);
+  assert.equal(check(close), undefined);
+  for (const change of [
+    { familiarity: 69 },
+    { trust: 59 },
+    { familiarity: 101 },
+    { affection: 1.5 },
+    { affection: NaN },
+    { affection: -1 },
+    { stage: "SOULMATE" },
+  ])
+    assert.equal(check({ ...close, ...change }), "invalidRelationship");
+});

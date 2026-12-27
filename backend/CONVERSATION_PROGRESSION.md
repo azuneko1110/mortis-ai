@@ -12,6 +12,12 @@ require an associated conversation to have the same owner.
 Missing rows yield defaults on read and are initialized on mutation. Effective mood
 can decay on read without changing the stored emotion, version or timestamp.
 
+- **Create a character.** `POST /characters` accepts an optional
+  `initialRelationship` (`stage`, `familiarity`, `trust`, `affection`), saved in
+  the creating transaction. It may start at any stage whose minimum scores are
+  met; romance and basic progression stay off. Without it the character starts as
+  a Stranger at 0. `PUT` rejects the field, and copies of public characters always
+  start from zero.
 - **Start a conversation.** Generation reads the character’s current state, even
   when every previous conversation has been deleted.
 - **[Delete a conversation](src/main/java/com/mortisai/conversation/ConversationService.java).** Its messages and generation receipts are removed.
@@ -90,7 +96,8 @@ relationship version guards it. It is off by default for every character.
   enabled romance, a non-`NEVER` disposition, stage FAMILIAR or above, and
   affection of at least 30; it falls back to `NONE` when those stop holding,
   including after manual edits. `DATING` comes only from an accepted
-  confession and is never derived; disabling romance ends it.
+  confession and is never derived; disabling romance or choosing `NEVER` ends it
+  and keeps the affection value.
 - **Dialogue.** With romance disabled, the prompt keeps the rule that closeness
   never implies romance. When enabled, it states disposition, affection and
   status: `INTERESTED` shows feelings subtly without confessing, and a user

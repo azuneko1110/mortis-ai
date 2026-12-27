@@ -1,3 +1,5 @@
+import type { Stage } from "../../character-state/model.ts";
+
 export const avatarPresets = ["sparkles", "moon", "flower", "leaf"] as const;
 export type AvatarPreset = (typeof avatarPresets)[number];
 
@@ -53,6 +55,19 @@ export interface Character {
   copiedFromAuthor?: string | null;
 }
 
+export interface InitialRelationship {
+  stage: Stage;
+  familiarity: number;
+  trust: number;
+  affection: number;
+}
+export const defaultInitialRelationship: InitialRelationship = {
+  stage: "STRANGER",
+  familiarity: 0,
+  trust: 0,
+  affection: 0,
+};
+
 export type CharacterInput = Pick<
   Character,
   | "name"
@@ -65,7 +80,10 @@ export type CharacterInput = Pick<
   | "expressionStyle"
   | "responseLength"
   | "internalMonologueEnabled"
->;
+> & {
+  /** Only sent when creating a character. */
+  initialRelationship?: InitialRelationship;
+};
 export const characterLimits = {
   name: 80,
   description: 500,

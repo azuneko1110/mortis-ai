@@ -1,14 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { BasicProgressionSettings } from "../BasicProgressionSettings";
-import { stages, type StateView } from "../model";
+import { promotionMinimums, stages, type StateView } from "../model";
 import { card, type Draft, type UpdateDraft } from "./draft";
 
 /** Minimum scores for each promotion. */
-const requirements = [
-  { stage: "ACQUAINTANCE", familiarity: 10, trust: 5 },
-  { stage: "FAMILIAR", familiarity: 35, trust: 25 },
-  { stage: "CLOSE", familiarity: 70, trust: 60 },
-] as const;
+const requirements = stages
+  .slice(1)
+  .map((stage) => ({ stage, ...promotionMinimums[stage] }));
 
 export function RelationshipCard({
   id,
