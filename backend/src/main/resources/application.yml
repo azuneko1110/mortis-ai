@@ -105,7 +105,7 @@ mortis:
     max-output-tokens: ${XAI_MAX_OUTPUT_TOKENS:1024}
   anthropic:
     api-key: ${ANTHROPIC_API_KEY:}
-    model: ${ANTHROPIC_MODEL:claude-opus-5-5}
+    model: ${ANTHROPIC_MODEL:claude-opus-5-6}
     base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
     timeout-seconds: ${ANTHROPIC_TIMEOUT_SECONDS:120}
     # Includes adaptive thinking tokens as well as the visible reply.

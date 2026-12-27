@@ -53,7 +53,7 @@ class AnthropicLlmProviderTest {
             assertThat(credential(headers.get())).isEqualTo("anthropic-test-only");
             assertThat(headers.get().getFirst("anthropic-beta")).contains("server-side-fallback-2026-07-01");
             JsonNode body = json.readTree(captured.get());
-            assertThat(body.path("model").asText()).isEqualTo("claude-opus-5-5");
+            assertThat(body.path("model").asText()).isEqualTo("claude-opus-5-6");
             assertThat(body.path("stream").asBoolean()).isTrue();
             assertThat(body.path("max_tokens").asInt()).isEqualTo(2048);
             assertThat(body.path("fallbacks").asText()).isEqualTo("default");
@@ -395,21 +395,21 @@ class AnthropicLlmProviderTest {
     @Test
     void configurationRejectsMissingKeysUnknownEffortsAndUnapprovedHosts() {
         for (var settings : List.of(
-                new AnthropicSettings("", "claude-opus-5-5", "https://api.anthropic.com", 5, 1024, "medium", true),
-                new AnthropicSettings("k\nx", "claude-opus-5-5", "https://api.anthropic.com", 5, 1024, "medium", true),
+                new AnthropicSettings("", "claude-opus-5-6", "https://api.anthropic.com", 5, 1024, "medium", true),
+                new AnthropicSettings("k\nx", "claude-opus-5-6", "https://api.anthropic.com", 5, 1024, "medium", true),
                 new AnthropicSettings("key", " ", "https://api.anthropic.com", 5, 1024, "medium", true),
-                new AnthropicSettings("key", "claude-opus-5-5", "https://api.anthropic.com", 5, 1024, "extreme", true),
-                new AnthropicSettings("key", "claude-opus-5-5", "https://api.openai.com", 5, 1024, "medium", true),
-                new AnthropicSettings("key", "claude-opus-5-5", "http://api.anthropic.com", 5, 1024, "medium", true),
+                new AnthropicSettings("key", "claude-opus-5-6", "https://api.anthropic.com", 5, 1024, "extreme", true),
+                new AnthropicSettings("key", "claude-opus-5-6", "https://api.openai.com", 5, 1024, "medium", true),
+                new AnthropicSettings("key", "claude-opus-5-6", "http://api.anthropic.com", 5, 1024, "medium", true),
                 new AnthropicSettings(
-                        "key", "claude-opus-5-5", "https://api.anthropic.com/v1", 5, 1024, "medium", true),
+                        "key", "claude-opus-5-6", "https://api.anthropic.com/v1", 5, 1024, "medium", true),
                 new AnthropicSettings(
-                        "key", "claude-opus-5-5", "https://u@api.anthropic.com", 5, 1024, "medium", true)))
+                        "key", "claude-opus-5-6", "https://u@api.anthropic.com", 5, 1024, "medium", true)))
             assertThatThrownBy(new AnthropicLlmProvider(settings)::checkConfiguration)
                     .isInstanceOfSatisfying(
                             GenerationFailure.class, e -> assertThat(e.code()).isEqualTo("configuration"));
         new AnthropicLlmProvider(new AnthropicSettings(
-                        "key", "claude-opus-5-5", "https://api.anthropic.com/", 5, 1024, "HIGH", true))
+                        "key", "claude-opus-5-6", "https://api.anthropic.com/", 5, 1024, "HIGH", true))
                 .checkConfiguration();
         var clamped = new AnthropicSettings("key", "m", "https://api.anthropic.com", 999, 10, "", true);
         assertThat(clamped.timeoutSeconds).isEqualTo(180);
@@ -425,7 +425,7 @@ class AnthropicLlmProviderTest {
 
     private AnthropicLlmProvider provider(HttpServer server) {
         return new AnthropicLlmProvider(
-                new AnthropicSettings("anthropic-test-only", "claude-opus-5-5", base(server), 5, 2048, "medium", true));
+                new AnthropicSettings("anthropic-test-only", "claude-opus-5-6", base(server), 5, 2048, "medium", true));
     }
 
     private static String base(HttpServer server) {
@@ -459,7 +459,7 @@ class AnthropicLlmProviderTest {
     private static String start() {
         return event(
                 "message_start",
-                "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}");
+                "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-6\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}");
     }
 
     private static String block(int index, String type) {

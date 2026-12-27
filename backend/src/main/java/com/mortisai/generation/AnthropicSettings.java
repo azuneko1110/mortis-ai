@@ -12,7 +12,7 @@ public class AnthropicSettings {
 
     public AnthropicSettings(
             @Value("${mortis.anthropic.api-key:}") String apiKey,
-            @Value("${mortis.anthropic.model:claude-opus-5-5}") String model,
+            @Value("${mortis.anthropic.model:claude-opus-5-6}") String model,
             @Value("${mortis.anthropic.base-url:https://api.anthropic.com}") String baseUrl,
             @Value("${mortis.anthropic.timeout-seconds:120}") int timeoutSeconds,
             @Value("${mortis.anthropic.max-output-tokens:8192}") int outputTokens,

@@ -88,7 +88,7 @@ class AnthropicGenerationIT {
                 }
                 String data = event(
                                 "message_start",
-                                "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}")
+                                "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-6\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}")
                         + event(
                                 "content_block_start",
                                 "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}")
@@ -173,7 +173,7 @@ class AnthropicGenerationIT {
 
         assertThat(apiKey.get()).isEqualTo("anthropic-fixture-only");
         var request = json.readTree(body.get());
-        assertThat(request.path("model").asText()).isEqualTo("claude-opus-5-5");
+        assertThat(request.path("model").asText()).isEqualTo("claude-opus-5-6");
         assertThat(request.path("stream").asBoolean()).isTrue();
         assertThat(request.path("system").asText()).contains("Application constraints:", "Mortis AI");
         assertThat(request.path("messages").size()).isEqualTo(1);

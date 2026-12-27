@@ -112,7 +112,7 @@ the backend environment, never frontend configuration or model input.
 | `OPENAI_TIMEOUT_SECONDS`, `XAI_TIMEOUT_SECONDS`     | `60`, `120`; each clamped to 5–180                                            |
 | `OPENAI_MAX_OUTPUT_TOKENS`, `XAI_MAX_OUTPUT_TOKENS` | `1024` each; clamped to 64–4096                                               |
 | `ANTHROPIC_API_KEY`                                 | Empty; required only when `LLM_PROVIDER=anthropic`                            |
-| `ANTHROPIC_MODEL`                                   | `claude-opus-5-5`; any Messages API model id your account can use             |
+| `ANTHROPIC_MODEL`                                   | `claude-opus-5-6`; any Messages API model id your account can use             |
 | `ANTHROPIC_BASE_URL`                                | `https://api.anthropic.com` (no `/v1`; the SDK adds it)                       |
 | `ANTHROPIC_TIMEOUT_SECONDS`                         | `120`; clamped to 5–180                                                       |
 | `ANTHROPIC_MAX_OUTPUT_TOKENS`                       | `8192`; clamped to 1024–64000; includes adaptive thinking tokens              |
