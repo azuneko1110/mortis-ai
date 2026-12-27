@@ -89,6 +89,11 @@ host's Caddyfile also serves other sites, merge only this change. Gallery files 
 may store 1 GiB by default (`GALLERY_MAX_BYTES`). Backups stage the whole volume: keep the
 total below half of the backup policy's `max_staging_bytes` and check free disk space.
 
+The default `ANTHROPIC_MODEL` is now `claude-opus-5-6`, which changes the pinned Compose file.
+Install the matching Compose file and release tool together, and reconcile the Compose change
+with the current image pair before the next release. An `ANTHROPIC_MODEL` set in `.env` still
+takes precedence. No migration is involved.
+
 The current backend requires V30, which adds guest accounts: the `GUEST` role, optional
 credentials on `app_users`, `characters.copied_from_id`, `guest_daily_usage` and
 `guest_network_keys`. Existing accounts and characters keep their data. Before the V29 → V30
