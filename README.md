@@ -97,7 +97,7 @@ architecture, API contracts, installation, backup/recovery, testing, and operati
 
 For real replies, set `LLM_PROVIDER=openai` and `OPENAI_API_KEY`,
 `LLM_PROVIDER=xai` and `XAI_API_KEY`, or `LLM_PROVIDER=anthropic` and
-`ANTHROPIC_API_KEY` (Claude, default model `claude-opus-5-5`), in the root `.env`.
+`ANTHROPIC_API_KEY` (Claude, default model `claude-opus-5-6`), in the root `.env`.
 Export it and restart the backend. OpenAI remains the default; the unused providers need no key.
 CRUD and legacy import remain usable without a key. Provider API
 usage may incur charges; no paid calls are made by automated tests. See the
