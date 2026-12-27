@@ -157,6 +157,87 @@ class CharacterStateIT {
                 2, 0, Mood.HAPPY, 10, refs, List.of(new StateEvidence.MoodEvidence(first.requestId(), first.user())));
     }
 
+    CharacterRequest starting(InitialRelationship initial) {
+        return new CharacterRequest("Old friend", "", null, "", "", null, null, null, null, null, null, initial);
+    }
+
+    @Test
+    void creationCanStartAtAnyStageWhoseMinimumScoresAreMet() {
+        var id = characters
+                .create(starting(new InitialRelationship(Stage.CLOSE, 70, 60, 45)))
+                .id();
+        var view = states.get(id);
+        assertThat(view.relationship().stage()).isEqualTo(Stage.CLOSE);
+        assertThat(view.relationship().familiarity()).isEqualTo(70);
+        assertThat(view.relationship().trust()).isEqualTo(60);
+        assertThat(view.romance().affection()).isEqualTo(45);
+        assertThat(view.romance().enabled()).isFalse();
+        assertThat(view.romance().status()).isEqualTo(RomanceStatus.NONE);
+        assertThat(view.settings().basicProgressionEnabled()).isFalse();
+        // Later edits keep the one-step rule.
+        assertThatThrownBy(
+                        () -> states.update(id, input(view, 70, 60, Stage.ACQUAINTANCE, Mood.NEUTRAL, 0, Mode.MANUAL)))
+                .hasMessageContaining("one step");
+        var saved = states.update(id, input(view, 71, 60, Stage.CLOSE, Mood.NEUTRAL, 0, Mode.MANUAL));
+        assertThat(saved.relationship().familiarity()).isEqualTo(71);
+        assertThat(saved.romance().affection()).isEqualTo(45);
+    }
+
+    @Test
+    void invalidInitialRelationshipCreatesNothingAndUpdatesRejectIt() {
+        for (var initial : List.of(
+                new InitialRelationship(Stage.CLOSE, 69, 60, 0),
+                new InitialRelationship(Stage.FAMILIAR, 35, 24, 0),
+                new InitialRelationship(Stage.STRANGER, 0, 0, 101),
+                new InitialRelationship(null, 0, 0, 0)))
+            assertThat(http.postForEntity("/api/v1/characters", starting(initial), String.class)
+                            .getStatusCode())
+                    .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM characters", Integer.class))
+                .isZero();
+        var id = character();
+        assertThatThrownBy(() -> characters.update(id, starting(new InitialRelationship(Stage.CLOSE, 70, 60, 0))))
+                .hasMessageContaining("only be set on creation");
+        assertThat(states.get(id).relationship().stage()).isEqualTo(Stage.STRANGER);
+    }
+
+    @Test
+    void choosingNeverEndsARelationshipIncludingOnesSavedBefore() {
+        var id = characters
+                .create(starting(new InitialRelationship(Stage.CLOSE, 70, 60, 80)))
+                .id();
+        jdbc.update(
+                "UPDATE character_relationships SET romance_enabled=TRUE,romance_disposition='OPEN',romance_status='DATING' WHERE character_id=?",
+                id);
+        var dating = states.get(id);
+        assertThat(dating.romance().status()).isEqualTo(RomanceStatus.DATING);
+        var never = states.update(
+                id,
+                new Input(
+                        70,
+                        60,
+                        Stage.CLOSE,
+                        Mood.NEUTRAL,
+                        0,
+                        Mode.MANUAL,
+                        dating.relationship().version(),
+                        dating.emotion().version(),
+                        dating.settings().version(),
+                        null,
+                        null,
+                        Disposition.NEVER,
+                        null));
+        assertThat(never.romance().status()).isEqualTo(RomanceStatus.NONE);
+        assertThat(never.romance().affection()).isEqualTo(80);
+        assertThat(jdbc.queryForObject(
+                        "SELECT romance_status FROM character_relationships WHERE character_id=?", String.class, id))
+                .isEqualTo("NONE");
+        // A contradictory row from before this rule reads as a friendship too.
+        jdbc.update("UPDATE character_relationships SET romance_status='DATING' WHERE character_id=?", id);
+        assertThat(states.get(id).romance().status()).isEqualTo(RomanceStatus.NONE);
+        assertThat(context(states.get(id))).doesNotContain("status: DATING");
+    }
+
     @Test
     void defaultsManualPersistenceAndIsolation() {
         UUID a = character(), b = character();

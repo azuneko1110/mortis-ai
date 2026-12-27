@@ -1,16 +1,22 @@
+import { promotionMinimums, stages } from "../../character-state/model.ts";
 import {
   avatarPresets,
   isExampleDialogues,
   characterLimits,
   type Character,
   type CharacterInput,
+  type InitialRelationship,
 } from "../types/character.ts";
 
 type CharacterField = keyof CharacterInput;
 export type CharacterErrors = Partial<
   Record<
     CharacterField,
-    "required" | "tooLong" | "invalidAvatar" | "invalidExamples"
+    | "required"
+    | "tooLong"
+    | "invalidAvatar"
+    | "invalidExamples"
+    | "invalidRelationship"
   >
 >;
 
@@ -42,6 +48,18 @@ export function normalizeCharacter(input: CharacterInput): CharacterInput {
   };
 }
 
+function isInitialRelationship(value: InitialRelationship) {
+  const { stage, familiarity, trust, affection } = value;
+  return (
+    stages.includes(stage) &&
+    [familiarity, trust, affection].every(
+      (score) => Number.isInteger(score) && score >= 0 && score <= 100,
+    ) &&
+    familiarity >= promotionMinimums[stage].familiarity &&
+    trust >= promotionMinimums[stage].trust
+  );
+}
+
 export function validateCharacter(input: CharacterInput): CharacterErrors {
   const errors: CharacterErrors = {};
   if (
@@ -58,6 +76,11 @@ export function validateCharacter(input: CharacterInput): CharacterErrors {
   }
   if (input.avatar !== null && !avatarPresets.includes(input.avatar))
     errors.avatar = "invalidAvatar";
+  if (
+    input.initialRelationship !== undefined &&
+    !isInitialRelationship(input.initialRelationship)
+  )
+    errors.initialRelationship = "invalidRelationship";
   return errors;
 }
 

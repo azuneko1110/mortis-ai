@@ -35,6 +35,29 @@ public class CharacterStateService {
         jdbc.update("INSERT INTO character_state_settings(character_id) VALUES (?) ON CONFLICT DO NOTHING", character);
     }
 
+    /**
+     * Saves the relationship chosen while creating a character, inside the creating transaction. Unlike a later
+     * edit it may start at any stage, but the stage's minimum scores still apply. Romance stays off.
+     */
+    @Transactional
+    public void initialize(UUID character, InitialRelationship initial) {
+        require(character, true);
+        try {
+            validate(initial.familiarity(), initial.trust(), initial.stage(), Mood.NEUTRAL, 0);
+            requireMinimum(initial.stage(), initial.familiarity(), initial.trust());
+        } catch (IllegalArgumentException e) {
+            throw new InvalidReferenceException(e.getMessage());
+        }
+        jdbc.update(
+                "INSERT INTO character_relationships(character_id,familiarity,trust,stage,affection,updated_at) VALUES (?,?,?,?,?,?)",
+                character,
+                initial.familiarity(),
+                initial.trust(),
+                initial.stage().name(),
+                initial.affection(),
+                Timestamp.from(clock.instant()));
+    }
+
     public View get(UUID character) {
         require(character, false);
         return read(character);
@@ -99,11 +122,15 @@ public class CharacterStateService {
     }
 
     private static Romance romance(java.sql.ResultSet rs) throws java.sql.SQLException {
+        var disposition = Disposition.valueOf(rs.getString("romance_disposition"));
         return new Romance(
                 rs.getBoolean("romance_enabled"),
-                Disposition.valueOf(rs.getString("romance_disposition")),
+                disposition,
                 rs.getInt("affection"),
-                RomanceStatus.valueOf(rs.getString("romance_status")),
+                // Rows saved before NEVER ended a relationship may still say DATING; the next state save clears them.
+                disposition == Disposition.NEVER
+                        ? RomanceStatus.NONE
+                        : RomanceStatus.valueOf(rs.getString("romance_status")),
                 null,
                 RomanceStyle.valueOf(rs.getString("romance_style")));
     }

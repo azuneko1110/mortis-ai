@@ -4,6 +4,7 @@ import com.mortisai.character.ExampleDialogue;
 import com.mortisai.character.ExpressionStyle;
 import com.mortisai.character.InitiativeLevel;
 import com.mortisai.character.ResponseLength;
+import com.mortisai.characterstate.CharacterState;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -26,7 +27,9 @@ public record CharacterRequest(
         java.util.List<@jakarta.validation.constraints.NotNull @jakarta.validation.Valid ExampleDialogue>
                 exampleDialogues,
 
-        java.time.Instant expectedUpdatedAt) {
+        java.time.Instant expectedUpdatedAt,
+        // Accepted only on creation; an existing character's relationship changes through its state endpoints.
+        @jakarta.validation.Valid CharacterState.InitialRelationship initialRelationship) {
     public CharacterRequest(
             String name,
             String description,
@@ -49,6 +52,7 @@ public record CharacterRequest(
                 responseLength,
                 internalMonologueEnabled,
                 exampleDialogues,
+                null,
                 null);
     }
 

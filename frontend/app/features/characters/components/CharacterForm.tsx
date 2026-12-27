@@ -3,6 +3,7 @@ import {
   ExampleDialogues,
   type ExampleDialoguesHandle,
 } from "./ExampleDialogues";
+import { InitialRelationship } from "./InitialRelationship";
 import { Select } from "~/components/common/Select";
 import {
   useEffect,
@@ -126,10 +127,16 @@ export function CharacterForm({
             ? "examples"
             : first === "systemPrompt"
               ? "system"
-              : "basic",
+              : first === "initialRelationship"
+                ? "behavior"
+                : "basic",
         ),
       );
       if (first === "exampleDialogues") examples.current?.revealInvalid();
+      else if (first === "initialRelationship")
+        form.current
+          ?.querySelector<HTMLElement>('[name="familiarity"]')
+          ?.focus();
       else
         form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
       return;
@@ -455,6 +462,17 @@ export function CharacterForm({
                         />
                       </div>
                     </section>
+                    {!initial && (
+                      <InitialRelationship
+                        id={`${prefix}-relationship`}
+                        value={input.initialRelationship}
+                        disabled={disabled || submitted}
+                        invalid={Boolean(errors.initialRelationship)}
+                        onChange={(initialRelationship) =>
+                          setInput({ ...input, initialRelationship })
+                        }
+                      />
+                    )}
                   </>,
                 )}
                 {panel(

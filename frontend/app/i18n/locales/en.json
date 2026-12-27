@@ -145,7 +145,8 @@
       "required": "This field is required.",
       "tooLong": "Use {{count}} characters or fewer.",
       "invalidAvatar": "Choose one of the available avatars.",
-      "invalidExamples": "Use up to 10 examples with two nonblank messages of at most 1,000 characters each; NUL characters are not allowed."
+      "invalidExamples": "Use up to 10 examples with two nonblank messages of at most 1,000 characters each; NUL characters are not allowed.",
+      "invalidRelationship": "Scores must be whole numbers from 0 to 100, and Familiarity and Trust must meet the selected stage’s minimums."
     },
     "initiative": {
       "label": "Character Initiative",
@@ -171,6 +172,12 @@
       "monologue": "Fictional Internal Monologue",
       "monologueHint": "Fictional thoughts only; never exposes the model’s private reasoning.",
       "hint": "Style and length follow your requests and character personality."
+    },
+    "initialRelationship": {
+      "title": "Initial Relationship",
+      "hint": "How well the character knows you at the start. Set only on creation; adjust it later in Relationship and mood.",
+      "minimum": "{{stage}} requires at least {{familiarity}} Familiarity and {{trust}} Trust.",
+      "affectionHint": "Affection only takes effect once romance is enabled, which you can do later in Relationship and mood."
     },
     "examples": {
       "title": "Example Dialogues",
@@ -391,7 +398,7 @@
     "promotionRequirements": "Minimum scores for stage promotion",
     "intensitySlider": "Adjust mood intensity",
     "intensityHelp": "Neutral requires intensity 0; other moods require 1–100.",
-    "decayNote": "Intensity decreases by 10 for each elapsed 30 minutes. Decay is calculated on reads, with no background timer. Refresh to see the current value.",
+    "decayNote": "Intensity decreases by 5 for each elapsed 30 minutes. Decay is calculated on reads, with no background timer. Refresh to see the current value.",
     "costSummary": "In LLM-assisted mode, a paid evaluation runs automatically after every three new completed turns, and can also be started here.",
     "evaluationDetails": "View evaluation details",
     "saveBeforeEvaluation": "Save your changes before evaluating. LLM-assisted mode must be saved first.",
@@ -424,7 +431,7 @@
     "resetHelp": "Reset familiarity, trust, stage and mood, and return evaluation to manual. Memories, conversations and evaluation checkpoints are retained. Basic progression will be disabled.",
     "confirmReset": "Confirm reset",
     "stageHelp": "Relationship Stage advances one step when automatic score changes reach the next stage’s minimums. Manual selection is an advanced management override and follows the same minimums.",
-    "decayHelp": "Neutral requires intensity 0; other moods require 1–100. Intensity decreases by 10 for each elapsed 30 minutes, calculated on reads with no background timer. Refresh to see the current value.",
+    "decayHelp": "Neutral requires intensity 0; other moods require 1–100. Intensity decreases by 5 for each elapsed 30 minutes, calculated on reads with no background timer. Refresh to see the current value.",
     "costHelp": "Manual is the default. Once LLM assisted is saved, an evaluation runs automatically after every three new completed turns (you can also start one here). One additional paid request per evaluation sends stable personality, current state, and up to three filtered user/assistant excerpts (700 characters each per side) to the selected chat provider. Mood follows the emotional tone of those turns; failed evaluations are not retried.",
     "stages": {
       "STRANGER": "Stranger",
@@ -443,12 +450,12 @@
     "modes": {
       "OFF": "Off (no evaluation)",
       "MANUAL": "Manual",
-      "LLM_ASSISTED": "LLM assisted (explicit paid action)"
+      "LLM_ASSISTED": "LLM assisted (runs every three turns; API charges)"
     },
     "jobs": {
       "queued": "State evaluation queued.",
       "running": "State evaluation running.",
-      "completed": "State evaluation completed. Relationship stage requires manual selection.",
+      "completed": "State evaluation completed. Relationship Stage advances one step when scores reach the next stage’s minimums.",
       "stale": "Evaluation discarded because state, personality, mode or source messages changed.",
       "failed": "Evaluation failed or was interrupted. Reserved turns are not automatically retried."
     },
@@ -726,7 +733,7 @@
   },
   "basicProgression": {
     "title": "Automatic relationship progression",
-    "description": "When enabled, eligible completed conversations may increase Familiarity and Trust. Scores alone do not promote Relationship Stage.",
+    "description": "When enabled, eligible completed conversations may increase Familiarity and Trust. When scores reach the next stage’s minimums, Relationship Stage advances one step.",
     "enable": "Enable basic progression",
     "savedStatus": "Saved status: {{status}}",
     "status": {
@@ -784,13 +791,14 @@
     "affection": "Affection",
     "afterSave": "Takes effect after saving.",
     "details": "Romance rules",
-    "rules": "With romance and basic progression enabled, each credited interaction from the Familiar stage on adds 1 affection. At 30 affection and at least the Familiar stage, the character develops feelings and shows them subtly, without confessing. Manual edits to affection or stage update this status. Disabling romance or resetting character state clears romance status.",
-    "boundaries": "Affection is a fictional gameplay value, not real emotion. Even with romance enabled, the character will not be jealous, demand exclusivity, guilt you about being away, or interfere with your real-life relationships.",
+    "rules": "With romance and basic progression enabled, each credited interaction from the Familiar stage on adds 1 affection. At 30 affection and at least the Familiar stage, the character develops feelings and shows them subtly, without confessing. Manual edits to affection or stage update this status. Disabling romance, choosing Friends only, or resetting character state clears romance status and ends dating.",
+    "boundaries": "Affection is a fictional gameplay value, not real emotion. Even with romance enabled, the character will not demand exclusivity, guilt you about being away, or interfere with your real-life relationships; an occasional pang of jealousy is only light flavor.",
     "cooldown": "Confession cooldown: you can confess again after {{time}}.",
     "end": "End the relationship",
     "endConfirm": "End the relationship? Affection drops to 20.",
     "endConfirmAction": "End it",
     "endCancel": "Cancel",
+    "endsOnSave": "Saving will end your romantic relationship. This does not lower affection.",
     "endNeedsSave": "Save or discard unsaved changes first.",
     "confessionRules": "A heart button appears in the chat; turning it on sends the next message as a confession. The answer comes from your current relationship: at the Close stage with enough affection (60 for Open, 75 for Slow to warm) it is accepted and you start dating; within 20 of that it shows feelings but says not yet; otherwise it is a kind no. A confession that is not accepted starts a 72-hour cooldown and costs nothing. Once dating, you can end the relationship here, which drops affection to 20.",
     "expressionRules": "Once dating, the character may now and then get a little jealous, sulk playfully or ask for attention, shaped by this style and how high affection is. It stays light and affectionate: no control, guilt or pressure about your real life. Physical intimacy fades to black."

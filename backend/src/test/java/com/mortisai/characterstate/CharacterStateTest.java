@@ -205,6 +205,7 @@ class CharacterStateTest {
         "false, OPEN, CLOSE, 100, INTERESTED, NONE",
         "true, SLOW, STRANGER, 0, DATING, DATING",
         "false, SLOW, CLOSE, 100, DATING, NONE",
+        "true, NEVER, CLOSE, 100, DATING, NONE",
     })
     void romanceStatusFollowsAffectionStageAndConsent(
             boolean enabled,

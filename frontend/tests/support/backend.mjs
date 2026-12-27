@@ -20,6 +20,36 @@ const summaryRows = new Map(),
   summaryEligible = new Map();
 const characterStates = new Map(),
   stateJobs = new Map();
+const initialState = (id) => ({
+  characterId: id,
+  relationship: {
+    familiarity: 0,
+    trust: 0,
+    stage: "STRANGER",
+    updatedAt: now(),
+    version: 0,
+  },
+  emotion: {
+    mood: "NEUTRAL",
+    intensity: 0,
+    updatedAt: now(),
+    version: 0,
+  },
+  settings: {
+    mode: "MANUAL",
+    version: 0,
+    basicProgressionEnabled: false,
+    basicProgressionEffective: false,
+  },
+  romance: {
+    enabled: false,
+    disposition: "SLOW",
+    style: "AUTO",
+    affection: 0,
+    status: "NONE",
+    confessionAvailableAt: null,
+  },
+});
 let characters = [],
   conversations = [],
   messages = [],
@@ -1061,37 +1091,7 @@ createServer(async (req, res) => {
       const [, id, resource] = stateRoute ?? completeReset;
       if (completeReset && req.method !== "POST") return fail();
       if (!characters.some((c) => c.id === id)) return fail();
-      const initial = () => ({
-        characterId: id,
-        relationship: {
-          familiarity: 0,
-          trust: 0,
-          stage: "STRANGER",
-          updatedAt: now(),
-          version: 0,
-        },
-        emotion: {
-          mood: "NEUTRAL",
-          intensity: 0,
-          updatedAt: now(),
-          version: 0,
-        },
-        settings: {
-          mode: "MANUAL",
-          version: 0,
-          basicProgressionEnabled: false,
-          basicProgressionEffective: false,
-        },
-        romance: {
-          enabled: false,
-          disposition: "SLOW",
-          style: "AUTO",
-          affection: 0,
-          status: "NONE",
-          confessionAvailableAt: null,
-        },
-      });
-      const current = characterStates.get(id) ?? initial();
+      const current = characterStates.get(id) ?? initialState(id);
       if (resource === "refresh")
         return reply(200, {
           state: current,
@@ -1156,15 +1156,14 @@ createServer(async (req, res) => {
         ? 0
         : (body.affection ?? current.romance.affection);
       const stage = reset ? "STRANGER" : body.stage;
-      const romanceStatus = !romanceEnabled
-        ? "NONE"
-        : current.romance.status === "DATING"
-          ? "DATING"
-          : disposition !== "NEVER" &&
-              ["FAMILIAR", "CLOSE"].includes(stage) &&
-              affection >= 30
-            ? "INTERESTED"
-            : "NONE";
+      const romanceStatus =
+        !romanceEnabled || disposition === "NEVER"
+          ? "NONE"
+          : current.romance.status === "DATING"
+            ? "DATING"
+            : ["FAMILIAR", "CLOSE"].includes(stage) && affection >= 30
+              ? "INTERESTED"
+              : "NONE";
       const saved = {
         characterId: id,
         relationship: {
@@ -1702,7 +1701,9 @@ createServer(async (req, res) => {
               "expressionStyle",
               "responseLength",
               "internalMonologueEnabled",
-              ...(req.method === "PUT" ? ["expectedUpdatedAt"] : []),
+              req.method === "PUT"
+                ? "expectedUpdatedAt"
+                : "initialRelationship",
             ]
           : req.method === "PUT"
             ? ["title"]
@@ -1760,6 +1761,15 @@ createServer(async (req, res) => {
       };
       owners.set(created.id, actor);
       collection.push(created);
+      if (body.initialRelationship) {
+        const { affection, ...relationship } = body.initialRelationship;
+        const initial = initialState(created.id);
+        characterStates.set(created.id, {
+          ...initial,
+          relationship: { ...initial.relationship, ...relationship },
+          romance: { ...initial.romance, affection },
+        });
+      }
       return reply(201, created);
     }
     fail(405);

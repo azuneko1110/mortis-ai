@@ -150,6 +150,48 @@ test("a confession is sent from chat and the relationship can be ended on the st
   });
 });
 
+test("choosing Friends only while dating warns, then ends the relationship", async ({
+  page,
+}) => {
+  const id = await create(page);
+  await romance(page, id, 70);
+  const conv = await (
+    await page.request.post(`${api}/__seed/api/v1/conversations`, {
+      data: { title: "Romance chat", characterId: id },
+    })
+  ).json();
+  await page.goto(`/?conversation=${conv.id}`);
+  await page
+    .getByRole("button", {
+      name: "Confession mode: send the next message as a confession",
+      exact: true,
+    })
+    .click();
+  await input(page).fill("I have feelings for you.");
+  await page
+    .getByRole("button", { name: "Send confession", exact: true })
+    .click();
+  await finishReply(page);
+  expect((await stored(page, id)).romance.status).toBe("DATING");
+
+  await page.goto(`/characters/${id}/state`);
+  const warning = page.getByText("Saving will end your romantic relationship.");
+  const disposition = page.locator('select[name="romanceDisposition"]');
+  await expect(warning).toHaveCount(0);
+  await disposition.selectOption("NEVER");
+  await expect(warning).toBeVisible();
+  await page.getByRole("button", { name: "Save character state" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "End the relationship", exact: true }),
+  ).toHaveCount(0);
+  expect((await stored(page, id)).romance).toMatchObject({
+    disposition: "NEVER",
+    status: "NONE",
+    affection: 70,
+  });
+});
+
 test("ordinary messages never carry the confession flag", async ({ page }) => {
   const id = await create(page);
   await romance(page, id, 10);

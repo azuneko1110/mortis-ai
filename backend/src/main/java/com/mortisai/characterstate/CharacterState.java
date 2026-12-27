@@ -229,6 +229,13 @@ public final class CharacterState {
         }
     }
 
+    /** The relationship a new character starts with. The stage may be any whose minimum scores are met. */
+    public record InitialRelationship(
+            @NotNull Stage stage,
+            @NotNull @Min(0) @Max(100) Integer familiarity,
+            @NotNull @Min(0) @Max(100) Integer trust,
+            @NotNull @Min(0) @Max(100) Integer affection) {}
+
     public static Emotion decay(Emotion value, Instant now) {
         long steps = Math.max(0, Duration.between(value.updatedAt(), now).toMinutes()) / 30;
         int intensity = (int) Math.max(0, value.intensity() - Math.min(100, steps * 5));
@@ -274,22 +281,26 @@ public final class CharacterState {
         if (Math.abs(before.ordinal() - after.ordinal()) > 1)
             throw new IllegalArgumentException("Stages change one step at a time");
         if (after.ordinal() <= before.ordinal()) return;
-        var minimum = promotionMinimum(after);
+        requireMinimum(after, familiarity, trust);
+    }
+
+    /** Rejects a stage whose minimum scores are not met, whatever the stage before it. */
+    public static void requireMinimum(Stage stage, int familiarity, int trust) {
+        var minimum = promotionMinimum(stage);
         if (familiarity < minimum.familiarity() || trust < minimum.trust())
             throw new IllegalArgumentException("Stage requires sufficient familiarity and trust");
     }
 
     /**
      * The romance status implied by the current values. Developing feelings appear and fade with affection and stage;
-     * disabling romance always clears the status. DATING is only entered by an explicit outcome, never derived.
+     * disabling romance or choosing NEVER always clears the status, even DATING. DATING is only entered by an explicit
+     * outcome, never derived.
      */
     public static RomanceStatus romanceStatus(
             RomanceStatus current, boolean enabled, Disposition disposition, Stage stage, int affection) {
-        if (!enabled) return RomanceStatus.NONE;
+        if (!enabled || disposition == Disposition.NEVER) return RomanceStatus.NONE;
         if (current == RomanceStatus.DATING) return current;
-        return disposition != Disposition.NEVER
-                        && stage.compareTo(Stage.FAMILIAR) >= 0
-                        && affection >= INTEREST_AFFECTION
+        return stage.compareTo(Stage.FAMILIAR) >= 0 && affection >= INTEREST_AFFECTION
                 ? RomanceStatus.INTERESTED
                 : RomanceStatus.NONE;
     }

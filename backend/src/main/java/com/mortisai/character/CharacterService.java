@@ -18,12 +18,15 @@ public class CharacterService {
     private final Clock clock;
     private final com.mortisai.portrait.PortraitStore portraits;
     private final com.mortisai.guest.GuestUsage guests;
+    private final com.mortisai.characterstate.CharacterStateService states;
 
     public CharacterService(
             CharacterRepository repository,
             Clock clock,
             com.mortisai.portrait.PortraitStore portraits,
-            com.mortisai.guest.GuestUsage guests) {
+            com.mortisai.guest.GuestUsage guests,
+            com.mortisai.characterstate.CharacterStateService states) {
+        this.states = states;
         this.guests = guests;
         this.portraits = portraits;
         this.repository = repository;
@@ -57,11 +60,17 @@ public class CharacterService {
         if (request.responseLength() != null) character.setResponseLength(request.responseLength());
         if (request.internalMonologueEnabled() != null)
             character.setInternalMonologueEnabled(request.internalMonologueEnabled());
-        return CharacterResponse.from(repository.save(character));
+        if (request.initialRelationship() == null) return CharacterResponse.from(repository.save(character));
+        // The relationship row is written with JDBC, so the character must reach the database first.
+        var saved = repository.saveAndFlush(character);
+        states.initialize(saved.getId(), request.initialRelationship());
+        return CharacterResponse.from(saved);
     }
 
     @Transactional
     public CharacterResponse update(UUID id, CharacterRequest request) {
+        if (request.initialRelationship() != null)
+            throw new InvalidReferenceException("The initial relationship can only be set on creation.");
         var character = locked(id);
         if (request.expectedUpdatedAt() != null && !request.expectedUpdatedAt().equals(character.getUpdatedAt()))
             throw new CharacterConflict();

@@ -23,7 +23,8 @@ class CharacterServiceTest {
             repository,
             Clock.fixed(at, ZoneOffset.UTC),
             mock(com.mortisai.portrait.PortraitStore.class),
-            mock(com.mortisai.guest.GuestUsage.class));
+            mock(com.mortisai.guest.GuestUsage.class),
+            mock(com.mortisai.characterstate.CharacterStateService.class));
     private final CharacterRequest request =
             new CharacterRequest(" Luna ", " Calm ", " moon ", " Kind ", " Configuration only ");
 

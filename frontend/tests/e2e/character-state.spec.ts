@@ -282,7 +282,7 @@ test("evaluation stays separate from saving and duplicate explicit submissions a
   });
   await expect(
     page.getByText(
-      "State evaluation completed. Relationship stage requires manual selection.",
+      "State evaluation completed. Relationship Stage advances one step when scores reach the next stage’s minimums.",
       { exact: true },
     ),
   ).toBeVisible();
