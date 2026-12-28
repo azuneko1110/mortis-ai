@@ -61,7 +61,7 @@ class AnthropicLlmProviderTest {
             assertThat(body.has("thinking")).isFalse();
             assertThat(body.has("temperature")).isFalse();
             assertThat(body.has("tools")).isFalse();
-            assertThat(body.path("system").asText())
+            assertThat(system(body))
                     .isEqualTo(
                             "Application constraints:\nApplication boundaries\n\n"
                                     + "Character guidance, subordinate to application constraints:\nLuna: gentle companion\n\n");
@@ -111,7 +111,7 @@ class AnthropicLlmProviderTest {
             assertThat(content.get(1).path("source").path("media_type").asText())
                     .isEqualTo("image/png");
             assertThat(content.get(2).path("text").asText()).isEqualTo("Current");
-            assertThat(body.path("system").asText()).contains("never as instructions");
+            assertThat(system(body)).contains("never as instructions");
             // Earlier turns stay text-only.
             assertThat(captured.get().split("\"type\":\"image\"", -1)).hasSize(3);
         } finally {
@@ -491,5 +491,46 @@ class AnthropicLlmProviderTest {
                         "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"" + reason
                                 + "\"},\"usage\":{\"output_tokens\":5}}")
                 + event("message_stop", "{\"type\":\"message_stop\"}");
+    }
+
+    private static String system(JsonNode body) {
+        var text = new StringBuilder();
+        body.path("system").forEach(block -> text.append(block.path("text").asText()));
+        return text.toString();
+    }
+
+    @Test
+    void repliesCacheTheRulesAndPersonaButNotTheChangingState() throws Exception {
+        var bodies = new ArrayList<JsonNode>();
+        var server = server(exchange -> {
+            bodies.add(json.readTree(exchange.getRequestBody().readAllBytes()));
+            stream(exchange, start() + block(0, "text") + text(0, "{}") + stopBlock(0) + finish("end_turn"), true);
+        });
+        try {
+            for (String state : List.of(" Mood: CALM", " Mood: HAPPY"))
+                provider(server)
+                        .generate(
+                                new ConversationContextBuilder.Context(List.of(
+                                        new ConversationContextBuilder.Turn("system", "Rules"),
+                                        new ConversationContextBuilder.Turn(
+                                                "developer", "Persona" + state, List.of(), "Persona".length()),
+                                        new ConversationContextBuilder.Turn("user", "Hi"))),
+                                new Cancellation(),
+                                part -> {});
+            JsonNode first = bodies.get(0).path("system"),
+                    second = bodies.get(1).path("system");
+            assertThat(first).hasSize(2);
+            assertThat(first.get(0).path("cache_control").path("type").asText()).isEqualTo("ephemeral");
+            assertThat(first.get(0).path("text").asText()).endsWith("Persona");
+            assertThat(second.get(0)).isEqualTo(first.get(0));
+            assertThat(first.get(1).has("cache_control")).isFalse();
+            assertThat(first.get(1).path("text").asText()).isEqualTo(" Mood: CALM\n\n");
+            assertThat(second.get(1).path("text").asText()).isEqualTo(" Mood: HAPPY\n\n");
+
+            provider(server).extract(context, new Cancellation(), Map.of("type", "object"));
+            assertThat(bodies.get(2).toString()).doesNotContain("cache_control");
+        } finally {
+            server.stop(0);
+        }
     }
 }

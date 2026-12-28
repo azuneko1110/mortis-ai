@@ -17,13 +17,7 @@ public class MemoryLlmExtractor {
     private final MemoryLlmStore store;
     private final LlmProvider provider;
     private final ObjectMapper json;
-    private final ThreadPoolExecutor worker = new ThreadPoolExecutor(
-            1,
-            1,
-            0,
-            TimeUnit.SECONDS,
-            new ArrayBlockingQueue<>(8),
-            Thread.ofPlatform().name("memory-llm-", 0).factory());
+    private final ThreadPoolExecutor worker = BackgroundLlmWorkers.create("memory-llm");
     private final ScheduledThreadPoolExecutor timers = new ScheduledThreadPoolExecutor(
             1, Thread.ofPlatform().name("memory-llm-timeout-", 0).factory());
 

@@ -167,7 +167,11 @@ class ExpressionContractProviderTest {
                     actual.add(new ConversationContextBuilder.Turn(
                             t.required("role").asString(), t.required("content").asString()));
                 }
-                if (provider instanceof OpenAiLlmProvider) assertThat(actual).isEqualTo(before);
+                if (provider instanceof OpenAiLlmProvider)
+                    assertThat(actual)
+                            .isEqualTo(before.stream()
+                                    .map(t -> new ConversationContextBuilder.Turn(t.role(), t.content()))
+                                    .toList());
                 else {
                     assertThat(actual.getFirst().content())
                             .contains("Application constraints:", "Character guidance, subordinate");

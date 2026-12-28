@@ -182,7 +182,7 @@ are not returned. Authentication endpoints also have the compact contracts below
 | Endpoint                | Request                                      | Success / failure                                                                         |
 | ----------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `GET /api/auth/csrf`    | Anonymous or authenticated; retain cookie    | 200 `{token, headerName, parameterName}`                                                  |
-| `POST /api/auth/login`  | JSON `{email,password}`, cookie, CSRF header | 200 safe user; 401 `invalid_credentials`; 429 `login_rate_limited` with `Retry-After: 60` |
+| `POST /api/auth/login`  | JSON `{email,password}`, cookie, CSRF header | 200 safe user; 401 `invalid_credentials`; 429 `login_rate_limited` with `Retry-After: 60`. Per minute: 6 attempts for one account from one network, 30 per network, 30 per account |
 | `GET /api/auth/me`      | Session cookie                               | 200 safe user; 401 `unauthenticated`                                                      |
 | `POST /api/auth/logout` | Session cookie and CSRF header               | 204; invalidate session and delete cookie                                                 |
 
@@ -589,7 +589,10 @@ The OpenAI and xAI providers use Responses HTTP/SSE, `store:false`, and visible
 output-text events only. The Anthropic provider uses the official `anthropic-java` SDK
 and the streaming Messages API: application rules and character guidance go in the
 top-level `system` field (with the same text and section labels as xAI), and the
-transcript becomes user/assistant messages. Thinking, signature and fallback-boundary
+transcript becomes user/assistant messages. Replies cache the rules and persona
+(5-minute prompt cache); the changing character state follows in a separate, uncached
+block. Set `com.mortisai.generation.AnthropicLlmProvider` to DEBUG to log cached and
+uncached input tokens. Thinking, signature and fallback-boundary
 blocks never reach the UI; `refusal`, `max_tokens` or a stream without `message_stop`
 cannot commit. SDK retries are disabled, so `GenerationPermits` and Retry stay in
 charge. Structured jobs (memory, summaries, character state) use
@@ -677,7 +680,7 @@ Unreceipted imported/manual history cannot be automatically summarized; manual n
 have zero coverage. OFF/clear restores ordinary recent-history fallback.
 
 Extraction, evaluation, and summary jobs use explicit request UUIDs, scoped active-job
-constraints, short reservation/commit transactions, a worker with queue eight, and
+constraints, short reservation/commit transactions, three workers with a queue of 32 per job kind, and
 bounded deadlines (at most 30 seconds/provider limit). Workers recheck sessions,
 consent, versions, and source ownership before paid work/commit. Startup fails
 interrupted jobs instead of replaying them. No automatic paid retry. Failed reserved

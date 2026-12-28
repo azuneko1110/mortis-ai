@@ -78,4 +78,19 @@ class AuthenticatedWorkTest {
         limiter.endVerification();
         limiter.endVerification();
     }
+
+    @Test
+    void attemptsFromOneNetworkDoNotLockTheOwnerOutButManyNetworksAreStillBounded() {
+        var clock = mock(Clock.class);
+        when(clock.millis()).thenReturn(0L);
+        var limiter = new LoginLimiter(clock);
+        for (int i = 0; i < 20; i++) limiter.allow("attacker", "owner@example.test");
+        assertThat(limiter.allow("attacker", "owner@example.test")).isFalse();
+        assertThat(limiter.allow("home", "owner@example.test")).isTrue();
+        int allowed = 7;
+        for (int network = 0; network < 20; network++)
+            for (int i = 0; i < 6; i++) if (limiter.allow("network-" + network, "owner@example.test")) allowed++;
+        assertThat(allowed).isEqualTo(LoginLimiter.PER_ACCOUNT);
+        assertThat(limiter.allow("home", "another@example.test")).isTrue();
+    }
 }

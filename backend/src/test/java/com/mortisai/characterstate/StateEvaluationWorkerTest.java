@@ -64,4 +64,42 @@ class StateEvaluationWorkerTest {
             worker.close();
         }
     }
+
+    @Test
+    void oneSlowEvaluationDoesNotHoldUpAnotherCharacter() throws Exception {
+        var store = mock(StateEvaluationStore.class);
+        var evaluator = mock(CharacterStateEvaluator.class);
+        var provider = mock(LlmProvider.class);
+        UUID slow = UUID.randomUUID(), quick = UUID.randomUUID();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var completed = new CountDownLatch(1);
+        when(provider.timeoutSeconds()).thenReturn(5);
+        when(store.prepare(any(), any()))
+                .thenAnswer(call -> new StateEvaluationStore.Job(call.getArgument(1), "queued"));
+        when(store.start(eq(slow), any())).thenReturn(new StateEvaluationStore.Batch(null, "slow", List.of()));
+        when(store.start(eq(quick), any())).thenReturn(new StateEvaluationStore.Batch(null, "quick", List.of()));
+        when(evaluator.evaluate(any(), eq("slow"), anyList(), any())).thenAnswer(call -> {
+            entered.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return null;
+        });
+        doAnswer(call -> {
+                    completed.countDown();
+                    return null;
+                })
+                .when(store)
+                .complete(eq(quick), any(), any());
+        var worker = new StateEvaluationWorker(
+                store, evaluator, provider, org.mockito.Mockito.mock(com.mortisai.security.AccountSessions.class));
+        try {
+            worker.submit(slow, UUID.randomUUID());
+            assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+            worker.submit(quick, UUID.randomUUID());
+            assertThat(completed.await(3, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            release.countDown();
+            worker.close();
+        }
+    }
 }

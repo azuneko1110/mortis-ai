@@ -8,11 +8,13 @@ import com.anthropic.errors.AnthropicIoException;
 import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.ErrorType;
 import com.anthropic.models.beta.AnthropicBeta;
+import com.anthropic.models.beta.messages.BetaCacheControlEphemeral;
 import com.anthropic.models.beta.messages.BetaContentBlockParam;
 import com.anthropic.models.beta.messages.BetaJsonOutputFormat;
 import com.anthropic.models.beta.messages.BetaOutputConfig;
 import com.anthropic.models.beta.messages.BetaRawMessageStreamEvent;
 import com.anthropic.models.beta.messages.BetaStopReason;
+import com.anthropic.models.beta.messages.BetaTextBlockParam;
 import com.anthropic.models.beta.messages.MessageCreateParams;
 import java.io.InterruptedIOException;
 import java.net.URI;
@@ -97,20 +99,24 @@ public class AnthropicLlmProvider implements LlmProvider {
         var builder = MessageCreateParams.builder().model(settings.model).maxTokens(settings.outputTokens);
         // Same section labels as the xAI adapter, which also has a single system channel.
         var instructions = new StringBuilder();
+        int stable = 0;
         String role = null;
         var blocks = new ArrayList<BetaContentBlockParam>();
         for (var turn : context.input()) {
             switch (turn.role()) {
-                case "system" ->
-                    instructions
-                            .append("Application constraints:\n")
-                            .append(turn.content())
-                            .append("\n\n");
-                case "developer" ->
-                    instructions
-                            .append("Character guidance, subordinate to application constraints:\n")
-                            .append(turn.content())
-                            .append("\n\n");
+                case "system", "developer" -> {
+                    boolean unbroken = stable == instructions.length();
+                    instructions.append(
+                            turn.role().equals("system")
+                                    ? "Application constraints:\n"
+                                    : "Character guidance, subordinate to application constraints:\n");
+                    int start = instructions.length();
+                    instructions.append(turn.content()).append("\n\n");
+                    if (unbroken)
+                        stable = turn.stableLength() == turn.content().length()
+                                ? instructions.length()
+                                : start + turn.stableLength();
+                }
                 case "user", "assistant" -> {
                     // Consecutive turns of one role become text blocks of a single message, so
                     // their content is passed through unchanged without a joining separator.
@@ -127,7 +133,12 @@ public class AnthropicLlmProvider implements LlmProvider {
             }
         }
         if (role != null) addMessage(builder, role, blocks);
-        if (!instructions.isEmpty()) builder.system(instructions.toString());
+        if (!instructions.isEmpty()) {
+            // Replies reuse the application rules and persona, so they are cached; the character's current state
+            // follows in its own block. Background extractions are too rare to earn back a cache write.
+            if (schema == null) builder.systemOfBetaTextBlockParams(cachedSystem(instructions.toString(), stable));
+            else builder.system(instructions.toString());
+        }
         var output = BetaOutputConfig.builder();
         boolean hasOutputConfig = false;
         if (!settings.effort.isEmpty()) {
@@ -148,6 +159,17 @@ public class AnthropicLlmProvider implements LlmProvider {
             builder.addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault();
         }
         return builder.build();
+    }
+
+    private static List<BetaTextBlockParam> cachedSystem(String text, int stable) {
+        var blocks = new ArrayList<BetaTextBlockParam>();
+        blocks.add(BetaTextBlockParam.builder()
+                .text(text.substring(0, stable))
+                .cacheControl(BetaCacheControlEphemeral.builder().build())
+                .build());
+        if (stable < text.length())
+            blocks.add(BetaTextBlockParam.builder().text(text.substring(stable)).build());
+        return blocks;
     }
 
     private static BetaContentBlockParam image(ConversationContextBuilder.ModelImage image) {
@@ -237,7 +259,14 @@ public class AnthropicLlmProvider implements LlmProvider {
             boolean stopped = false;
             for (BetaRawMessageStreamEvent event : stream) {
                 if (cancellation.isCancelled()) throw new GenerationFailure("cancelled");
-                if (event.isContentBlockDelta()) {
+                if (event.isMessageStart()) {
+                    var usage = event.asMessageStart().message().usage();
+                    log.debug(
+                            "Anthropic input tokens: uncached={}, cache read={}, cache write={}",
+                            usage.inputTokens(),
+                            usage.cacheReadInputTokens().orElse(0L),
+                            usage.cacheCreationInputTokens().orElse(0L));
+                } else if (event.isContentBlockDelta()) {
                     // Only visible text reaches the UI; thinking, signatures and fallback
                     // boundary blocks are ignored.
                     var part = event.asContentBlockDelta().delta().text();

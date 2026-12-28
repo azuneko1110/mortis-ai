@@ -16,13 +16,7 @@ public class ConversationSummaryService {
     private final ConversationSummaryStore store;
     private final LlmProvider provider;
     private final SummarySettings settings;
-    private final ThreadPoolExecutor worker = new ThreadPoolExecutor(
-            1,
-            1,
-            0,
-            TimeUnit.SECONDS,
-            new ArrayBlockingQueue<>(8),
-            Thread.ofPlatform().name("conversation-summary-", 0).factory());
+    private final ThreadPoolExecutor worker = BackgroundLlmWorkers.create("conversation-summary");
     private final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(
             1, Thread.ofPlatform().name("summary-deadline-", 0).factory());
 

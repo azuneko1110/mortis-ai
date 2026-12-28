@@ -16,13 +16,7 @@ public class StateEvaluationWorker {
     private final StateEvaluationStore store;
     private final CharacterStateEvaluator evaluator;
     private final LlmProvider provider;
-    private final ThreadPoolExecutor worker = new ThreadPoolExecutor(
-            1,
-            1,
-            0,
-            TimeUnit.SECONDS,
-            new ArrayBlockingQueue<>(8),
-            Thread.ofPlatform().name("character-state-", 0).factory());
+    private final ThreadPoolExecutor worker = BackgroundLlmWorkers.create("character-state");
     private final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(
             1, Thread.ofPlatform().name("character-state-deadline-", 0).factory());
 
