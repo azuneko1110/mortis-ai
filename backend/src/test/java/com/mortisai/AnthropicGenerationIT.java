@@ -175,7 +175,8 @@ class AnthropicGenerationIT {
         var request = json.readTree(body.get());
         assertThat(request.path("model").asText()).isEqualTo("claude-opus-5-6");
         assertThat(request.path("stream").asBoolean()).isTrue();
-        assertThat(request.path("system").asText()).contains("Application constraints:", "Mortis AI");
+        assertThat(request.path("system").get(0).path("text").asText())
+                .contains("Application constraints:", "Mortis AI");
         assertThat(request.path("messages").size()).isEqualTo(1);
         assertThat(request.path("messages").get(0).path("role").asText()).isEqualTo("user");
         assertThat(request.path("messages").get(0).toString()).contains("Hi there");

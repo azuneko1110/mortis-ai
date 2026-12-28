@@ -8,6 +8,11 @@ import org.springframework.stereotype.Component;
 /** Bounded, single-instance login-attempt windows; no credentials or raw emails retained. */
 @Component
 public class LoginLimiter {
+    /** Attempts per minute. */
+    static final int PER_NETWORK = 30, PER_ACCOUNT_AND_NETWORK = 6, PER_ACCOUNT = 30;
+
+    private static final int MAX_WINDOWS = 8192;
+
     private record Window(long until, int count) {}
 
     private final Map<String, Window> windows = new HashMap<>();
@@ -26,12 +31,21 @@ public class LoginLimiter {
         verifications.release();
     }
 
+    /**
+     * The tight limit applies to one account from one network, so somebody who only knows an email address cannot keep
+     * its owner from signing in. The wider account limit still bounds guessing spread over many networks.
+     */
     public synchronized boolean allow(String address, String normalized) {
         long now = clock.millis();
         windows.values().removeIf(w -> w.until <= now);
-        String ip = "ip:" + address, account = "account:" + com.mortisai.memory.MemoryHash.hash(normalized);
-        if (windows.size() > 2048 || count(ip) >= 30 || count(account) >= 6) return false;
+        String hash = com.mortisai.memory.MemoryHash.hash(normalized);
+        String ip = "ip:" + address, account = "account:" + hash, source = "source:" + address + ":" + hash;
+        if (windows.size() > MAX_WINDOWS
+                || count(ip) >= PER_NETWORK
+                || count(source) >= PER_ACCOUNT_AND_NETWORK
+                || count(account) >= PER_ACCOUNT) return false;
         increment(ip, now);
+        increment(source, now);
         increment(account, now);
         return true;
     }

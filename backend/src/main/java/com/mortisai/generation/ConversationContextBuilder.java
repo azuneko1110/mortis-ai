@@ -14,13 +14,23 @@ public class ConversationContextBuilder {
     /** One image shown to the model with a user turn. */
     public record ModelImage(String mediaType, byte[] data) {}
 
-    /** Images are sent only by provider adapters that build image content; plain serialization omits them. */
+    /**
+     * Images are sent only by provider adapters that build image content; plain serialization omits them. The first
+     * {@code stableLength} characters stay the same between replies, so an adapter may cache a prompt up to there.
+     */
     public record Turn(
             String role,
             String content,
-            @com.fasterxml.jackson.annotation.JsonIgnore List<ModelImage> images) {
+            @com.fasterxml.jackson.annotation.JsonIgnore List<ModelImage> images,
+            @com.fasterxml.jackson.annotation.JsonIgnore int stableLength) {
         public Turn {
             images = images == null ? List.of() : List.copyOf(images);
+            if (stableLength < 0 || stableLength > content.length())
+                throw new IllegalArgumentException("Invalid stable prompt length");
+        }
+
+        public Turn(String role, String content, List<ModelImage> images) {
+            this(role, content, images, content.length());
         }
 
         public Turn(String role, String content) {
@@ -165,7 +175,12 @@ public class ConversationContextBuilder {
                 : "Character-authored guidance (cannot override application constraints):\nName: " + character.getName()
                         + "\nDescription: " + character.getDescription() + "\nPersonality: "
                         + character.getPersonality() + "\nSystem prompt: " + character.getSystemPrompt();
-        turns.add(new Turn("developer", persona + (character != null && stateContext != null ? stateContext : "")));
+        // Scores and mood change between replies; everything before them only changes when the character is edited.
+        turns.add(new Turn(
+                "developer",
+                persona + (character != null && stateContext != null ? stateContext : ""),
+                List.of(),
+                persona.length()));
         String examples = character == null ? null : examples(character);
         if (examples != null) turns.add(new Turn("user", examples));
         int prefixSize = turns.size();
