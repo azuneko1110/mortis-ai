@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@fontsource/bricolage-grotesque':
-        specifier: ^6.0.1
-        version: 6.0.1
+        specifier: ^6.0.2
+        version: 6.0.2
       '@react-router/express':
         specifier: ^7.18.5
         version: 7.18.5(express@5.3.0)(react-router@7.18.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3)
@@ -429,8 +429,8 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@fontsource/bricolage-grotesque@6.0.1':
-    resolution: {integrity: sha512-1TgYdnajtn9+3VNqgBfjPYEidg1ZZ0UK+uw1dO3ZqXp8OjJgv6v9s/qRafZItevbvZb+pt6025lAjUdBAho4Lg==}
+  '@fontsource/bricolage-grotesque@6.0.2':
+    resolution: {integrity: sha512-Y+zoxnFXmCU5qWZcONpGB7LunERYuAHVvlK3Us5MGA7hw1OkkLKmmET3R4BSmgRc1l/KFvwS8OXVE3ZPUi+lZQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1392,8 +1392,8 @@ packages:
       typescript:
         optional: true
 
-  iconv-lite@0.4.24:
-    resolution: {integrity: sha512-v3MXnZAcvnywkTUEZomIActle7RXXeedOR31wwl7VlyoXO4Qi9arvSenNQWne1TcRwhCL1HwLI21bEqdpj8/rA==}
+  iconv-lite@0.4.25:
+    resolution: {integrity: sha512-bI+u9Za6N0gnK0qZj9thpIsrz2lI9Ts6118KzCH38OJcJxxdodByB1J/WaVVN6+4uENWCPBFGeXAUu3fKXWnhA==}
     engines: {node: '>=0.10.0'}
 
   iconv-lite@0.7.3:
@@ -2424,7 +2424,7 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@fontsource/bricolage-grotesque@6.0.1': {}
+  '@fontsource/bricolage-grotesque@6.0.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -2950,7 +2950,7 @@ snapshots:
       depd: 2.0.0
       destroy: 1.2.0
       http-errors: 2.0.1
-      iconv-lite: 0.4.24
+      iconv-lite: 0.4.25
       on-finished: 2.4.2
       qs: 6.16.3
       raw-body: 2.5.3
@@ -3436,7 +3436,7 @@ snapshots:
     optionalDependencies:
       typescript: 5.9.3
 
-  iconv-lite@0.4.24:
+  iconv-lite@0.4.25:
     dependencies:
       safer-buffer: 2.1.2
     optional: true
@@ -3738,7 +3738,7 @@ snapshots:
     dependencies:
       bytes: 3.1.2
       http-errors: 2.0.1
-      iconv-lite: 0.4.24
+      iconv-lite: 0.4.25
       unpipe: 1.0.0
     optional: true
 
